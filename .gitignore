@@ -94,3 +94,8 @@ tools/tt_sim/*.class
 # Python bytecode cache
 __pycache__/
 *.pyc
+
+# show.sh build output, logs, and the supervised-restart resume point
+.show/
+Music_Visualizer_CK/session_state.txt
+Music_Visualizer_CK/session_state.txt.tmp

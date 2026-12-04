@@ -36,6 +36,8 @@ HelpOverlay      helpOverlay;
 DisplayManager   displayManager;
 DemoInputDriver  demoInput;
 FrameBudget      frameBudget;
+RenderGuard      renderGuard  = new RenderGuard();   // whole-frame crash containment
+SessionState     sessionState = new SessionState();  // resume point for supervised restarts
 final int SCENE_COUNT = 58;
 int previousState = -1;
 boolean isProjecting = false; // Prevents HUD/text from rendering when a scene is projected off-screen
@@ -352,6 +354,28 @@ void setSongToVisualize() {
   logToStdout("Current song: " + config.SONG_TO_VISUALIZE);
   logToStdout("sketchPath() = " + sketchPath());
   logToStdout("user.dir     = " + System.getProperty("user.dir"));
+
+  // Relaunched by show.sh after a crash: go straight back to the audio
+  // source we had. Must come first - a restart must never sit waiting on
+  // the startup dialog with an audience watching.
+  if (sessionState.resumeRequested() && sessionState.load()) {
+    config.STATE = SCENE_ORIGINAL;
+    if (sessionState.audioMode.equals("DEVICE")) {
+      config.AUDIO_INPUT_MODE = "DEVICE";
+      config.SONG_NAME = "Live Audio (pending device)";
+      return;
+    }
+    java.io.File savedSong = new java.io.File(sessionState.songPath);
+    if (savedSong.isFile()) {
+      config.SONG_TO_VISUALIZE = savedSong.getAbsolutePath();
+      config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
+      config.songList.clear();
+      collectSongs(savedSong.getParentFile(), config.songList);
+      config.currentSongIndex = max(0, config.songList.indexOf(config.SONG_TO_VISUALIZE));
+      return;
+    }
+    // Saved song is gone - fall through to the normal startup choices.
+  }
 
   // Env-var or .devaudio override: skip dialog, start in DEVICE mode.
   String envMode = System.getenv("MV_AUDIO_MODE");
@@ -674,7 +698,13 @@ void setup() {
   frameRate(999);
   surface.setTitle(config.TITLE_BAR);
   setupController();
+  sessionState.restoreAudioDevice();
   loadSongToVisualize();
+  // Supervised restart in FILE mode: pick the track up where it was cut off.
+  if (sessionState.resumed && audio != null && !audio.isDeviceInput() && audio.player != null
+      && sessionState.songPositionMs > 0 && sessionState.songPositionMs < audio.player.length()) {
+    audio.player.cue(sessionState.songPositionMs);
+  }
   // ── PostFX stack ────────────────────────────────────────────────────────
   postFX = new PostFXStack();
   postFX.add(new BloomFX());               // G → cycle: index 0
@@ -806,9 +836,15 @@ void setup() {
     }
   } catch (Exception e) { /* ignore - missing or malformed file */ }
 
+  // Supervised restart: come back on the scene that was on screen.
+  int sceneToRestore = sessionState.sceneToRestore();
+  if (sceneToRestore >= 0 && sceneToRestore < scenes.length && scenes[sceneToRestore] != null) {
+    config.STATE = sceneToRestore;
+  }
+
   // Initial lifecycle trigger (skipped in smoke test - runner manages this)
   previousState = config.STATE;
-  if (!SMOKE_TEST_MODE) scenes[config.STATE].onEnter();
+  if (!SMOKE_TEST_MODE) enterSceneSafely(config.STATE);
   // load Halo 3 emblem used as reference for colors and texture
   h3_emblem = loadImage("../media/h3_emblem.jpg");
 
@@ -932,7 +968,19 @@ void mouseWheel(MouseEvent event) {
   }
 }
 
+// Key handlers run on the render thread, so an exception here would stop the
+// whole sketch just like one in draw(). Contain it and carry on.
 void keyPressed() {
+  try {
+    handleKeyPressed();
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    System.err.println("[GUARD] key handler failed: " + t);
+    logSubsystemCrash("key-handler", t);
+  }
+}
+
+void handleKeyPressed() {
   // Any keystroke means a human is at the desk - pause autopilot drift.
   if (paramAutoPilot != null) paramAutoPilot.noteActivity();
 
@@ -1438,15 +1486,53 @@ void switchSceneDirect(int newState) {
   if (config.STATE == newState) return;
   crossfadeSnapshot = get();
   crossfadeFrame    = 0;
-  scenes[config.STATE].onExit();
+  exitSceneSafely(config.STATE);
   config.STATE      = newState;
-  scenes[config.STATE].onEnter();
+  enterSceneSafely(config.STATE);
+}
+
+// Scene lifecycle hooks are scene code, so they get the same containment as
+// drawScene(). A failing onEnter() counts against the scene (it will show
+// the recovery card and can be blacklisted); a failing onExit() is only
+// logged, since that scene is already on its way off screen.
+void enterSceneSafely(int sceneId) {
+  if (sceneId < 0 || sceneId >= SCENE_COUNT || scenes[sceneId] == null) return;
+  try {
+    scenes[sceneId].onEnter();
+  } catch (Throwable t) {
+    if (sceneGuard != null) sceneGuard.recordFailure(sceneId, t);
+    else logSubsystemCrash("scene-enter", t);
+  }
+}
+
+void exitSceneSafely(int sceneId) {
+  if (sceneId < 0 || sceneId >= SCENE_COUNT || scenes[sceneId] == null) return;
+  try {
+    scenes[sceneId].onExit();
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    logSubsystemCrash("scene-exit", t);
+  }
 }
 
 long lastLogicalFrame = 0;
 float accumulator = 0;
 
+// Everything a frame does lives in drawFrame(). This wrapper is the last
+// line of defence: an exception escaping draw() stops Processing's render
+// thread for good, which on stage means a frozen picture until someone
+// restarts the laptop.
 void draw() {
+  try {
+    drawFrame();
+    renderGuard.frameSucceeded();
+    sessionState.capture();
+  } catch (Throwable t) {
+    renderGuard.frameFailed(t);
+  }
+}
+
+void drawFrame() {
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
   // ── Smoke test fast-path ─────────────────────────────────────────────────
@@ -1490,13 +1576,9 @@ void draw() {
   
   // 1. Scene Lifecycle Management
   if (config.STATE != previousState) {
-    if (previousState >= 0 && previousState < SCENE_COUNT) {
-      scenes[previousState].onExit();
-    }
+    exitSceneSafely(previousState);
     previousState = config.STATE;
-    if (config.STATE >= 0 && config.STATE < SCENE_COUNT) {
-      scenes[config.STATE].onEnter();
-    }
+    enterSceneSafely(config.STATE);
     // ── Clean render state on every scene switch ─────────────────────────
     sceneBuffer.beginDraw();
     sceneBuffer.blendMode(BLEND);
@@ -1559,7 +1641,12 @@ void draw() {
     if (frameBudget != null) frameBudget.end();
 
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_INPUT);
-    getUserInput();
+    // Runs the active scene's applyController(), so charge failures to it.
+    try {
+      getUserInput();
+    } catch (Throwable t) {
+      sceneGuard.recordFailure(config.STATE, t);
+    }
     if (autoSwitcher != null) autoSwitcher.tick();
     if (paramAutoPilot != null) paramAutoPilot.tick(controller);
     if (frameBudget != null) frameBudget.end();
@@ -1644,7 +1731,18 @@ void draw() {
   // Run enabled PostFX (CPU in-place, then GLSL ping-pong). Returns the
   // final buffer to blit - may be sceneBuffer itself or a temp FX buffer.
   if (frameBudget != null) frameBudget.begin(FrameBudget.P_POSTFX);
-  PGraphics toDisplay = postFX.process(sceneBuffer);
+  // A failing effect (shader compile, lost GL buffer) is switched off and
+  // the plain scene is shown instead - never a dead frame.
+  PGraphics toDisplay;
+  try {
+    toDisplay = postFX.process(sceneBuffer);
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    System.err.println("[GUARD] post-FX failed, effects disabled: " + t);
+    logSubsystemCrash("postfx", t);
+    try { postFX.disableAll(); } catch (Throwable ignored) {}
+    toDisplay = sceneBuffer;
+  }
   if (frameBudget != null) frameBudget.end();
   if (frameBudget != null) frameBudget.begin(FrameBudget.P_COMPOSE);
   image(toDisplay, 0, 0, width, height);

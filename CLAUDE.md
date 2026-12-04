@@ -12,6 +12,10 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 
 # Hot-reload dev mode (restarts on .pde file changes)
 ./watch.sh
+
+# Live show: exported build (no debugger), relaunched on crash/hang, resumes session
+./show.sh [device] [--no-build]
+./preflight.sh [device]   # read-only venue checks
 ```
 
 **Dev overrides** (gitignored, inside `Music_Visualizer_CK/`):
