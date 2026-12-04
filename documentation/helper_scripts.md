@@ -42,3 +42,16 @@ Run the naming/layout audit for Processing sources:
 
 This reports probable style drift (warnings) and helps keep naming and
 formatting consistent as scenes evolve.
+
+### Maths documentation (`documentation/math/*.md`)
+
+Builds the "how the scenes work" website and PDFs from one set of pages:
+
+```bash
+./scripts/gen_math_docs.py            # site + a PDF per page + one combined book
+./scripts/gen_math_docs.py --no-pdf   # site only
+./scripts/gen_math_docs.py --check    # parse every page, build nothing
+```
+
+Output goes to `docs-site/` (git-ignored). See `documentation/math/README.md`
+for the page format and the checklist for adding a scene.
