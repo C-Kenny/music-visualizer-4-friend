@@ -67,3 +67,4 @@ static final int SCENE_SPATIAL_ORBIT       = 56;
 static final int SCENE_PARALYZED           = 57;
 static final int SCENE_KART_RACE           = 58;
 static final int SCENE_SHADER_TUNNEL       = 59;
+static final int SCENE_COAST_GLOBE         = 60;

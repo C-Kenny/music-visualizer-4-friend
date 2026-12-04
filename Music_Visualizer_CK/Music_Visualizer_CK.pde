@@ -38,7 +38,7 @@ DemoInputDriver  demoInput;
 FrameBudget      frameBudget;
 RenderGuard      renderGuard  = new RenderGuard();   // whole-frame crash containment
 SessionState     sessionState = new SessionState();  // resume point for supervised restarts
-final int SCENE_COUNT = 60;
+final int SCENE_COUNT = 61;
 int previousState = -1;
 boolean isProjecting = false; // Prevents HUD/text from rendering when a scene is projected off-screen
 
@@ -779,6 +779,7 @@ void setup() {
   scenes[57] = new ParalyzedScene();
   scenes[58] = new KartRaceScene();
   scenes[59] = new ShaderTunnelScene();
+  scenes[60] = new CoastGlobeScene();
 
   // SceneSwitcher - must be created AFTER scenes[] is populated
   sceneSwitcher  = new SceneSwitcher(SCENE_ORDER);
@@ -1396,6 +1397,7 @@ final int[] SCENE_ORDER = {
   SCENE_SACRED_FRACTALS,
   SCENE_KART_RACE,
   SCENE_SHADER_TUNNEL,
+  SCENE_COAST_GLOBE,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
   // SCENE_THEY_DONT_KNOW,      // disabled, revisit later
   // SCENE_LIVE_CODE,           // disabled - live code console, revisit later

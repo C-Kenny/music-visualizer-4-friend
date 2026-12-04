@@ -55,3 +55,18 @@ Builds the "how the scenes work" website and PDFs from one set of pages:
 
 Output goes to `docs-site/` (git-ignored). See `documentation/math/README.md`
 for the page format and the checklist for adding a scene.
+
+### Coast data (`scripts/make_coast.py`)
+
+Builds or refreshes one coast file for the Coast Globe scene from real
+coastline data (Natural Earth 10m land, public domain, downloaded once into
+`scripts/.cache/`):
+
+```bash
+python3 scripts/make_coast.py --id japan_honshu --name "Japan - Honshu" \
+    --lat 36 --lon 138 --half 9 --globe-lat 20 --globe-lon 90
+```
+
+It writes `Music_Visualizer_CK/data/coasts/<id>.json`. If the file already
+exists only the outline is replaced, so hand-written colours, life amounts and
+biology notes are kept. The scene has two coast slots (`COAST_SLOTS`).
