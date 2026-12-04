@@ -65,3 +65,4 @@ static final int SCENE_SIM_CUBE            = 54;
 static final int SCENE_FABLE_MURMURATION   = 55;
 static final int SCENE_SPATIAL_ORBIT       = 56;
 static final int SCENE_PARALYZED           = 57;
+static final int SCENE_KART_RACE           = 58;
