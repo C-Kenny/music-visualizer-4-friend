@@ -66,6 +66,11 @@ touch "$DEVMODE"
 # lands at $RESULT instead of XDG. Mirrors run.sh's behavior.
 export MV_USER_DATA_DIR="$(cd "$BUILD_DIR" && pwd)"
 
+# Start child processes with plain fork() instead of the JDK's jspawnhelper.
+# The Processing 4.5.8 snap ships jspawnhelper without its execute bit, which
+# stops OpenGL starting at all (same fix as run.sh and show.sh).
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechanism=FORK"
+
 # ── Run ───────────────────────────────────────────────────────────────────────
 echo "${BOLD}Running smoke test across refactored structure…${RESET}"
 echo
