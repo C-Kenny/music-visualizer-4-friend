@@ -5,6 +5,10 @@ set -euo pipefail
 # Kill any lingering sketch processes so two visualizers don't fight over the
 # audio device / controller. Quiet - most runs have nothing to kill.
 pkill -f "Music_Visualizer_CK Music_Visualizer_CK" 2>/dev/null || true
+# Processing 4.5+ puts other flags between the sketch path and its name, so
+# the pattern above no longer matches the sketch's own java process. Without
+# this line the old sketch survives and two visualizers run at once.
+pkill -f "sketch-path=.*/\.build/Music_Visualizer_CK " 2>/dev/null || true
 pkill -f "Processing cli --sketch=.build/Music_Visualizer_CK" 2>/dev/null || true
 
 run_processing() {
@@ -94,6 +98,13 @@ if [[ "${1:-}" == "device" ]]; then
   shift
   echo "[run.sh] Starting in DEVICE audio mode (env MV_AUDIO_MODE=DEVICE)"
 fi
+
+# Start child processes with plain fork() instead of the JDK's jspawnhelper.
+# The Processing 4.5.8 snap (rev 45) ships jspawnhelper without its execute
+# bit, so every subprocess fails with "error=13, Permission denied" - which
+# kills OpenGL startup (JOGL test-runs a script to pick a temp dir), plus
+# ffmpeg (recording/stream) and MediaMTX. FORK works on every JDK version.
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechanism=FORK"
 
 # Run using processing cli
 run_processing --sketch="$BUILD_DIR" --force --run --vm-args="-Xmx1g" "$@"
