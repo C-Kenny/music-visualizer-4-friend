@@ -78,13 +78,23 @@ void loadSongToVisualize() {
     config.SONG_NAME = "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName();
     
     if (audio.audioInput == null) {
+      boolean haveSongToPlay = config.SONG_TO_VISUALIZE != null && config.SONG_TO_VISUALIZE.length() > 0;
+      if (!haveSongToPlay) {
+        // No capture line and nothing to play instead: stay in DEVICE mode.
+        // The instance we already have runs the idle pulse, and
+        // retryMissingCaptureDevice() keeps trying to open the input.
+        System.err.println("[Audio] Device init failed and no song is queued - running idle pulse until an input appears.");
+        config.SONG_PLAYING = true;
+        config.SONG_NAME = "No audio input - idle pulse";
+        return;
+      }
       System.err.println("[Audio] Device init failed - falling back to FILE mode so the show keeps running.");
+      audio.stop();
       config.AUDIO_INPUT_MODE = "FILE";
       audio = new Audio(this, config.SONG_TO_VISUALIZE, config.bandsPerOctave);
       config.SONG_PLAYING = (audio.player != null);
-      if (config.SONG_TO_VISUALIZE != null) {
-        config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
-      }
+      config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
+      if (audio.player == null) fallBackToLiveInputOrIdlePulse();
       return;
     }
     
@@ -120,12 +130,58 @@ void loadSongToVisualize() {
       dropPredictor.scan(config.SONG_TO_VISUALIZE);
     }
 
-    // Clean exit instead of letting downstream NPE-on-null-player freeze the
-    // window. Better the venue sees the terminal error than a black hung screen.
-    if (audio.player == null) {
-      System.err.println("[FATAL] Could not load any playable audio file. Exiting.");
-      exit();
+    // Nothing playable: keep the picture up on live input (or the idle
+    // pulse if there is no input either) rather than ending the show.
+    if (audio.player == null) fallBackToLiveInputOrIdlePulse();
+  }
+}
+
+// Last resort when no audio file can be played. Switches to live capture;
+// if no capture line opens either, the same Audio instance still drives the
+// scenes with its idle pulse. Only gives up if even that cannot be built.
+void fallBackToLiveInputOrIdlePulse() {
+  System.err.println("[Audio] No playable audio file - switching to live input so the show keeps running.");
+  if (audio != null) audio.stop();
+  config.AUDIO_INPUT_MODE = "DEVICE";
+  if (config.SELECTED_AUDIO_DEVICE_INDEX == 0) pickPreferredAudioDevice();
+  audio = new Audio(this, "", config.bandsPerOctave, true, config.SELECTED_AUDIO_DEVICE_INDEX);
+  config.SONG_PLAYING = true;
+  config.SONG_NAME = (audio.audioInput != null)
+    ? "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName()
+    : "No audio source - idle pulse";
+  if (audio.fft == null) {
+    System.err.println("[FATAL] Could not set up any audio source at all. Exiting.");
+    exit();
+  }
+}
+
+// DEVICE mode with no capture line open (device missing at launch, or it
+// failed to open): try again every CAPTURE_RETRY_INTERVAL_TICKS so plugging
+// the interface in mid-show brings the visuals back without operator action.
+final int CAPTURE_RETRY_INTERVAL_TICKS = 600;  // 10 s at the 60 Hz logic rate
+
+void retryMissingCaptureDevice() {
+  if (audio == null || !audio.isDeviceInput() || audio.audioInput != null) return;
+  if (config.logicalFrameCount % CAPTURE_RETRY_INTERVAL_TICKS != 0) return;
+  if (config.audioDeviceSelector == null) return;
+  try {
+    String wantedDevice = config.audioDeviceSelector.getSelectedDeviceName();
+    config.audioDeviceSelector.refresh();
+    int index = config.audioDeviceSelector.deviceNames.indexOf(wantedDevice);
+    if (index >= 0) {
+      config.audioDeviceSelector.selectDevice(index);
+      config.SELECTED_AUDIO_DEVICE_INDEX = index;
+    } else {
+      pickPreferredAudioDevice();
     }
+    audio.stop();
+    audio = new Audio(this, "", config.bandsPerOctave, true, config.SELECTED_AUDIO_DEVICE_INDEX);
+    if (audio.audioInput != null) {
+      config.SONG_NAME = "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName();
+      println("[Audio] capture device is back: " + config.SONG_NAME);
+    }
+  } catch (Throwable t) {
+    logSubsystemCrash("capture-retry", t);
   }
 }
 
@@ -1495,6 +1551,7 @@ void draw() {
     }
 
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_AUDIO);
+    retryMissingCaptureDevice();
     audio.forward();
     audio.detectBeat();
     analyzer.update(audio);
@@ -2024,6 +2081,7 @@ float drawAudioSourceBadge(float startY) {
   }
   String l2 = src;
   String l3 = audio.isDeviceInput() ? "'  source    +/-  gain" : "'  open source picker";
+  if (audio.idlePulseActive) l3 = "NO SIGNAL - idle pulse running  ( '  pick source )";
 
   // Volume icon row - toggle with 'V'. Folded into this badge rather than
   // living as its own box (file-mode only; device-mode has no player gain).

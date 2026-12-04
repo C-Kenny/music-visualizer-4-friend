@@ -100,6 +100,10 @@ class Config {
   String AUDIO_INPUT_MODE = "FILE";
   int SELECTED_AUDIO_DEVICE_INDEX = 0;
   AudioDeviceSelector audioDeviceSelector;
+  // DEVICE mode: when the live input goes dead silent (pulled cable, muted
+  // desk channel, capture device missing) feed scenes a gentle synthetic
+  // pulse instead of letting them freeze flat. See Audio.forward().
+  boolean IDLE_PULSE_ON_SIGNAL_LOSS = true;
 
   boolean LOGGING_ENABLED;
 
