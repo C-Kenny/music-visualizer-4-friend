@@ -103,3 +103,4 @@ Music_Visualizer_CK/session_state.txt.tmp
 # generated maths documentation site + PDFs (rebuild with scripts/gen_math_docs.py)
 docs-site/
 scripts/.cache/
+Music_Visualizer_CK/.vis_preview.png

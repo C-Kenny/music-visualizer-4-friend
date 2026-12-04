@@ -334,7 +334,7 @@ boolean isDevVerbose() {
 
 // Explicit opt-in for frame preview saves - separate from devmode so it never
 // runs unless you specifically need Claude to see the visuals.
-// Enable:  touch Music_Visualizer_CK/.devpreview
+// Enable:  touch Music_Visualizer_CK/.devpreview   (frames land in Music_Visualizer_CK/.vis_preview.png)
 // Disable: rm Music_Visualizer_CK/.devpreview
 boolean isDevPreview() {
   String[] candidates = {
@@ -349,7 +349,9 @@ boolean isDevPreview() {
 }
 
 void saveDevPreview() {
-  if (isDevPreview() && frameCount % 300 == 1) saveFrame("/tmp/vis_preview.png");
+  // Saved inside the sketch folder, not /tmp: the snap-packaged Processing gets a
+  // private /tmp that other programs (and Claude) cannot read.
+  if (isDevPreview() && frameCount % 300 == 1) saveFrame(sketchPath(".vis_preview.png"));
 }
 
 void setSongToVisualize() {
