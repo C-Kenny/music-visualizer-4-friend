@@ -27,6 +27,50 @@ a real gig and must be addressed before the first booking. Track separately.
 
 Remaining gating gap for actual gigs: live audio input (mixer line-in / loopback) - see `feature_audio_device_input` memory; deferred until DJ mixer hardware is on the dev rig.
 
+## Status as of 2026-07-31
+
+- ✅ #13a Drop prediction - `DropPredictor` pre-scans the whole track in a
+  background thread (bass-band FFT energy contrast against its own rolling
+  average, not raw waveform loudness) and produces ranked drop timestamps
+  before the song finishes loading. Feeds `AutoSwitcher`, `AudioAnalyser`,
+  `HourglassScene`, `ParalyzedScene` as before.
+- ⏳ #13b Global drop choreography - `DropChoreographer` exists (trigger/
+  timing/seek-resync logic, `z` toggle) and composites into the same buffer
+  `StrobeSafety` samples so any effect it draws is automatically capped by
+  the existing luma-jump/flash-rate safety limits. The first cut (a plain
+  white full-screen flash) was too jarring on every scene. Replaced with a
+  color-matched flash: `sampleDominantColor()` averages the scene buffer's
+  own pixels (subsampled, pre-flash) and punches up saturation/brightness
+  before compositing, so the pulse reads as an intensity hit of whatever's
+  already on screen instead of a white-out. Still disabled by default
+  (`enabled = false` in `DropChoreographer.pde`) pending visual approval -
+  remaining candidates if this doesn't land: radial shockwave ring (no
+  luminance spike at all), a brief PostFX burst (bloom/chromatic-aberration
+  intensity bump), or a kinetic punch (zoom/shake, no brightness change).
+
+## Status as of 2026-11-15 (pre-concert hardening)
+
+Operator instructions and the full failure / fallback table live in
+`documentation/show_day_runbook.md`.
+
+- ✅ Whole-frame crash containment - `RenderGuard` wraps `draw()` and
+  `keyPressed()`. Previously only `drawScene()` was guarded; an exception in
+  audio, input, post-FX, HUD or a scene's `onEnter()` still stopped the render
+  thread for good.
+- ✅ Process supervision - `./show.sh` runs an exported build (no debugger
+  attached, unlike `./run.sh`) and relaunches it on crash, hang or out of
+  memory. `FrameWatchdog` now exits for a restart after a 20 s freeze.
+- ✅ Session resume - `SessionState` restores scene, audio source, capture
+  device and song position after a supervised restart, with no startup dialog.
+- ✅ Audio signal-loss fallback - idle pulse on silent or missing live input,
+  capture device retried every 10 s, file <-> device fallback in both
+  directions. The sketch no longer exits when no audio can be loaded.
+- ✅ `./preflight.sh` - read-only venue checklist.
+- ⏳ Not yet verified on the real rig: the items above compile and the
+  restart loop is tested with a stand-in process, but a rehearsal run through
+  the runbook's "Before doors" list is still owed.
+- ⏳ No long soak test (several hours) has been run for memory growth.
+
 ---
 
 ## Critical - will ruin the set if missing

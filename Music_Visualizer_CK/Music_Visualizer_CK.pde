@@ -45,6 +45,7 @@ boolean isProjecting = false; // Prevents HUD/text from rendering when a scene i
 AudioAnalyser analyzer;
 SpatialAudio spatial;     // 8D-audio pan/orbit tracker - scenes read spatial.pan/azimuth
 DropPredictor dropPredictor;
+DropChoreographer dropChoreographer;  // global drop-flash, consumes dropPredictor's output
 PFont monoFont;
 PGraphics sceneBuffer;
 PostFXStack postFX;
@@ -268,6 +269,7 @@ void initializeGlobals() {
   config = new Config();
   config.VERBOSE_LOG = isDevVerbose();
   dropPredictor = new DropPredictor();
+  dropChoreographer = new DropChoreographer();
 
   ellipseMode(CENTER);
   blendMode(BLEND);
@@ -1142,6 +1144,7 @@ void handleKeyPressed() {
   if (key == 'l' || key == 'L') config.LOGGING_ENABLED = !config.LOGGING_ENABLED;
   if (key == 'm' || key == 'M') config.SHOW_METADATA = !config.SHOW_METADATA;
   if (key == 'V') config.SHOW_VOLUME_HUD = !config.SHOW_VOLUME_HUD;
+  if (key == 'z') { if (dropChoreographer != null) dropChoreographer.toggle(); }
   if (key == '`') config.SHOW_CODE = !config.SHOW_CODE;
   if (key == 'i' || key == 'I') config.SHOW_CONTROLLER_GUIDE = !config.SHOW_CONTROLLER_GUIDE;  // Toggle controller guide
   // G cycles PostFX stack (enable next effect); Shift+G disables all
@@ -1638,6 +1641,9 @@ void drawFrame() {
     audio.detectBeat();
     analyzer.update(audio);
     spatial.update(audio);
+    if (dropChoreographer != null && audio.player != null) {
+      dropChoreographer.update(audio.player.position());
+    }
     if (frameBudget != null) frameBudget.end();
 
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_INPUT);
@@ -1745,6 +1751,24 @@ void drawFrame() {
   }
   if (frameBudget != null) frameBudget.end();
   if (frameBudget != null) frameBudget.begin(FrameBudget.P_COMPOSE);
+
+  // Drop-flash: must composite into toDisplay itself (not the window canvas)
+  // BEFORE the blit below, so strobeSafety.maybeDampen() - which samples
+  // luma straight off toDisplay - can see and cap it like any other bright
+  // moment. Compositing after the blit would let it bypass the safety cap.
+  if (dropChoreographer != null && dropChoreographer.flashStrength > 0.01) {
+    toDisplay.beginDraw();
+    try {
+      dropChoreographer.drawFlash(toDisplay);
+    } catch (Throwable t) {
+      if (isThreadStopSignal(t)) throw (Error) t;
+      logSubsystemCrash("drop-flash", t);
+      dropChoreographer.flashStrength = 0;
+    } finally {
+      toDisplay.endDraw();   // never leave the display buffer mid-draw
+    }
+  }
+
   image(toDisplay, 0, 0, width, height);
 
   // Strobe safety cap - measures luma jumps + flash rate on the final

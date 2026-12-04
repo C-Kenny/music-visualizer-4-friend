@@ -117,6 +117,7 @@ generated from the same source (`HelpOverlay.pde`), so they can't drift apart.
 | `g` / `G` | cycle / clear post-FX |
 | `t` / `p` / `P` | toggle tunnel / plasma / polar-plasma background |
 | `h` / `H` | hand-drawn renderer cycle |
+| `z` | toggle drop flash (fires on predicted song drops) |
 
 **Info**
 
