@@ -150,6 +150,14 @@ export MV_SUPERVISED=1
 # dir (see run.sh). Plain fork() sidesteps it on every JDK version.
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=$LOG_DIR/hs_err_%p.log -Djdk.lang.Process.launchMechanism=FORK"
 
+# MV_JFR=1 ./show.sh  records a Java Flight Recorder profile of each launch into
+# .show/logs/ (light "default" settings, about 1% overhead, so it is safe during a
+# show). %t puts the start time in the name, so a relaunch never overwrites one.
+if [[ -n "${MV_JFR:-}" ]]; then
+  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -XX:StartFlightRecording=filename=$LOG_DIR/show-%t.jfr,settings=default,dumponexit=true"
+  say "Java Flight Recorder on: $LOG_DIR/show-<time>.jfr"
+fi
+
 SHOW_LOG="$LOG_DIR/show-$(date +%Y%m%d-%H%M%S).log"
 say "log: $SHOW_LOG"
 

@@ -106,5 +106,15 @@ fi
 # ffmpeg (recording/stream) and MediaMTX. FORK works on every JDK version.
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechanism=FORK"
 
+# MV_JFR=1 ./run.sh  records a Java Flight Recorder profile of this run (CPU hot
+# methods, garbage collection pauses, memory) into profiles/. Open the .jfr in JDK
+# Mission Control. Off by default. See documentation/performance_profiling.md.
+if [[ -n "${MV_JFR:-}" ]]; then
+  mkdir -p "$(pwd)/profiles"
+  JFR_FILE="$(pwd)/profiles/run-$(date +%Y%m%d-%H%M%S).jfr"
+  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -XX:StartFlightRecording=filename=$JFR_FILE,settings=profile,dumponexit=true"
+  echo "[run.sh] Java Flight Recorder on: $JFR_FILE (written when the sketch quits)"
+fi
+
 # Run using processing cli
 run_processing --sketch="$BUILD_DIR" --force --run --vm-args="-Xmx1g" "$@"

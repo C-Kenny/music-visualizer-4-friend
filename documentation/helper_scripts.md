@@ -70,3 +70,17 @@ python3 scripts/make_coast.py --id japan_honshu --name "Japan - Honshu" \
 It writes `Music_Visualizer_CK/data/coasts/<id>.json`. If the file already
 exists only the outline is replaced, so hand-written colours, life amounts and
 biology notes are kept. The scene has two coast slots (`COAST_SLOTS`).
+
+### Frame metrics report (`scripts/frame_report.py`)
+
+The sketch records how smoothly every scene ran (`FrameMetrics.pde`) into
+`metrics/` in its user data folder. This summarises a session: scenes ranked
+by 95th-percentile frame time, slow and hitch counts, each scene's heaviest
+part of the frame, and the slowest frames.
+
+```bash
+python3 scripts/frame_report.py            # newest session
+python3 scripts/frame_report.py --list     # every session found
+```
+
+Details in `documentation/performance_profiling.md`.

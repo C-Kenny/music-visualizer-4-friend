@@ -1809,7 +1809,7 @@ void drawFrame() {
         } else {
           if (frameBudget != null) frameBudget.begin(FrameBudget.P_SCENE);
           scenes[config.STATE].drawScene(sceneBuffer);
-          if (frameBudget != null) frameBudget.end();
+          if (frameBudget != null) { frameBudget.end(); frameBudget.markRendered(); }
         }
       } finally {
         try { sceneBuffer.popMatrix(); } catch (Throwable ignored) {}
