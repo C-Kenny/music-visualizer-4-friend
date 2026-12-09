@@ -1644,7 +1644,23 @@ void draw() {
   }
 }
 
+// Lock draw() to the display's refresh (vsync), so it runs once per screen
+// refresh (60, 144...) instead of up to 999 times a second redrawing a picture
+// nobody sees. Must run on the GL thread, so it happens on the first draw().
+boolean vsyncTried = false;
+void enableVsync() {
+  vsyncTried = true;
+  try {
+    PJOGL pgl = (PJOGL) ((PGraphicsOpenGL) g).pgl;
+    pgl.gl.setSwapInterval(1);
+    println("[VSYNC] on (swap interval " + pgl.gl.getSwapInterval() + ")");
+  } catch (Throwable t) {
+    println("[VSYNC] could not turn on, frames are paced by frameRate() only: " + t);
+  }
+}
+
 void drawFrame() {
+  if (!vsyncTried) enableVsync();
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
   if (!SMOKE_TEST_MODE && warmUpStep()) return;   // loading screen while heavy scenes prepare
@@ -1771,7 +1787,12 @@ void drawFrame() {
   } // End Fixed Timestep
 
   // 3. Render Active Scene to Buffer - once per display frame (after all logic ticks)
-  if (didRenderScene && config.STATE >= 0 && config.STATE < SCENE_COUNT) {
+  // Scenes render on the 60 Hz logic ticks, or on every screen refresh if they
+  // can animate by elapsed time (IScene.rendersEveryFrame). didRenderScene still
+  // means "a logic tick ran" for the beat-timed switch and crossfade below.
+  boolean renderEveryFrame = config.STATE >= 0 && config.STATE < SCENE_COUNT
+                             && scenes[config.STATE] != null && scenes[config.STATE].rendersEveryFrame();
+  if ((didRenderScene || renderEveryFrame) && config.STATE >= 0 && config.STATE < SCENE_COUNT) {
     int targetW = sceneBufferRenderWidth();
     int targetH = sceneBufferRenderHeight();
     if (sceneBuffer.width != targetW || sceneBuffer.height != targetH) {

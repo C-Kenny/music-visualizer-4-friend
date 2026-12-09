@@ -222,7 +222,7 @@ class Reef3DView {
     }
     float drift = reef.pDrift.value;
     float t = reef.time;
-    stickTiltEased = lerp(stickTiltEased, stickTilt, STICK_EASE);
+    stickTiltEased = lerp(stickTiltEased, stickTilt, reef.ease(STICK_EASE));
     float targetX, targetY, targetZ, targetLookX, targetLookY, targetLookZ;
     float centreX = reef.worldWidth * 0.5, centreZ = reef.WORLD_DEPTH * 0.5;
 

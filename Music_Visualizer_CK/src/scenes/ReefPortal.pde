@@ -206,6 +206,35 @@ class ReefPortal {
     }
   }
 
+  // Startup warm-up: draw both tunnels (neon and original) inside and in the exit
+  // fade once, so their shaders and pictures exist before the first live trip
+  // (otherwise the first trip of a show stalls for ~80 ms). Leaves no trip behind.
+  void warmUp(PGraphics pg) {
+    if (!loadTunnels()) return;
+    int tripsBefore = tripCount;
+    for (int trip = 0; trip < 2; trip++) {
+      tripCount = trip;                          // even = neon, odd = original (see useNeon)
+      // The full-screen neon canvas changes its size step as frame times move;
+      // draw once at every step so no step's picture is first made mid-trip.
+      int pinnedBefore = neonCanvas.pinnedStep;
+      for (int step = 0; step < neonCanvas.RESOLUTION_STEPS.length; step++) {
+        neonCanvas.pinnedStep = step;
+        pg.beginDraw();
+        drawInside(pg);
+        pg.endDraw();
+      }
+      neonCanvas.pinnedStep = pinnedBefore;
+      phase = PHASE_EXIT;
+      phaseTime = 0;
+      pg.beginDraw();
+      drawExitFade(pg);
+      pg.endDraw();
+    }
+    tripCount = tripsBefore;
+    phase = PHASE_NONE;
+    phaseTime = 0;
+  }
+
   void paintNeon(PGraphics target, ShaderCanvas canvas) {
     neonShader.set("u_travel", neonTravel);
     neonShader.set("p_twist", NEON_TWIST);

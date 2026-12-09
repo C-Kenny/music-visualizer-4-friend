@@ -64,6 +64,15 @@ interface IScene {
    */
   default void warmUp(PGraphics pg) {}
 
+  /**
+   * True if this scene draws a new picture on every screen refresh (144 Hz on a
+   * 144 Hz display) instead of only on the 60 Hz logic ticks. Only say yes if
+   * every animation in drawScene() moves by elapsed time, not by a fixed amount
+   * per call (lerp(x, y, 0.1) per frame runs 2.4x faster at 144 Hz), and beats
+   * are acted on once per beat (see UnderwaterReefScene.beatThisTick()).
+   */
+  default boolean rendersEveryFrame() { return false; }
+
   /** True if warmUp() does real work, so startup shows a loading screen for it. */
   default boolean needsWarmUp() { return false; }
 

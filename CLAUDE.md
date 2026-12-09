@@ -108,6 +108,7 @@ Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, compos
 - **Render scaling:** Use `RENDER_SCALE` (e.g. 4×) for per-pixel Java loops - render at reduced resolution, scale up.
 - FFT computed once in `draw()` before scene switch - never call `audio.forward()` inside scene.
 - **Profiling:** F8 = live per-phase HUD; `FrameMetrics` records every session to `metrics/` (read with `python3 scripts/frame_report.py`); `MV_JFR=1 ./run.sh` for Java Flight Recorder. See `documentation/performance_profiling.md`.
+- **High refresh (144 Hz):** vsync paces `draw()` to the display. Scenes render on 60 Hz logic ticks unless `rendersEveryFrame()` returns true; only opt in once every animation moves by elapsed time (see `ease()`/`fade()`/`beatThisTick()` in `UnderwaterReefScene`).
 - **Heavy first frames:** implement `needsWarmUp()`/`warmUp(pg)` so the work happens behind the startup loading screen, not on a live switch.
 
 ## Library Dependencies

@@ -337,7 +337,7 @@ class UnderwaterReefScene implements IScene {
   float kelpLeanTarget = 0, kelpLeanNow = 0, starTurnTarget = 0, starTurn = 0;
   float[] recentBeatTimes = { -100, -100, -100, -100, -100, -100, -100, -100 };   // newest first
   float[] recentBeatPush = new float[8];
-  int lastMs = -1;
+  long lastNs = -1;
 
   // Drops.
   float dropBuild = 0, dropAfterglow = 0, dropKick = 0;
@@ -386,7 +386,7 @@ class UnderwaterReefScene implements IScene {
     sprites.lit = true;
     if (view3D == null) view3D = new Reef3DView(this);
     view3D.portal.sceneEntered();
-    lastMs = -1;
+    lastNs = -1;
     loadWaterShaders();
   }
 
@@ -420,6 +420,7 @@ class UnderwaterReefScene implements IScene {
       drawScene(pg);
       pg.endDraw();
     }
+    if (view3D != null) view3D.portal.warmUp(pg);
     onExit();
   }
 
@@ -531,24 +532,50 @@ class UnderwaterReefScene implements IScene {
 
   // ---- the frame -------------------------------------------------------------------
 
+  // The reef draws on every screen refresh (144 Hz on a 144 Hz display), so
+  // everything moves by elapsed time. The tuning numbers below were written as
+  // "per frame at 60 fps"; these convert them for a frame of any length:
+  //   ease:  lerp(x, target, k) per 60 fps frame  ->  1 - (1 - k)^(seconds * 60)
+  //   fade:  x *= f per 60 fps frame              ->  f^(seconds * 60)
+  final float TUNED_AT_FPS = 60;
+  float frameSeconds = 0;
+  float ease(float perFrameAt60) { return 1 - pow(1 - perFrameAt60, frameSeconds * TUNED_AT_FPS); }
+  float fade(float perFrameAt60) { return pow(perFrameAt60, frameSeconds * TUNED_AT_FPS); }
+
+  // A beat stays "on" for a whole 60 Hz logic tick, which can span two or three
+  // of our frames: act on it once.
+  int lastBeatTick = -1;
+  boolean beatThisTick() {
+    if (!analyzer.isBeat || config.logicalFrameCount == lastBeatTick) return false;
+    lastBeatTick = config.logicalFrameCount;
+    return true;
+  }
+  boolean beatNow = false;
+
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
-    int now = millis();
-    float dt = lastMs < 0 ? 0 : min((now - lastMs) / 1000.0, MAX_FRAME_SECONDS);
-    lastMs = now;
+    // nanoTime, not millis(): at 144 Hz a frame is 6.9 ms, and whole milliseconds
+    // would flip between 6 and 7, making every movement stutter by +-14%.
+    long now = System.nanoTime();
+    float dt = lastNs < 0 ? 0 : min((now - lastNs) / 1e9f, MAX_FRAME_SECONDS);
+    lastNs = now;
     time += dt;
-    smoothBass = lerp(smoothBass, analyzer.bass, BASS_SMOOTHING);
-    smoothMid  = lerp(smoothMid,  analyzer.mid,  MID_SMOOTHING);
-    smoothHigh = lerp(smoothHigh, analyzer.high, HIGH_SMOOTHING);
-    beatKick *= BEAT_FADE_PER_FRAME;
-    if (analyzer.isBeat) beatKick = 1.0;
+    frameSeconds = dt;
+    beatNow = beatThisTick();
+    smoothBass = lerp(smoothBass, analyzer.bass, ease(BASS_SMOOTHING));
+    smoothMid  = lerp(smoothMid,  analyzer.mid,  ease(MID_SMOOTHING));
+    smoothHigh = lerp(smoothHigh, analyzer.high, ease(HIGH_SMOOTHING));
+    beatKick *= fade(BEAT_FADE_PER_FRAME);
+    if (beatNow) beatKick = 1.0;
     startle = max(0, startle - dt * STARTLE_FADE_PER_SECOND);
-    if (analyzer.isBeat) conductBeat();
+    if (beatNow) conductBeat();
     updateDrops(dt);
-    dropKick *= DROP_KICK_FADE_PER_FRAME;
+    dropKick *= fade(DROP_KICK_FADE_PER_FRAME);
     kelpPhase += dt * PHASE_PER_SECOND * (0.8 + 0.8 * smoothMid + BEAT_KELP_WHIP * beatKick + DROP_KELP_WHIP * dropKick);
 
-    kelpLeanNow = lerp(kelpLeanNow, kelpLeanTarget, KELP_LEAN_EASE);
-    starTurn = lerp(starTurn, starTurnTarget, STAR_STEP_EASE);
+    kelpLeanNow = lerp(kelpLeanNow, kelpLeanTarget, ease(KELP_LEAN_EASE));
+    starTurn = lerp(starTurn, starTurnTarget, ease(STAR_STEP_EASE));
     sprites.beat = beatKick;
     sprites.kelpLeanAmount = kelpLeanNow * pSway.value;
     sprites.bladeFlutter = 1.0 + BLADE_FLUTTER_PER_HIGH * smoothHigh;
@@ -840,8 +867,8 @@ class UnderwaterReefScene implements IScene {
       lureStarted = true;
       pickLureTarget(false);
     }
-    lureGlow *= LURE_GLOW_FADE;
-    if (analyzer.isBeat) {
+    lureGlow *= fade(LURE_GLOW_FADE);
+    if (beatNow) {
       float gap = time - lastBeatTime;
       if (gap > MIN_BEAT_GAP && gap < MAX_BEAT_GAP) beatInterval = lerp(beatInterval, gap, BEAT_INTERVAL_EASE);
       lastBeatTime = time;
@@ -1027,7 +1054,7 @@ class UnderwaterReefScene implements IScene {
 
       float level = sqrt(f.vx * f.vx + f.vz * f.vz);   // speed along the level, so turning toward the viewer does not tip the fish
       float wantedPitch = constrain(atan2(f.vy, level + 0.01), -MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
-      f.pitch = lerp(f.pitch, wantedPitch, PITCH_EASE);
+      f.pitch = lerp(f.pitch, wantedPitch, ease(PITCH_EASE));
       f.phase += dt * (TAIL_BEATS_BASE + limited * TAIL_BEATS_PER_SPEED);
     }
   }
