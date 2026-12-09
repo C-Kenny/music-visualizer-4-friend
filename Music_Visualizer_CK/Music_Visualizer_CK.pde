@@ -650,7 +650,8 @@ void settings() {
   int fallbackW = 1920, fallbackH = 1080;
   int w = (displayWidth  > 0) ? displayWidth  : fallbackW;
   int h = (displayHeight > 0) ? displayHeight : fallbackH;
-  size(w, h - 80, P3D);
+  int[] windowSize = chooseWindowSize(w, h);   // --resolution=WxH or .resolution; see RenderResolution.pde
+  size(windowSize[0], windowSize[1], P3D);
   boolean useFancy = false;
   if (args != null) {
     for (String arg : args) {
