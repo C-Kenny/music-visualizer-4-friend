@@ -58,6 +58,16 @@ interface IScene {
   default boolean claimsKey(char k) { return false; }
 
   /**
+   * Called once while the app starts up. Scenes whose first frame is slow (building
+   * big 3D shapes, compiling shaders) do that work here, drawing into pg, so that
+   * switching to them later in a show doesn't freeze the picture. Default: nothing.
+   */
+  default void warmUp(PGraphics pg) {}
+
+  /** True if warmUp() does real work, so startup shows a loading screen for it. */
+  default boolean needsWarmUp() { return false; }
+
+  /**
    * Optional: live-tweakable knobs this scene exposes (see SceneParam).
    * Returned objects are the source of truth - the scene reads param.value in
    * drawScene(). Controller, keyboard, and the web UI all drive these same

@@ -102,6 +102,13 @@ class ReefCritter {
 class ReefJelly {
   float xFraction, zFraction, homeY, y, size, phase, driftSpeed;
   float lift, liftSpeed;   // the push upward from each pulse on the beat (a spring pulls it back)
+  // Each jelly's own character, so they never move in step:
+  float pulseRate;         // its resting pulse speed
+  float thrust;            // how hard it pushes on a beat
+  float homeZ, roamRate, roamSeed;   // it wanders toward and away from the viewer at its own pace
+  float pulseIn = -1;      // seconds until it answers the last beat (-1 = nothing pending)
+  float kick = 0;          // a burst of faster pulsing after it answers, fading
+  float squeeze = 0;       // its bell's squeeze, eased toward the kick (no snapping)
 }
 
 class UnderwaterReefScene implements IScene {
@@ -113,6 +120,7 @@ class UnderwaterReefScene implements IScene {
   // the orbit and snorkel views (Reef3DView) show it for real.
   final float WORLD_HEIGHT = 1000;
   final float WORLD_DEPTH = 1400;
+  final float WORLD_WIDTH_3D = WORLD_HEIGHT * 16.0 / 9.0;   // the 3D views' fixed world width (a 16:9 screen's)
   final float DEPTH_EDGE_MARGIN = 120;             // like EDGE_MARGIN, front and back
   final float WANDER_DEPTH_STRENGTH = 16;          // wander nudges toward and away from the viewer
   final float BEAT_TURN_RISE = 0.3;                // how much a beat turn tilts up or down
@@ -191,6 +199,16 @@ class UnderwaterReefScene implements IScene {
   final float DANCE_FADE_PER_SECOND = 4.0;         // roll and burst die away in about a quarter second
   // Jellyfish: each pulse on the beat (big ones every second beat) lifts them; a spring settles them back.
   final float JELLY_THRUST = 140, JELLY_SPRING = 6, JELLY_DAMPING = 3;
+  final float JELLY_THRUST_SPREAD = 0.4;           // each jelly pushes 60%..140% as hard
+  final float JELLY_PULSE_SPREAD = 0.25;           // and pulses 75%..125% as fast
+  final float JELLY_ANSWER_CHANCE = 0.75;          // share of beats a jelly answers at all
+  final float JELLY_ANSWER_DELAY = 0.35;           // seconds: answers come up to this late
+  final float JELLY_KICK_FADE = 3.0;               // per second
+  final float JELLY_SQUEEZE_EASE = 10.0;           // per second
+  final float JELLY_LEFTWARD_SHARE = 0.4;          // this share of jellies drift the other way
+  final float JELLY_DEPTH_ROAM = 0.12;             // share of the depth they wander toward / away
+  final float JELLY_DEPTH_ROAM_RATE = 0.05;        // radians per second (each jelly 50%..150% of this)
+  final int   BEATS_REMEMBERED = 8;                // the 3D plants feel this many recent beats (reef_world_vert.glsl)
   final float BIG_JELLY_SIZE = 140;
   // Kelp rocks one way on a beat and back the other on the next.
   final float KELP_BEAT_LEAN = 0.10, KELP_BASS_LEAN = 0.12;   // share of plant height at the top
@@ -317,6 +335,8 @@ class UnderwaterReefScene implements IScene {
   float time = 0, kelpPhase = 0, smoothBass = 0, smoothMid = 0, smoothHigh = 0, beatKick = 0, startle = 0;
   int beatCount = 0;
   float kelpLeanTarget = 0, kelpLeanNow = 0, starTurnTarget = 0, starTurn = 0;
+  float[] recentBeatTimes = { -100, -100, -100, -100, -100, -100, -100, -100 };   // newest first
+  float[] recentBeatPush = new float[8];
   int lastMs = -1;
 
   // Drops.
@@ -365,6 +385,7 @@ class UnderwaterReefScene implements IScene {
     lureLook = new FishLook(0.20, 0.50, 0.60, 0.26, 0.22, 0xFFE8D060, 0xFFFFF4C0, 0xFFD03030);
     sprites.lit = true;
     if (view3D == null) view3D = new Reef3DView(this);
+    view3D.portal.sceneEntered();
     lastMs = -1;
     loadWaterShaders();
   }
@@ -386,6 +407,22 @@ class UnderwaterReefScene implements IScene {
   void setShaderColour(PShader s, String name, int colour) {
     s.set(name, red(colour) / 255.0, green(colour) / 255.0, blue(colour) / 255.0);
   }
+  // Build the 3D reef, upload it to the graphics card and compile every shader now
+  // (about half a second per reef), instead of on the first frame of a live switch.
+  final int WARM_UP_FRAMES = 2;
+
+  boolean needsWarmUp() { return true; }
+
+  void warmUp(PGraphics pg) {
+    onEnter();
+    for (int i = 0; i < WARM_UP_FRAMES; i++) {
+      pg.beginDraw();
+      drawScene(pg);
+      pg.endDraw();
+    }
+    onExit();
+  }
+
   void onExit() {
     holdingForward = holdingBack = holdingLeft = holdingRight = false;
     dragging = false;
@@ -416,8 +453,13 @@ class UnderwaterReefScene implements IScene {
   void addJelly(float xFraction, float y, float size) {
     ReefJelly j = new ReefJelly();
     j.xFraction = xFraction; j.homeY = y; j.y = y; j.size = size; j.phase = random(TWO_PI);
-    j.driftSpeed = random(JELLY_DRIFT_MIN, JELLY_DRIFT_MAX);
+    j.driftSpeed = random(JELLY_DRIFT_MIN, JELLY_DRIFT_MAX) * (random(1) < JELLY_LEFTWARD_SHARE ? -1 : 1);
     j.zFraction = 0.15 + 0.7 * hashFraction(j.phase * 53.1);
+    j.homeZ = j.zFraction;
+    j.pulseRate = JELLY_PULSE_RATE * random(1 - JELLY_PULSE_SPREAD, 1 + JELLY_PULSE_SPREAD);
+    j.thrust = JELLY_THRUST * random(1 - JELLY_THRUST_SPREAD, 1 + JELLY_THRUST_SPREAD);
+    j.roamRate = JELLY_DEPTH_ROAM_RATE * random(0.5, 1.5);
+    j.roamSeed = random(TWO_PI);
     jellies.add(j);
   }
 
@@ -511,8 +553,12 @@ class UnderwaterReefScene implements IScene {
     sprites.kelpLeanAmount = kelpLeanNow * pSway.value;
     sprites.bladeFlutter = 1.0 + BLADE_FLUTTER_PER_HIGH * smoothHigh;
 
+    // The side view stretches the world to the screen's shape. The 3D views use one
+    // fixed shape instead: the reef's layout is grown from the world's width, so if
+    // it followed the screen, every window resize (startup, F11) would grow and
+    // upload a whole new reef (about half a second each) and change how it looks.
     float scaleToScreen = pg.height / WORLD_HEIGHT;
-    worldWidth = pg.width / scaleToScreen;
+    worldWidth = (view == VIEW_SIDE) ? pg.width / scaleToScreen : WORLD_WIDTH_3D;
     if (!spawned) spawnFish();
 
     updateFish(dt);
@@ -668,13 +714,17 @@ class UnderwaterReefScene implements IScene {
     for (ReefFish f : fish) dance(f, evenBeat);
     for (ReefJelly j : jellies) {
       boolean big = j.size >= BIG_JELLY_SIZE;
-      if (!big || evenBeat) {
-        j.liftSpeed -= JELLY_THRUST;
-        j.phase = HALF_PI - 0.3;                     // snap the bell into a squeeze, in time
-      }
+      if ((!big || evenBeat) && random(1) < JELLY_ANSWER_CHANCE) j.pulseIn = random(JELLY_ANSWER_DELAY);
     }
     float rock = (evenBeat ? 1 : -1) * (KELP_BEAT_LEAN + KELP_BASS_LEAN * smoothBass);
     kelpLeanTarget = rock;
+    // Remember this beat for the 3D plants, newest first.
+    for (int i = BEATS_REMEMBERED - 1; i > 0; i--) {
+      recentBeatTimes[i] = recentBeatTimes[i - 1];
+      recentBeatPush[i] = recentBeatPush[i - 1];
+    }
+    recentBeatTimes[0] = time;
+    recentBeatPush[0] = rock;
     starTurnTarget += STAR_STEP;
     danceSchools();
   }
@@ -752,7 +802,7 @@ class UnderwaterReefScene implements IScene {
       f.vy += random(-1, 1) * DROP_SCATTER_SPEED * 0.5;
       f.vz += random(-1, 1) * DROP_SCATTER_SPEED;
     }
-    for (ReefJelly j : jellies) j.phase += PI;
+    for (ReefJelly j : jellies) j.pulseIn = random(JELLY_ANSWER_DELAY);   // every jelly answers a drop, each in its own time
   }
 
   float bezierPoint(float a, float b, float c, float d, float t) {
@@ -993,9 +1043,17 @@ class UnderwaterReefScene implements IScene {
 
   void updateJellies(float dt) {
     for (ReefJelly j : jellies) {
-      j.phase += dt * (JELLY_PULSE_RATE + BEAT_JELLY_RATE * beatKick);
+      if (j.pulseIn >= 0) {
+        j.pulseIn -= dt;
+        if (j.pulseIn < 0) { j.liftSpeed -= j.thrust; j.kick = 1; }
+      }
+      j.kick *= exp(-dt * JELLY_KICK_FADE);
+      j.squeeze = lerp(j.squeeze, j.kick, 1 - exp(-dt * JELLY_SQUEEZE_EASE));
+      j.phase += dt * (j.pulseRate + BEAT_JELLY_RATE * j.squeeze);
       j.xFraction += dt * j.driftSpeed;
       if (j.xFraction > 1.0 + JELLY_WRAP_MARGIN) j.xFraction = -JELLY_WRAP_MARGIN;
+      if (j.xFraction < -JELLY_WRAP_MARGIN) j.xFraction = 1.0 + JELLY_WRAP_MARGIN;
+      j.zFraction = constrain(j.homeZ + JELLY_DEPTH_ROAM * sin(time * j.roamRate + j.roamSeed), 0.05, 0.95);
       float pulse = 0.5 + 0.5 * sin(j.phase);
       // Spring: pulled back toward no lift, slowed by damping, so each beat's push rises then settles.
       j.liftSpeed += (-JELLY_SPRING * j.lift - JELLY_DAMPING * j.liftSpeed) * dt;
@@ -1115,7 +1173,7 @@ class UnderwaterReefScene implements IScene {
     for (ReefJelly j : jellies) {
       pg.pushMatrix();
       pg.translate(j.xFraction * worldWidth, j.y);
-      sprites.jellyfish(pg, j.size, j.phase, beatKick, jellyBell, jellyGlow, 8);
+      sprites.jellyfish(pg, j.size, j.phase, j.squeeze, jellyBell, jellyGlow, 8);
       pg.popMatrix();
     }
     java.util.Collections.sort(drawOrder, farToNear);   // far fish first, so near ones pass in front

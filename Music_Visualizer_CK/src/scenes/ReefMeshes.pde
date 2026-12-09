@@ -44,6 +44,9 @@ class MeshVertex {
 class MeshBuilder {
   PShape shape;
   int corners = 0;
+  // A number 0..1 unique to the thing being built (one kelp, one urchin...). Every corner
+  // carries it, so the shader can give each thing its own beat timing, direction and strength.
+  float identity = 0;
 
   MeshBuilder(PGraphics pg) {
     shape = pg.createShape();
@@ -55,6 +58,7 @@ class MeshBuilder {
     shape.fill(v.colour);
     shape.normal(v.nx, v.ny, v.nz);
     shape.attrib("motion", v.bend, v.wave, v.height, v.push);
+    shape.attrib("identity", identity);
     shape.vertex(v.x, v.y, v.z);
     corners++;
   }
@@ -116,10 +120,20 @@ class ReefMeshes {
     this.sp = reef.sprites;
   }
 
+  // Golden-ratio steps spread consecutive things evenly over 0..1, so neighbours differ.
+  final float IDENTITY_STEP = 0.6180339;
+  int thingsBuilt = 0;
+
+  void nextThing(MeshBuilder a, MeshBuilder b) {
+    thingsBuilt++;
+    a.identity = b.identity = (thingsBuilt * IDENTITY_STEP) % 1.0;
+  }
+
   void build(PGraphics pg) {
     int started = millis();
     MeshBuilder s = new MeshBuilder(pg);
     MeshBuilder w = new MeshBuilder(pg);
+    thingsBuilt = 0;
 
     seabed(s);
     // The hand-placed cast in the fish's box.
@@ -127,21 +141,25 @@ class ReefMeshes {
       float x = reef.rockFractions[i] * reef.worldWidth;
       float z = reef.hashFraction(i * 3.1 + 0.5) * reef.WORLD_DEPTH;
       float size = (70 + 50 * sin(i * 2.7 + 1)) * view.BOULDER_SCALE;
+      nextThing(s, w);
       boulder(s, x, view.groundAt(x, z) + size * 0.15, z, size, i * 1.7, reef.rockColour, 0, 1);
     }
     for (ReefCritter r : reef.critters) {
+      nextThing(s, w);
       critter(s, w, r.kind, r.xFraction * reef.worldWidth, r.zFraction * reef.WORLD_DEPTH, r.size, r.seed,
               r.colourA, r.colourB, r.colourC);
     }
     for (ReefPlant p : reef.plants) {
       float x = p.xFraction * reef.worldWidth, z = p.depth * reef.WORLD_DEPTH;
       float size = p.height * view.KELP_SCALE_3D;
+      nextThing(s, w);
       if (p.isStrap) strapKelp(w, x, view.groundAt(x, z) + 6, z, size * reef.STRAP_KELP_HEIGHT_SHARE, p.phaseOffset, reef.kelpStalk, reef.kelpLeaf);
       else           kelp(w, x, view.groundAt(x, z) + 8, z, size, p.phaseOffset, reef.kelpStalk, reef.kelpLeaf);
     }
     // Everything ReefGenerator grew.
     for (ReefProp p : view.props) {
       float ground = view.groundAt(p.x, p.z);
+      nextThing(s, w);
       switch (p.kind) {
         case PROP_KELP:    kelp(w, p.x, ground + 8, p.z, p.size, p.seed, p.colourA, p.colourB); break;
         case PROP_STRAP:   strapKelp(w, p.x, ground + 4, p.z, p.size, p.seed, p.colourA, p.colourB); break;

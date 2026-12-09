@@ -640,6 +640,84 @@ String getSongNameFromFilePath(String song_path, String osType) {
   return config.SONG_NAME;
 }
 
+// Scenes with a slow first frame (the 3D reefs) do that work in the first few
+// frames after the window opens, one scene per frame, behind a loading screen,
+// so switching to them mid-show is instant and startup is never a long black
+// window. A scene that fails here just warms up the normal way, on first use.
+int warmUpNextScene = 0;          // next scene index to look at
+int warmUpPending = -1;           // the scene the loading screen is showing; warmed next frame
+boolean warmUpDone = false;
+int warmUpStarted = -1;
+
+int warmUpTotal() {
+  int n = 0;
+  for (IScene sc : scenes) if (sc != null && sc.needsWarmUp()) n++;
+  return n;
+}
+
+int findNextWarmUp() {
+  while (warmUpNextScene < scenes.length) {
+    int i = warmUpNextScene++;
+    if (scenes[i] != null && scenes[i].needsWarmUp()) return i;
+  }
+  return -1;
+}
+
+// One step per frame. Returns true while still loading (draw() shows nothing else).
+boolean warmUpStep() {
+  if (warmUpDone) return false;
+  if (warmUpStarted < 0) warmUpStarted = millis();
+  int doneSoFar = 0;
+  if (warmUpPending >= 0) {
+    IScene sc = scenes[warmUpPending];
+    int sceneStarted = millis();
+    try {
+      sc.warmUp(sceneBuffer);
+    } catch (Throwable t) {
+      if (isThreadStopSignal(t)) throw (Error) t;
+      println("[WARMUP] " + sc.getClass().getSimpleName() + " failed, it will load on first use: " + t);
+    }
+    println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
+  }
+  warmUpPending = findNextWarmUp();
+  if (warmUpPending < 0) {
+    warmUpDone = true;
+    sceneBuffer.beginDraw();
+    sceneBuffer.background(0);
+    sceneBuffer.endDraw();
+    // Warming up enters and leaves a scene; if that was the one on screen, enter it again.
+    if (config.STATE >= 0 && config.STATE < SCENE_COUNT && scenes[config.STATE] != null
+        && scenes[config.STATE].needsWarmUp()) {
+      scenes[config.STATE].onEnter();
+    }
+    println("[WARMUP] done in " + (millis() - warmUpStarted) + " ms");
+    return false;
+  }
+  int total = warmUpTotal(), index = 0;
+  for (int i = 0; i < warmUpPending; i++) if (scenes[i] != null && scenes[i].needsWarmUp()) index++;
+  drawLoadingScreen(scenes[warmUpPending].getClass().getSimpleName(), index, total);
+  return true;
+}
+
+// Plain loading card: what is being prepared, and a progress bar.
+void drawLoadingScreen(String what, int done, int total) {
+  final float BAR_WIDTH_SHARE = 0.3, BAR_HEIGHT = 6;
+  background(0);
+  blendMode(BLEND);
+  if (monoFont != null) textFont(monoFont);
+  textAlign(CENTER, CENTER);
+  fill(170, 220, 210);
+  textSize(18);
+  text("preparing " + what.replace("Scene", "") + "  (" + (done + 1) + "/" + total + ")", width / 2, height / 2 - 24);
+  float barWidth = width * BAR_WIDTH_SHARE;
+  noStroke();
+  fill(40, 60, 60);
+  rect(width / 2 - barWidth / 2, height / 2, barWidth, BAR_HEIGHT);
+  fill(120, 230, 210);
+  rect(width / 2 - barWidth / 2, height / 2, barWidth * done / max(1, total), BAR_HEIGHT);
+  textAlign(LEFT, BASELINE);
+}
+
 void settings() {
   // Some sandboxed environments (e.g. Flatpak-packaged Processing blocking the
   // AWT/X11 portal call) can't query the display at settings()-time and report
@@ -1569,6 +1647,7 @@ void draw() {
 void drawFrame() {
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
+  if (!SMOKE_TEST_MODE && warmUpStep()) return;   // loading screen while heavy scenes prepare
   // ── Smoke test fast-path ─────────────────────────────────────────────────
   if (SMOKE_TEST_MODE) {
     // Keep audio ticking so FFT data is valid (scenes read it in drawScene)

@@ -406,11 +406,19 @@ class Reef3DView {
     worldShader.set("u_ambient", sp.AMBIENT);
     worldShader.set("u_diffuse", sp.DIFFUSE);
     worldShader.set("u_glintSharpness", sp.GLINT_SHARPNESS);
-    float sway = (reef.KELP_SWAY_BASE + reef.KELP_SWAY_PER_MID * reef.smoothMid + reef.BEAT_SWAY_BOOST * reef.beatKick) * reef.pSway.value;
+    // No instant beat boost here: it made every plant jump at once. The beat reaches
+    // the plants through the per-plant pushes below instead.
+    float sway = (reef.KELP_SWAY_BASE + reef.KELP_SWAY_PER_MID * reef.smoothMid) * reef.pSway.value;
     worldShader.set("u_kelpPhase", reef.kelpPhase);
     worldShader.set("u_sway", sway);
-    worldShader.set("u_kelpLean", reef.kelpLeanNow * reef.pSway.value);
-    worldShader.set("u_beat", reef.beatKick);
+    float[] ages = new float[reef.BEATS_REMEMBERED], pushes = new float[reef.BEATS_REMEMBERED];
+    for (int i = 0; i < reef.BEATS_REMEMBERED; i++) {
+      ages[i] = reef.time - reef.recentBeatTimes[i];
+      pushes[i] = reef.recentBeatPush[i] * reef.pSway.value;
+    }
+    worldShader.set("u_beatAges", ages, 1);
+    worldShader.set("u_beatPush", pushes, 1);
+    worldShader.set("u_beat", reef.beatKick);       // caustic flash only (reef_world_frag.glsl)
   }
 
   // The fast reef: two big shapes for everything that grows, one shape per fish.
@@ -969,7 +977,7 @@ class Reef3DView {
       lightAndFog(x, j.y, z);
       pg.pushMatrix();
       pg.translate(x, j.y, z);
-      reef.sprites.jellyfish3D(pg, j.size, j.phase, reef.beatKick, reef.jellyBell, reef.jellyGlow, JELLY_TENTACLES_3D);
+      reef.sprites.jellyfish3D(pg, j.size, j.phase, j.squeeze, reef.jellyBell, reef.jellyGlow, JELLY_TENTACLES_3D);
       pg.popMatrix();
     }
     reef.sprites.fogAmount = 0;
@@ -1066,7 +1074,6 @@ class Reef3DView {
       surfaceShader.set("u_lightColour", ((light >> 16) & 0xFF) / 255.0, ((light >> 8) & 0xFF) / 255.0, (light & 0xFF) / 255.0);
       surfaceShader.set("u_time", reef.time);
       surfaceShader.set("u_fogDistance", FOG_DISTANCE);
-      surfaceShader.set("u_fogMax", FOG_MAX);
       surfaceShader.set("u_fogCurve", FOG_CURVE);
       surfaceShader.set("u_fogShare", SURFACE_FOG_SHARE);
     } catch (RuntimeException e) {

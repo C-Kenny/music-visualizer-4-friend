@@ -27,7 +27,6 @@ uniform vec3  u_waterTop;
 uniform vec3  u_lightColour;
 uniform float u_time;
 uniform float u_fogDistance;
-uniform float u_fogMax;
 uniform float u_fogCurve;
 uniform float u_fogShare;      // the surface stays visible further than the reef: only this much of the fog
 

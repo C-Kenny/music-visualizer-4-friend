@@ -57,6 +57,7 @@ class ReefPortal {
   final float TRIP_DROP_REARM = 0.1;
   final float TRIP_IDLE_SECONDS = 60;           // with no drops, go anyway this often
   final float FIRST_TRIP_SECONDS = 20;          // the first trip comes this soon after the scene starts
+  final float SETTLE_SECONDS = 10;              // no automatic trip this soon after the scene starts: show the reef first
 
   // The tunnels.
   final float NEON_SPEED = 0.35, NEON_BASS_BOOST = 0.9, NEON_INSIDE_BOOST = 2.2;
@@ -94,6 +95,17 @@ class ReefPortal {
   void requestTrip() { tripRequested = true; }
   void cancel() { if (phase != PHASE_NONE) endTrip(); }
 
+  // The scene has just come on screen: drop any trip in progress (for example one
+  // a drop started during the startup warm-up) and start the trip timers afresh.
+  float enteredAt = 0;
+  void sceneEntered() {
+    phase = PHASE_NONE;
+    phaseTime = 0;
+    tripRequested = false;
+    enteredAt = reef.time;
+    lastTripEnd = reef.time + FIRST_TRIP_SECONDS - TRIP_IDLE_SECONDS;
+  }
+
   // Asked to leave early: glide out the normal way (the exit fade) from wherever the trip is.
   void leaveEarly() {
     if (phase == PHASE_APPROACH || phase == PHASE_INSIDE) { phase = PHASE_EXIT; phaseTime = 0; }
@@ -120,7 +132,8 @@ class ReefPortal {
       boolean dropComing = dropArmed && rested && reef.dropBuild > TRIP_DROP_START;
       boolean longQuiet = reef.time - lastTripEnd > TRIP_IDLE_SECONDS;
       boolean exploring = view.freeSwim;          // someone is swimming around: only go when asked
-      if (tripRequested || (!exploring && (dropComing || longQuiet))) startTrip();
+      boolean settled = reef.time - enteredAt > SETTLE_SECONDS;
+      if (tripRequested || (!exploring && settled && (dropComing || longQuiet))) startTrip();
       tripRequested = false;
       return;
     }

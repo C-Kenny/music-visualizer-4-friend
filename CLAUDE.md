@@ -107,6 +107,7 @@ Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, compos
 - **Object pooling:** `ParticleFountainScene` pre-allocates and recycles `Particle` objects to avoid GC stutter.
 - **Render scaling:** Use `RENDER_SCALE` (e.g. 4×) for per-pixel Java loops - render at reduced resolution, scale up.
 - FFT computed once in `draw()` before scene switch - never call `audio.forward()` inside scene.
+- **Heavy first frames:** implement `needsWarmUp()`/`warmUp(pg)` so the work happens behind the startup loading screen, not on a live switch.
 
 ## Library Dependencies
 

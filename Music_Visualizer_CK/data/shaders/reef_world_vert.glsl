@@ -18,6 +18,13 @@
 //      Fish (u_mode 1): the swim wave bends the body sideways:
 //        bend(u) = amplitude * u^2 * sin(waves * 2 pi u - phase)   (u: 0 nose .. 1 tail)
 //      For fish, motion.x says which part this is: 0 body, 1 fin, 2 eye.
+//
+//      THE BEAT, PER THING. Each thing (one kelp, one anemone...) carries its own
+//      'identity' number, and from it gets its own delay, lean direction,
+//      strength and speed. Each recent beat gives it a smooth push that rises
+//      and settles:   bump(t) = (t / rise) * e^(1 - t / rise)   (0 at t = 0, peak 1 at t = rise)
+//      and the pushes of the last few beats add up, so nothing ever snaps and
+//      no two plants move exactly together.
 //   2. Hand the fragment shader where it is in the world, which way it faces,
 //      and its own unmoved position (so patterns stick to it as it moves).
 //   3. Work out the fog: fade into the water colour by distance:
@@ -34,6 +41,7 @@ attribute vec4 position;
 attribute vec4 color;
 attribute vec3 normal;
 attribute vec4 motion;            // see above (all 0 for things that never move)
+attribute float identity;         // 0..1, different for every thing on the reef
 
 uniform mat4  u_viewToWorld;      // camera space -> world space (the camera's inverse)
 uniform vec3  u_waterTop;
@@ -45,8 +53,8 @@ uniform float u_fogCurve;
 uniform float u_mode;             // 0 = world meshes, 1 = a fish
 uniform float u_kelpPhase;        // the travelling wave's clock
 uniform float u_sway;             // how far plants sway (share of their height)
-uniform float u_kelpLean;         // the beat-to-beat rocking (share of height, + or -)
-uniform float u_beat;             // 1 on a beat, fading to 0
+uniform float u_beatAges[8];      // seconds since each of the last 8 beats (newest first; unused = long ago)
+uniform float u_beatPush[8];      // how far each of those beats rocks the plants (share of height, + or -)
 uniform float u_fishPhase;
 uniform float u_fishAmplitude;
 uniform float u_fishWaves;
@@ -65,6 +73,19 @@ const float TAU = 6.2831853;
 const float WORLD_HEIGHT = 1000.0;
 const vec3  FADE_PER_CHANNEL = vec3(0.55, 0.22, 0.12);
 const float LEAN_CURVE = 1.15;      // the beat lean grows a little faster toward the tip than the wave
+const int   BEATS_REMEMBERED = 8;
+const float DELAY_MAX = 0.3;        // seconds: the latest a thing starts reacting to a beat
+const float RISE_MIN = 0.25, RISE_SPREAD = 0.35;          // seconds from a beat's start to its strongest push
+const float STRENGTH_MIN = 0.5, STRENGTH_SPREAD = 0.9;    // each thing's share of the push
+
+// A steady random number 0..1 from this thing's identity ('salt' picks which one).
+float trait(float salt) { return fract(sin(identity * salt + salt) * 43758.5453); }
+
+float bump(float t, float rise) {
+  if (t <= 0.0) return 0.0;
+  float x = t / rise;
+  return x * exp(1.0 - x);
+}
 
 void main() {
   vec4 p = position;
@@ -73,9 +94,20 @@ void main() {
   // 1. Move.
   if (u_mode < 0.5) {
     float bendWeight = motion.x, wave = motion.y, plantHeight = motion.z;
-    p.x += plantHeight * (bendWeight * u_sway * sin(wave - u_kelpPhase) + u_kelpLean * pow(bendWeight, LEAN_CURVE));
-    p.z += plantHeight * bendWeight * u_sway * 0.5 * sin(wave * 1.3 - u_kelpPhase * 0.8);
-    p.xyz += normal * motion.w * u_beat;
+    float delay = DELAY_MAX * trait(12.9898);
+    float rise = RISE_MIN + RISE_SPREAD * trait(78.233);
+    float strength = STRENGTH_MIN + STRENGTH_SPREAD * trait(37.719);
+    float direction = TAU * trait(91.37);
+    float lean = 0.0, open = 0.0;
+    for (int i = 0; i < BEATS_REMEMBERED; i++) {
+      float push = bump(u_beatAges[i] - delay, rise);
+      lean += u_beatPush[i] * push;
+      open += push;
+    }
+    lean *= strength * pow(bendWeight, LEAN_CURVE);
+    p.x += plantHeight * (bendWeight * u_sway * sin(wave - u_kelpPhase) + lean * cos(direction));
+    p.z += plantHeight * (bendWeight * u_sway * 0.5 * sin(wave * 1.3 - u_kelpPhase * 0.8) + lean * sin(direction));
+    p.xyz += normal * motion.w * min(open, 1.0) * strength;
     vRoot = bendWeight;
     vPlant = plantHeight > 0.0 ? 1.0 : 0.0;
   } else {
