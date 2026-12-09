@@ -28,13 +28,18 @@ class ReefPortal {
   // Where it is and how it looks.
   final float PORTAL_Y = 430;
   final float PORTAL_BOB = 25, PORTAL_BOB_RATE = 0.3;
-  final float PORTAL_RADIUS = 170, PORTAL_TUBE = 16;
-  final int   RING_SEGMENTS = 40, TUBE_SEGMENTS = 8, DISC_SEGMENTS = 40;
+  final float PORTAL_RADIUS = 170, PORTAL_TUBE = 2.5;
+  final float RING_SATURATION = 0.45;           // pale rainbow, not full colour
+  final float RING_BRIGHTNESS = 0.6;
+  final int   RING_SEGMENTS = 64, TUBE_SEGMENTS = 6, DISC_SEGMENTS = 40;
   final float TURN_TO_CAMERA_PER_SECOND = 0.6;
   final float RING_SPIN_RATE = 0.25;            // how fast the rainbow runs round the ring
   final float RING_BEAT_FLASH = 0.5;
-  final float HALO_SIZE = 3.2;                  // glow around the ring, as a multiple of its radius
-  final float HALO_ALPHA = 55;
+  final float HALO_SIZE = 2.6;                  // glow around the ring reaches this many ring radii out
+  final float HALO_ALPHA = 38;                  // glow strength right at the ring (0..255)
+  final float HALO_FALLOFF = 2.2;               // higher = the glow hugs the ring more tightly
+  final int   HALO_STEPS = 10;                  // rings of corners from the ring out to the glow's edge
+  final int   HALO_SEGMENTS = 48;
   final float FOG_SHARE = 0.4;                  // the portal glows through the murk: only this much fog
   final int   PORTAL_TEXTURE_PIXELS = 512;
 
@@ -89,6 +94,11 @@ class ReefPortal {
   void requestTrip() { tripRequested = true; }
   void cancel() { if (phase != PHASE_NONE) endTrip(); }
 
+  // Asked to leave early: glide out the normal way (the exit fade) from wherever the trip is.
+  void leaveEarly() {
+    if (phase == PHASE_APPROACH || phase == PHASE_INSIDE) { phase = PHASE_EXIT; phaseTime = 0; }
+  }
+
   void update(float dt, int viewMode) {
     x = reef.worldWidth * 0.5;
     z = reef.WORLD_DEPTH * 0.5;
@@ -109,7 +119,8 @@ class ReefPortal {
       boolean rested = reef.time - lastTripEnd > TRIP_COOLDOWN_SECONDS;
       boolean dropComing = dropArmed && rested && reef.dropBuild > TRIP_DROP_START;
       boolean longQuiet = reef.time - lastTripEnd > TRIP_IDLE_SECONDS;
-      if (tripRequested || dropComing || longQuiet) startTrip();
+      boolean exploring = view.freeSwim;          // someone is swimming around: only go when asked
+      if (tripRequested || (!exploring && (dropComing || longQuiet))) startTrip();
       tripRequested = false;
       return;
     }
@@ -273,8 +284,8 @@ class ReefPortal {
           float around = TWO_PI * (i + k) / RING_SEGMENTS;
           float tubeAngle = TWO_PI * j / TUBE_SEGMENTS;
           float reach = PORTAL_RADIUS + PORTAL_TUBE * cos(tubeAngle);
-          int rainbow = java.awt.Color.HSBtoRGB(((i + k) / float(RING_SEGMENTS) + ringSpin) % 1.0, 0.7, 1.0);
-          float bright = (0.75 + 0.25 * cos(tubeAngle)) * flash;
+          int rainbow = java.awt.Color.HSBtoRGB(((i + k) / float(RING_SEGMENTS) + ringSpin) % 1.0, RING_SATURATION, 1.0);
+          float bright = (RING_BRIGHTNESS + 0.2 * cos(tubeAngle)) * flash;
           int c = reef.sprites.shade(0xFF000000 | rainbow, bright, 0);
           pg.fill(lerpColor(c, fogColour, fog));
           pg.vertex(cos(around) * reach, sin(around) * reach, PORTAL_TUBE * sin(tubeAngle));
@@ -286,20 +297,33 @@ class ReefPortal {
   }
 
   // A soft glow around the ring, in the see-through pass (added light, no depth).
+  // One smooth fade, not stacked discs (those showed as hard-edged bands):
+  //     glow(r) = HALO_ALPHA * (1 - t)^HALO_FALLOFF,   t = 0 at the ring .. 1 at the glow's edge
   void drawHalo(PGraphics pg) {
     if (tunnelsFailed) return;
     float fog = view.fogAt(view.distanceTo(x, y, z)) * FOG_SHARE;
     int rainbow = java.awt.Color.HSBtoRGB(ringSpin % 1.0, 0.5, 1.0);
+    float red = (rainbow >> 16) & 0xFF, green = (rainbow >> 8) & 0xFF, blue = rainbow & 0xFF;
+    float strength = HALO_ALPHA * (1.0 - fog) * (1.0 + RING_BEAT_FLASH * reef.beatKick);
+    float inner = PORTAL_RADIUS, outer = PORTAL_RADIUS * HALO_SIZE;
     pg.pushMatrix();
     pg.translate(x, y, z);
     pg.rotateY(view.faceCamera(x, z));
     pg.blendMode(ADD);
     pg.noStroke();
-    for (int g = 3; g >= 1; g--) {
-      float size = PORTAL_RADIUS * 2 * (1 + (HALO_SIZE - 1) * g / 3.0);
-      pg.fill((rainbow >> 16) & 0xFF, (rainbow >> 8) & 0xFF, rainbow & 0xFF,
-              HALO_ALPHA / g * (1.0 - fog) * (1.0 + RING_BEAT_FLASH * reef.beatKick));
-      pg.ellipse(0, 0, size, size);
+    for (int step = 0; step < HALO_STEPS; step++) {
+      float t0 = step / (float) HALO_STEPS, t1 = (step + 1) / (float) HALO_STEPS;
+      float r0 = lerp(inner, outer, t0), r1 = lerp(inner, outer, t1);
+      float a0 = strength * pow(1.0 - t0, HALO_FALLOFF), a1 = strength * pow(1.0 - t1, HALO_FALLOFF);
+      pg.beginShape(TRIANGLE_STRIP);
+      for (int k = 0; k <= HALO_SEGMENTS; k++) {
+        float a = TWO_PI * k / HALO_SEGMENTS;
+        pg.fill(red, green, blue, a0);
+        pg.vertex(cos(a) * r0, sin(a) * r0, 0);
+        pg.fill(red, green, blue, a1);
+        pg.vertex(cos(a) * r1, sin(a) * r1, 0);
+      }
+      pg.endShape();
     }
     pg.blendMode(BLEND);
     pg.popMatrix();

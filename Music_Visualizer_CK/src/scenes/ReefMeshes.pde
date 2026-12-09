@@ -99,6 +99,8 @@ class ReefMeshes {
   final int SPONGE_SIDES = 9;
   final int FAN_LEVELS = 6;
   final int FISH_RING = 12;
+  // Fish corners tell the shader which part they belong to (in 'motion' bend; see reef_world_frag.glsl).
+  final float FISH_PART_FIN = 1, FISH_PART_EYE = 2;
 
   // How things move on the beat (world units, as a share of their size).
   final float SPINE_BRISTLE = 0.14;
@@ -378,12 +380,12 @@ class ReefMeshes {
       float yaw = seed + k * goldenAngle;
       float length = height * (sp.BLADE_LENGTH_LOW - sp.BLADE_LENGTH_SHRINK * up);
       blade(b, x + height * 0.03 * sin(up * 2 + seed), y - up * height, z, yaw, sp.BLADE_RAISE_ANGLE, length,
-            height * sp.BLADE_WIDTH_FRACTION, seed + k, lerpColor(stalkColour, leafColour, 0.4 + 0.6 * up), up, height);
+            height * sp.BLADE_WIDTH_FRACTION, seed + k, seed, lerpColor(stalkColour, leafColour, 0.4 + 0.6 * up), up, height);
     }
     for (int c = 0; c < sp.KELP_CROWN_BLADES; c++) {
       float yaw = seed * 2 + c * TWO_PI / sp.KELP_CROWN_BLADES;
       blade(b, x + height * 0.03 * sin(2 + seed), y - height, z, yaw, HALF_PI - 0.45, height * 0.2,
-            height * sp.BLADE_WIDTH_FRACTION, seed + c * 1.7, lerpColor(stalkColour, leafColour, 0.9), 1.0, height);
+            height * sp.BLADE_WIDTH_FRACTION, seed + c * 1.7, seed, lerpColor(stalkColour, leafColour, 0.9), 1.0, height);
     }
   }
 
@@ -392,8 +394,10 @@ class ReefMeshes {
   //     width(t) = maxWidth * sin(pi * t^0.65) * (1 + ruffle * sin(18 t + seed))
   // Its middle (midrib) sits a little above its edges, so it is curled and
   // catches the light differently on each half.
+  // 'seed' shapes this blade's ruffles; 'plantSeed' is its plant's sway timing, so the
+  // blade's root moves in step with the stalk it grows from and never drifts off it.
   void blade(MeshBuilder b, float x0, float y0, float z0, float yaw, float raise, float length, float maxWidth,
-             float seed, int colour, float upOnPlant, float plantHeight) {
+             float seed, float plantSeed, int colour, float upOnPlant, float plantHeight) {
     float dirX = cos(yaw) * cos(raise), dirY = -sin(raise), dirZ = sin(yaw) * cos(raise);
     float sideX = -sin(yaw), sideZ = cos(yaw);                         // level, across the blade
     // The blade's face direction: across x along.
@@ -406,7 +410,7 @@ class ReefMeshes {
       float half = 0.5 * maxWidth * sin(PI * pow(t, 0.65)) * (1.0 + sp.BLADE_RUFFLE * sin(t * 18 + seed));
       float lift = half * CURL_LIFT;
       int c = lerpColor(colour, 0xFFFFFFFF, 0.08 * t);
-      float bend = pow(upOnPlant, 1.3) + BLADE_TIP_EXTRA_BEND * t, wave = upOnPlant * 3 + seed + BLADE_WAVE_ALONG * t;
+      float bend = pow(upOnPlant, 1.3) + BLADE_TIP_EXTRA_BEND * t, wave = upOnPlant * 3 + plantSeed + BLADE_WAVE_ALONG * t;
       edgeA[k] = new MeshVertex(px - sideX * half, py, pz - sideZ * half, faceX - sideX * 0.6, faceY, faceZ - sideZ * 0.6, c).moves(bend, wave, plantHeight, 0);
       mid[k]   = new MeshVertex(px + faceX * lift, py + faceY * lift, pz + faceZ * lift, faceX, faceY, faceZ, c).moves(bend, wave, plantHeight, 0);
       edgeB[k] = new MeshVertex(px + sideX * half, py, pz + sideZ * half, faceX + sideX * 0.6, faceY, faceZ + sideZ * 0.6, c).moves(bend, wave, plantHeight, 0);
@@ -421,7 +425,7 @@ class ReefMeshes {
     for (int s = 0; s < straps; s++) {
       float yaw = seed + TWO_PI * s / straps;
       float raise = HALF_PI - 0.25 - 0.2 * (s % 3);
-      blade(b, x, y, z, yaw, raise, height * (0.75 + 0.05 * (s % 3)), height * 0.085, seed + s * 0.9,
+      blade(b, x, y, z, yaw, raise, height * (0.75 + 0.05 * (s % 3)), height * 0.085, seed + s * 0.9, seed,
             lerpColor(baseColour, tipColour, 0.2 + 0.15 * (s % 3)), 0.0, height);
     }
   }
@@ -429,11 +433,13 @@ class ReefMeshes {
   // A sea fan: the branching tree from MathSprites.seaFan, built into one flat
   // sheet facing 'yaw'. Higher twigs sway more.
   void seaFan(MeshBuilder b, float x, float y, float z, float size, float seed, float yaw, int colour) {
-    fanBranch(b, x, y, z, cos(yaw), sin(yaw), 0, 0, -HALF_PI, size * 0.34, size * 0.045, FAN_LEVELS, seed, size, colour);
+    fanBranch(b, x, y, z, cos(yaw), sin(yaw), 0, 0, -HALF_PI, size * 0.34, size * 0.045, FAN_LEVELS, seed, seed, size, colour);
   }
 
+  // 'seed' picks this twig's angles; 'fanSeed' is the whole fan's sway timing, shared by
+  // every twig so each one moves with the branch it grows from and the joints stay joined.
   void fanBranch(MeshBuilder b, float x, float y, float z, float acrossX, float acrossZ, float px, float py, float angle,
-                 float length, float width, int level, float seed, float size, int colour) {
+                 float length, float width, int level, float seed, float fanSeed, float size, int colour) {
     float endX = px + cos(angle) * length, endY = py + sin(angle) * length;
     float sideX = -sin(angle) * width * 0.5, sideY = cos(angle) * width * 0.5;
     float faceX = -acrossZ, faceZ = acrossX;
@@ -445,14 +451,14 @@ class ReefMeshes {
     for (int i = 0; i < 4; i++) {
       float upShare = constrain(-flat[i][1] / size, 0, 1);
       corners[i] = new MeshVertex(x + acrossX * flat[i][0], y + flat[i][1], z + acrossZ * flat[i][0], faceX, 0, faceZ, colour)
-                   .moves(pow(upShare, 1.3), seed * 0.3 + upShare * 2, size, 0);
+                   .moves(pow(upShare, 1.3), fanSeed * 0.3 + upShare * 2, size, 0);
     }
     b.quad(corners[0], corners[1], corners[2], corners[3]);
     if (level <= 1) return;
     float spreadLeft  = 0.30 + 0.30 * sp.fanHash(seed + level * 3.1 + px * 0.01);
     float spreadRight = 0.30 + 0.30 * sp.fanHash(seed + level * 7.7 + py * 0.01);
-    fanBranch(b, x, y, z, acrossX, acrossZ, endX, endY, angle - spreadLeft,  length * 0.74, width * 0.68, level - 1, seed + 1.3, size, colour);
-    fanBranch(b, x, y, z, acrossX, acrossZ, endX, endY, angle + spreadRight, length * 0.74, width * 0.68, level - 1, seed + 2.9, size, colour);
+    fanBranch(b, x, y, z, acrossX, acrossZ, endX, endY, angle - spreadLeft,  length * 0.74, width * 0.68, level - 1, seed + 1.3, fanSeed, size, colour);
+    fanBranch(b, x, y, z, acrossX, acrossZ, endX, endY, angle + spreadRight, length * 0.74, width * 0.68, level - 1, seed + 2.9, fanSeed, size, colour);
   }
 
   // ---- fish -----------------------------------------------------------------------------------
@@ -497,11 +503,11 @@ class ReefMeshes {
     float rootUp = sp.fishTop(look, size, sp.TAIL_ROOT_U) * sp.TAIL_ROOT_THICKNESS;
     float rootDown = sp.fishBottom(look, size, sp.TAIL_ROOT_U) * sp.TAIL_ROOT_THICKNESS;
     float tipX = size * (0.5 + look.tailLength), spread = size * look.tailSpread;
-    MeshVertex rootTop = new MeshVertex(rootX, -rootUp, 0, 0, 0, 1, look.fin);
-    MeshVertex rootBottom = new MeshVertex(rootX, rootDown, 0, 0, 0, 1, look.fin);
-    MeshVertex notch = new MeshVertex(size * (0.5 + look.tailLength * sp.TAIL_NOTCH), 0, 0, 0, 0, 1, look.fin);
-    MeshVertex upperTip = new MeshVertex(tipX, -spread, 0, 0, 0, 1, lerpColor(look.fin, 0xFFFFFFFF, 0.1));
-    MeshVertex lowerTip = new MeshVertex(tipX, spread, 0, 0, 0, 1, lerpColor(look.fin, 0xFFFFFFFF, 0.1));
+    MeshVertex rootTop = new MeshVertex(rootX, -rootUp, 0, 0, 0, 1, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
+    MeshVertex rootBottom = new MeshVertex(rootX, rootDown, 0, 0, 0, 1, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
+    MeshVertex notch = new MeshVertex(size * (0.5 + look.tailLength * sp.TAIL_NOTCH), 0, 0, 0, 0, 1, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
+    MeshVertex upperTip = new MeshVertex(tipX, -spread, 0, 0, 0, 1, lerpColor(look.fin, 0xFFFFFFFF, 0.1)).moves(FISH_PART_FIN, 0, 0, 0);
+    MeshVertex lowerTip = new MeshVertex(tipX, spread, 0, 0, 0, 1, lerpColor(look.fin, 0xFFFFFFFF, 0.1)).moves(FISH_PART_FIN, 0, 0, 0);
     b.triangle(rootTop, upperTip, notch);
     b.triangle(rootTop, notch, rootBottom);
     b.triangle(rootBottom, notch, lowerTip);
@@ -509,11 +515,11 @@ class ReefMeshes {
     // Back fin: base along the back, sunk inside, swept tip.
     float tipU = lerp(sp.BACK_FIN_START, sp.BACK_FIN_END, sp.BACK_FIN_TIP);
     MeshVertex finTip = new MeshVertex(size * (tipU - 0.5), -sp.fishTop(look, size, tipU) - size * look.bellyDepth * look.finHeight, 0, 0, 0, 1,
-                                       lerpColor(look.fin, 0xFFFFFFFF, 0.1));
+                                       lerpColor(look.fin, 0xFFFFFFFF, 0.1)).moves(FISH_PART_FIN, 0, 0, 0);
     MeshVertex[] base = new MeshVertex[sp.BACK_FIN_BASE_POINTS];
     for (int i = 0; i < base.length; i++) {
       float u = lerp(sp.BACK_FIN_START, sp.BACK_FIN_END, i / (float) (base.length - 1));
-      base[i] = new MeshVertex(size * (u - 0.5), -sp.fishTop(look, size, u) * (1.0 - sp.FIN_ROOT_SINK), 0, 0, 0, 1, look.fin);
+      base[i] = new MeshVertex(size * (u - 0.5), -sp.fishTop(look, size, u) * (1.0 - sp.FIN_ROOT_SINK), 0, 0, 0, 1, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
     }
     b.fan(finTip, base, false);
 
@@ -524,10 +530,10 @@ class ReefMeshes {
     float length = size * sp.SIDE_FIN_LENGTH, width = size * sp.SIDE_FIN_WIDTH;
     for (int side = -1; side <= 1; side += 2) {
       float baseZ = side * sideHalfWidth * 0.8;
-      MeshVertex root = new MeshVertex(sideX, sideY, baseZ, 0, 1, 0, look.fin);
-      MeshVertex m1 = new MeshVertex(sideX + length * 0.5, sideY + width, baseZ + side * length * 0.25, 0, 1, 0, look.fin);
-      MeshVertex tip = new MeshVertex(sideX + length, sideY + length * 0.3, baseZ + side * length * 0.5, 0, 1, 0, look.fin);
-      MeshVertex m2 = new MeshVertex(sideX + length * 0.6, sideY - width * 0.4, baseZ + side * length * 0.3, 0, 1, 0, look.fin);
+      MeshVertex root = new MeshVertex(sideX, sideY, baseZ, 0, 1, 0, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
+      MeshVertex m1 = new MeshVertex(sideX + length * 0.5, sideY + width, baseZ + side * length * 0.25, 0, 1, 0, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
+      MeshVertex tip = new MeshVertex(sideX + length, sideY + length * 0.3, baseZ + side * length * 0.5, 0, 1, 0, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
+      MeshVertex m2 = new MeshVertex(sideX + length * 0.6, sideY - width * 0.4, baseZ + side * length * 0.3, 0, 1, 0, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
       b.quad(root, m1, tip, m2);
     }
 
@@ -548,8 +554,8 @@ class ReefMeshes {
     MeshVertex[] edge = new MeshVertex[points];
     for (int k = 0; k < points; k++) {
       float a = TWO_PI * k / points;
-      edge[k] = new MeshVertex(x + radius * cos(a), y + radius * sin(a), z, 0, 0, side, colour);
+      edge[k] = new MeshVertex(x + radius * cos(a), y + radius * sin(a), z, 0, 0, side, colour).moves(FISH_PART_EYE, 0, 0, 0);
     }
-    b.fan(new MeshVertex(x, y, z, 0, 0, side, colour), edge, true);
+    b.fan(new MeshVertex(x, y, z, 0, 0, side, colour).moves(FISH_PART_EYE, 0, 0, 0), edge, true);
   }
 }

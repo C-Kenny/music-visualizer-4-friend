@@ -219,13 +219,26 @@ class UnderwaterReefScene implements IScene {
   final float LURE_NIBBLE_RADIUS = 60;             // plus half the fish's length: closer than this they dart away
   final float LURE_NIBBLE_PUSH = 400;
   final float LURE_STARTLE_LIMIT = 0.4;            // a startled reef ignores the lure
-  final float LURE_MIN_SEGMENT = 0.35, LURE_MAX_SEGMENT = 1.4;   // seconds per swoop (matched to the beat)
-  final float LURE_IDLE_SEGMENT = 2.0;             // with no beat, start a new swoop after this long
-  final float LURE_SWING = 220;                    // how wide the curve bulges
+  // The lure hangs from a boat drifting slowly on the surface. Each beat it is
+  // given a new spot to swim to (near the boat) and a small upward tug, and it
+  // gets there on a spring, so it never jumps or changes direction instantly:
+  //     acceleration = LURE_SPRING * (target - position) - LURE_DAMPING * velocity
+  final float LURE_REACH = 320;                    // new spots are at most this far from the boat, sideways
+  final float LURE_SPRING = 1.6;                   // how hard it is pulled toward its spot
+  final float LURE_DAMPING = 2.2;                  // how quickly its swinging settles (higher = calmer)
+  final float LURE_MAX_SPEED = 220;                // world units per second, never faster
+  final float LURE_TUG = 50;                       // upward flick on each beat (world units per second)
+  final float LURE_IDLE_SEGMENT = 2.5;             // with no beat, pick a new spot after this long
+  final float LURE_FACING_EASE = 3.0;              // per second: how quickly it turns to face where it swims
+  final float LURE_LONGEST_STEP = 0.05;            // seconds: a long frame is split so the spring stays steady
+  final float BOAT_DRIFT_SPEED = 0.025;            // the boat's wandering (cycles per second, roughly)
+  final float BOAT_MARGIN = 0.2;                   // keep the boat this share of the reef in from its edges
   final float LURE_TOP_Y = 140, LURE_BOTTOM_Y = 640;
   final float LURE_SIDE_MARGIN = 0.12;             // keep the lure this share of the width from each edge
   final float LURE_SIZE = 46;
-  final float LURE_LINE_WIDTH = 2, LURE_LINE_SAG = 30;
+  final float LURE_LINE_WIDTH = 2, LURE_LINE_SAG = 18;
+  final float LURE_LINE_SWAY_RATE = 0.6;           // the line's slow sway (radians per second)
+  final float LURE_LINE_DRAG = 0.25;               // seconds: the line's middle trails behind a moving lure
   final float LURE_LINE_TOP_Y = -60;
   final float LURE_WIGGLE_RATE = 9;
   final float LURE_GLOW_FADE = 0.90;
@@ -314,8 +327,9 @@ class UnderwaterReefScene implements IScene {
   float lureX = 0, lureY = 0, lureZ = 0, lureWiggle = 0, lureGlow = 0;
   float lureVX = 0, lureVY = 0, lureVZ = 0;   // how fast it moves (the 3D views point it this way)
   boolean lureFacingRight = true, lureStarted = false;
-  float[] curveX = new float[4], curveY = new float[4], curveZ = new float[4];
-  float curveProgress = 1, curveSeconds = 1, beatInterval = 0.5, lastBeatTime = -10;
+  float lureTargetX, lureTargetY, lureTargetZ, lureSpeedX, lureSpeedY, lureSpeedZ;
+  float boatX, boatZ, boatHeading, lastLureTarget = -10;
+  float beatInterval = 0.5, lastBeatTime = -10;
   FishLook lureLook;
 
   SceneParam pSpeed = new SceneParam("speed", "Swim Speed", 0.3, 2.0, 1.0);
@@ -332,7 +346,7 @@ class UnderwaterReefScene implements IScene {
   int view = VIEW_ORBIT;
   Reef3DView view3D;
   // In 3D the seabed carries its own caustics, so the screen-wide ones are lighter.
-  final float CAUSTICS_ON_SCREEN_IN_3D = 0.35;
+  final float CAUSTICS_ON_SCREEN_IN_3D = 0.12;   // low: the 3D reef lays its own caustics on the world (reef_world_frag.glsl); a strong screen net looks see-through
 
   PShader waterShader, postShader;
   ShaderCanvas waterCanvas = new ShaderCanvas();
@@ -372,7 +386,10 @@ class UnderwaterReefScene implements IScene {
   void setShaderColour(PShader s, String name, int colour) {
     s.set(name, red(colour) / 255.0, green(colour) / 255.0, blue(colour) / 255.0);
   }
-  void onExit() {}
+  void onExit() {
+    holdingForward = holdingBack = holdingLeft = holdingRight = false;
+    dragging = false;
+  }
 
   // ---- building the cast ---------------------------------------------------------
 
@@ -508,6 +525,9 @@ class UnderwaterReefScene implements IScene {
     if (waterShader == null && !shadersFailed) loadWaterShaders();
     if (view != VIEW_SIDE) {
       if (view3D == null) view3D = new Reef3DView(this);
+      if (!view3D.portal.busy()) {
+        view3D.swim(dt, (holdingForward ? 1 : 0) - (holdingBack ? 1 : 0), (holdingRight ? 1 : 0) - (holdingLeft ? 1 : 0));
+      }
       view3D.draw(pg, dt, view);
       return;
     }
@@ -740,30 +760,35 @@ class UnderwaterReefScene implements IScene {
     return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
   }
 
-  // Start a new swoop: from where the lure is now to a fresh spot, with two
-  // pull points that make the path bulge and curl.
-  void startLureSwoop() {
-    curveX[0] = lureX;  curveY[0] = lureY;  curveZ[0] = lureZ;
-    curveZ[3] = random(0.25, 0.75) * WORLD_DEPTH;
-    curveZ[1] = curveZ[0] + random(-1, 1) * LURE_SWING;
-    curveZ[2] = curveZ[3] + random(-1, 1) * LURE_SWING;
-    curveX[3] = random(LURE_SIDE_MARGIN, 1 - LURE_SIDE_MARGIN) * worldWidth;
-    curveY[3] = random(LURE_TOP_Y, LURE_BOTTOM_Y);
-    curveX[1] = curveX[0] + random(-1, 1) * LURE_SWING;
-    curveY[1] = curveY[0] + random(-1, 1) * LURE_SWING;
-    curveX[2] = curveX[3] + random(-1, 1) * LURE_SWING;
-    curveY[2] = curveY[3] + random(-1, 1) * LURE_SWING;
-    curveProgress = 0;
-    curveSeconds = constrain(beatInterval * (1.0 - 0.4 * dropBuild), LURE_MIN_SEGMENT, LURE_MAX_SEGMENT);
+  // The boat wanders over the middle of the reef along a slow, never-repeating loop
+  // (two sine waves per axis at unrelated speeds), pointing the way it drifts.
+  void updateBoat() {
+    float t = time * BOAT_DRIFT_SPEED * TWO_PI;
+    float spanX = worldWidth * (0.5 - BOAT_MARGIN), spanZ = WORLD_DEPTH * (0.5 - BOAT_MARGIN);
+    float x = worldWidth * 0.5 + spanX * (0.7 * sin(t) + 0.3 * sin(t * 2.3 + 1.0));
+    float z = WORLD_DEPTH * 0.5 + spanZ * (0.7 * sin(t * 0.8 + 2.0) + 0.3 * sin(t * 1.9));
+    if (dist(x, z, boatX, boatZ) > 0.01) boatHeading = atan2(z - boatZ, x - boatX);
+    boatX = x;
+    boatZ = z;
+  }
+
+  // A fresh spot for the lure: somewhere below the boat, within reach of the line.
+  void pickLureTarget(boolean tug) {
+    lureTargetX = constrain(boatX + random(-1, 1) * LURE_REACH, LURE_SIDE_MARGIN * worldWidth, (1 - LURE_SIDE_MARGIN) * worldWidth);
+    lureTargetZ = constrain(boatZ + random(-1, 1) * LURE_REACH, 0.1 * WORLD_DEPTH, 0.9 * WORLD_DEPTH);
+    lureTargetY = random(LURE_TOP_Y, LURE_BOTTOM_Y);
+    if (tug) lureSpeedY -= LURE_TUG;
+    lastLureTarget = time;
   }
 
   void updateLure(float dt) {
+    updateBoat();
     if (!lureStarted) {
-      lureX = LURE_START_X * worldWidth;
+      lureX = boatX;
       lureY = LURE_START_Y;
-      lureZ = WORLD_DEPTH * 0.5;
+      lureZ = boatZ;
       lureStarted = true;
-      startLureSwoop();
+      pickLureTarget(false);
     }
     lureGlow *= LURE_GLOW_FADE;
     if (analyzer.isBeat) {
@@ -771,22 +796,35 @@ class UnderwaterReefScene implements IScene {
       if (gap > MIN_BEAT_GAP && gap < MAX_BEAT_GAP) beatInterval = lerp(beatInterval, gap, BEAT_INTERVAL_EASE);
       lastBeatTime = time;
       lureGlow = 1.0;
-      startLureSwoop();                         // one swoop per beat
-    } else if (curveProgress >= 1.0 && time - lastBeatTime > LURE_IDLE_SEGMENT) {
-      startLureSwoop();                         // no beat: keep wandering anyway
+      pickLureTarget(true);                     // a new spot (and a little tug) per beat
+    } else if (time - lastLureTarget > LURE_IDLE_SEGMENT) {
+      pickLureTarget(false);                    // no beat: keep wandering anyway
     }
-    curveProgress = min(1.0, curveProgress + dt / curveSeconds);
-    float eased = curveProgress * curveProgress * (3.0 - 2.0 * curveProgress);   // slow start, slow end
-    float newX = bezierPoint(curveX[0], curveX[1], curveX[2], curveX[3], eased);
-    float newY = bezierPoint(curveY[0], curveY[1], curveY[2], curveY[3], eased);
-    float newZ = bezierPoint(curveZ[0], curveZ[1], curveZ[2], curveZ[3], eased);
-    if (abs(newX - lureX) > 0.05) lureFacingRight = newX > lureX;
-    if (dt > 0) {
-      lureVX = (newX - lureX) / dt; lureVY = (newY - lureY) / dt; lureVZ = (newZ - lureZ) / dt;
+
+    // The spring, in short steps so a slow frame can't make it overshoot.
+    float left = dt;
+    while (left > 0) {
+      float step = min(left, LURE_LONGEST_STEP);
+      lureSpeedX += (LURE_SPRING * (lureTargetX - lureX) - LURE_DAMPING * lureSpeedX) * step;
+      lureSpeedY += (LURE_SPRING * (lureTargetY - lureY) - LURE_DAMPING * lureSpeedY) * step;
+      lureSpeedZ += (LURE_SPRING * (lureTargetZ - lureZ) - LURE_DAMPING * lureSpeedZ) * step;
+      float speed = sqrt(lureSpeedX * lureSpeedX + lureSpeedY * lureSpeedY + lureSpeedZ * lureSpeedZ);
+      if (speed > LURE_MAX_SPEED) {
+        float slow = LURE_MAX_SPEED / speed;
+        lureSpeedX *= slow; lureSpeedY *= slow; lureSpeedZ *= slow;
+      }
+      lureX += lureSpeedX * step;
+      lureY += lureSpeedY * step;
+      lureZ += lureSpeedZ * step;
+      left -= step;
     }
-    lureX = newX;
-    lureY = newY;
-    lureZ = newZ;
+
+    // Facing: turn gradually toward the way it is swimming (the 3D views point it along lureV*).
+    float ease = 1.0 - exp(-dt * LURE_FACING_EASE);
+    lureVX = lerp(lureVX, lureSpeedX, ease);
+    lureVY = lerp(lureVY, lureSpeedY, ease);
+    lureVZ = lerp(lureVZ, lureSpeedZ, ease);
+    if (abs(lureVX) > 5) lureFacingRight = lureVX > 0;
     lureWiggle += dt * LURE_WIGGLE_RATE;
   }
 
@@ -1100,14 +1138,15 @@ class UnderwaterReefScene implements IScene {
     if (lureOn) drawLure(pg);
   }
 
-  // The fishing line comes down from above the screen, with a little sag
-  // that swings, and the lure faces the way it is travelling.
+  // The fishing line comes down from the boat above the screen, with a little
+  // sag that swings and trails, and the lure faces the way it is travelling.
   void drawLure(PGraphics pg) {
     final int linePoints = 9;
     float[] xs = new float[linePoints + 1], ys = new float[linePoints + 1];
     for (int i = 0; i <= linePoints; i++) {
       float along = i / float(linePoints);
-      xs[i] = lerp(lureX, lureX, along) + LURE_LINE_SAG * sin(along * PI) * sin(time * 1.7);
+      xs[i] = lerp(boatX, lureX, along) + LURE_LINE_SAG * sin(along * PI) * sin(time * LURE_LINE_SWAY_RATE)
+              - lureVX * LURE_LINE_DRAG * sin(along * PI);
       ys[i] = lerp(LURE_LINE_TOP_Y, lureY, along);
     }
     pg.noStroke();
@@ -1169,14 +1208,60 @@ class UnderwaterReefScene implements IScene {
 
   final float STICK_DEAD_ZONE = 0.12;
 
+  // Free swim (3D views): WASD held to move, left mouse drag to look.
+  boolean holdingForward, holdingBack, holdingLeft, holdingRight;
+  boolean dragging = false;
+  float dragX, dragY;
+
+  // Swimming only exists in 3D: from the side view, switch to snorkel first.
+  Reef3DView swimView() {
+    if (view == VIEW_SIDE) view = VIEW_SNORKEL;
+    if (view3D == null) view3D = new Reef3DView(this);
+    return view3D;
+  }
+
+  void setHeld(char k, boolean down) {
+    char c = Character.toLowerCase(k);
+    if (c == 'w') holdingForward = down;
+    else if (c == 's') holdingBack = down;
+    else if (c == 'a') holdingLeft = down;
+    else if (c == 'd') holdingRight = down;
+    else return;
+    if (down) swimView().startFreeSwim();
+  }
+
+  void handleKeyReleased(char k) { setHeld(k, false); }
+
+  // These keys mean something here, so the sketch's global shortcuts
+  // ('w' Math Wave, 's' pause song, 'v' Explainer, 't' tunnel background) must not also fire.
+  boolean claimsKey(char k) { return "wasdWASDvtT".indexOf(k) >= 0; }
+
+  void handleMousePressed(int button, float x, float y) {
+    if (button != LEFT) return;
+    dragging = true;
+    dragX = x; dragY = y;
+    swimView().startFreeSwim();
+  }
+
+  void handleMouseDragged(int button, float x, float y) {
+    if (!dragging) return;
+    swimView().lookBy(x - dragX, y - dragY);
+    dragX = x; dragY = y;
+  }
+
+  void handleMouseReleased(int button) { if (button == LEFT) dragging = false; }
+
   void cycleView() {
     view = (view + 1) % VIEW_NAMES.length;
+    if (view3D != null) view3D.freeSwim = false;   // a new view starts on its own camera path
     if (view == VIEW_SIDE && view3D != null) view3D.portal.cancel();
     println("[Reef] view: " + VIEW_NAMES[view]);
   }
 
   // The portal only exists in the 3D views; from the side view, go to snorkel first.
+  // Pressed again during a trip, it takes you back out.
   void diveIntoPortal() {
+    if (view3D != null && view3D.portal.busy()) { view3D.portal.leaveEarly(); return; }
     if (view == VIEW_SIDE) view = VIEW_SNORKEL;
     if (view3D == null) view3D = new Reef3DView(this);
     view3D.portal.requestTrip();
@@ -1200,6 +1285,7 @@ class UnderwaterReefScene implements IScene {
     else if (k == 'b' || k == 'B') lureOn = !lureOn;
     else if (k == 'v') cycleView();
     else if (k == 't' || k == 'T') diveIntoPortal();
+    else setHeld(k, true);
   }
   SceneParam[] getParams() { return params; }
 
@@ -1223,7 +1309,8 @@ class UnderwaterReefScene implements IScene {
       new ControllerLayout("X", "Lure on / off (B)"),
       new ControllerLayout("Y", "Show / hide names (E)"),
       new ControllerLayout("B", "Camera: orbit / snorkel / side (V)"),
-      new ControllerLayout("RStick", "Turn / tilt camera, click: dive into the portal (T)")
+      new ControllerLayout("RStick", "Turn / tilt camera, click: dive into the portal (T)"),
+      new ControllerLayout("WASD", "Swim (keyboard), left-drag mouse to look")
     };
   }
 }

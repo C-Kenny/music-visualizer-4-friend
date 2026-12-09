@@ -40,6 +40,24 @@ interface IScene {
   default void handleMouseWheel(int delta) {}
 
   /**
+   * Key released, for scenes that act while a key is held (e.g. WASD movement).
+   */
+  default void handleKeyReleased(char k) {}
+
+  /**
+   * Mouse button pressed / dragged / released, in sketch pixels. button is LEFT, RIGHT or CENTER.
+   */
+  default void handleMousePressed(int button, float x, float y) {}
+  default void handleMouseDragged(int button, float x, float y) {}
+  default void handleMouseReleased(int button) {}
+
+  /**
+   * True if this scene uses key k itself, so the sketch's global single-key
+   * shortcuts (song pause, hotkey scenes, backgrounds) skip it while the scene is on.
+   */
+  default boolean claimsKey(char k) { return false; }
+
+  /**
    * Optional: live-tweakable knobs this scene exposes (see SceneParam).
    * Returned objects are the source of truth - the scene reads param.value in
    * drawScene(). Controller, keyboard, and the web UI all drive these same

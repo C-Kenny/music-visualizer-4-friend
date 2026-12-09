@@ -969,6 +969,20 @@ void toggleAudioInputMode() {
 void mousePressed() {
   if (paramAutoPilot != null) paramAutoPilot.noteActivity();
   scenes[config.STATE].handleKey(' '); // reuse handleKey for simple click-bursts if scene desires
+  scenes[config.STATE].handleMousePressed(mouseButton, mouseX, mouseY);
+}
+
+void mouseDragged() {
+  if (paramAutoPilot != null) paramAutoPilot.noteActivity();
+  scenes[config.STATE].handleMouseDragged(mouseButton, mouseX, mouseY);
+}
+
+void mouseReleased() {
+  scenes[config.STATE].handleMouseReleased(mouseButton);
+}
+
+void keyReleased() {
+  if (config.STATE >= 0 && config.STATE < SCENE_COUNT) scenes[config.STATE].handleKeyReleased(key);
 }
 
 void mouseWheel(MouseEvent event) {
@@ -1129,9 +1143,11 @@ void handleKeyPressed() {
     return;
   }
 
-  // 1. Delegate to current scene first
+  // 1. Delegate to current scene first. A scene that claims the key keeps it
+  //    from the global shortcuts below.
   if (config.STATE >= 0 && config.STATE < SCENE_COUNT) {
     scenes[config.STATE].handleKey(key);
+    if (scenes[config.STATE].claimsKey(key)) return;
   }
 
   // 2. Global Shortcuts
