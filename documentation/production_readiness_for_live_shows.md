@@ -71,6 +71,47 @@ Operator instructions and the full failure / fallback table live in
   the runbook's "Before doors" list is still owed.
 - ⏳ No long soak test (several hours) has been run for memory growth.
 
+## Status as of 2026-12-12 - open risk, MUST FIX before a venue
+
+### ❌ BLOCKER: a stalled sound input can freeze live (device) mode
+
+**What we saw:** the smoke test hung at startup in about half of its local
+runs (3 of 6 on 2026-12-12). Each time the last line printed was
+`[AUDIOTEST] DeviceMode opened device ... "default"`: reading the live input's
+buffer (`audioInput.mix.get()`) never returned. Minim's buffer reads are
+synchronized, and when the sound server (PipeWire/PulseAudio via ALSA) stops
+delivering samples, the read waits forever. CI never hits it because its dummy
+audio device always answers.
+
+**Smoke test: NOT fixed yet.** A first attempt (run the probe on its own
+thread, startup waits at most 3 s) still hung 2 of 2 runs, and the 3 s
+warning never printed: the main thread is blocked too, probably on a lock
+inside Minim/JavaSound that both threads share. Next step is a thread dump of
+a hung run. The snap blocks `jcmd`/`jstack` (private /tmp) and Processing's CLI
+swallows `kill -3` output, so run the sketch from an exported build, or the
+Docker toolchain, to get one. Until then, push with `--no-verify` when the
+pre-push hook hangs at "DeviceMode opened device"; CI's smoke test still runs.
+
+**Why it matters at a venue:** live input mode (`./show.sh device`) reads the
+same buffer every frame on the drawing thread (`Audio.getMix()` returns
+`audioInput.mix`, which the FFT reads each frame). If the sound server stalls
+mid-set, the same lock blocks `draw()`: the picture freezes until
+`FrameWatchdog` exits after 20 s and `show.sh` relaunches. That is a 20 s
+frozen screen, and it may repeat if the stall persists.
+Not yet reproduced in live mode, but it is the same code path.
+
+**Fix sketch (own `bugfix/` branch):**
+- Read the live input on a dedicated audio thread; hand finished sample
+  blocks to `draw()` through a lock-free handoff (double buffer or ring
+  buffer). `draw()` must never wait on Minim's lock.
+- If no new block arrives for ~500 ms, treat it as signal loss: reuse the
+  existing idle-pulse fallback and retry the device, so the picture keeps
+  moving instead of freezing.
+- Test: simulate a stalled input (e.g. suspend the source with `pactl
+  suspend-source`, or a stub input that blocks) and confirm frames keep
+  flowing and the no-signal badge shows.
+- Add it to the runbook's "Before doors" list once fixed.
+
 ---
 
 ## Critical - will ruin the set if missing
