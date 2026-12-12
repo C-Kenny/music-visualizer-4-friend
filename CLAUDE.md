@@ -16,7 +16,14 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 # Live show: exported build (no debugger), relaunched on crash/hang, resumes session
 ./show.sh [device] [--no-build]
 ./preflight.sh [device]   # read-only venue checks
+
+# Docker toolchain (any OS, headless, no window): Processing 4.5.2 like CI
+scripts/docker.sh build     # once, or when Processing/libs/Dockerfile change
+scripts/docker.sh compile   # compile check, exit 0 = OK
+scripts/docker.sh smoke     # CI-style smoke test (--full for the whole matrix), exit 0 = PASS
 ```
+
+Docker runs mount the repo read-only and write only `.docker-out/`; code edits need no rebuild. Safe to run while the user is on the main monitor. See `documentation/docker.md`.
 
 **Dev overrides** (gitignored, inside `Music_Visualizer_CK/`):
 - `.devmode` - Skip file picker, use random/default song
@@ -110,6 +117,18 @@ Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, compos
 - **Profiling:** F8 = live per-phase HUD; `FrameMetrics` records every session to `metrics/` (read with `python3 scripts/frame_report.py`); `MV_JFR=1 ./run.sh` for Java Flight Recorder. See `documentation/performance_profiling.md`.
 - **High refresh (144 Hz):** vsync paces `draw()` to the display. Scenes render on 60 Hz logic ticks unless `rendersEveryFrame()` returns true; only opt in once every animation moves by elapsed time (see `ease()`/`fade()`/`beatThisTick()` in `UnderwaterReefScene`).
 - **Heavy first frames:** implement `needsWarmUp()`/`warmUp(pg)` so the work happens behind the startup loading screen, not on a live switch.
+
+## Releasing (git flow)
+
+Versions are bare `X.Y.Z` tags; the tag is the only version source. Pushing a tag runs `release.yml` (Linux + Windows builds, then GitLab/Codeberg mirrors).
+
+1. `git flow release start X.Y.Z` (or `hotfix start` from master).
+2. `python3 scripts/gen_changelog.py --next X.Y.Z`, commit `CHANGELOG.md`.
+3. Smoke test + visual check with `./run.sh`.
+4. `git flow release finish -m "X.Y.Z - summary" X.Y.Z`, then one push: `git push origin master develop X.Y.Z`.
+5. Watch the Release Build; every job (both builds, both mirrors) should be green.
+
+CI uses Processing **4.5.2**, newer local installs differ: `scripts/check_reserved_names.py` catches names its grammar rejects (`record`, `to`, ...). The pre-push smoke test can hang at "DeviceMode opened device" (known audio-stall bug, see `documentation/production_readiness_for_live_shows.md`); if so, push with `--no-verify` and rely on CI.
 
 ## Library Dependencies
 

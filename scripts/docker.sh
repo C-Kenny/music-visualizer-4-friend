@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# scripts/docker.sh - one entry point for the Docker toolchain.
+#
+#   scripts/docker.sh build              build the toolchain image (Processing 4.5.2 + libs)
+#   scripts/docker.sh compile            headless compile check of the current tree
+#   scripts/docker.sh smoke [--full]     headless smoke test (default QUICK, like CI)
+#   scripts/docker.sh shell              bash inside the toolchain, tree at /src (read-only)
+#
+# The working tree is mounted read-only at /src, so source edits need no
+# rebuild. Results and logs land in .docker-out/ (gitignored). Exit status is
+# the container's: 0 = pass. See documentation/docker.md.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+IMAGE_NAME="${MV_DOCKER_IMAGE:-music-visualizer-toolchain:4.5.2}"
+# Processing's portable download is x86-64 only. On Apple Silicon this runs
+# under emulation (slow, but it works).
+PLATFORM="linux/amd64"
+OUT_DIR="$REPO_ROOT/.docker-out"
+
+# Outer limits so a stuck container can never hang a terminal or CI job. The
+# smoke limit sits above the entrypoint's own watchdog so that one fires first
+# and captures a thread dump.
+BUILD_TIMEOUT_SECONDS=1800
+COMPILE_TIMEOUT_SECONDS=600
+SMOKE_INNER_TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-900}"
+SMOKE_OUTER_MARGIN_SECONDS=120
+SHELL_TIMEOUT_SECONDS=14400
+EXIT_USAGE=64
+
+# Git Bash on Windows rewrites /src-style arguments into Windows paths.
+export MSYS_NO_PATHCONV=1
+
+usage() {
+  sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+require_image() {
+  if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+    echo "[docker.sh] image $IMAGE_NAME not found - run: scripts/docker.sh build" >&2
+    exit 1
+  fi
+}
+
+CONTAINER_NAME=""
+remove_container() {
+  [[ -n "$CONTAINER_NAME" ]] && docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+}
+trap remove_container EXIT
+
+# Run the entrypoint from the mounted tree (not the image copy) so edits to it
+# also need no rebuild.
+run_in_container() {
+  local time_limit="$1"; shift
+  local terminal_flags=()
+  [[ -t 0 && -t 1 ]] && terminal_flags=(-it)
+  mkdir -p "$OUT_DIR"
+  CONTAINER_NAME="mv-toolchain-$$"
+  timeout "$time_limit" docker run --rm --init --name "$CONTAINER_NAME" \
+    --platform "$PLATFORM" \
+    "${terminal_flags[@]}" \
+    -v "$REPO_ROOT:/src:ro" \
+    -v "$OUT_DIR:/out" \
+    -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+    "$@"
+}
+
+command_name="${1:-help}"
+[[ $# -gt 0 ]] && shift
+
+case "$command_name" in
+  build)
+    timeout "$BUILD_TIMEOUT_SECONDS" docker build --platform "$PLATFORM" -t "$IMAGE_NAME" "$@" "$REPO_ROOT"
+    docker image ls "$IMAGE_NAME"
+    ;;
+  compile)
+    require_image
+    run_in_container "$COMPILE_TIMEOUT_SECONDS" \
+      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" compile
+    ;;
+  smoke)
+    require_image
+    quick_mode=1
+    [[ "${1:-}" == "--full" ]] && quick_mode=0
+    run_in_container "$((SMOKE_INNER_TIMEOUT_SECONDS + SMOKE_OUTER_MARGIN_SECONDS))" \
+      -e SMOKETEST_QUICK="$quick_mode" -e SMOKE_TIMEOUT_SECONDS="$SMOKE_INNER_TIMEOUT_SECONDS" \
+      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" smoke
+    ;;
+  shell)
+    require_image
+    run_in_container "$SHELL_TIMEOUT_SECONDS" \
+      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" shell "$@"
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    usage >&2
+    exit "$EXIT_USAGE"
+    ;;
+esac
