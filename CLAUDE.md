@@ -16,7 +16,14 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 # Live show: exported build (no debugger), relaunched on crash/hang, resumes session
 ./show.sh [device] [--no-build]
 ./preflight.sh [device]   # read-only venue checks
+
+# Docker toolchain (any OS, headless, no window): Processing 4.5.2 like CI
+scripts/docker.sh build     # once, or when Processing/libs/Dockerfile change
+scripts/docker.sh compile   # compile check, exit 0 = OK
+scripts/docker.sh smoke     # CI-style smoke test (--full for the whole matrix), exit 0 = PASS
 ```
+
+Docker runs mount the repo read-only and write only `.docker-out/`; code edits need no rebuild. Safe to run while the user is on the main monitor. See `documentation/docker.md`.
 
 **Dev overrides** (gitignored, inside `Music_Visualizer_CK/`):
 - `.devmode` - Skip file picker, use random/default song
