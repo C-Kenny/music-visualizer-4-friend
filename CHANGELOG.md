@@ -4,9 +4,20 @@ All notable changes to this project, newest first. Generated from git tags
 and commit messages by `scripts/gen_changelog.py` - edit commit messages, not
 this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
 
-## Unreleased
+## 2.7.0 - 2026-12-12
+
+### Fixes
+- **exit:** move tidy-up from stop() (Processing 4 never calls it on quit) to dispose() plus a shutdown hook, run once on a 3s-deadline thread; also stops the web, WebSocket and flag servers so no copy keeps the audio device or ports
+- **docker:** make the image a bind-mounted Processing 4.5.2 toolchain; allowlist .dockerignore keeps media/.git out; smoke exit code comes from the result file's PASS line (run.sh exits 0 on FAIL); watchdog saves a jcmd thread dump on hang
+
+### Documentation
+- **readiness:** record 2.7.0 clean-exit fix as the likely startup-hang trigger; mid-set stalled-input freeze stays an open venue blocker
+- **docker:** document scripts/docker.sh build/compile/smoke, exit codes, .docker-out results and compose profiles so any OS can run the CI smoke test headless
+- **changelog:** generate CHANGELOG.md from tags and commits; release steps in CLAUDE.md
 
 ### Maintenance
+- **audio:** StallReporter writes a thread dump if the device probe passes 8s; smoke runs default to 1% volume when no .devvolume exists, so a fresh worktree never plays at full blast
+- **mirror:** take the Codeberg login from the repo owner, not the API
 - **mirror:** push code to GitLab/Codeberg from GitHub; fix release mirrors
 
 ## 2.6.1 - 2026-12-12
