@@ -1,48 +1,256 @@
 #!/usr/bin/env bash
-# docker-entrypoint.sh - boot display + audio, hand off to run.sh.
+# docker-entrypoint.sh - container side of scripts/docker.sh and docker-compose.yml.
 #
-# Modes (auto-detected, override with $MV_MODE):
-#   smoke - Xvfb only, runs ./run.sh with .smoketest, exits with result code.
-#   vnc - Xvfb + x11vnc on :5900, runs ./run.sh foregrounded. Watch with any VNC client.
-#   host - host already provides $DISPLAY (X11 socket mounted). Skips Xvfb.
+# Layout inside the container:
+#   /src   the developer's working tree, bind-mounted READ-ONLY
+#   /work  throwaway copy of the sketch that run.sh builds and runs in
+#   /out   bind-mounted output folder (host: .docker-out/) for results + logs
+#
+# The sketch never runs in /src: run.sh writes .build/, featureflags.json,
+# metrics/ and other state next to the sketch, so it runs in /work and only the
+# result files are copied to /out. Nothing else on the host is written.
+#
+# Modes (first argument, or $MV_MODE):
+#   compile  headless Processing --build of the flattened sketch; exit 0 = compiles
+#   smoke    Xvfb + dummy audio sink, full smoke test; exit 0 only if result is PASS
+#   vnc      Xvfb + x11vnc on :5900, runs the visualizer for viewing over VNC
+#   host     uses the host X server ($DISPLAY + mounted socket), no Xvfb
 set -euo pipefail
 
-MODE="${MV_MODE:-${1:-vnc}}"
+MODE="${1:-${MV_MODE:-vnc}}"
+[[ $# -gt 0 ]] && shift
 case "$MODE" in run|"") MODE=vnc ;; esac
 
-# ── audio ─────────────────────────────────────────────────────────────────────
-# If host pulse socket isn't mounted, spin up our own with a null sink so
-# Minim has a device to open. Real audio out needs -v /run/user/$UID/pulse:...
-if [[ -z "${PULSE_SERVER:-}" && ! -S /run/pulse/native ]]; then
-  pulseaudio --start --exit-idle-time=-1 --disallow-exit || true
-  for i in $(seq 1 20); do pactl info >/dev/null 2>&1 && break; sleep 0.5; done
+SOURCE_DIR="${MV_SOURCE_DIR:-/src}"
+WORK_DIR="${MV_WORK_DIR:-/work}"
+OUT_DIR="${MV_OUT_DIR:-/out}"
+SKETCH_NAME="Music_Visualizer_CK"
+JDK_BIN="/opt/processing/lib/app/resources/jdk/bin"
+
+# Seconds to wait for the virtual screen / sound server to come up.
+STARTUP_WAIT_SECONDS=10
+POLL_INTERVAL_SECONDS=0.5
+# Whole smoke run limit. QUICK (CI style) takes a few minutes; the full run longer.
+SMOKE_TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-900}"
+# Exit codes beyond 0/1, so callers can tell failure kinds apart.
+EXIT_NO_RESULT=2
+EXIT_TIMED_OUT=3
+EXIT_BAD_SOURCE=4
+EXIT_USAGE=64
+
+log() { echo "[docker] $*"; }
+
+# Files written into /out should belong to the host user, not root.
+hand_output_to_host_user() {
+  if [[ -d "$OUT_DIR" && -n "${HOST_UID:-}" && -n "${HOST_GID:-}" ]]; then
+    chown -R "$HOST_UID:$HOST_GID" "$OUT_DIR" 2>/dev/null || true
+  fi
+}
+
+# ── stage a throwaway copy of the sketch ─────────────────────────────────────
+# Only what run.sh and the sketch need. Per-developer state (dev overrides,
+# admin token, feature flags, metrics, old results) is left out so every
+# container run starts from the same clean state as CI.
+stage_work_tree() {
+  if [[ ! -f "$SOURCE_DIR/$SKETCH_NAME/$SKETCH_NAME.pde" ]]; then
+    echo "[docker] ERROR: no sketch at $SOURCE_DIR/$SKETCH_NAME - mount the repo root at $SOURCE_DIR" >&2
+    exit "$EXIT_BAD_SOURCE"
+  fi
+  mkdir -p "$WORK_DIR"
+  rsync -a --delete \
+    --exclude='.dev*' --exclude='.display' --exclude='.resolution' \
+    --exclude='.smoketest' --exclude='.smoketest_result' --exclude='.scene_prefs' \
+    --exclude='featureflags.json' --exclude='bans.json' --exclude='pins.json' \
+    --exclude='session_state.txt*' --exclude='metrics/' --exclude='skyboxes/' \
+    --exclude='*.log' --exclude='crash_log.txt' \
+    "$SOURCE_DIR/$SKETCH_NAME/" "$WORK_DIR/$SKETCH_NAME/"
+  cp "$SOURCE_DIR/run.sh" "$WORK_DIR/run.sh"
+  rsync -a --delete "$SOURCE_DIR/scripts/" "$WORK_DIR/scripts/"
+  [[ -d "$SOURCE_DIR/featureflags-ui" ]] && rsync -a --delete "$SOURCE_DIR/featureflags-ui/" "$WORK_DIR/featureflags-ui/"
+  # media/ (songs, skyboxes) is never copied. A symlink into the read-only
+  # mount lets skybox scenes read it; without it they use generated skyboxes.
+  rm -rf "$WORK_DIR/media"
+  [[ -d "$SOURCE_DIR/media" ]] && ln -s "$SOURCE_DIR/media" "$WORK_DIR/media"
+  chmod +x "$WORK_DIR/run.sh"
+}
+
+# ── compile: no display, no audio ────────────────────────────────────────────
+run_compile() {
+  stage_work_tree
+  cd "$WORK_DIR"
+  local build_dir="$WORK_DIR/.build/$SKETCH_NAME"
+  local class_output="$WORK_DIR/.build/compiled"
+  rm -rf "$WORK_DIR/.build"
+  mkdir -p "$build_dir"
+  # Same flattening as run.sh: Processing wants every .pde in one folder.
+  local source_folder
+  for source_folder in "" src/core src/scenes src/scenes/games src/fractals; do
+    cp "$SKETCH_NAME/$source_folder"/*.pde "$build_dir/" 2>/dev/null || true
+  done
+  ln -s "$WORK_DIR/$SKETCH_NAME/data" "$build_dir/data"
+  ln -s "$WORK_DIR/$SKETCH_NAME/libraries" "$build_dir/libraries"
+  [[ -d "$SKETCH_NAME/code" ]] && ln -s "$WORK_DIR/$SKETCH_NAME/code" "$build_dir/code"
+
+  log "compiling $(ls "$build_dir"/*.pde | wc -l) .pde files with $(processing cli --help 2>&1 | grep -m1 "Command line edition")"
+  local compile_status=0
+  mkdir -p "$OUT_DIR"
+  processing cli --sketch="$build_dir" --output="$class_output" --force --build 2>&1 \
+    | tee "$OUT_DIR/compile.log" || compile_status=$?
+  # The CLI has been seen to exit 0 after printing a compile error, so also
+  # require the generated main class to exist.
+  if [[ $compile_status -eq 0 && ! -f "$class_output/$SKETCH_NAME.class" ]]; then
+    compile_status=1
+  fi
+  hand_output_to_host_user
+  if [[ $compile_status -eq 0 ]]; then
+    log "COMPILE OK"
+  else
+    log "COMPILE FAILED (exit $compile_status) - see .docker-out/compile.log"
+  fi
+  return "$compile_status"
+}
+
+# ── audio: private dummy sound server, unless the host's is mounted ──────────
+# Lives only inside the container, so no host audio settings are touched.
+start_dummy_audio() {
+  if [[ -n "${PULSE_SERVER:-}" ]]; then
+    log "using sound server $PULSE_SERVER"
+    return
+  fi
+  pulseaudio --start --exit-idle-time=-1 >/dev/null 2>&1 || true
+  local attempt
+  for attempt in $(seq 1 $((STARTUP_WAIT_SECONDS * 2))); do
+    pactl info >/dev/null 2>&1 && break
+    sleep "$POLL_INTERVAL_SECONDS"
+  done
   pactl load-module module-null-sink sink_name=dummy >/dev/null 2>&1 || true
-fi
+  if pactl info >/dev/null 2>&1; then
+    log "dummy audio sink ready"
+  else
+    log "WARNING: pulseaudio did not start; Minim may fail to open audio"
+  fi
+}
 
-# ── display ───────────────────────────────────────────────────────────────────
-if [[ "$MODE" != "host" ]]; then
+# ── display: virtual screen ──────────────────────────────────────────────────
+start_virtual_screen() {
   export DISPLAY="${DISPLAY:-:99}"
-  Xvfb "$DISPLAY" -screen 0 "${MV_RES:-1920x1080x24}" -nolisten tcp &
-  XVFB_PID=$!
-  for i in $(seq 1 20); do xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break; sleep 0.2; done
-fi
+  local display_number="${DISPLAY#:}"
+  display_number="${display_number%%.*}"
+  Xvfb "$DISPLAY" -screen 0 "${MV_RES:-1920x1080x24}" -nolisten tcp >/dev/null 2>&1 &
+  # Wait for the X socket instead of xdpyinfo (x11-utils is not installed).
+  local attempt
+  for attempt in $(seq 1 $((STARTUP_WAIT_SECONDS * 2))); do
+    [[ -S "/tmp/.X11-unix/X$display_number" ]] && break
+    sleep "$POLL_INTERVAL_SECONDS"
+  done
+  [[ -S "/tmp/.X11-unix/X$display_number" ]] || { echo "[docker] ERROR: Xvfb did not start" >&2; exit 1; }
+  log "virtual screen $DISPLAY ready (${MV_RES:-1920x1080x24})"
+}
 
-if [[ "$MODE" == "vnc" ]]; then
-  x11vnc -display "$DISPLAY" -forever -shared -nopw -quiet -rfbport 5900 &
-  echo "[entrypoint] VNC listening on :5900 (no password). Connect with vncviewer host:5900"
-fi
+# Print every Java thread of the running sketch, for diagnosing hangs.
+dump_sketch_threads() {
+  local dump_file="$1"
+  local sketch_pid
+  sketch_pid="$("$JDK_BIN/jcmd" -l 2>/dev/null | grep -v -e JCmd -e 'processing.app' | awk '/Music_Visualizer_CK/ {print $1; exit}')"
+  if [[ -z "$sketch_pid" ]]; then
+    log "no sketch JVM found for a thread dump"
+    return
+  fi
+  "$JDK_BIN/jcmd" "$sketch_pid" Thread.print > "$dump_file" 2>&1 || true
+  log "thread dump of pid $sketch_pid written to .docker-out/$(basename "$dump_file")"
+}
 
-cd /app
+# ── smoke: exit code comes from the result file, not only from run.sh ────────
+run_smoke() {
+  stage_work_tree
+  start_dummy_audio
+  start_virtual_screen
+  cd "$WORK_DIR"
+  mkdir -p "$OUT_DIR"
+  rm -f "$OUT_DIR/smoketest_result" "$OUT_DIR/smoketest.log" "$OUT_DIR/smoketest_thread_dump.txt"
+  touch "$SKETCH_NAME/.smoketest" "$SKETCH_NAME/.devmode"
+  export SMOKETEST_QUICK="${SMOKETEST_QUICK:-1}"
+  log "smoke test starting (SMOKETEST_QUICK=$SMOKETEST_QUICK, limit ${SMOKE_TIMEOUT_SECONDS}s)"
+
+  local start_seconds=$SECONDS
+  ./run.sh > "$OUT_DIR/smoketest.log" 2>&1 &
+  local run_pid=$!
+  tail -n +1 -f "$OUT_DIR/smoketest.log" --pid="$run_pid" 2>/dev/null \
+    | grep --line-buffered -E '^\[SMOKE\]|^\[FAIL\]|^\[AUDIOTEST\]|scenes=|checks=|failures=|Exception|Error' &
+  local tail_pid=$!
+
+  local timed_out=0
+  while kill -0 "$run_pid" 2>/dev/null; do
+    if (( SECONDS - start_seconds > SMOKE_TIMEOUT_SECONDS )); then
+      timed_out=1
+      log "TIMEOUT after ${SMOKE_TIMEOUT_SECONDS}s - capturing thread dump, then stopping"
+      dump_sketch_threads "$OUT_DIR/smoketest_thread_dump.txt"
+      pkill -TERM -P "$run_pid" 2>/dev/null || true
+      kill -TERM "$run_pid" 2>/dev/null || true
+      pkill -KILL -f "sketch-path=" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+  done
+  # `|| run_status=$?` keeps set -e from exiting before the status is read.
+  local run_status=0
+  wait "$run_pid" || run_status=$?
+  wait "$tail_pid" 2>/dev/null || true
+  local elapsed=$((SECONDS - start_seconds))
+
+  local result_file="$WORK_DIR/$SKETCH_NAME/.smoketest_result"
+  [[ -f "$result_file" ]] && cp "$result_file" "$OUT_DIR/smoketest_result"
+  hand_output_to_host_user
+
+  echo "-----------------------------------------"
+  log "run.sh exit status: $run_status, elapsed ${elapsed}s"
+  if [[ $timed_out -eq 1 ]]; then
+    log "SMOKE TEST TIMED OUT - see .docker-out/smoketest.log"
+    return "$EXIT_TIMED_OUT"
+  fi
+  if [[ ! -f "$result_file" ]]; then
+    log "SMOKE TEST ERROR: result file was never written - see .docker-out/smoketest.log"
+    return "$EXIT_NO_RESULT"
+  fi
+  local status scene_count check_count failure_count
+  status="$(head -1 "$result_file")"
+  scene_count="$(grep '^scenes=' "$result_file" | cut -d= -f2 || true)"
+  check_count="$(grep '^checks=' "$result_file" | cut -d= -f2 || true)"
+  failure_count="$(grep '^failures=' "$result_file" | cut -d= -f2 || true)"
+  log "result: $status  scenes=$scene_count checks=$check_count failures=$failure_count"
+  if [[ "$status" == "PASS" && $run_status -eq 0 ]]; then
+    log "SMOKE TEST PASSED"
+    return 0
+  fi
+  if [[ "$status" == "PASS" ]]; then
+    log "SMOKE TEST FAILED: result says PASS but run.sh exited $run_status"
+  else
+    log "SMOKE TEST FAILED:"
+    cat "$result_file"
+  fi
+  return 1
+}
+
+# ── interactive runs (vnc / host) ────────────────────────────────────────────
+run_visualizer() {
+  stage_work_tree
+  start_dummy_audio
+  if [[ "$MODE" == "host" ]]; then
+    [[ -n "${DISPLAY:-}" ]] || { echo "[docker] ERROR: host mode needs DISPLAY" >&2; exit 1; }
+  else
+    start_virtual_screen
+    x11vnc -display "$DISPLAY" -forever -shared -nopw -quiet -rfbport 5900 >/dev/null 2>&1 &
+    log "VNC listening on :5900 (no password). Connect with: vncviewer localhost:5900"
+  fi
+  cd "$WORK_DIR"
+  touch "$SKETCH_NAME/.devmode"
+  exec ./run.sh "$@"
+}
 
 case "$MODE" in
-  smoke)
-    touch Music_Visualizer_CK/.smoketest
-    SMOKETEST_QUICK="${SMOKETEST_QUICK:-1}" ./run.sh
-    rc=$?
-    cat .build/Music_Visualizer_CK/.smoketest_result 2>/dev/null || true
-    exit $rc
-    ;;
-  vnc|host|*)
-    exec ./run.sh "$@"
-    ;;
+  compile) run_compile ;;
+  smoke)   run_smoke ;;
+  vnc|host) run_visualizer "$@" ;;
+  shell)   exec bash "$@" ;;
+  *) echo "usage: mv-entrypoint compile|smoke|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
 esac
