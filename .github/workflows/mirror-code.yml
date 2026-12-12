@@ -1,0 +1,112 @@
+name: Mirror Code
+
+# Copies every branch and tag from GitHub to GitLab and Codeberg, then checks
+# the copies really arrived. GitHub is the source of truth; the mirrors exist
+# so the project survives if the GitHub repo is ever lost or taken down.
+#
+# Why a push from here and not "pull mirroring" set up on the other sites:
+# that setup lives outside this repo, so when it broke (GitLab stopped at tag
+# 2.4.2 on 2026-04-29, Codeberg was only ever pushed once by hand) nothing
+# here noticed. Doing it in a workflow keeps the setup visible in git and
+# makes a failure show up as a red run.
+#
+# Each mirror is a separate matrix job (fail-fast off), so one broken mirror
+# never stops the other. A mirror whose secret or variable is not set is
+# skipped with a notice, so forks stay green.
+#
+# Needs, per mirror:
+#   GitLab:   vars.GITLAB_PROJECT_PATH  + secrets.GITLAB_TOKEN  (repository write)
+#   Codeberg: vars.CODEBERG_REPO_PATH   + secrets.CODEBERG_TOKEN (write:repository)
+
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+  schedule:
+    - cron: '17 3 * * *'   # daily safety run, catches anything a push missed
+  workflow_dispatch:
+
+# One mirror push at a time, queued not cancelled, so two quick pushes can't
+# race and leave a mirror half-updated.
+concurrency:
+  group: mirror-code
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: mirror (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [gitlab, codeberg]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, every branch and tag
+
+      - name: Work out the mirror address
+        id: target
+        shell: bash
+        env:
+          GITLAB_PATH: ${{ vars.GITLAB_PROJECT_PATH }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          CODEBERG_PATH: ${{ vars.CODEBERG_REPO_PATH }}
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+        run: |
+          case "${{ matrix.target }}" in
+            gitlab)
+              if [ -z "$GITLAB_PATH" ] || [ -z "$GITLAB_TOKEN" ]; then
+                echo "::notice::GitLab mirror not configured - skipping"
+                echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+              fi
+              # GitLab accepts any access token as the password for user "oauth2".
+              url="https://oauth2:${GITLAB_TOKEN}@gitlab.com/${GITLAB_PATH}.git"
+              ;;
+            codeberg)
+              if [ -z "$CODEBERG_PATH" ] || [ -z "$CODEBERG_TOKEN" ]; then
+                echo "::notice::Codeberg mirror not configured - skipping"
+                echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+              fi
+              # Forgejo wants the token as the password of the account that owns it.
+              login=$(curl -sS --fail -H "Authorization: token $CODEBERG_TOKEN" \
+                https://codeberg.org/api/v1/user | jq -r .login)
+              url="https://${login}:${CODEBERG_TOKEN}@codeberg.org/${CODEBERG_PATH}.git"
+              ;;
+          esac
+          git remote add mirror "$url"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Push all branches and tags
+        if: steps.target.outputs.skip == 'false'
+        shell: bash
+        run: |
+          # origin/HEAD is a pointer to the default branch, not a branch. Left
+          # in, the wildcard below pushes it as a real branch named "HEAD".
+          git remote set-head origin --delete 2>/dev/null || true
+          # No --force and no --prune on purpose: a mirror only ever gains
+          # history. If someone rewrote history on GitHub this fails loudly
+          # instead of silently destroying the backup copy.
+          git push mirror \
+            'refs/remotes/origin/*:refs/heads/*' \
+            'refs/tags/*:refs/tags/*'
+
+      - name: Check every tag and branch arrived
+        if: steps.target.outputs.skip == 'false'
+        shell: bash
+        run: |
+          git for-each-ref --format='%(refname:strip=2)' refs/tags | sort > github_tags.txt
+          git ls-remote --tags --refs mirror | sed 's|.*refs/tags/||' | sort > mirror_tags.txt
+          git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin \
+            | grep -v '^HEAD$' | sort > github_branches.txt
+          git ls-remote --heads mirror | sed 's|.*refs/heads/||' | sort > mirror_branches.txt
+          missing_tags=$(comm -23 github_tags.txt mirror_tags.txt)
+          missing_branches=$(comm -23 github_branches.txt mirror_branches.txt)
+          if [ -n "$missing_tags$missing_branches" ]; then
+            echo "::error::${{ matrix.target }} is missing refs that GitHub has"
+            [ -n "$missing_tags" ] && echo "Missing tags: $missing_tags"
+            [ -n "$missing_branches" ] && echo "Missing branches: $missing_branches"
+            exit 1
+          fi
+          echo "${{ matrix.target }} has all $(wc -l < github_tags.txt) tags and $(wc -l < github_branches.txt) branches."
