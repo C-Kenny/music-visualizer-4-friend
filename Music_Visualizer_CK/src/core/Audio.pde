@@ -75,6 +75,9 @@ class Audio {
     println("[Audio] volume -> " + nf(volume * 100, 0, 0) + "%");
   }
 
+  // Quiet enough to go unnoticed, loud enough that beats still register.
+  final float SMOKE_TEST_VOLUME_PERCENT = 1;
+
   // Dev shortcut: if .devvolume exists in the sketch dir, start playback at
   // that listening volume (0-100%) instead of full blast - handy for
   // running locally at ~5% while you keep working.
@@ -82,7 +85,18 @@ class Audio {
   void applyDevVolume() {
     try {
       java.io.File devVol = new java.io.File(sketchPath(".devvolume"));
-      if (!devVol.exists()) return;
+      if (!devVol.exists()) {
+        // Smoke tests never need to be heard. A fresh checkout or git worktree
+        // has no .devvolume (it is gitignored), and full volume nearly hurt
+        // the user's ears on 2026-12-12. Not 0: the volume scales the samples
+        // the FFT and beat detection read, so silence would skip every
+        // beat-reaction path the smoke test is meant to exercise.
+        if (SMOKE_TEST_MODE) {
+          setVolume(SMOKE_TEST_VOLUME_PERCENT / 100.0);
+          println("[Audio] smoke test volume: " + nf(SMOKE_TEST_VOLUME_PERCENT, 0, 1) + "%");
+        }
+        return;
+      }
       String raw = join(loadStrings(devVol.getAbsolutePath()), "").trim();
       float pct = Float.parseFloat(raw);
       setVolume(pct / 100.0);
