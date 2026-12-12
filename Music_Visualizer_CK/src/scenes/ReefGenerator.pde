@@ -65,8 +65,8 @@ class ReefGenerator {
       + 0.10 * sin((x + z * 1.3) * 0.0071 + offset * 0.7);
   }
 
-  float rampBetween(float from, float to, float v) {
-    float t = constrain((v - from) / (to - from), 0, 1);
+  float rampBetween(float rampStart, float rampEnd, float v) {
+    float t = constrain((v - rampStart) / (rampEnd - rampStart), 0, 1);
     return t * t * (3 - 2 * t);
   }
 

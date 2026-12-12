@@ -92,7 +92,7 @@ class FrameBudget {
     }
     // A new picture: the previous render's frame is complete; its interval runs to now.
     if (!chainBroken && renderScene >= 0) {
-      metrics.record(renderScene, (frameStartNs - renderStartNs) / 1000L, sinceRenderUs);
+      metrics.recordFrame(renderScene, (frameStartNs - renderStartNs) / 1000L, sinceRenderUs);
     }
     chainBroken = false;
     renderStartNs = frameStartNs;

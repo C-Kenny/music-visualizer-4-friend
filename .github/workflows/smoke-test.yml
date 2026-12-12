@@ -16,6 +16,8 @@ jobs:
         run: python3 scripts/gen_scene_list.py --check
       - name: Check README.md keyboard controls are up to date
         run: python3 scripts/gen_readme_controls.py --check
+      - name: Check no Java contextual keywords are used as names
+        run: python3 scripts/check_reserved_names.py
 
   smoke-test:
     runs-on: ubuntu-latest

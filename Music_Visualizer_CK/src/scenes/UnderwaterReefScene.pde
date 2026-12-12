@@ -1150,11 +1150,11 @@ class UnderwaterReefScene implements IScene {
 
   // Draw the plants whose depth falls in [from, to). Far plants sit on the far
   // seabed, are smaller, and fade toward the water colour (fog).
-  void drawPlants(PGraphics pg, float from, float to) {
+  void drawPlants(PGraphics pg, float minDepth, float maxDepth) {
     int fogColour = lerpColor(waterTop, waterBottom, 0.55);
     float sway = (KELP_SWAY_BASE + KELP_SWAY_PER_MID * smoothMid + BEAT_SWAY_BOOST * beatKick) * pSway.value;
     for (ReefPlant p : plants) {
-      if (p.depth < from || p.depth >= to) continue;
+      if (p.depth < minDepth || p.depth >= maxDepth) continue;
       float x = p.xFraction * worldWidth;
       float baseY = (p.depth < FAR_PLANT_LIMIT) ? farFloorY(x) + 6 : floorY(x) + 8;
       float size = p.height * (KELP_SIZE_FARTHEST + KELP_SIZE_RANGE * p.depth);
@@ -1277,12 +1277,12 @@ class UnderwaterReefScene implements IScene {
     pg.noStroke();
   }
 
-  void drawPlanktonGroup(PGraphics pg, float from, float to, float size, float alpha) {
+  void drawPlanktonGroup(PGraphics pg, float minDepth, float maxDepth, float size, float alpha) {
     pg.stroke(220, 240, 255, alpha);
     pg.strokeWeight(size);
     pg.beginShape(POINTS);
     for (int i = 0; i < PLANKTON_COUNT; i++) {
-      if (planktonDepth[i] < from || planktonDepth[i] >= to) continue;
+      if (planktonDepth[i] < minDepth || planktonDepth[i] >= maxDepth) continue;
       float parallax = PARALLAX_PLANKTON_MIN + planktonDepth[i];
       pg.vertex(planktonX[i] - cameraX * parallax, planktonY[i] - cameraY * parallax);
     }

@@ -65,7 +65,7 @@ class FrameMetrics {
   String metricsDir() { return userDataDir() + java.io.File.separator + "metrics"; }
 
   // Called once per completed frame by FrameBudget.
-  synchronized void record(int scene, long intervalUs, long[] phaseUs) {
+  synchronized void recordFrame(int scene, long intervalUs, long[] phaseUs) {
     if (scene < 0 || scene >= SCENE_COUNT) return;
     if (scene != lastScene) { lastScene = scene; framesSinceSwitch = 0; }
     else framesSinceSwitch++;

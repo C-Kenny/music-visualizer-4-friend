@@ -470,15 +470,15 @@ class MathSprites {
     float sideZ = bend(sideU, amplitude, look.swimWaves, phase);
     float sideHalfWidth = (fishTop(look, size, sideU) + fishBottom(look, size, sideU)) * 0.5 * look.bodyWidth;
     float length = size * SIDE_FIN_LENGTH, width = size * SIDE_FIN_WIDTH;
-    float open = 0.5 + 0.3 * sin(phase * 2.0);
+    float finSpread = 0.5 + 0.3 * sin(phase * 2.0);
     pg.fill((finColour & 0x00FFFFFF) | ((int) SIDE_FIN_ALPHA << 24));
     for (int side = -1; side <= 1; side += 2) {
       float baseZ = sideZ + side * sideHalfWidth * 0.8;
       pg.beginShape();
       pg.vertex(sideX, sideY, baseZ);
-      pg.vertex(sideX + length * 0.5, sideY + width, baseZ + side * length * open * 0.5);
-      pg.vertex(sideX + length, sideY + length * 0.3, baseZ + side * length * open);
-      pg.vertex(sideX + length * 0.6, sideY - width * 0.4, baseZ + side * length * open * 0.6);
+      pg.vertex(sideX + length * 0.5, sideY + width, baseZ + side * length * finSpread * 0.5);
+      pg.vertex(sideX + length, sideY + length * 0.3, baseZ + side * length * finSpread);
+      pg.vertex(sideX + length * 0.6, sideY - width * 0.4, baseZ + side * length * finSpread * 0.6);
       pg.endShape(CLOSE);
     }
 
