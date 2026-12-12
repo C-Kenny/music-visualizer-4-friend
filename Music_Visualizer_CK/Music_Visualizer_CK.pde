@@ -745,6 +745,7 @@ void settings() {
 }
 
 void setup() {
+  installShutdownHook();   // first, so a quit during a slow start still tidies up
   config = new Config();
   config.VERBOSE_LOG = isDevVerbose();
   pinManager = new PinManager();
@@ -982,13 +983,53 @@ String normalizeSceneName(String name) {
   return cleaned;
 }
 
-void stop() {
-  if (recorder != null && recorder.running) recorder.stop();
-  if (streamer != null && streamer.running) streamer.stop();
-  if (midiBridge != null && midiBridge.enabled) midiBridge.stop();
-  if (frameWatchdog != null) frameWatchdog.stop();
-  audio.stop();
-  super.stop();
+// Quitting. Processing 4 calls dispose() on exit (Q, window close, the smoke
+// test's exit()); it never calls stop(), which only means "pause". A plain
+// system stop (SIGTERM from show.sh, Ctrl+C, logout) skips dispose() too, so a
+// shutdown hook runs the same tidy-up. Both end in shutdownCleanly().
+public void dispose() {
+  shutdownCleanly("dispose");
+  super.dispose();
+}
+
+final long SHUTDOWN_DEADLINE_MS = 3000;
+final int  WEB_SOCKET_CLOSE_WAIT_MS = 500;   // phone controllers get a proper close
+boolean shutdownStarted = false;
+
+void installShutdownHook() {
+  Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+    public void run() { shutdownCleanly("system stop"); }
+  }, "CleanShutdownHook"));
+}
+
+// Close audio lines, stop ffmpeg/MediaMTX child processes and the web/MIDI
+// helpers so nothing outlives the window or holds the sound device for the
+// next launch. Runs once, however many quit paths fire. The work happens on a
+// helper thread with a deadline: a stuck audio driver must never stop the app
+// from closing.
+void shutdownCleanly(String reason) {
+  synchronized (this) {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+  }
+  println("[Exit] shutting down (" + reason + ")");
+  Thread tidyUp = new Thread(new Runnable() {
+    public void run() {
+      try { if (sessionState != null) sessionState.persist(); } catch (Throwable ignored) {}
+      try { if (recorder != null && recorder.running) recorder.stop(); } catch (Throwable ignored) {}
+      try { if (streamer != null && streamer.running) streamer.stop(); } catch (Throwable ignored) {}
+      try { if (midiBridge != null && midiBridge.enabled) midiBridge.stop(); } catch (Throwable ignored) {}
+      try { if (featureFlagServer != null) featureFlagServer.stop(); } catch (Throwable ignored) {}
+      try { if (controllerWS != null) controllerWS.stop(WEB_SOCKET_CLOSE_WAIT_MS); } catch (Throwable ignored) {}
+      try { if (frameWatchdog != null) frameWatchdog.stop(); } catch (Throwable ignored) {}
+      try { if (audio != null) audio.stop(); } catch (Throwable ignored) {}
+    }
+  }, "CleanShutdown");
+  tidyUp.setDaemon(true);
+  tidyUp.start();
+  try { tidyUp.join(SHUTDOWN_DEADLINE_MS); } catch (InterruptedException ignored) {}
+  if (tidyUp.isAlive()) println("[Exit] tidy-up still running after " + SHUTDOWN_DEADLINE_MS + "ms, quitting anyway");
+  else                  println("[Exit] tidy-up done");
 }
 
 // Buffer-resize path disabled pending scene refactor - scenes draw in display
@@ -1254,10 +1295,7 @@ void handleKeyPressed() {
   if (key == 'g') { if (postFX != null) postFX.cycleNext(); }
   if (key == 'G') { if (postFX != null) postFX.disableAll(); }
   if (key == 'c' || key == 'C') controller.calibrate();
-  if (key == 'q' || key == 'Q') {
-    audio.stop();
-    exit();
-  }
+  if (key == 'q' || key == 'Q') exit();   // dispose() -> shutdownCleanly() does the tidy-up
 
   // Scene Switching: 1-9 → SCENE_ORDER[0..8], 0 → SCENE_ORDER[9]
   if ((key >= '1' && key <= '9') || key == '0') {
