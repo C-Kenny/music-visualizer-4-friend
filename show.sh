@@ -154,7 +154,7 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -XX:+ExitOnOutOfMemoryError -XX
 # .show/logs/ (light "default" settings, about 1% overhead, so it is safe during a
 # show). %t puts the start time in the name, so a relaunch never overwrites one.
 if [[ -n "${MV_JFR:-}" ]]; then
-  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -XX:StartFlightRecording=filename=$LOG_DIR/show-%t.jfr,settings=default,dumponexit=true"
+  export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:StartFlightRecording=filename=$LOG_DIR/show-%t.jfr,settings=default,dumponexit=true"
   say "Java Flight Recorder on: $LOG_DIR/show-<time>.jfr"
 fi
 

@@ -109,10 +109,15 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechan
 # MV_JFR=1 ./run.sh  records a Java Flight Recorder profile of this run (CPU hot
 # methods, garbage collection pauses, memory) into profiles/. Open the .jfr in JDK
 # Mission Control. Off by default. See documentation/performance_profiling.md.
+# JDK_JAVA_OPTIONS, NOT JAVA_TOOL_OPTIONS: the tool variable also reaches the
+# Processing CLI's own trimmed Java, which has no recorder and refuses to start
+# ("Module jdk.jfr not found"). JDK_JAVA_OPTIONS is read only by the `java`
+# command, which is what starts the sketch, and the sketch's JDK has the recorder.
+# (Processing's CLI has no --vm-args option, so that flag below does nothing.)
 if [[ -n "${MV_JFR:-}" ]]; then
   mkdir -p "$(pwd)/profiles"
   JFR_FILE="$(pwd)/profiles/run-$(date +%Y%m%d-%H%M%S).jfr"
-  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -XX:StartFlightRecording=filename=$JFR_FILE,settings=profile,dumponexit=true"
+  export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:StartFlightRecording=filename=$JFR_FILE,settings=profile,dumponexit=true"
   echo "[run.sh] Java Flight Recorder on: $JFR_FILE (written when the sketch quits)"
 fi
 
