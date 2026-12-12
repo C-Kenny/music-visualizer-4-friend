@@ -92,6 +92,22 @@ swallows `kill -3` output, so run the sketch from an exported build, or the
 Docker toolchain, to get one. Until then, push with `--no-verify` when the
 pre-push hook hangs at "DeviceMode opened device"; CI's smoke test still runs.
 
+**Update 2.7.0 (2026-12-12): likely trigger found and fixed, stall itself
+still open.** The startup hangs followed unclean exits: after a copy was
+force-killed (`kill -9`) or left running, the next launch hung; with each copy
+stopped politely, 6 of 6 launches passed. Cause: Processing 4 calls
+`dispose()` on quit and never the sketch's `stop()`, so the old tidy-up
+(close Minim lines, stop ffmpeg/MediaMTX, servers) never ran and a dying or
+stray copy could keep the sound device. 2.7.0 moves it to `shutdownCleanly()`,
+called from `dispose()` and a shutdown hook (SIGTERM), once, with a 3 s
+deadline. Verified: Q, window close, SIGTERM and the Docker smoke test all
+log `[Exit] tidy-up done` within 1 s and leave nothing running. A
+`StallReporter` now writes `stall_audio_device_probe.txt` (thread dump) if the
+probe passes 8 s, so the next real hang leaves evidence.
+
+The venue risk below is NOT fixed by this: a sound server that stalls
+mid-set still blocks `draw()`.
+
 **Why it matters at a venue:** live input mode (`./show.sh device`) reads the
 same buffer every frame on the drawing thread (`Audio.getMix()` returns
 `audioInput.mix`, which the FFT reads each frame). If the sound server stalls
