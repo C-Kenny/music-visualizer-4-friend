@@ -13,13 +13,18 @@
 // Failures are appended to the SmokeTestRunner.failures list so the final
 // report includes them and smoketest.sh exits non-zero.
 
+// A healthy device probe takes about 1 s; past this, dump every thread.
+final int DEVICE_PROBE_STALL_REPORT_MS = 8000;
+
 void runAudioModeTests(SmokeTestRunner runner) {
   println("[AUDIOTEST] starting audio-mode assertions");
   int startFails = runner.failures.size();
 
   testFileModeInitialised(runner);
   testDeviceSelector(runner);
+  StallReporter deviceProbeStall = new StallReporter("audio_device_probe", DEVICE_PROBE_STALL_REPORT_MS);
   testDeviceModeConstructor(runner);
+  deviceProbeStall.done();
 
   int newFails = runner.failures.size() - startFails;
   if (newFails == 0) {
