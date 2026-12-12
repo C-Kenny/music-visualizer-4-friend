@@ -5,6 +5,10 @@ set -euo pipefail
 # Kill any lingering sketch processes so two visualizers don't fight over the
 # audio device / controller. Quiet - most runs have nothing to kill.
 pkill -f "Music_Visualizer_CK Music_Visualizer_CK" 2>/dev/null || true
+# Processing 4.5+ puts other flags between the sketch path and its name, so
+# the pattern above no longer matches the sketch's own java process. Without
+# this line the old sketch survives and two visualizers run at once.
+pkill -f "sketch-path=.*/\.build/Music_Visualizer_CK " 2>/dev/null || true
 pkill -f "Processing cli --sketch=.build/Music_Visualizer_CK" 2>/dev/null || true
 
 run_processing() {
@@ -95,5 +99,28 @@ if [[ "${1:-}" == "device" ]]; then
   echo "[run.sh] Starting in DEVICE audio mode (env MV_AUDIO_MODE=DEVICE)"
 fi
 
-# Run using processing cli
-run_processing --sketch="$BUILD_DIR" --force --run --vm-args="-Xmx1g" "$@"
+# Start child processes with plain fork() instead of the JDK's jspawnhelper.
+# The Processing 4.5.8 snap (rev 45) ships jspawnhelper without its execute
+# bit, so every subprocess fails with "error=13, Permission denied" - which
+# kills OpenGL startup (JOGL test-runs a script to pick a temp dir), plus
+# ffmpeg (recording/stream) and MediaMTX. FORK works on every JDK version.
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechanism=FORK"
+
+# MV_JFR=1 ./run.sh  records a Java Flight Recorder profile of this run (CPU hot
+# methods, garbage collection pauses, memory) into profiles/. Open the .jfr in JDK
+# Mission Control. Off by default. See documentation/performance_profiling.md.
+# JDK_JAVA_OPTIONS, NOT JAVA_TOOL_OPTIONS: the tool variable also reaches the
+# Processing CLI's own trimmed Java, which has no recorder and refuses to start
+# ("Module jdk.jfr not found"). JDK_JAVA_OPTIONS is read only by the `java`
+# command, which is what starts the sketch, and the sketch's JDK has the recorder.
+if [[ -n "${MV_JFR:-}" ]]; then
+  mkdir -p "$(pwd)/profiles"
+  JFR_FILE="$(pwd)/profiles/run-$(date +%Y%m%d-%H%M%S).jfr"
+  export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:StartFlightRecording=filename=$JFR_FILE,settings=profile,dumponexit=true"
+  echo "[run.sh] Java Flight Recorder on: $JFR_FILE (written when the sketch quits)"
+fi
+
+# Run using processing cli. --run must come last: everything after it goes to the
+# sketch as its own arguments (e.g. --resolution=WxH), not to Java. The CLI has no
+# option for JVM flags; to pass one (e.g. a heap cap), export JDK_JAVA_OPTIONS.
+run_processing --sketch="$BUILD_DIR" --force --run "$@"

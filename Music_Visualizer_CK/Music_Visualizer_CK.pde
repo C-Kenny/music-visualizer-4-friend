@@ -36,13 +36,16 @@ HelpOverlay      helpOverlay;
 DisplayManager   displayManager;
 DemoInputDriver  demoInput;
 FrameBudget      frameBudget;
-final int SCENE_COUNT = 58;
+RenderGuard      renderGuard  = new RenderGuard();   // whole-frame crash containment
+SessionState     sessionState = new SessionState();  // resume point for supervised restarts
+final int SCENE_COUNT = 64;
 int previousState = -1;
 boolean isProjecting = false; // Prevents HUD/text from rendering when a scene is projected off-screen
 
 AudioAnalyser analyzer;
 SpatialAudio spatial;     // 8D-audio pan/orbit tracker - scenes read spatial.pan/azimuth
 DropPredictor dropPredictor;
+DropChoreographer dropChoreographer;  // global drop-flash, consumes dropPredictor's output
 PFont monoFont;
 PGraphics sceneBuffer;
 PostFXStack postFX;
@@ -78,13 +81,23 @@ void loadSongToVisualize() {
     config.SONG_NAME = "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName();
     
     if (audio.audioInput == null) {
+      boolean haveSongToPlay = config.SONG_TO_VISUALIZE != null && config.SONG_TO_VISUALIZE.length() > 0;
+      if (!haveSongToPlay) {
+        // No capture line and nothing to play instead: stay in DEVICE mode.
+        // The instance we already have runs the idle pulse, and
+        // retryMissingCaptureDevice() keeps trying to open the input.
+        System.err.println("[Audio] Device init failed and no song is queued - running idle pulse until an input appears.");
+        config.SONG_PLAYING = true;
+        config.SONG_NAME = "No audio input - idle pulse";
+        return;
+      }
       System.err.println("[Audio] Device init failed - falling back to FILE mode so the show keeps running.");
+      audio.stop();
       config.AUDIO_INPUT_MODE = "FILE";
       audio = new Audio(this, config.SONG_TO_VISUALIZE, config.bandsPerOctave);
       config.SONG_PLAYING = (audio.player != null);
-      if (config.SONG_TO_VISUALIZE != null) {
-        config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
-      }
+      config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
+      if (audio.player == null) fallBackToLiveInputOrIdlePulse();
       return;
     }
     
@@ -120,12 +133,58 @@ void loadSongToVisualize() {
       dropPredictor.scan(config.SONG_TO_VISUALIZE);
     }
 
-    // Clean exit instead of letting downstream NPE-on-null-player freeze the
-    // window. Better the venue sees the terminal error than a black hung screen.
-    if (audio.player == null) {
-      System.err.println("[FATAL] Could not load any playable audio file. Exiting.");
-      exit();
+    // Nothing playable: keep the picture up on live input (or the idle
+    // pulse if there is no input either) rather than ending the show.
+    if (audio.player == null) fallBackToLiveInputOrIdlePulse();
+  }
+}
+
+// Last resort when no audio file can be played. Switches to live capture;
+// if no capture line opens either, the same Audio instance still drives the
+// scenes with its idle pulse. Only gives up if even that cannot be built.
+void fallBackToLiveInputOrIdlePulse() {
+  System.err.println("[Audio] No playable audio file - switching to live input so the show keeps running.");
+  if (audio != null) audio.stop();
+  config.AUDIO_INPUT_MODE = "DEVICE";
+  if (config.SELECTED_AUDIO_DEVICE_INDEX == 0) pickPreferredAudioDevice();
+  audio = new Audio(this, "", config.bandsPerOctave, true, config.SELECTED_AUDIO_DEVICE_INDEX);
+  config.SONG_PLAYING = true;
+  config.SONG_NAME = (audio.audioInput != null)
+    ? "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName()
+    : "No audio source - idle pulse";
+  if (audio.fft == null) {
+    System.err.println("[FATAL] Could not set up any audio source at all. Exiting.");
+    exit();
+  }
+}
+
+// DEVICE mode with no capture line open (device missing at launch, or it
+// failed to open): try again every CAPTURE_RETRY_INTERVAL_TICKS so plugging
+// the interface in mid-show brings the visuals back without operator action.
+final int CAPTURE_RETRY_INTERVAL_TICKS = 600;  // 10 s at the 60 Hz logic rate
+
+void retryMissingCaptureDevice() {
+  if (audio == null || !audio.isDeviceInput() || audio.audioInput != null) return;
+  if (config.logicalFrameCount % CAPTURE_RETRY_INTERVAL_TICKS != 0) return;
+  if (config.audioDeviceSelector == null) return;
+  try {
+    String wantedDevice = config.audioDeviceSelector.getSelectedDeviceName();
+    config.audioDeviceSelector.refresh();
+    int index = config.audioDeviceSelector.deviceNames.indexOf(wantedDevice);
+    if (index >= 0) {
+      config.audioDeviceSelector.selectDevice(index);
+      config.SELECTED_AUDIO_DEVICE_INDEX = index;
+    } else {
+      pickPreferredAudioDevice();
     }
+    audio.stop();
+    audio = new Audio(this, "", config.bandsPerOctave, true, config.SELECTED_AUDIO_DEVICE_INDEX);
+    if (audio.audioInput != null) {
+      config.SONG_NAME = "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName();
+      println("[Audio] capture device is back: " + config.SONG_NAME);
+    }
+  } catch (Throwable t) {
+    logSubsystemCrash("capture-retry", t);
   }
 }
 
@@ -210,6 +269,7 @@ void initializeGlobals() {
   config = new Config();
   config.VERBOSE_LOG = isDevVerbose();
   dropPredictor = new DropPredictor();
+  dropChoreographer = new DropChoreographer();
 
   ellipseMode(CENTER);
   blendMode(BLEND);
@@ -274,7 +334,7 @@ boolean isDevVerbose() {
 
 // Explicit opt-in for frame preview saves - separate from devmode so it never
 // runs unless you specifically need Claude to see the visuals.
-// Enable:  touch Music_Visualizer_CK/.devpreview
+// Enable:  touch Music_Visualizer_CK/.devpreview   (frames land in Music_Visualizer_CK/.vis_preview.png)
 // Disable: rm Music_Visualizer_CK/.devpreview
 boolean isDevPreview() {
   String[] candidates = {
@@ -289,13 +349,37 @@ boolean isDevPreview() {
 }
 
 void saveDevPreview() {
-  if (isDevPreview() && frameCount % 300 == 1) saveFrame("/tmp/vis_preview.png");
+  // Saved inside the sketch folder, not /tmp: the snap-packaged Processing gets a
+  // private /tmp that other programs (and Claude) cannot read.
+  if (isDevPreview() && frameCount % 300 == 1) saveFrame(sketchPath(".vis_preview.png"));
 }
 
 void setSongToVisualize() {
   logToStdout("Current song: " + config.SONG_TO_VISUALIZE);
   logToStdout("sketchPath() = " + sketchPath());
   logToStdout("user.dir     = " + System.getProperty("user.dir"));
+
+  // Relaunched by show.sh after a crash: go straight back to the audio
+  // source we had. Must come first - a restart must never sit waiting on
+  // the startup dialog with an audience watching.
+  if (sessionState.resumeRequested() && sessionState.load()) {
+    config.STATE = SCENE_ORIGINAL;
+    if (sessionState.audioMode.equals("DEVICE")) {
+      config.AUDIO_INPUT_MODE = "DEVICE";
+      config.SONG_NAME = "Live Audio (pending device)";
+      return;
+    }
+    java.io.File savedSong = new java.io.File(sessionState.songPath);
+    if (savedSong.isFile()) {
+      config.SONG_TO_VISUALIZE = savedSong.getAbsolutePath();
+      config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
+      config.songList.clear();
+      collectSongs(savedSong.getParentFile(), config.songList);
+      config.currentSongIndex = max(0, config.songList.indexOf(config.SONG_TO_VISUALIZE));
+      return;
+    }
+    // Saved song is gone - fall through to the normal startup choices.
+  }
 
   // Env-var or .devaudio override: skip dialog, start in DEVICE mode.
   String envMode = System.getenv("MV_AUDIO_MODE");
@@ -556,6 +640,84 @@ String getSongNameFromFilePath(String song_path, String osType) {
   return config.SONG_NAME;
 }
 
+// Scenes with a slow first frame (the 3D reefs) do that work in the first few
+// frames after the window opens, one scene per frame, behind a loading screen,
+// so switching to them mid-show is instant and startup is never a long black
+// window. A scene that fails here just warms up the normal way, on first use.
+int warmUpNextScene = 0;          // next scene index to look at
+int warmUpPending = -1;           // the scene the loading screen is showing; warmed next frame
+boolean warmUpDone = false;
+int warmUpStarted = -1;
+
+int warmUpTotal() {
+  int n = 0;
+  for (IScene sc : scenes) if (sc != null && sc.needsWarmUp()) n++;
+  return n;
+}
+
+int findNextWarmUp() {
+  while (warmUpNextScene < scenes.length) {
+    int i = warmUpNextScene++;
+    if (scenes[i] != null && scenes[i].needsWarmUp()) return i;
+  }
+  return -1;
+}
+
+// One step per frame. Returns true while still loading (draw() shows nothing else).
+boolean warmUpStep() {
+  if (warmUpDone) return false;
+  if (warmUpStarted < 0) warmUpStarted = millis();
+  int doneSoFar = 0;
+  if (warmUpPending >= 0) {
+    IScene sc = scenes[warmUpPending];
+    int sceneStarted = millis();
+    try {
+      sc.warmUp(sceneBuffer);
+    } catch (Throwable t) {
+      if (isThreadStopSignal(t)) throw (Error) t;
+      println("[WARMUP] " + sc.getClass().getSimpleName() + " failed, it will load on first use: " + t);
+    }
+    println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
+  }
+  warmUpPending = findNextWarmUp();
+  if (warmUpPending < 0) {
+    warmUpDone = true;
+    sceneBuffer.beginDraw();
+    sceneBuffer.background(0);
+    sceneBuffer.endDraw();
+    // Warming up enters and leaves a scene; if that was the one on screen, enter it again.
+    if (config.STATE >= 0 && config.STATE < SCENE_COUNT && scenes[config.STATE] != null
+        && scenes[config.STATE].needsWarmUp()) {
+      scenes[config.STATE].onEnter();
+    }
+    println("[WARMUP] done in " + (millis() - warmUpStarted) + " ms");
+    return false;
+  }
+  int total = warmUpTotal(), index = 0;
+  for (int i = 0; i < warmUpPending; i++) if (scenes[i] != null && scenes[i].needsWarmUp()) index++;
+  drawLoadingScreen(scenes[warmUpPending].getClass().getSimpleName(), index, total);
+  return true;
+}
+
+// Plain loading card: what is being prepared, and a progress bar.
+void drawLoadingScreen(String what, int done, int total) {
+  final float BAR_WIDTH_SHARE = 0.3, BAR_HEIGHT = 6;
+  background(0);
+  blendMode(BLEND);
+  if (monoFont != null) textFont(monoFont);
+  textAlign(CENTER, CENTER);
+  fill(170, 220, 210);
+  textSize(18);
+  text("preparing " + what.replace("Scene", "") + "  (" + (done + 1) + "/" + total + ")", width / 2, height / 2 - 24);
+  float barWidth = width * BAR_WIDTH_SHARE;
+  noStroke();
+  fill(40, 60, 60);
+  rect(width / 2 - barWidth / 2, height / 2, barWidth, BAR_HEIGHT);
+  fill(120, 230, 210);
+  rect(width / 2 - barWidth / 2, height / 2, barWidth * done / max(1, total), BAR_HEIGHT);
+  textAlign(LEFT, BASELINE);
+}
+
 void settings() {
   // Some sandboxed environments (e.g. Flatpak-packaged Processing blocking the
   // AWT/X11 portal call) can't query the display at settings()-time and report
@@ -566,7 +728,8 @@ void settings() {
   int fallbackW = 1920, fallbackH = 1080;
   int w = (displayWidth  > 0) ? displayWidth  : fallbackW;
   int h = (displayHeight > 0) ? displayHeight : fallbackH;
-  size(w, h - 80, P3D);
+  int[] windowSize = chooseWindowSize(w, h);   // --resolution=WxH or .resolution; see RenderResolution.pde
+  size(windowSize[0], windowSize[1], P3D);
   boolean useFancy = false;
   if (args != null) {
     for (String arg : args) {
@@ -618,7 +781,13 @@ void setup() {
   frameRate(999);
   surface.setTitle(config.TITLE_BAR);
   setupController();
+  sessionState.restoreAudioDevice();
   loadSongToVisualize();
+  // Supervised restart in FILE mode: pick the track up where it was cut off.
+  if (sessionState.resumed && audio != null && !audio.isDeviceInput() && audio.player != null
+      && sessionState.songPositionMs > 0 && sessionState.songPositionMs < audio.player.length()) {
+    audio.player.cue(sessionState.songPositionMs);
+  }
   // ── PostFX stack ────────────────────────────────────────────────────────
   postFX = new PostFXStack();
   postFX.add(new BloomFX());               // G → cycle: index 0
@@ -689,6 +858,12 @@ void setup() {
   scenes[55] = new FableMurmurationScene();
   scenes[56] = new SpatialOrbitScene();
   scenes[57] = new ParalyzedScene();
+  scenes[58] = new KartRaceScene();
+  scenes[59] = new ShaderTunnelScene();
+  scenes[60] = new CoastGlobeScene();
+  scenes[61] = new SpriteLabScene();
+  scenes[62] = new NZReefScene();
+  scenes[63] = new CanadaReefScene();
 
   // SceneSwitcher - must be created AFTER scenes[] is populated
   sceneSwitcher  = new SceneSwitcher(SCENE_ORDER);
@@ -750,9 +925,15 @@ void setup() {
     }
   } catch (Exception e) { /* ignore - missing or malformed file */ }
 
+  // Supervised restart: come back on the scene that was on screen.
+  int sceneToRestore = sessionState.sceneToRestore();
+  if (sceneToRestore >= 0 && sceneToRestore < scenes.length && scenes[sceneToRestore] != null) {
+    config.STATE = sceneToRestore;
+  }
+
   // Initial lifecycle trigger (skipped in smoke test - runner manages this)
   previousState = config.STATE;
-  if (!SMOKE_TEST_MODE) scenes[config.STATE].onEnter();
+  if (!SMOKE_TEST_MODE) enterSceneSafely(config.STATE);
   // load Halo 3 emblem used as reference for colors and texture
   h3_emblem = loadImage("../media/h3_emblem.jpg");
 
@@ -867,6 +1048,20 @@ void toggleAudioInputMode() {
 void mousePressed() {
   if (paramAutoPilot != null) paramAutoPilot.noteActivity();
   scenes[config.STATE].handleKey(' '); // reuse handleKey for simple click-bursts if scene desires
+  scenes[config.STATE].handleMousePressed(mouseButton, mouseX, mouseY);
+}
+
+void mouseDragged() {
+  if (paramAutoPilot != null) paramAutoPilot.noteActivity();
+  scenes[config.STATE].handleMouseDragged(mouseButton, mouseX, mouseY);
+}
+
+void mouseReleased() {
+  scenes[config.STATE].handleMouseReleased(mouseButton);
+}
+
+void keyReleased() {
+  if (config.STATE >= 0 && config.STATE < SCENE_COUNT) scenes[config.STATE].handleKeyReleased(key);
 }
 
 void mouseWheel(MouseEvent event) {
@@ -876,7 +1071,19 @@ void mouseWheel(MouseEvent event) {
   }
 }
 
+// Key handlers run on the render thread, so an exception here would stop the
+// whole sketch just like one in draw(). Contain it and carry on.
 void keyPressed() {
+  try {
+    handleKeyPressed();
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    System.err.println("[GUARD] key handler failed: " + t);
+    logSubsystemCrash("key-handler", t);
+  }
+}
+
+void handleKeyPressed() {
   // Any keystroke means a human is at the desk - pause autopilot drift.
   if (paramAutoPilot != null) paramAutoPilot.noteActivity();
 
@@ -1015,9 +1222,11 @@ void keyPressed() {
     return;
   }
 
-  // 1. Delegate to current scene first
+  // 1. Delegate to current scene first. A scene that claims the key keeps it
+  //    from the global shortcuts below.
   if (config.STATE >= 0 && config.STATE < SCENE_COUNT) {
     scenes[config.STATE].handleKey(key);
+    if (scenes[config.STATE].claimsKey(key)) return;
   }
 
   // 2. Global Shortcuts
@@ -1038,6 +1247,7 @@ void keyPressed() {
   if (key == 'l' || key == 'L') config.LOGGING_ENABLED = !config.LOGGING_ENABLED;
   if (key == 'm' || key == 'M') config.SHOW_METADATA = !config.SHOW_METADATA;
   if (key == 'V') config.SHOW_VOLUME_HUD = !config.SHOW_VOLUME_HUD;
+  if (key == 'z') { if (dropChoreographer != null) dropChoreographer.toggle(); }
   if (key == '`') config.SHOW_CODE = !config.SHOW_CODE;
   if (key == 'i' || key == 'I') config.SHOW_CONTROLLER_GUIDE = !config.SHOW_CONTROLLER_GUIDE;  // Toggle controller guide
   // G cycles PostFX stack (enable next effect); Shift+G disables all
@@ -1285,6 +1495,12 @@ final int[] SCENE_ORDER = {
   SCENE_SPATIAL_ORBIT,
   SCENE_PARALYZED,
   SCENE_SACRED_FRACTALS,
+  SCENE_KART_RACE,
+  SCENE_SHADER_TUNNEL,
+  SCENE_COAST_GLOBE,
+  SCENE_SPRITE_LAB,
+  SCENE_NZ_REEF,
+  SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
   // SCENE_THEY_DONT_KNOW,      // disabled, revisit later
   // SCENE_LIVE_CODE,           // disabled - live code console, revisit later
@@ -1382,17 +1598,72 @@ void switchSceneDirect(int newState) {
   if (config.STATE == newState) return;
   crossfadeSnapshot = get();
   crossfadeFrame    = 0;
-  scenes[config.STATE].onExit();
+  exitSceneSafely(config.STATE);
   config.STATE      = newState;
-  scenes[config.STATE].onEnter();
+  enterSceneSafely(config.STATE);
+}
+
+// Scene lifecycle hooks are scene code, so they get the same containment as
+// drawScene(). A failing onEnter() counts against the scene (it will show
+// the recovery card and can be blacklisted); a failing onExit() is only
+// logged, since that scene is already on its way off screen.
+void enterSceneSafely(int sceneId) {
+  if (sceneId < 0 || sceneId >= SCENE_COUNT || scenes[sceneId] == null) return;
+  try {
+    scenes[sceneId].onEnter();
+  } catch (Throwable t) {
+    if (sceneGuard != null) sceneGuard.recordFailure(sceneId, t);
+    else logSubsystemCrash("scene-enter", t);
+  }
+}
+
+void exitSceneSafely(int sceneId) {
+  if (sceneId < 0 || sceneId >= SCENE_COUNT || scenes[sceneId] == null) return;
+  try {
+    scenes[sceneId].onExit();
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    logSubsystemCrash("scene-exit", t);
+  }
 }
 
 long lastLogicalFrame = 0;
 float accumulator = 0;
 
+// Everything a frame does lives in drawFrame(). This wrapper is the last
+// line of defence: an exception escaping draw() stops Processing's render
+// thread for good, which on stage means a frozen picture until someone
+// restarts the laptop.
 void draw() {
+  try {
+    drawFrame();
+    renderGuard.frameSucceeded();
+    sessionState.capture();
+  } catch (Throwable t) {
+    renderGuard.frameFailed(t);
+  }
+}
+
+// Lock draw() to the display's refresh (vsync), so it runs once per screen
+// refresh (60, 144...) instead of up to 999 times a second redrawing a picture
+// nobody sees. Must run on the GL thread, so it happens on the first draw().
+boolean vsyncTried = false;
+void enableVsync() {
+  vsyncTried = true;
+  try {
+    PJOGL pgl = (PJOGL) ((PGraphicsOpenGL) g).pgl;
+    pgl.gl.setSwapInterval(1);
+    println("[VSYNC] on (swap interval " + pgl.gl.getSwapInterval() + ")");
+  } catch (Throwable t) {
+    println("[VSYNC] could not turn on, frames are paced by frameRate() only: " + t);
+  }
+}
+
+void drawFrame() {
+  if (!vsyncTried) enableVsync();
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
+  if (!SMOKE_TEST_MODE && warmUpStep()) return;   // loading screen while heavy scenes prepare
   // ── Smoke test fast-path ─────────────────────────────────────────────────
   if (SMOKE_TEST_MODE) {
     // Keep audio ticking so FFT data is valid (scenes read it in drawScene)
@@ -1434,13 +1705,9 @@ void draw() {
   
   // 1. Scene Lifecycle Management
   if (config.STATE != previousState) {
-    if (previousState >= 0 && previousState < SCENE_COUNT) {
-      scenes[previousState].onExit();
-    }
+    exitSceneSafely(previousState);
     previousState = config.STATE;
-    if (config.STATE >= 0 && config.STATE < SCENE_COUNT) {
-      scenes[config.STATE].onEnter();
-    }
+    enterSceneSafely(config.STATE);
     // ── Clean render state on every scene switch ─────────────────────────
     sceneBuffer.beginDraw();
     sceneBuffer.blendMode(BLEND);
@@ -1495,14 +1762,23 @@ void draw() {
     }
 
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_AUDIO);
+    retryMissingCaptureDevice();
     audio.forward();
     audio.detectBeat();
     analyzer.update(audio);
     spatial.update(audio);
+    if (dropChoreographer != null && audio.player != null) {
+      dropChoreographer.update(audio.player.position());
+    }
     if (frameBudget != null) frameBudget.end();
 
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_INPUT);
-    getUserInput();
+    // Runs the active scene's applyController(), so charge failures to it.
+    try {
+      getUserInput();
+    } catch (Throwable t) {
+      sceneGuard.recordFailure(config.STATE, t);
+    }
     if (autoSwitcher != null) autoSwitcher.tick();
     if (paramAutoPilot != null) paramAutoPilot.tick(controller);
     if (frameBudget != null) frameBudget.end();
@@ -1511,7 +1787,12 @@ void draw() {
   } // End Fixed Timestep
 
   // 3. Render Active Scene to Buffer - once per display frame (after all logic ticks)
-  if (didRenderScene && config.STATE >= 0 && config.STATE < SCENE_COUNT) {
+  // Scenes render on the 60 Hz logic ticks, or on every screen refresh if they
+  // can animate by elapsed time (IScene.rendersEveryFrame). didRenderScene still
+  // means "a logic tick ran" for the beat-timed switch and crossfade below.
+  boolean renderEveryFrame = config.STATE >= 0 && config.STATE < SCENE_COUNT
+                             && scenes[config.STATE] != null && scenes[config.STATE].rendersEveryFrame();
+  if ((didRenderScene || renderEveryFrame) && config.STATE >= 0 && config.STATE < SCENE_COUNT) {
     int targetW = sceneBufferRenderWidth();
     int targetH = sceneBufferRenderHeight();
     if (sceneBuffer.width != targetW || sceneBuffer.height != targetH) {
@@ -1549,7 +1830,7 @@ void draw() {
         } else {
           if (frameBudget != null) frameBudget.begin(FrameBudget.P_SCENE);
           scenes[config.STATE].drawScene(sceneBuffer);
-          if (frameBudget != null) frameBudget.end();
+          if (frameBudget != null) { frameBudget.end(); frameBudget.markRendered(); }
         }
       } finally {
         try { sceneBuffer.popMatrix(); } catch (Throwable ignored) {}
@@ -1587,9 +1868,38 @@ void draw() {
   // Run enabled PostFX (CPU in-place, then GLSL ping-pong). Returns the
   // final buffer to blit - may be sceneBuffer itself or a temp FX buffer.
   if (frameBudget != null) frameBudget.begin(FrameBudget.P_POSTFX);
-  PGraphics toDisplay = postFX.process(sceneBuffer);
+  // A failing effect (shader compile, lost GL buffer) is switched off and
+  // the plain scene is shown instead - never a dead frame.
+  PGraphics toDisplay;
+  try {
+    toDisplay = postFX.process(sceneBuffer);
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    System.err.println("[GUARD] post-FX failed, effects disabled: " + t);
+    logSubsystemCrash("postfx", t);
+    try { postFX.disableAll(); } catch (Throwable ignored) {}
+    toDisplay = sceneBuffer;
+  }
   if (frameBudget != null) frameBudget.end();
   if (frameBudget != null) frameBudget.begin(FrameBudget.P_COMPOSE);
+
+  // Drop-flash: must composite into toDisplay itself (not the window canvas)
+  // BEFORE the blit below, so strobeSafety.maybeDampen() - which samples
+  // luma straight off toDisplay - can see and cap it like any other bright
+  // moment. Compositing after the blit would let it bypass the safety cap.
+  if (dropChoreographer != null && dropChoreographer.flashStrength > 0.01) {
+    toDisplay.beginDraw();
+    try {
+      dropChoreographer.drawFlash(toDisplay);
+    } catch (Throwable t) {
+      if (isThreadStopSignal(t)) throw (Error) t;
+      logSubsystemCrash("drop-flash", t);
+      dropChoreographer.flashStrength = 0;
+    } finally {
+      toDisplay.endDraw();   // never leave the display buffer mid-draw
+    }
+  }
+
   image(toDisplay, 0, 0, width, height);
 
   // Strobe safety cap - measures luma jumps + flash rate on the final
@@ -2024,6 +2334,7 @@ float drawAudioSourceBadge(float startY) {
   }
   String l2 = src;
   String l3 = audio.isDeviceInput() ? "'  source    +/-  gain" : "'  open source picker";
+  if (audio.idlePulseActive) l3 = "NO SIGNAL - idle pulse running  ( '  pick source )";
 
   // Volume icon row - toggle with 'V'. Folded into this badge rather than
   // living as its own box (file-mode only; device-mode has no player gain).

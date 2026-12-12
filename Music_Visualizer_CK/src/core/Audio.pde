@@ -27,6 +27,28 @@ class Audio {
   private float _recentPeak = 0;
   private float[] _scaled; // reused per-frame scratch buffer
 
+  // ── Signal-loss fallback (DEVICE mode) ─────────────────────────────────
+  // A dead cable, a muted desk channel or a capture device that never opened
+  // would otherwise leave every FFT-driven scene frozen flat in front of the
+  // audience. After SILENT_TICKS_BEFORE_IDLE_PULSE logic ticks of true
+  // silence (or immediately when no capture line could be opened at all) we
+  // feed the FFT and beat detector a gentle synthetic pulse so the visuals
+  // keep breathing. Real signal returning switches it off on the same tick.
+  // Disable with config.IDLE_PULSE_ON_SIGNAL_LOSS = false.
+  static final float SILENCE_PEAK_THRESHOLD         = 0.0005f; // same floor the AGC ignores
+  static final int   SILENT_TICKS_BEFORE_IDLE_PULSE = 600;     // 10 s at the 60 Hz logic rate
+  static final int   FALLBACK_BUFFER_SIZE           = 2048;    // used when no capture line opened
+  static final float FALLBACK_SAMPLE_RATE           = 44100;
+  static final float IDLE_PULSE_BEAT_SECONDS        = 0.5f;    // 120 BPM
+  static final float IDLE_PULSE_KICK_HZ             = 55;
+  static final float IDLE_PULSE_KICK_LEVEL          = 0.6f;
+  static final float IDLE_PULSE_KICK_DECAY_PER_SEC  = 9;
+  static final float IDLE_PULSE_TONE_LEVEL          = 0.12f;
+  final float[] IDLE_PULSE_TONES_HZ        = { 220, 880, 3520 };   // one each for low-mid, mid, high bands
+  final float[] IDLE_PULSE_TONE_SWELL_SECS = { 7, 11, 5 };         // slow, unrelated swell periods
+  boolean idlePulseActive = false;  // read by the audio HUD badge + operator dashboard
+  private int _silentTicks = 0;
+
   // Master playback volume, linear 0..2.0 (1.0 = 100%, unchanged). Backed by
   // a persistent DevVolumeEffect in the player's effect chain rather than
   // player.setGain() - setGain() only works if the underlying JavaSound line
@@ -127,16 +149,19 @@ class Audio {
           }
         }
 
-        audioInput = minim.getLineIn(Minim.STEREO, 2048, 44100);
+        audioInput = minim.getLineIn(Minim.STEREO, FALLBACK_BUFFER_SIZE, FALLBACK_SAMPLE_RATE);
 
+        // Analysis chain is built even when the line failed to open, so this
+        // instance still works as a last-resort "idle pulse only" source
+        // (see forward()). Callers detect the failure via audioInput == null.
+        beat = new BeatDetect();
         if (audioInput == null) {
           System.err.println("[Audio] Failed to open audio input device: " + chosenName);
-          return;
+          fft = new FFT(FALLBACK_BUFFER_SIZE, FALLBACK_SAMPLE_RATE);
+        } else {
+          System.out.println("[Audio] Opened device input: " + chosenName);
+          fft = new FFT(audioInput.bufferSize(), audioInput.sampleRate());
         }
-
-        System.out.println("[Audio] Opened device input: " + chosenName);
-        beat = new BeatDetect();
-        fft = new FFT(audioInput.bufferSize(), audioInput.sampleRate());
         fft.logAverages(22, bandsPerOctave);
 
         // Scene code reads `audio.player.left/right/mix/bufferSize/position`
@@ -212,13 +237,13 @@ class Audio {
   }
 
   void detectBeat() {
-    AudioBuffer buffer = getAudioBuffer();
-    if (buffer == null || beat == null) return;
+    if (beat == null) return;
     if (isUsingDeviceInput && _scaled != null) {
-      beat.detect(_scaled);
-    } else {
-      beat.detect(buffer);
+      beat.detect(_scaled);   // also covers the idle pulse when no line is open
+      return;
     }
+    AudioBuffer buffer = getAudioBuffer();
+    if (buffer != null) beat.detect(buffer);
   }
 
   // True when audio is "playing" - file is mid-track, or device input is open
@@ -245,16 +270,37 @@ class Audio {
 
   void forward() {
     AudioBuffer buffer = getAudioBuffer();
-    if (buffer == null) return;
+    if (fft == null) return;
+    boolean captureLineMissing = isUsingDeviceInput && buffer == null;
+    if (buffer == null && !captureLineMissing) return;
 
     if (isUsingDeviceInput) {
-      int n = buffer.size();
+      int n = captureLineMissing ? FALLBACK_BUFFER_SIZE : buffer.size();
       if (_scaled == null || _scaled.length != n) _scaled = new float[n];
       float framePeak = 0;
-      for (int i = 0; i < n; i++) {
+      for (int i = 0; i < n && !captureLineMissing; i++) {
         float v = buffer.get(i);
         if (v < 0) v = -v;
         if (v > framePeak) framePeak = v;
+      }
+
+      if (framePeak < SILENCE_PEAK_THRESHOLD) _silentTicks++;
+      else _silentTicks = 0;
+      boolean fallbackAllowed = (config == null) || config.IDLE_PULSE_ON_SIGNAL_LOSS;
+      boolean wasIdlePulseActive = idlePulseActive;
+      idlePulseActive = fallbackAllowed
+                        && (captureLineMissing || _silentTicks > SILENT_TICKS_BEFORE_IDLE_PULSE);
+      if (idlePulseActive != wasIdlePulseActive) {
+        System.out.println(idlePulseActive
+          ? "[Audio] NO SIGNAL on live input - idle pulse engaged so visuals keep moving"
+          : "[Audio] live input signal is back - idle pulse off");
+      }
+      if (idlePulseActive || captureLineMissing) {
+        if (idlePulseActive) fillIdlePulse(_scaled, fft.timeSize(), captureLineMissing ? FALLBACK_SAMPLE_RATE : audioInput.sampleRate());
+        else java.util.Arrays.fill(_scaled, 0);
+        fft.forward(_scaled);
+        updateBandMax();
+        return;
       }
       // AGC: track recent peak (slow attack/release), aim its scaled value
       // at ~0.6. Clamp gain so silence doesn't blow up to noise-amp.
@@ -269,12 +315,36 @@ class Audio {
     } else {
       fft.forward(buffer);
     }
+    updateBandMax();
+  }
+
+  private void updateBandMax() {
     if (_bandMax == null) _bandMax = new float[fft.avgSize()];
     // Faster decay (0.99 ≈ 1.1s halflife) lets quiet sources reach 1.0
     // normalized within a couple seconds instead of staying flat.
     float decay = isUsingDeviceInput ? 0.99f : 0.997f;
     for (int i = 0; i < fft.avgSize(); i++) {
       _bandMax[i] = max(_bandMax[i] * decay, fft.getAvg(i));
+    }
+  }
+
+  // Synthetic stand-in signal for when the live input is dead: a soft kick
+  // on every beat plus three quiet tones that swell in and out at unrelated
+  // speeds, so bass, mid and high bands all keep moving without looking like
+  // a loop. Driven by wall-clock time so the beat stays steady at any FPS.
+  private void fillIdlePulse(float[] out, int sampleCount, float sampleRate) {
+    double bufferStartSeconds = System.nanoTime() / 1_000_000_000.0;
+    for (int i = 0; i < out.length; i++) {
+      if (i >= sampleCount) { out[i] = 0; continue; }
+      double seconds          = bufferStartSeconds + i / (double) sampleRate;
+      double secondsIntoBeat  = seconds % IDLE_PULSE_BEAT_SECONDS;
+      double kickLoudness     = IDLE_PULSE_KICK_LEVEL * Math.exp(-secondsIntoBeat * IDLE_PULSE_KICK_DECAY_PER_SEC);
+      double sample           = kickLoudness * Math.sin(TWO_PI * IDLE_PULSE_KICK_HZ * secondsIntoBeat);
+      for (int tone = 0; tone < IDLE_PULSE_TONES_HZ.length; tone++) {
+        double swell = 0.5 + 0.5 * Math.sin(TWO_PI * seconds / IDLE_PULSE_TONE_SWELL_SECS[tone]);
+        sample += IDLE_PULSE_TONE_LEVEL * swell * Math.sin(TWO_PI * IDLE_PULSE_TONES_HZ[tone] * seconds);
+      }
+      out[i] = (float) sample;
     }
   }
 

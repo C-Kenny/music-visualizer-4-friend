@@ -25,7 +25,7 @@
  *   Bass - knot scale pulse + glow boost
  *   Mid - auto-rotation speed
  *   High - line brightness boost
- *   Beat - scale spike + white flash
+ *   Beat - gentle scale swell + soft glow
  */
 class TorusKnotScene implements IScene {
 
@@ -56,6 +56,17 @@ class TorusKnotScene implements IScene {
   // ── Audio smoothing ────────────────────────────────────────────────────────
   float sBass = 0, sMid = 0, sHigh = 0, sBeat = 0;
   float beatFlash = 0;        // 0..1, decays after beat
+  int   beatSwellFramesLeft = 0;   // frames still rising after the last beat
+
+  // Beat feel. The beat used to jump to full strength in one frame, which
+  // made the knot snap. Now it swells up over a few frames and fades slowly.
+  final int   BEAT_SWELL_FRAMES   = 6;      // frames spent rising after a beat
+  final float BEAT_RISE_PER_FRAME = 0.25;   // how fast it rises (0..1 per frame)
+  final float BEAT_FADE_PER_FRAME = 0.06;   // how fast it fades (smaller = calmer)
+  final float BEAT_SCALE_AMOUNT   = 0.07;   // knot grows this much at full beat
+  final float BEAT_GLOW_AMOUNT    = 0.25;   // extra glow at full beat
+  final float BEAT_WASH_STRENGTH  = 0.35;   // 0 = no white wash on beat, 1 = old strength
+  final float BASS_SCALE_AMOUNT   = 0.14;   // knot grows this much on full bass
 
   // ── 3D buffer ─────────────────────────────────────────────────────────────
   PGraphics buf;
@@ -175,9 +186,14 @@ class TorusKnotScene implements IScene {
     sBass  = lerp(sBass,  analyzer.bass,  0.08);
     sMid   = lerp(sMid,   analyzer.mid,   0.08);
     sHigh  = lerp(sHigh,  analyzer.high,  0.08);
-    if (audio.beat.isOnset()) beatFlash = 1.0;
-    beatFlash = lerp(beatFlash, 0, 0.08);
-    sBeat     = beatFlash;
+    if (audio.beat.isOnset()) beatSwellFramesLeft = BEAT_SWELL_FRAMES;
+    if (beatSwellFramesLeft > 0) {
+      beatFlash = lerp(beatFlash, 1.0, BEAT_RISE_PER_FRAME);
+      beatSwellFramesLeft--;
+    } else {
+      beatFlash = lerp(beatFlash, 0, BEAT_FADE_PER_FRAME);
+    }
+    sBeat = beatFlash;
 
     // Smooth controls
     camDist    = lerp(camDist,    targetDist,    0.06);
@@ -188,7 +204,7 @@ class TorusKnotScene implements IScene {
     camAzim += rotSpeed * (1.0 + sMid * 2.5);
 
     // Scale: bass pulse + beat spike
-    float scaleMult = 1.0 + sBass * 0.12 + sBeat * 0.20;
+    float scaleMult = 1.0 + sBass * BASS_SCALE_AMOUNT + sBeat * BEAT_SCALE_AMOUNT;
 
     // ── 3D render ──────────────────────────────────────────────────────────
     buf.beginDraw();
@@ -202,8 +218,8 @@ class TorusKnotScene implements IScene {
     buf.perspective(PI / 3.5, (float)buf.width / buf.height, 5, 6000);
 
     int   n    = cx.length - 1;
-    float glow = 0.55 + sBass * 0.70 + sBeat * 0.55 + sHigh * 0.35;
-    float flash = sBeat;           // 0..1 white wash on beat
+    float glow = 0.55 + sBass * 0.70 + sBeat * BEAT_GLOW_AMOUNT + sHigh * 0.35;
+    float flash = sBeat * BEAT_WASH_STRENGTH;   // soft white wash on beat
 
     buf.blendMode(ADD);
     buf.colorMode(HSB, 360, 100, 100, 100);
@@ -255,7 +271,7 @@ class TorusKnotScene implements IScene {
     pg.textFont(monoFont);
 
     // Title
-    pg.fill(255, 255, 255, 180 + (int)(sBeat * 75));
+    pg.fill(255, 255, 255, 180 + (int)(sBeat * 75 * BEAT_WASH_STRENGTH));
     pg.textSize(20 * ts);
     pg.textAlign(LEFT, TOP);
     pg.text("(" + p + ", " + q + ") Torus Knot", 18 * ts, 14 * ts);
@@ -320,7 +336,7 @@ class TorusKnotScene implements IScene {
       "  Bass  \u2192 scale + glow",
       "  Mid   \u2192 rotation speed",
       "  High  \u2192 shimmer + brightness",
-      "  Beat  \u2192 scale spike + flash",
+      "  Beat  \u2192 gentle swell + soft glow",
       "",
       "[ ] p   -= q   C colour",
       "R  reset camera",

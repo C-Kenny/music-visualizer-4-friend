@@ -33,14 +33,29 @@ class PerClientInput {
   // Buttons - parallel arrays indexed by BTN_NAMES.
   // held[i]  = currently down
   // edge[i]  = pending rising-edge event (consumed once on applyTo)
-  volatile boolean[] held = new boolean[12];
-  volatile boolean[] edge = new boolean[12];
+  volatile boolean[] held = new boolean[WebController.BTN_COUNT];
+  volatile boolean[] edge = new boolean[WebController.BTN_COUNT];
 }
 
 class WebController {
   static final int STICK_TIMEOUT_MS = 500;
 
-  // Order matters - applyButtons() depends on these indices.
+  // Button numbers. Held/edge arrays are indexed by these, and BTN_NAMES
+  // must list the names in the same order (the phone page sends the names).
+  static final int BTN_A          = 0;
+  static final int BTN_B          = 1;
+  static final int BTN_X          = 2;
+  static final int BTN_Y          = 3;
+  static final int BTN_LB         = 4;
+  static final int BTN_RB         = 5;
+  static final int BTN_BACK       = 6;
+  static final int BTN_START      = 7;
+  static final int BTN_DPAD_UP    = 8;
+  static final int BTN_DPAD_DOWN  = 9;
+  static final int BTN_DPAD_LEFT  = 10;
+  static final int BTN_DPAD_RIGHT = 11;
+  static final int BTN_COUNT      = 12;
+
   final String[] BTN_NAMES = {
     "A", "B", "X", "Y",
     "LB", "RB",
@@ -154,6 +169,12 @@ class WebController {
     return new float[] { clamp1(lx), clamp1(ly), clamp1(rx), clamp1(ry) };
   }
 
+  // Held state from the previous frame, so a phone button going up can be
+  // reported as a "just released" edge. Scene switching (LB/RB) and several
+  // other actions fire on release, so without this the phone's bumpers did
+  // nothing even though sticks and held buttons worked.
+  boolean[] previousHeld = new boolean[BTN_COUNT];
+
   void applyTo(Controller c) {
     long now = System.currentTimeMillis();
 
@@ -173,8 +194,8 @@ class WebController {
 
     // Triggers + buttons in one pass
     float lt = 0, rt = 0;
-    boolean[] orHeld = new boolean[BTN_NAMES.length];
-    boolean[] orEdge = new boolean[BTN_NAMES.length];
+    boolean[] orHeld = new boolean[BTN_COUNT];
+    boolean[] orEdge = new boolean[BTN_COUNT];
     for (java.util.Map.Entry<String, PerClientInput> e : inputs.entrySet()) {
       if (!isContributing(e.getKey())) continue;
       PerClientInput p = e.getValue();
@@ -190,33 +211,87 @@ class WebController {
     applyButtons(c, orHeld, orEdge);
   }
 
-  // Map indexed bool[] back to Controller's named fields.
-  // Index order: A B X Y LB RB BACK START DUP DDOWN DLEFT DRIGHT
-  void applyButtons(Controller c, boolean[] h, boolean[] e) {
-    if (h[0])  c.aButton = true;
-    if (h[1])  c.bButton = true;
-    if (h[2])  c.xButton = true;
-    if (h[3])  c.yButton = true;
-    if (h[4])  c.lbButton = true;
-    if (h[5])  c.rbButton = true;
-    if (h[6])  c.backButton = true;
-    if (h[7])  c.startButton = true;
-    if (h[8])  c.dpadUpHeld = true;
-    if (h[9])  c.dpadDownHeld = true;
-    if (h[10]) c.dpadLeftHeld = true;
-    if (h[11]) c.dpadRightHeld = true;
+  // Copy one phone button's state onto the matching named Controller fields.
+  // This switch is the only place that knows which Controller field belongs
+  // to which button; everything else works with button numbers.
+  //   isHeld      the button is down right now
+  //   wasPressed  it went down since the last frame
+  //   wasReleased it went up since the last frame
+  void applyButton(Controller c, int button, boolean isHeld, boolean wasPressed, boolean wasReleased) {
+    switch (button) {
+      case BTN_A:
+        if (isHeld) c.aButton = true;
+        if (wasPressed) { c.aJustPressed = true; c.aWasChorded = false; }
+        if (wasReleased) c.aJustReleased = true;
+        break;
+      case BTN_B:
+        if (isHeld) c.bButton = true;
+        if (wasPressed) { c.bJustPressed = true; c.bWasChorded = false; }
+        if (wasReleased) c.bJustReleased = true;
+        break;
+      case BTN_X:
+        if (isHeld) c.xButton = true;
+        if (wasPressed) { c.xJustPressed = true; c.xWasChorded = false; }
+        if (wasReleased) c.xJustReleased = true;
+        break;
+      case BTN_Y:
+        if (isHeld) c.yButton = true;
+        if (wasPressed) { c.yJustPressed = true; c.yWasChorded = false; }
+        if (wasReleased) c.yJustReleased = true;
+        break;
+      case BTN_LB:
+        if (isHeld) c.lbButton = true;
+        if (wasPressed) { c.lbJustPressed = true; c.lbWasChorded = false; }
+        if (wasReleased) c.lbJustReleased = true;
+        break;
+      case BTN_RB:
+        if (isHeld) c.rbButton = true;
+        if (wasPressed) { c.rbJustPressed = true; c.rbWasChorded = false; }
+        if (wasReleased) c.rbJustReleased = true;
+        break;
+      case BTN_BACK:
+        if (isHeld) c.backButton = true;
+        if (wasPressed) { c.backJustPressed = true; c.backWasChorded = false; }
+        if (wasReleased) c.backJustReleased = true;
+        break;
+      case BTN_START:
+        if (isHeld) c.startButton = true;
+        if (wasPressed) { c.startJustPressed = true; c.startWasChorded = false; }
+        if (wasReleased) c.startJustReleased = true;
+        break;
+      case BTN_DPAD_UP:
+        if (isHeld) c.dpadUpHeld = true;
+        if (wasPressed) { c.dpadUpJustPressed = true; c.dUpWasChorded = false; }
+        if (wasReleased) c.dpadUpJustReleased = true;
+        break;
+      case BTN_DPAD_DOWN:
+        if (isHeld) c.dpadDownHeld = true;
+        if (wasPressed) { c.dpadDownJustPressed = true; c.dDownWasChorded = false; }
+        if (wasReleased) c.dpadDownJustReleased = true;
+        break;
+      case BTN_DPAD_LEFT:
+        if (isHeld) c.dpadLeftHeld = true;
+        if (wasPressed) { c.dpadLeftJustPressed = true; c.dLeftWasChorded = false; }
+        if (wasReleased) c.dpadLeftJustReleased = true;
+        break;
+      case BTN_DPAD_RIGHT:
+        if (isHeld) c.dpadRightHeld = true;
+        if (wasPressed) { c.dpadRightJustPressed = true; c.dRightWasChorded = false; }
+        if (wasReleased) c.dpadRightJustReleased = true;
+        break;
+    }
+  }
 
-    if (e[0])  c.aJustPressed = true;
-    if (e[1])  c.bJustPressed = true;
-    if (e[2])  c.xJustPressed = true;
-    if (e[3])  c.yJustPressed = true;
-    if (e[4])  c.lbJustPressed = true;
-    if (e[5])  c.rbJustPressed = true;
-    if (e[6])  c.backJustPressed = true;
-    if (e[7])  c.startJustPressed = true;
-    if (e[8])  c.dpadUpJustPressed = true;
-    if (e[9])  c.dpadDownJustPressed = true;
-    if (e[10]) c.dpadLeftJustPressed = true;
-    if (e[11]) c.dpadRightJustPressed = true;
+  // Work out press / release for every button, then hand each to applyButton().
+  //   heldNow[i]      down this frame (any contributing phone)
+  //   pressedEdge[i]  a press arrived since the last frame
+  void applyButtons(Controller c, boolean[] heldNow, boolean[] pressedEdge) {
+    for (int button = 0; button < BTN_COUNT; button++) {
+      boolean wentUp = previousHeld[button] && !heldNow[button];
+      // A tap shorter than one frame shows up as a press that is never held.
+      boolean quickTap = pressedEdge[button] && !heldNow[button];
+      applyButton(c, button, heldNow[button], pressedEdge[button], wentUp || quickTap);
+      previousHeld[button] = heldNow[button];
+    }
   }
 }

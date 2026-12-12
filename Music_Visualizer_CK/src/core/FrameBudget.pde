@@ -35,12 +35,31 @@ class FrameBudget {
   int   activePhase  = -1;
   long  activeStartNs = 0;
 
+  // Session-long record of every RENDERED frame (see FrameMetrics.pde).
+  // draw() runs up to 999 times a second, but the scene only renders on the 60 Hz
+  // logic ticks; the draws in between just show the last picture again. So one
+  // recorded frame = from one scene render to the next (what the audience sees),
+  // and its phase times = all the CPU work done by every draw() in that gap.
+  // A draw that stops early (loading screen, smoke test) breaks the chain, so
+  // loading time is never counted as a slow frame.
+  FrameMetrics metrics = new FrameMetrics();
+  boolean renderedThisDraw = false, drawCompleted = true, chainBroken = true;
+  long renderStartNs = 0;
+  int renderScene = -1;
+  long[] sinceRenderUs = new long[N_PHASES];
+
+  // drawFrame() calls this when the scene was rendered in this draw().
+  void markRendered() { renderedThisDraw = true; }
+
   void toggle() {
     visible = !visible;
     println("[FrameBudget] " + (visible ? "ON" : "OFF"));
   }
 
   void frameStart() {
+    if (!drawCompleted) chainBroken = true;    // the last draw() stopped early
+    drawCompleted = false;
+    renderedThisDraw = false;
     frameStartNs = System.nanoTime();
     for (int i = 0; i < N_PHASES; i++) curUs[i] = 0;
   }
@@ -66,6 +85,19 @@ class FrameBudget {
     }
     avgTotalUs = avgTotalUs * (1 - a) + total    * a;
     avgFrameUs = avgFrameUs * (1 - a) + frameUs  * a;
+    drawCompleted = true;
+    if (!renderedThisDraw) {
+      for (int i = 0; i < N_PHASES; i++) sinceRenderUs[i] += curUs[i];
+      return;
+    }
+    // A new picture: the previous render's frame is complete; its interval runs to now.
+    if (!chainBroken && renderScene >= 0) {
+      metrics.recordFrame(renderScene, (frameStartNs - renderStartNs) / 1000L, sinceRenderUs);
+    }
+    chainBroken = false;
+    renderStartNs = frameStartNs;
+    renderScene = config.STATE;
+    System.arraycopy(curUs, 0, sinceRenderUs, 0, N_PHASES);
   }
 
   void draw() {
@@ -73,8 +105,8 @@ class FrameBudget {
     float s = uiScale();
     float pad = 8 * s;
     float lineH = 16 * s;
-    float w = 230 * s;
-    float h = (N_PHASES + 3) * lineH + pad * 2;
+    float w = 300 * s;
+    float h = (N_PHASES + 4) * lineH + pad * 2;
     float x = pad;
     float y = height - h - pad;
 
@@ -113,6 +145,9 @@ class FrameBudget {
         avgFrameUs / 1000.0,
         avgFrameUs > 0 ? 1_000_000.0 / avgFrameUs : 0),
         x + pad, ty);
+    ty += lineH;
+    fill(200, 190, 240);
+    text("session  " + metrics.summaryFor(config.STATE), x + pad, ty);   // this scene, since launch
 
     popStyle();
   }

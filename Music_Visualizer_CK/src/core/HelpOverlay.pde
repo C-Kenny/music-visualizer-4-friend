@@ -52,6 +52,7 @@ class HelpOverlay {
     "g  G\tcycle / clear post-FX",
     "t  p  P\ttoggle tunnel / plasma / polar-plasma background",
     "h  H\thand-drawn renderer cycle",
+    "z\ttoggle drop flash (fires on predicted song drops)",
     "",
     "INFO\t",
     "?\ttoggle this help",

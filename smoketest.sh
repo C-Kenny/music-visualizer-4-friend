@@ -66,6 +66,17 @@ touch "$DEVMODE"
 # lands at $RESULT instead of XDG. Mirrors run.sh's behavior.
 export MV_USER_DATA_DIR="$(cd "$BUILD_DIR" && pwd)"
 
+# Always test at one window size, or the perf baseline compares different pixel
+# counts (a 1440p desk vs a 1080p laptop) and flags "regressions" that are just a
+# bigger window. 1920x1000 is what the 1080p venue laptop renders (1080 less the
+# 80 px left for the taskbar). Override: SMOKE_RESOLUTION=2560x1360 ./smoketest.sh
+echo "${SMOKE_RESOLUTION:-1920x1000}" > "$MV_USER_DATA_DIR/.resolution"
+
+# Start child processes with plain fork() instead of the JDK's jspawnhelper.
+# The Processing 4.5.8 snap ships jspawnhelper without its execute bit, which
+# stops OpenGL starting at all (same fix as run.sh and show.sh).
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechanism=FORK"
+
 # ── Run ───────────────────────────────────────────────────────────────────────
 echo "${BOLD}Running smoke test across refactored structure…${RESET}"
 echo

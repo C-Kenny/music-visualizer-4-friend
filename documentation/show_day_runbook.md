@@ -1,0 +1,98 @@
+# Show Day Runbook
+
+How to run the visualizer in front of an audience, what it does by itself when
+something breaks, and what the operator does when it cannot fix itself.
+
+## Launch
+
+```bash
+./preflight.sh device     # read-only checks; fix every FAIL line
+./show.sh device          # live audio input, supervised
+./show.sh                 # file playback (startup dialog), supervised
+./show.sh --no-build      # reuse the last build - fast relaunch at the venue
+```
+
+Then press **Ctrl+Enter** (fullscreen + strobe safety). Display choice and
+strobe setting are remembered, so do this once at soundcheck.
+
+Use `./show.sh` on stage, never `./run.sh`. `run.sh` goes through Processing's
+runner, which attaches a Java debugger. That debugger has crashed the whole
+JVM before (the `hs_err_pid*.log` files in the repo root). `show.sh` runs a
+standalone build with no debugger and relaunches it if it dies.
+
+Build once at home or at soundcheck, then use `--no-build` so a relaunch does
+not depend on Processing being healthy on the day.
+
+Stop the show with **q** in the sketch window or **Ctrl+C** in the terminal.
+Anything else that ends the process is treated as a crash and it comes back.
+
+## What recovers by itself
+
+| Failure | What the audience sees | Mechanism |
+|---|---|---|
+| A scene throws an exception | "scene recovering" card for 1 s, then the scene retries. After 3 failures it is skipped for the session. | `SceneGuard` |
+| A scene's controller / enter / exit code throws | Same as above | `enterSceneSafely`, input guard in `drawFrame()` |
+| A scene hangs for more than 2 s | Picture freezes, then jumps to the next scene | `FrameWatchdog` |
+| Post-FX fails (shader, GL buffer) | Effect turns off, scene keeps playing | guard around `postFX.process` |
+| Recorder or LAN stream fails | Nothing; that feature stops | per-subsystem guards |
+| HUD, overlay, audio analysis or key handler throws | At worst one skipped frame | `RenderGuard` around the whole frame |
+| Frames keep failing for about 3 s | About 3-5 s of desktop or black, then back on the same scene | `RenderGuard` asks `show.sh` to restart |
+| Render thread frozen for 20 s | Frozen picture, then restart as above | `FrameWatchdog` hard-stall |
+| JVM crash, out of memory, driver crash | Restart as above | `show.sh` relaunch loop |
+| Live input goes silent for 10 s (cable, muted channel) | Visuals keep moving on a soft synthetic pulse; real signal takes over the moment it returns | idle pulse in `Audio.forward()` |
+| Capture device missing at launch | Idle pulse; the input is retried every 10 s and picked up when it appears | `retryMissingCaptureDevice()` |
+| Capture device fails and a song is queued | Falls back to file playback | `loadSongToVisualize()` |
+| No playable audio file | Falls back to live input, then idle pulse | `fallBackToLiveInputOrIdlePulse()` |
+| A song file is corrupt | Next song in the folder is tried | `loadSongToVisualize()` |
+
+A restart resumes the scene, audio source, capture device and (file mode) song
+position from `session_state.txt`, written every 2 s. If the sketch crashes
+twice within 30 s of launching, the saved scene is assumed to be the cause and
+it starts on the default scene instead.
+
+The audio badge (bottom right) shows `NO SIGNAL - idle pulse running` while
+the fallback pulse is active. To turn the fallback off, set
+`IDLE_PULSE_ON_SIGNAL_LOSS = false` in `Config.pde`.
+
+## What needs the operator
+
+| Symptom | Do this |
+|---|---|
+| Anything on screen that must not be | **Esc** (or controller Back+Start): fade to black. Esc again to restore. Works even when the rest of the frame is failing. |
+| `NO SIGNAL` badge | Check the cable and the desk send. **'** opens the source picker. |
+| Visuals too hot / too flat on live input | **+ / -** adjust input gain |
+| Wrong screen after a restart | **Ctrl+1..9** picks the display, **F11** toggles fullscreen |
+| A scene looks wrong but has not crashed | Skip it: **RB** / number keys / **Tab** scene switcher |
+| It keeps restarting | Ctrl+C, then `./run.sh` on a known-good scene as a last resort. Read `.show/logs/`. |
+| Projector lost signal | Not us: check HDMI and the projector input. The laptop keeps rendering. |
+
+## Before doors
+
+1. `./preflight.sh device` shows no FAIL lines.
+2. Laptop on mains power, notifications off, Wi-Fi off unless phone control or
+   the LAN stream is in use.
+3. `./show.sh device`, Ctrl+Enter, confirm the picture is on the right screen.
+4. Play audio through the desk: badge shows `AUDIO DEVICE` and the gain settles.
+5. Pull the audio cable for 15 s: idle pulse engages. Plug it back: it clears.
+6. Rehearse the kill switch: Esc, Esc.
+7. Rehearse a crash: `pkill -f 'java.* Music_Visualizer_CK'`. It should be back
+   on the same scene within a few seconds.
+8. Run the full setlist once at soundcheck. Any scene that ends up in the
+   red blacklist badge should be taken out of the rotation for the night.
+
+## Where the evidence goes
+
+- `.show/logs/show-<time>.log` - everything the sketch printed, plus one line
+  per launch and exit with the exit code.
+- `.show/logs/hs_err_<pid>.log` - JVM crash reports.
+- `Music_Visualizer_CK/crash_log.txt` - stack traces from every guard.
+
+## Known limits
+
+- A restart takes a few seconds and the audience sees the desktop meanwhile.
+  Set a black wallpaper and hide the desktop panels on the output display.
+- While the window is minimised the render loop stops; that is not treated as
+  a hang. Keep the window on the output display.
+- Nothing here protects against the laptop, GPU or projector itself failing.
+  For a headline slot bring a second laptop with the same build and a way to
+  switch inputs.

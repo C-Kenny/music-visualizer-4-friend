@@ -190,11 +190,12 @@ class AudioSourceSwitcher {
       if (controller.dpadUpHeld) handleRepeatMove(-1);
       else if (controller.dpadDownHeld) handleRepeatMove(1);
     }
-    if (keyPressed) {
-      if (key == 'j' || keyCode == DOWN) handleRepeatMove(1);
-      else if (key == 'k' || keyCode == UP) handleRepeatMove(-1);
-      else resetRepeat();
-    } else if (controller == null || (!controller.dpadUpHeld && !controller.dpadDownHeld)) {
+    // Keyboard moves come from key events in handleKey(), not from polling
+    // Processing's global keyPressed here. That flag stays true if the
+    // key-release is lost (e.g. the native file dialog from "Browse" takes
+    // focus while a key is down), which made the list scroll by itself until
+    // another arrow key was pressed.
+    if (controller == null || (!controller.dpadUpHeld && !controller.dpadDownHeld)) {
       resetRepeat();
     }
   }
@@ -229,6 +230,9 @@ class AudioSourceSwitcher {
     }
     if (k == '\'' || k == ESC || kc == ESC) { isOpen = false; return true; }
     if (k == '\n' || k == '\r' || k == ' ') { commit(); return true; }
+    // Held keys arrive as repeated key events from the operating system.
+    if (k == 'j' || (k == CODED && kc == DOWN)) { moveCursor(1);  return true; }
+    if (k == 'k' || (k == CODED && kc == UP))   { moveCursor(-1); return true; }
     return true;
   }
 

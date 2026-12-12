@@ -14,10 +14,18 @@
  * main loop calls consumeStall() and, if a stall was flagged, charges a
  * failure to the suspect scene via SceneGuard and force-switches to a safe
  * scene. Repeated stalls eventually blacklist the scene.
+ *
+ * If draw() never resumes (HARD_STALL_THRESHOLD_MS) and show.sh is
+ * supervising, the watchdog asks for a full process restart instead.
  */
 class FrameWatchdog {
   static final long STALL_THRESHOLD_MS = 2000;
   static final long POLL_MS            = 500;
+  // A stall this long is not a slow scene, it is a dead render thread
+  // (deadlock, driver hang). Nothing inside the sketch can fix that, so when
+  // show.sh is supervising we exit and let it relaunch us into the saved
+  // session. Without a supervisor we keep waiting, as before.
+  static final long HARD_STALL_THRESHOLD_MS = 20000;
 
   volatile long    lastTickMs      = 0;
   volatile int     lastSceneId     = -1;
@@ -36,8 +44,15 @@ class FrameWatchdog {
       public void run() {
         while (running) {
           try { Thread.sleep(POLL_MS); } catch (InterruptedException ie) { return; }
+          // Session resume point is written here so the disk write never
+          // lands on the render thread.
+          if (sessionState != null) sessionState.persistIfDue();
+
           long now = System.currentTimeMillis();
           long gap = now - lastTickMs;
+          if (gap > HARD_STALL_THRESHOLD_MS && isOutputWindowVisible()) {
+            requestSupervisedRestart("render thread frozen for " + gap + "ms in scene " + lastSceneId);
+          }
           if (gap > STALL_THRESHOLD_MS && !stallReported) {
             stallReported   = true;
             stallDurationMs = gap;
