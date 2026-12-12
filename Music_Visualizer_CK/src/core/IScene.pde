@@ -40,6 +40,43 @@ interface IScene {
   default void handleMouseWheel(int delta) {}
 
   /**
+   * Key released, for scenes that act while a key is held (e.g. WASD movement).
+   */
+  default void handleKeyReleased(char k) {}
+
+  /**
+   * Mouse button pressed / dragged / released, in sketch pixels. button is LEFT, RIGHT or CENTER.
+   */
+  default void handleMousePressed(int button, float x, float y) {}
+  default void handleMouseDragged(int button, float x, float y) {}
+  default void handleMouseReleased(int button) {}
+
+  /**
+   * True if this scene uses key k itself, so the sketch's global single-key
+   * shortcuts (song pause, hotkey scenes, backgrounds) skip it while the scene is on.
+   */
+  default boolean claimsKey(char k) { return false; }
+
+  /**
+   * Called once while the app starts up. Scenes whose first frame is slow (building
+   * big 3D shapes, compiling shaders) do that work here, drawing into pg, so that
+   * switching to them later in a show doesn't freeze the picture. Default: nothing.
+   */
+  default void warmUp(PGraphics pg) {}
+
+  /**
+   * True if this scene draws a new picture on every screen refresh (144 Hz on a
+   * 144 Hz display) instead of only on the 60 Hz logic ticks. Only say yes if
+   * every animation in drawScene() moves by elapsed time, not by a fixed amount
+   * per call (lerp(x, y, 0.1) per frame runs 2.4x faster at 144 Hz), and beats
+   * are acted on once per beat (see UnderwaterReefScene.beatThisTick()).
+   */
+  default boolean rendersEveryFrame() { return false; }
+
+  /** True if warmUp() does real work, so startup shows a loading screen for it. */
+  default boolean needsWarmUp() { return false; }
+
+  /**
    * Optional: live-tweakable knobs this scene exposes (see SceneParam).
    * Returned objects are the source of truth - the scene reads param.value in
    * drawScene(). Controller, keyboard, and the web UI all drive these same

@@ -40,6 +40,8 @@ class SceneGuard {
 
   // Called by main dispatch when a scene throws.
   void recordFailure(int sceneIdx, Throwable t) {
+    // The JVM stopping this thread at shutdown is not a scene bug - pass it on.
+    if (isThreadStopSignal(t)) throw (Error) t;
     if (sceneIdx < 0 || sceneIdx >= SCENE_COUNT) return;
     failureCounts[sceneIdx]++;
     lastErrorMsg[sceneIdx] = t.getClass().getSimpleName() + ": " + t.getMessage();

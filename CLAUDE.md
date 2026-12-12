@@ -12,12 +12,17 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 
 # Hot-reload dev mode (restarts on .pde file changes)
 ./watch.sh
+
+# Live show: exported build (no debugger), relaunched on crash/hang, resumes session
+./show.sh [device] [--no-build]
+./preflight.sh [device]   # read-only venue checks
 ```
 
 **Dev overrides** (gitignored, inside `Music_Visualizer_CK/`):
 - `.devmode` - Skip file picker, use random/default song
 - `.devsong` - Override song path
 - `.devscene` - Override starting scene number (e.g. `10`)
+- `.resolution` - Render/window size, e.g. `1920x1080` (or pass `--resolution=1920x1080`; `./show.sh` forwards it). Default = whole display. Use it to preview the 1080p venue laptop on a bigger screen. Not dev-only: kept in the user data folder like `.display`.
 - `.devpreview` - Save frame to `/tmp/vis_preview.png` every 5s (for visual verification). **Never leave active** - `saveFrame()` blocks the render thread and causes visible stuttering.
 
 No automated tests. Manual testing = run sketch, verify scene visually.
@@ -102,6 +107,9 @@ Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, compos
 - **Object pooling:** `ParticleFountainScene` pre-allocates and recycles `Particle` objects to avoid GC stutter.
 - **Render scaling:** Use `RENDER_SCALE` (e.g. 4×) for per-pixel Java loops - render at reduced resolution, scale up.
 - FFT computed once in `draw()` before scene switch - never call `audio.forward()` inside scene.
+- **Profiling:** F8 = live per-phase HUD; `FrameMetrics` records every session to `metrics/` (read with `python3 scripts/frame_report.py`); `MV_JFR=1 ./run.sh` for Java Flight Recorder. See `documentation/performance_profiling.md`.
+- **High refresh (144 Hz):** vsync paces `draw()` to the display. Scenes render on 60 Hz logic ticks unless `rendersEveryFrame()` returns true; only opt in once every animation moves by elapsed time (see `ease()`/`fade()`/`beatThisTick()` in `UnderwaterReefScene`).
+- **Heavy first frames:** implement `needsWarmUp()`/`warmUp(pg)` so the work happens behind the startup loading screen, not on a live switch.
 
 ## Library Dependencies
 

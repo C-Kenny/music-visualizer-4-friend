@@ -1,8 +1,15 @@
 # Performance Profiling - methodology & worked examples
 
 How the perf wins in 2.5.6/2.5.7/2.5.8 were found, so the next session can
-do more of the same. Two layers: live in-sketch HUD, then sampling
-profiler.
+do more of the same. Layers, cheapest first:
+
+1. `FrameBudget` HUD (F8) - what is slow right now.
+2. `FrameMetrics` session recorder + `scripts/frame_report.py` - which scenes
+   were slow over a whole session (rehearsal or show), and why.
+3. async-profiler (`profile.sh`) - which methods are hot.
+4. Java Flight Recorder (`MV_JFR=1`) - hot methods, GC pauses and memory,
+   recorded for a whole run with no attaching.
+5. Future: graphics card (GPU) profiling - what the Java tools cannot see.
 
 ## Layer 1 - in-sketch `FrameBudget` HUD
 
@@ -33,6 +40,53 @@ problem. Quick triage, no profiler needed.
 
 **Limit:** phase totals only. Doesn't tell you which method inside the
 scene is hot - that's Layer 2.
+
+## Layer 1b - `FrameMetrics` session recorder
+
+`Music_Visualizer_CK/src/core/FrameMetrics.pde`. Always on (a few array
+writes per frame), fed by `FrameBudget`. The F8 panel's last line shows
+this scene's session numbers: `session  p95 18 p99 31 ms  slow 12/5400`.
+
+**What counts as a frame's time:** the *interval* from one scene render to
+the next. (`draw()` runs at up to 999/s but the scene only renders on the
+60 Hz fixed-timestep ticks; the draws in between re-show the last picture,
+so a smooth scene reads ~16.7 ms.) That is what the audience sees, including the wait
+for the graphics card and the screen, which `FrameBudget`'s phase timings
+cannot see. The phase timings are stored alongside, to explain *why*.
+
+- **slow** = interval over 33.3 ms (under 30 fps, a visible stutter)
+- **hitch** = interval over 100 ms (a visible freeze)
+- Frames within 10 frames of a scene switch are marked `switch` (loading
+  cost, not steady-state cost). Loading-screen frames are not recorded.
+
+**Files** (user data folder, `metrics/`; `Music_Visualizer_CK/metrics/` under
+`./run.sh` and `./show.sh`, `~/.config/music-visualizer/metrics/` when
+installed), one pair per session, saved every 30 s and at exit:
+
+- `frames-<session>.json` - per scene: frames, seconds on screen, p50 / p95 /
+  p99 / worst interval, slow and hitch counts, average ms per phase
+- `slow-<session>.csv` - every slow frame: when, scene, interval, whether it
+  was right after a switch, and each phase's ms (capped at 5000 lines)
+
+**Read them:**
+
+```bash
+python3 scripts/frame_report.py            # newest session
+python3 scripts/frame_report.py --list     # all sessions found
+python3 scripts/frame_report.py --top 25   # more of the slowest frames
+```
+
+The report sorts scenes by p95, flags any with more than 2% slow frames or
+a p95 worse than 30 fps, names each scene's heaviest phase, and lists the
+slowest frames. A slow frame whose phases add up to far less than its
+interval was waiting on something the CPU timings don't cover: the
+graphics card, the screen, or a garbage collection pause (Layer 2b / JFR
+tells GC apart).
+
+**Use for:** "how did the venue laptop cope with the whole set?" Run the show,
+copy `metrics/` off the laptop, read the report. Percentiles matter more
+than averages here: a scene averaging 12 ms can still stutter visibly if 1
+frame in 100 takes 80 ms.
 
 ## Layer 2 - async-profiler
 
@@ -101,6 +155,32 @@ awk '/libmCos|libmSin/' /tmp/flame.collapsed \
 The "who calls X" form is the most useful: collapsed format preserves
 the full stack, so you can ask "where does CPU spent in `cos()`
 actually come *from*" and get scene-level attribution.
+
+## Layer 2b - Java Flight Recorder (JFR)
+
+Built into the JDK, nothing to install in the sketch. Records CPU samples,
+garbage collection pauses, allocation, threads and memory for a whole run.
+
+```bash
+MV_JFR=1 ./run.sh      # "profile" settings (~2% overhead) -> profiles/run-<time>.jfr
+MV_JFR=1 ./show.sh     # "default" settings (~1%, fine during a show) -> .show/logs/show-<time>.jfr
+```
+
+The file is written when the sketch quits (press q). Open it in **JDK Mission
+Control** (`jmc`; download from Adoptium or Oracle if your distro lacks it):
+
+- *Method Profiling* - hot methods (same question as async-profiler, but no
+  attaching and no `perf_event_paranoid` setup)
+- *Garbage Collections* - pause lengths; line them up with hitches in the
+  `slow-*.csv` (both are timed from session start, near enough)
+- *Memory* - heap growth over the run (leaks show as a rising floor)
+
+Without JMC: `jfr print --events jdk.GarbageCollection profiles/run-*.jfr`
+or `jfr summary <file>` from the command line.
+
+**vs async-profiler:** async-profiler gives nicer flame graphs and sees
+native frames (JOGL, the graphics driver). JFR needs no setup, can stay on
+for a whole show, and covers GC and memory too.
 
 ## Worked examples - 2.5.7 + 2.5.8
 
@@ -200,10 +280,39 @@ Based on the 240s flame data:
 | HashMap iterator allocation (404 self) | scattered | Replace `for (X x : map.values())` patterns with index-based iteration over an `ArrayList` cache, or use `EntrySet` with reusable iterator. |
 | `libgallium` GPU driver (~15%) | unavoidable until pixel budget drops | Only addressable by reducing rendered pixel count. The proper LOW_POWER_MODE fix (scenes using `pg.width`/`pg.height` so buffer resize doesn't break geometry) is the real lever - see [[feedback_lowpower_geometry]]. |
 
+## Future - graphics card (GPU) profiling
+
+Everything above measures the CPU. Scenes that lean on shaders (the reefs,
+the tunnels, the post effects) can be limited by the graphics card instead:
+the CPU finishes `draw()` quickly, then the frame waits for the GPU. The
+symptom in `frame_report.py` is a slow frame whose phases add up to much
+less than its interval. Ways to see inside that wait, none built yet:
+
+- **RenderDoc** (free, works with OpenGL on Linux). Launch the sketch
+  through RenderDoc, capture one frame, and it lists every draw call with
+  its GPU time, the shaders and the textures. Best for "which pass in this
+  scene is expensive". Needs the exported build (`./show.sh` stages one)
+  rather than the Processing runner.
+- **OpenGL timer queries** in the sketch. `GL_TIME_ELAPSED` queries around
+  each phase (scene, postfx, compose) give GPU ms per phase every frame,
+  read back a frame or two later so they never stall. This would slot
+  straight into `FrameBudget` / `FrameMetrics` as extra columns ("scene
+  GPU 9.1 ms"), which would make the CPU-vs-GPU question automatic.
+  Access is through `((PJOGL) ((PGraphicsOpenGL) g).pgl).gl.getGL3()`.
+- **Driver tools.** `MESA_HUD=fps,frametime,GPU-load` (Mesa drivers, e.g.
+  the X1 Carbon's Intel graphics) overlays live GPU load with no code at
+  all; `intel_gpu_top` shows the same from a terminal; `nvidia-smi` /
+  Nsight on NVIDIA machines.
+
+Suggested order: try `MESA_HUD` on the venue laptop first (free, instant);
+build timer queries into FrameMetrics if GPU-bound scenes turn out to be
+common.
+
 ## TL;DR workflow
 
 1. Run sketch. Hit **F8** to see FrameBudget. Identify slow scene or
-   phase.
+   phase. After a longer run, `python3 scripts/frame_report.py` ranks
+   every scene you visited.
 2. `./profile.sh 60` (or `240` for stepping through every scene).
 3. Run the awk one-liners against `/tmp/flame.collapsed`.
 4. For each top hotspot, **read the code** before "optimizing". Ask:

@@ -117,6 +117,7 @@ generated from the same source (`HelpOverlay.pde`), so they can't drift apart.
 | `g` / `G` | cycle / clear post-FX |
 | `t` / `p` / `P` | toggle tunnel / plasma / polar-plasma background |
 | `h` / `H` | hand-drawn renderer cycle |
+| `z` | toggle drop flash (fires on predicted song drops) |
 
 **Info**
 
@@ -171,6 +172,8 @@ git clone git@github.com:C-Kenny/music-visualizer-4-friend.git
 cd music-visualizer-4-friend
 ./run.sh                 # opens file picker, select a song
 ./run.sh device          # start in live audio capture mode
+./show.sh device         # LIVE SHOW: supervised standalone build, auto-restart + resume
+./preflight.sh device    # read-only venue checklist (see documentation/show_day_runbook.md)
 ./watch.sh               # hot-reload dev mode (restarts on .pde save)
 ```
 
