@@ -111,6 +111,18 @@ Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, compos
 - **High refresh (144 Hz):** vsync paces `draw()` to the display. Scenes render on 60 Hz logic ticks unless `rendersEveryFrame()` returns true; only opt in once every animation moves by elapsed time (see `ease()`/`fade()`/`beatThisTick()` in `UnderwaterReefScene`).
 - **Heavy first frames:** implement `needsWarmUp()`/`warmUp(pg)` so the work happens behind the startup loading screen, not on a live switch.
 
+## Releasing (git flow)
+
+Versions are bare `X.Y.Z` tags; the tag is the only version source. Pushing a tag runs `release.yml` (Linux + Windows builds, then GitLab/Codeberg mirrors).
+
+1. `git flow release start X.Y.Z` (or `hotfix start` from master).
+2. `python3 scripts/gen_changelog.py --next X.Y.Z`, commit `CHANGELOG.md`.
+3. Smoke test + visual check with `./run.sh`.
+4. `git flow release finish -m "X.Y.Z - summary" X.Y.Z`, then one push: `git push origin master develop X.Y.Z`.
+5. Watch the Release Build; every job (both builds, both mirrors) should be green.
+
+CI uses Processing **4.5.2**, newer local installs differ: `scripts/check_reserved_names.py` catches names its grammar rejects (`record`, `to`, ...). The pre-push smoke test can hang at "DeviceMode opened device" (known audio-stall bug, see `documentation/production_readiness_for_live_shows.md`); if so, push with `--no-verify` and rely on CI.
+
 ## Library Dependencies
 
 Install via Processing's Contribution Manager:
