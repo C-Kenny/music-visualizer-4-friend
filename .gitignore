@@ -107,3 +107,4 @@ Music_Visualizer_CK/.vis_preview.png
 Music_Visualizer_CK/.resolution
 Music_Visualizer_CK/metrics/
 profiles/
+.docker-out/

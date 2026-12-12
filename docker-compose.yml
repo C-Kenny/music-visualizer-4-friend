@@ -1,47 +1,68 @@
-# docker-compose.yml - three profiles for different deploy scenarios.
+# docker-compose.yml - long-running / interactive profiles for the toolchain image.
+# For compile checks and the smoke test prefer scripts/docker.sh (documentation/docker.md).
 #
 # Pick one:
-#   docker compose --profile vnc   up    # remote view at vnc://localhost:5900
-#   docker compose --profile host  up    # native window via host X11 (Linux)
-#   docker compose --profile smoke up    # one-shot smoke test, exits with status
+#   docker compose --profile vnc  up                  # view over VNC at localhost:5900
+#   docker compose --profile host up                  # native window on the host X server (Linux)
+#   docker compose --profile smoke run --rm vis-smoke # one-shot smoke test, exit status = result
+#
+# Every profile mounts the repo READ-ONLY at /src; the entrypoint runs a
+# throwaway copy in /work and writes results to ./.docker-out only.
+
+x-toolchain: &toolchain
+  build: .
+  image: music-visualizer-toolchain:4.5.2
+  platform: linux/amd64
+  init: true
+  environment: &toolchain-env
+    HOST_UID: ${HOST_UID:-1000}
+    HOST_GID: ${HOST_GID:-1000}
 
 services:
   vis-vnc:
+    <<: *toolchain
     profiles: ["vnc"]
-    build: .
+    command: ["vnc"]
     environment:
-      MV_MODE: vnc
+      <<: *toolchain-env
       MV_RES: 1920x1080x24
     ports:
-      - "5900:5900"   # VNC
-      - "8080:8080"   # feature flag / phone controller HTTP
-      - "8081:8081"   # WebSocket
+      # Host ports are overridable when one is taken, e.g. MV_HTTP_PORT=18080.
+      - "${MV_VNC_PORT:-5900}:5900"    # VNC
+      - "${MV_HTTP_PORT:-8080}:8080"   # feature flag / phone controller HTTP
+      - "${MV_WS_PORT:-8081}:8081"     # WebSocket
     volumes:
-      - ./Music_Visualizer_CK:/app/Music_Visualizer_CK
-      # mount your music dir read-only if you want non-bundled songs
-      # - ${HOME}/Music:/root/Music:ro
+      - .:/src:ro
+      - ./.docker-out:/out
 
   vis-host:
+    <<: *toolchain
     profiles: ["host"]
-    build: .
+    command: ["host"]
     environment:
-      MV_MODE: host
+      <<: *toolchain-env
       DISPLAY: ${DISPLAY}
-      # share host pulse - needs `pactl load-module module-native-protocol-unix` on host
-      PULSE_SERVER: unix:/run/user/1000/pulse/native
+      # Plays through the host's existing sound server socket; nothing is
+      # loaded or changed on the host. Set HOST_UID if yours is not 1000.
+      PULSE_SERVER: unix:/run/user/${HOST_UID:-1000}/pulse/native
     volumes:
+      - .:/src:ro
+      - ./.docker-out:/out
       - /tmp/.X11-unix:/tmp/.X11-unix
       - ${XAUTHORITY:-${HOME}/.Xauthority}:/root/.Xauthority:ro
-      - /run/user/1000/pulse:/run/user/1000/pulse
-      - ./Music_Visualizer_CK:/app/Music_Visualizer_CK
+      - /run/user/${HOST_UID:-1000}/pulse:/run/user/${HOST_UID:-1000}/pulse
     devices:
       - /dev/dri:/dev/dri          # GPU for OpenGL
       - /dev/input:/dev/input      # Xbox controller
     network_mode: host             # phone controller LAN reachability
 
   vis-smoke:
+    <<: *toolchain
     profiles: ["smoke"]
-    build: .
+    command: ["smoke"]
     environment:
-      MV_MODE: smoke
+      <<: *toolchain-env
       SMOKETEST_QUICK: "1"
+    volumes:
+      - .:/src:ro
+      - ./.docker-out:/out
