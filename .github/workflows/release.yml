@@ -59,7 +59,8 @@ jobs:
         shell: bash
         run: |
           curl -sL https://github.com/processing/processing4/releases/download/processing-1313-4.5.2/processing-4.5.2-windows-x64-portable.zip -o p.zip
-          unzip -q p.zip -d "$HOME"
+          scripts/ci-unzip.sh p.zip "$HOME"
+          test -f "$HOME/Processing/Processing.exe" || { echo "Processing.exe missing after extract"; ls "$HOME"; exit 1; }
           echo "PROCESSING_BIN=$HOME/Processing/Processing.exe" >> $GITHUB_ENV
 
       # macOS install step removed along with the macos-aarch64 matrix entry
@@ -81,7 +82,7 @@ jobs:
           esac
           mkdir -p "$SKETCHBOOK_LIBS"
           for z in Music_Visualizer_CK/libraries/*.zip; do
-            unzip -qo "$z" -d "$SKETCHBOOK_LIBS"
+            scripts/ci-unzip.sh "$z" "$SKETCHBOOK_LIBS"
           done
 
       # ── Stage flat sketch dir (same shape as run.sh) ─────────────────────
