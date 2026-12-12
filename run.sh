@@ -113,7 +113,6 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechan
 # Processing CLI's own trimmed Java, which has no recorder and refuses to start
 # ("Module jdk.jfr not found"). JDK_JAVA_OPTIONS is read only by the `java`
 # command, which is what starts the sketch, and the sketch's JDK has the recorder.
-# (Processing's CLI has no --vm-args option, so that flag below does nothing.)
 if [[ -n "${MV_JFR:-}" ]]; then
   mkdir -p "$(pwd)/profiles"
   JFR_FILE="$(pwd)/profiles/run-$(date +%Y%m%d-%H%M%S).jfr"
@@ -121,5 +120,7 @@ if [[ -n "${MV_JFR:-}" ]]; then
   echo "[run.sh] Java Flight Recorder on: $JFR_FILE (written when the sketch quits)"
 fi
 
-# Run using processing cli
-run_processing --sketch="$BUILD_DIR" --force --run --vm-args="-Xmx1g" "$@"
+# Run using processing cli. --run must come last: everything after it goes to the
+# sketch as its own arguments (e.g. --resolution=WxH), not to Java. The CLI has no
+# option for JVM flags; to pass one (e.g. a heap cap), export JDK_JAVA_OPTIONS.
+run_processing --sketch="$BUILD_DIR" --force --run "$@"
