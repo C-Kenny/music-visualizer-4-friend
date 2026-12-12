@@ -1,0 +1,9 @@
+# .dockerignore - allowlist. The image is a toolchain, not a copy of the repo:
+# the source is bind-mounted at run time (scripts/docker.sh). Everything is
+# excluded except the few files the Dockerfile COPYs. This guarantees media/
+# (songs, copyrighted), .git, .build, metrics/, profiles/, .worktrees/ and
+# .claude/ never enter the build context or an image layer.
+*
+!Music_Visualizer_CK/libraries/*.zip
+!scripts/ci-install-libs.sh
+!docker-entrypoint.sh
