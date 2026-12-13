@@ -12,6 +12,7 @@
 #
 # Modes (first argument, or $MV_MODE):
 #   compile  headless Processing --build of the flattened sketch; exit 0 = compiles
+#   export   Linux release build like CI (tar.gz + .deb) into /out; exit 0 = built
 #   smoke    Xvfb + dummy audio sink, full smoke test; exit 0 only if result is PASS
 #   vnc      Xvfb + x11vnc on :5900, runs the visualizer for viewing over VNC
 #   host     uses the host X server ($DISPLAY + mounted socket), no Xvfb
@@ -108,6 +109,47 @@ run_compile() {
     log "COMPILE FAILED (exit $compile_status) - see .docker-out/compile.log"
   fi
   return "$compile_status"
+}
+
+# ── export: the same Linux release build CI makes (tar.gz + .deb) ─────────────
+# Staging rules come from scripts/stage-release.sh, shared with release.yml,
+# so this is what the Release Build workflow would ship. Version: $MV_VERSION
+# (scripts/docker.sh passes the tag or a date+sha fallback, like CI).
+run_export() {
+  local build_dir="$WORK_DIR/.build/$SKETCH_NAME"
+  local export_dir="$WORK_DIR/.export/$SKETCH_NAME"
+  local version="${MV_VERSION:-0.0.0-local}"
+  mkdir -p "$WORK_DIR" "$OUT_DIR"
+  rm -rf "$WORK_DIR/.export" "$WORK_DIR/dist"
+  rm -f "$OUT_DIR/export.log" "$OUT_DIR"/MusicVisualizer-linux-amd64.tar.gz "$OUT_DIR"/music-visualizer_*.deb
+  bash "$SOURCE_DIR/scripts/stage-release.sh" "$SOURCE_DIR" "$build_dir"
+
+  log "exporting linux-amd64 (version $version)"
+  local export_status=0
+  processing cli --sketch="$build_dir" --output="$export_dir" \
+    --variant=linux-amd64 --force --export 2>&1 | tee "$OUT_DIR/export.log" || export_status=$?
+  # Like compile, the CLI has exited 0 after a failure: require the launcher.
+  if [[ $export_status -eq 0 && ! -x "$export_dir/$SKETCH_NAME" ]]; then
+    export_status=1
+  fi
+  if [[ $export_status -ne 0 ]]; then
+    hand_output_to_host_user
+    log "EXPORT FAILED (exit $export_status) - see .docker-out/export.log"
+    return "$export_status"
+  fi
+
+  tar -C "$WORK_DIR/.export" -czf "$OUT_DIR/MusicVisualizer-linux-amd64.tar.gz" "$SKETCH_NAME"
+  # build-deb.sh reads media/icon.png relative to where it runs.
+  ( cd "$WORK_DIR" && ln -sfn "$SOURCE_DIR/media" media 2>/dev/null; \
+    bash "$SOURCE_DIR/scripts/build-deb.sh" "$export_dir" "$version" ) 2>&1 | tee -a "$OUT_DIR/export.log"
+  local deb_status=${PIPESTATUS[0]}
+  cp "$WORK_DIR"/dist/*.deb "$OUT_DIR/" 2>/dev/null || deb_status=1
+  hand_output_to_host_user
+  if [[ $deb_status -ne 0 ]]; then
+    log "DEB BUILD FAILED - see .docker-out/export.log"
+    return 1
+  fi
+  log "EXPORT OK: .docker-out/MusicVisualizer-linux-amd64.tar.gz, .docker-out/$(basename "$WORK_DIR"/dist/*.deb)"
 }
 
 # ── audio: private dummy sound server, unless the host's is mounted ──────────
@@ -249,8 +291,9 @@ run_visualizer() {
 
 case "$MODE" in
   compile) run_compile ;;
+  export)  run_export ;;
   smoke)   run_smoke ;;
   vnc|host) run_visualizer "$@" ;;
   shell)   exec bash "$@" ;;
-  *) echo "usage: mv-entrypoint compile|smoke|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
+  *) echo "usage: mv-entrypoint compile|export|smoke|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
 esac
