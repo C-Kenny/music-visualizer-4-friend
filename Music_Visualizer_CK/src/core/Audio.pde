@@ -250,6 +250,19 @@ class Audio {
     return isUsingDeviceInput ? v * deviceInputGain : v;
   }
 
+  // The samples beat detection sees this tick (device input: gain-scaled),
+  // for debug views that analyse the same audio. May be null.
+  float[] analysisSamples() {
+    if (isUsingDeviceInput && _scaled != null) return _scaled;
+    AudioBuffer buffer = getAudioBuffer();
+    return buffer != null ? buffer.toArray() : null;
+  }
+
+  float analysisSampleRate() {
+    if (isUsingDeviceInput) return audioInput != null ? audioInput.sampleRate() : FALLBACK_SAMPLE_RATE;
+    return player != null ? player.sampleRate() : FALLBACK_SAMPLE_RATE;
+  }
+
   // Run another detector on exactly the audio the main one sees (BeatDebugScene
   // compares the old Minim detector with the beat clock this way).
   void detectBeatWith(BeatDetect other) {

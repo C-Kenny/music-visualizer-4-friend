@@ -1,41 +1,74 @@
-// BeatDebugScene - see what the beat detection hears, as plainly as possible.
+// BeatDebugScene - what the beat detection hears, one lane per instrument.
 //
-// One white line on black (vector-ribbon look):
-//   - right of the playhead, the line is flat and the beat clock's PREDICTED
-//     beats ride in as gates;
-//   - left of it, the line is the onset strength the clock listens to, with
-//     a mark on every beat that fired (white = beat clock, grey = Minim's
-//     old detector, fed the same audio, for comparison);
-//   - a ball at the playhead hops once per beat and lands on it: nod with it.
-//     Gate, landing and your nod should all line up.
-//   - a faint second line along the bottom is the spectrum (bass at left).
+// Time scrolls right to left, "now" at the right edge, like a DAW.
+//   BEAT lane  white bars = beat clock beats, grey = Minim's old detector
+//              (fed the same audio, for comparison). Faint beat lines run
+//              down through every lane.
+//   Instrument lanes  each listens to the frequency range where that
+//              instrument mostly lives (a live mix cannot be truly split
+//              into instruments; kick, bass and hats separate well, vocals
+//              and snare overlap). Line = loudness, dot = a hit.
+// Reading it: kick dots sitting on the beat lines = the beat is right.
 //
 // Not in the show rotation: open it from the scene picker (Demos) or with
 // .devscene = BeatDebug.
 class BeatDebugScene implements IScene {
-  final float PAST_SECONDS = 2.5;
-  final float PLAYHEAD_ACROSS = 0.3;   // playhead position, share of width
-  final float RIBBON_DOWN = 0.55;      // ribbon height, share of height
-  final float LAMP_FADE = 0.12;
-  final int MAX_MARKS = 64;
+  final float TIMELINE_SECONDS = 4;
+  final int TICKS_PER_SECOND = 60;     // drawScene runs on the 60 Hz logic tick
+  final int HISTORY = (int) (TIMELINE_SECONDS * TICKS_PER_SECOND);
+
+  // Hit detection per lane: a rise this many deviations above the lane's
+  // usual rise, at least MINIMUM_HIT_RISE, and not too soon after the last.
+  final float HIT_DEVIATIONS = 2.5;
+  final float MINIMUM_HIT_RISE = 0.04;
+  final int TICKS_BETWEEN_HITS = 6;
+  final float RISE_AVERAGING = 0.05;
+  final float PEAK_RELEASE = 0.998;    // display scale relaxes slowly
+  final float LOG_COMPRESSION = 10;
+  final float LAMP_FADE = 0.15;
 
   final color BACKGROUND = color(0);
-  final color LINE = color(255);
-  final color OLD_DETECTOR = color(120);
-  final color FAINT = color(255, 70);
-  final color LABEL = color(170);
+  final color TEXT = color(225);
+  final color DIM = color(110);
+  final color BEAT_LINE = color(255, 40);
+  final color LANE_EDGE = color(35);
 
-  // Minim's old detector, fed the same audio, only for comparison here.
+  String[] laneNames   = { "Kick",      "Bass",       "Vocals / melody", "Snare / claps", "Hats / cymbals" };
+  float[]  laneLowHz   = { 40,          120,          300,               2500,            6000 };
+  float[]  laneHighHz  = { 120,         300,          2500,              6000,            16000 };
+  color[]  laneColours = { color(255, 90, 90), color(255, 170, 60), color(120, 220, 120), color(90, 190, 255), color(200, 140, 255) };
+  final int LANES = 5;
+
+  // History rings, one slot per tick; index `head` is the newest.
+  float[][] loudness = new float[LANES][HISTORY];
+  boolean[][] hits = new boolean[LANES][HISTORY];
+  boolean[] clockBeats = new boolean[HISTORY];
+  boolean[] classicBeats = new boolean[HISTORY];
+  int head = 0;
+
+  // Per-lane analysis state.
+  float[] previousLevel = new float[LANES];
+  float[] riseMean = new float[LANES];
+  float[] riseSpread = new float[LANES];
+  float[] peak = new float[LANES];
+  int[] ticksSinceHit = new int[LANES];
+  float[] lamp = new float[LANES];
+  float beatLamp = 0;
+
+  ddf.minim.analysis.FFT spectrum;
+  int spectrumSize = 0;
+  float previousFingerprint = Float.NaN;
   BeatDetect classicDetector = new BeatDetect();
-  float beatFlash = 0;
-  int[] clockMarks = new int[MAX_MARKS];
-  int[] classicMarks = new int[MAX_MARKS];
-  int clockMarkCount = 0, classicMarkCount = 0;
 
   void onEnter() {
     classicDetector = new BeatDetect();
-    clockMarkCount = 0;
-    classicMarkCount = 0;
+    for (int lane = 0; lane < LANES; lane++) {
+      java.util.Arrays.fill(loudness[lane], 0);
+      java.util.Arrays.fill(hits[lane], false);
+      peak[lane] = 0;
+    }
+    java.util.Arrays.fill(clockBeats, false);
+    java.util.Arrays.fill(classicBeats, false);
   }
   void onExit() {}
   void applyController(Controller c) {}
@@ -46,167 +79,191 @@ class BeatDebugScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
-    int now = millis();
-    BeatClockDetect clockDetect = activeClock();
-    audio.detectBeatWith(classicDetector);
-    if (clockDetect != null && clockDetect.isOnset()) { beatFlash = 1; clockMarkCount = addMark(clockMarks, clockMarkCount, now); }
-    if (classicDetector.isOnset()) classicMarkCount = addMark(classicMarks, classicMarkCount, now);
-    beatFlash = lerp(beatFlash, 0, LAMP_FADE);
-
+    analyse();
     float ts = uiScale();
     float W = pg.width, H = pg.height;
-    float ribbonY = H * RIBBON_DOWN;
-    float playheadX = W * PLAYHEAD_ACROSS;
-    float pixelsPerSecond = playheadX / PAST_SECONDS;
+    float pad = 24 * ts, labelWidth = 220 * ts, headerHeight = 70 * ts;
+    float graphLeft = pad + labelWidth, graphRight = W - pad;
+    float lanesTop = pad + headerHeight, lanesBottom = H - pad;
+    float laneHeight = (lanesBottom - lanesTop) / (LANES + 1);
+
     pg.background(BACKGROUND);
     pg.blendMode(BLEND);
-
-    drawPast(pg, clockDetect, playheadX, ribbonY, pixelsPerSecond, now, ts);
-    drawFuture(pg, clockDetect, playheadX, ribbonY, W, pixelsPerSecond, ts);
-    drawBall(pg, clockDetect, playheadX, ribbonY, ts);
-    drawSpectrumLine(pg, W, H, ts);
-    drawLabels(pg, clockDetect, W, H, ts);
-  }
-
-  int addMark(int[] marks, int count, int time) {
-    if (count == marks.length) {
-      System.arraycopy(marks, 1, marks, 0, marks.length - 1);
-      count--;
+    drawHeader(pg, pad, ts);
+    drawBeatLines(pg, graphLeft, graphRight, lanesTop, lanesBottom, ts);
+    drawBeatLane(pg, pad, graphLeft, graphRight, lanesTop, laneHeight, ts);
+    for (int lane = 0; lane < LANES; lane++) {
+      drawLane(pg, lane, pad, graphLeft, graphRight, lanesTop + (lane + 1) * laneHeight, laneHeight, ts);
     }
-    marks[count] = time;
-    return count + 1;
+    pg.stroke(TEXT);
+    pg.strokeWeight(1.5 * ts);
+    pg.line(graphRight, lanesTop, graphRight, lanesBottom);
   }
 
-  // Left of the playhead: the onset strength as the ribbon's shape, plus
-  // marks where each detector fired.
-  void drawPast(PGraphics pg, BeatClockDetect clockDetect, float playheadX, float ribbonY, float pixelsPerSecond, int now, float ts) {
-    float wiggle = 90 * ts;
-    pg.noFill();
-    pg.stroke(LINE);
-    pg.strokeWeight(1.5 * ts);
-    BeatClock clock = clockDetect != null ? clockDetect.clock : null;
-    if (clock != null && clock.blockSeconds > 0 && clock.historyCount > 1) {
-      int blocks = min(clock.historyCount, (int) (PAST_SECONDS / clock.blockSeconds) + 1);
-      double loudest = 1e-6;
-      for (int age = 0; age < blocks; age++) loudest = Math.max(loudest, clock.onsetAgo(age));
-      pg.beginShape();
-      for (int age = 0; age < blocks; age++) {
-        float x = playheadX - (float) (age * clock.blockSeconds) * pixelsPerSecond;
-        pg.vertex(max(0, x), ribbonY - (float) (clock.onsetAgo(age) / loudest) * wiggle);
+  // ── Analysis (one step per logic tick) ──
+
+  void analyse() {
+    head = (head + 1) % HISTORY;
+    BeatClockDetect clockDetect = activeClock();
+    audio.detectBeatWith(classicDetector);
+    clockBeats[head] = clockDetect != null ? clockDetect.isOnset() : audio.beat.isOnset();
+    classicBeats[head] = classicDetector.isOnset();
+    if (clockBeats[head]) beatLamp = 1;
+    beatLamp = lerp(beatLamp, 0, LAMP_FADE);
+
+    float[] samples = audio.analysisSamples();
+    boolean newBlock = false;
+    if (samples != null && samples.length >= 64) {
+      if (samples.length != spectrumSize) {
+        spectrumSize = samples.length;
+        spectrum = new ddf.minim.analysis.FFT(spectrumSize, audio.analysisSampleRate());
+        spectrum.window(ddf.minim.analysis.FFT.HANN);
       }
-      pg.endShape();
-    } else {
-      pg.line(0, ribbonY, playheadX, ribbonY);
+      float fingerprint = samples[0] + samples[spectrumSize / 3] * 3 + samples[spectrumSize / 2] * 5 + samples[spectrumSize - 1] * 7;
+      newBlock = fingerprint != previousFingerprint;
+      previousFingerprint = fingerprint;
+      if (newBlock) spectrum.forward(samples);
     }
-    // Beat clock: a tall mark above the line. Old detector: a short one below.
-    drawMarks(pg, clockMarks, clockMarkCount, LINE, playheadX, ribbonY - wiggle - 20 * ts, 30 * ts, pixelsPerSecond, now, ts);
-    drawMarks(pg, classicMarks, classicMarkCount, OLD_DETECTOR, playheadX, ribbonY + 14 * ts, 22 * ts, pixelsPerSecond, now, ts);
+
+    for (int lane = 0; lane < LANES; lane++) {
+      ticksSinceHit[lane]++;
+      hits[lane][head] = false;
+      if (!newBlock) {
+        // The same audio block as last tick: carry the loudness on.
+        loudness[lane][head] = loudness[lane][(head - 1 + HISTORY) % HISTORY];
+        continue;
+      }
+      float level = laneLevel(lane);
+      float rise = max(0, level - previousLevel[lane]);
+      previousLevel[lane] = level;
+      boolean hit = rise > MINIMUM_HIT_RISE
+        && rise > riseMean[lane] + HIT_DEVIATIONS * riseSpread[lane]
+        && ticksSinceHit[lane] >= TICKS_BETWEEN_HITS;
+      riseMean[lane] += (rise - riseMean[lane]) * RISE_AVERAGING;
+      riseSpread[lane] += (abs(rise - riseMean[lane]) - riseSpread[lane]) * RISE_AVERAGING;
+      if (hit) { hits[lane][head] = true; ticksSinceHit[lane] = 0; lamp[lane] = 1; }
+      peak[lane] = max(peak[lane] * PEAK_RELEASE, level);
+      loudness[lane][head] = peak[lane] > 0 ? level / peak[lane] : 0;
+    }
+    for (int lane = 0; lane < LANES; lane++) lamp[lane] = lerp(lamp[lane], 0, LAMP_FADE);
   }
 
-  void drawMarks(PGraphics pg, int[] marks, int count, color c, float playheadX, float top, float length, float pixelsPerSecond, int now, float ts) {
-    pg.stroke(c);
-    pg.strokeWeight(2 * ts);
-    for (int i = 0; i < count; i++) {
-      float secondsAgo = (now - marks[i]) / 1000.0;
-      if (secondsAgo > PAST_SECONDS) continue;
-      float x = playheadX - secondsAgo * pixelsPerSecond;
-      pg.line(x, top, x, top + length);
-    }
+  // Average loudness of the lane's frequency range, log-compressed.
+  float laneLevel(int lane) {
+    float binHz = audio.analysisSampleRate() / spectrumSize;
+    int first = max(1, round(laneLowHz[lane] / binHz));
+    int last = min(spectrumSize / 2, max(first, round(laneHighHz[lane] / binHz)));
+    float sum = 0;
+    for (int bin = first; bin <= last; bin++) sum += spectrum.getBand(bin);
+    return log(1 + LOG_COMPRESSION * sum / (last - first + 1));
   }
 
-  // Right of the playhead: a flat line with the predicted beats riding in.
-  void drawFuture(PGraphics pg, BeatClockDetect clockDetect, float playheadX, float ribbonY, float W, float pixelsPerSecond, float ts) {
-    pg.stroke(LINE);
-    pg.strokeWeight(1.5 * ts);
-    pg.noFill();
-    if (clockDetect == null || !clockDetect.hasTempo()) {
-      pg.line(playheadX, ribbonY, W, ribbonY);
-      return;
-    }
-    double period = clockDetect.clock.beatPeriodSeconds;
-    float gateWidth = 16 * ts, gateHeight = 46 * ts;
-    float x = playheadX;
-    double untilBeat = clockDetect.secondsUntilNextBeat();
-    while (true) {
-      float gateX = playheadX + (float) untilBeat * pixelsPerSecond;
-      if (gateX - gateWidth > W) break;
-      // Flat line up to the gate, then a simple peaked gate on the line.
-      pg.line(x, ribbonY, gateX - gateWidth, ribbonY);
-      pg.beginShape();
-      pg.vertex(gateX - gateWidth, ribbonY);
-      pg.vertex(gateX - gateWidth * 0.5, ribbonY - gateHeight);
-      pg.vertex(gateX, ribbonY - gateHeight * 0.55);
-      pg.vertex(gateX + gateWidth * 0.5, ribbonY - gateHeight);
-      pg.vertex(gateX + gateWidth, ribbonY);
-      pg.endShape();
-      x = gateX + gateWidth;
-      untilBeat += period;
-    }
-    if (x < W) pg.line(x, ribbonY, W, ribbonY);
+  // ── Drawing ──
+
+  float tickX(int age, float graphLeft, float graphRight) {
+    return graphRight - (graphRight - graphLeft) * age / (float) (HISTORY - 1);
   }
 
-  // Hops once per beat, landing on it; a ring flashes when a beat fires.
-  void drawBall(PGraphics pg, BeatClockDetect clockDetect, float playheadX, float ribbonY, float ts) {
-    float radius = 12 * ts, hopHeight = 80 * ts;
-    float bounce = 0;
-    if (clockDetect != null && clockDetect.hasTempo()) {
-      double phase = clockDetect.beatPhase();          // 0 on the beat .. 1 just before the next
-      bounce = (float) (4 * phase * (1 - phase));      // 0 at the beat, highest half way
-    }
-    float ballY = ribbonY - radius - bounce * hopHeight;
-    pg.stroke(LINE);
-    pg.strokeWeight(2 * ts);
-    pg.noFill();
-    pg.ellipse(playheadX, ballY, radius * 2, radius * 2);
-    if (beatFlash > 0.02) {
-      pg.stroke(255, 255 * beatFlash);
-      float ring = radius * 2 + (1 - beatFlash) * 80 * ts;
-      pg.ellipse(playheadX, ribbonY, ring, ring * 0.35);
-    }
-  }
-
-  void drawSpectrumLine(PGraphics pg, float W, float H, float ts) {
-    int bands = audio.fft.avgSize();
-    if (bands <= 1) return;
-    float base = H - 40 * ts, tallest = H * 0.16;
-    float loudest = 1e-6;
-    for (int i = 0; i < bands; i++) loudest = max(loudest, audio.fft.getAvg(i));
-    pg.noFill();
-    pg.stroke(FAINT);
-    pg.strokeWeight(1 * ts);
-    pg.beginShape();
-    for (int i = 0; i < bands; i++) {
-      pg.vertex(W * 0.05 + W * 0.9 * i / (bands - 1), base - audio.fft.getAvg(i) / loudest * tallest);
-    }
-    pg.endShape();
-  }
-
-  void drawLabels(PGraphics pg, BeatClockDetect clockDetect, float W, float H, float ts) {
-    pg.fill(LABEL);
-    pg.noStroke();
-    pg.textAlign(LEFT, TOP);
-    pg.textSize(15 * ts);
+  void drawHeader(PGraphics pg, float pad, float ts) {
+    BeatClockDetect clockDetect = activeClock();
     String tempo;
     if (clockDetect == null) tempo = "beat clock off (MV_BEAT=classic)";
     else if (clockDetect.hasTempo()) tempo = nf((float) clockDetect.beatsPerMinute(), 0, 1) + " BPM";
     else tempo = "finding the tempo...";
-    pg.text("beat debug   " + tempo + "   level " + nf(analyzer.master, 0, 3), 30 * ts, 30 * ts);
+    pg.noStroke();
+    pg.fill(TEXT);
+    pg.textAlign(LEFT, TOP);
+    pg.textSize(22 * ts);
+    pg.text("Beat debug   " + tempo, pad, pad);
+    pg.fill(DIM);
+    pg.textSize(13 * ts);
+    pg.text("last " + int(TIMELINE_SECONDS) + " s, now at the right.  Line = loudness, dot = hit.  Faint lines = beats.  Kick dots on the beat lines = beat is right.", pad, pad + 32 * ts);
+  }
+
+  void drawBeatLines(PGraphics pg, float graphLeft, float graphRight, float top, float bottom, float ts) {
+    pg.stroke(BEAT_LINE);
+    pg.strokeWeight(1 * ts);
+    for (int age = 0; age < HISTORY; age++) {
+      if (!clockBeats[(head - age + HISTORY) % HISTORY]) continue;
+      float x = tickX(age, graphLeft, graphRight);
+      pg.line(x, top, x, bottom);
+    }
+  }
+
+  void drawLaneFrame(PGraphics pg, float pad, float graphRight, float top, float h, String name, String detail, color c, float glow, float ts) {
+    pg.stroke(LANE_EDGE);
+    pg.strokeWeight(1 * ts);
+    pg.line(pad, top + h, graphRight, top + h);
+    float lampSize = 16 * ts;
+    pg.noStroke();
+    pg.fill(red(c) * 0.25, green(c) * 0.25, blue(c) * 0.25);
+    pg.ellipse(pad + lampSize * 0.5, top + h * 0.5, lampSize, lampSize);
+    pg.fill(red(c), green(c), blue(c), 255 * glow);
+    pg.ellipse(pad + lampSize * 0.5, top + h * 0.5, lampSize, lampSize);
+    pg.fill(c);
+    pg.textAlign(LEFT, CENTER);
+    pg.textSize(17 * ts);
+    pg.text(name, pad + lampSize + 10 * ts, top + h * 0.5 - 9 * ts);
+    pg.fill(DIM);
     pg.textSize(12 * ts);
-    pg.text("gates: predicted beats   line: what the clock hears   marks above: beat clock   below: old detector   bottom: spectrum, bass left", 30 * ts, 54 * ts);
+    pg.text(detail, pad + lampSize + 10 * ts, top + h * 0.5 + 11 * ts);
+  }
+
+  void drawBeatLane(PGraphics pg, float pad, float graphLeft, float graphRight, float top, float h, float ts) {
+    drawLaneFrame(pg, pad, graphRight, top, h, "BEAT", "white = beat clock, grey = old", color(255), beatLamp, ts);
+    pg.strokeWeight(3 * ts);
+    for (int age = 0; age < HISTORY; age++) {
+      int slot = (head - age + HISTORY) % HISTORY;
+      float x = tickX(age, graphLeft, graphRight);
+      if (clockBeats[slot]) { pg.stroke(255); pg.line(x, top + h * 0.12, x, top + h * 0.6); }
+      if (classicBeats[slot]) { pg.stroke(DIM); pg.line(x, top + h * 0.66, x, top + h * 0.88); }
+    }
+  }
+
+  String rangeLabel(int lane) {
+    float low = laneLowHz[lane], high = laneHighHz[lane];
+    if (high < 1000) return int(low) + "-" + int(high) + " Hz";
+    if (low < 1000) return int(low) + " Hz - " + nf(high / 1000, 0, 1) + " kHz";
+    return nf(low / 1000, 0, 1) + "-" + nf(high / 1000, 0, 0) + " kHz";
+  }
+
+  void drawLane(PGraphics pg, int lane, float pad, float graphLeft, float graphRight, float top, float h, float ts) {
+    color c = laneColours[lane];
+    drawLaneFrame(pg, pad, graphRight, top, h, laneNames[lane], rangeLabel(lane), c, lamp[lane], ts);
+
+    float base = top + h * 0.9, tallest = h * 0.75;
+    pg.noFill();
+    pg.stroke(red(c), green(c), blue(c), 170);
+    pg.strokeWeight(1.5 * ts);
+    pg.beginShape();
+    for (int age = 0; age < HISTORY; age++) {
+      int slot = (head - age + HISTORY) % HISTORY;
+      pg.vertex(tickX(age, graphLeft, graphRight), base - loudness[lane][slot] * tallest);
+    }
+    pg.endShape();
+
+    pg.noStroke();
+    pg.fill(c);
+    float dot = 9 * ts;
+    for (int age = 0; age < HISTORY; age++) {
+      int slot = (head - age + HISTORY) % HISTORY;
+      if (!hits[lane][slot]) continue;
+      pg.ellipse(tickX(age, graphLeft, graphRight), base - loudness[lane][slot] * tallest, dot, dot);
+    }
   }
 
   String[] getCodeLines() {
     return new String[] {
       "=== BEAT DEBUG ===",
       "",
-      "BeatClock (BeatClock.pde):",
-      "  kick-weighted spectral flux",
-      "  -> tempo (comb autocorrelation)",
-      "  -> phase -> fires on the predicted beat",
-      "Old: Minim BeatDetect, any loudness jump",
-      "",
-      "MV_BEAT=classic switches the scenes",
-      "back to the old detector.",
+      "Each lane = one frequency range:",
+      "  kick 40-120 Hz, bass 120-300 Hz,",
+      "  vocals/melody 0.3-2.5 kHz,",
+      "  snare/claps 2.5-6 kHz, hats 6-16 kHz",
+      "Hit = loudness rise well above usual",
+      "BEAT lane: BeatClock (white) vs",
+      "  Minim BeatDetect (grey)",
+      "MV_BEAT=classic = old detector everywhere",
     };
   }
 
