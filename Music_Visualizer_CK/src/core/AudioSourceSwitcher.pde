@@ -440,17 +440,9 @@ class AudioSourceSwitcher {
     return s + suffix;
   }
 
+  // Picker actions run on the drawing thread mid-set, so pactl gets a hard
+  // time limit (see TimedShell.pde). null = failed or sound server silent.
   String runShell(String cmd) {
-    try {
-      Process p = new ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start();
-      java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
-      StringBuilder sb = new StringBuilder();
-      String line;
-      while ((line = r.readLine()) != null) sb.append(line).append('\n');
-      p.waitFor();
-      return sb.toString();
-    } catch (Exception e) {
-      return null;
-    }
+    return runShellWithTimeout(cmd, PACTL_TIME_LIMIT_MS);
   }
 }

@@ -105,8 +105,9 @@ log `[Exit] tidy-up done` within 1 s and leave nothing running. A
 `StallReporter` now writes `stall_audio_device_probe.txt` (thread dump) if the
 probe passes 8 s, so the next real hang leaves evidence.
 
-The venue risk below is NOT fixed by this: a sound server that stalls
-mid-set still blocks `draw()`.
+The venue risk below is NOT fixed by this (but see the 2026-12-13 update: a stall
+mid-set did not freeze `draw()` in Docker): a sound server that stalls mid-set
+was expected to block `draw()`.
 
 **Why it matters at a venue:** live input mode (`./show.sh device`) reads the
 same buffer every frame on the drawing thread (`Audio.getMix()` returns
@@ -127,6 +128,41 @@ Not yet reproduced in live mode, but it is the same code path.
   suspend-source`, or a stub input that blocks) and confirm frames keep
   flowing and the no-signal badge shows.
 - Add it to the runbook's "Before doors" list once fixed.
+
+### Update 2026-12-13: Docker stall test changes the picture
+
+Tested in the Docker toolchain by suspending (`SIGSTOP`) or killing the
+container's own PulseAudio while the sketch ran in DEVICE mode, with thread
+dumps from `jcmd` (start the JVM with `-XX:+StartAttachListener`, or a wedged
+JVM will not answer).
+
+| Case | Result |
+|------|--------|
+| Sound server frozen 15 s mid-set | Picture keeps moving. Only Minim's reader thread waits (inside `DirectTDL.read`); the buffer lock `draw()` uses is not held. The theory above is wrong for this case. |
+| Sound server killed mid-set, restarted 15 s later | Picture keeps moving. |
+| Sound server frozen before launch | Startup hangs forever, still stuck after the server resumes. |
+
+Startup hung in two layers:
+
+1. **`pactl` with no time limit - FIXED (bugfix/pactl-timeout).**
+   `healPulseDefaultSource()` ran `pactl` in `setup()` and waited on
+   `readLine()` forever. The same pattern was in the audio source picker
+   (`AudioSourceSwitcher.runShell`, drawing thread, mid-set) and
+   `Streamer.detectPulseMonitor`. All three now go through
+   `runShellWithTimeout()` (`src/core/TimedShell.pde`): 2 s limit, kills the
+   command and its children, returns null so callers skip the step.
+2. **Java's sound system listing devices - OPEN.** Next,
+   `AudioDeviceSelector.refresh()` -> `AudioSystem.getMixerInfo()` blocks in
+   native ALSA code (`DirectAudioDeviceProvider.nGetNumDevices`, through the
+   ALSA Pulse plugin) while holding a JavaSound class lock. Native code cannot
+   be interrupted, and any other JavaSound call (Minim included) would wait on
+   the same lock. Fix direction: do the first JavaSound contact (device list +
+   opening the input) on a background thread with a deadline; if it misses
+   the deadline, start with the idle-pulse picture and no JavaSound, and show
+   an "audio unavailable" badge instead of a frozen window.
+
+Not covered by the container: real PipeWire, and a USB interface stalling or
+being unplugged. Recheck those on the venue laptop.
 
 ---
 

@@ -301,13 +301,12 @@ class Streamer {
   // Default sink monitor = whatever the laptop speakers are playing. Captures
   // visualizer audio regardless of FILE/DEVICE mode.
   String detectPulseMonitor() {
-    try {
-      Process p = new ProcessBuilder("pactl", "get-default-sink").redirectErrorStream(true).start();
-      java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
-      String sink = r.readLine();
-      p.waitFor();
-      if (sink != null && sink.length() > 0) return sink.trim() + ".monitor";
-    } catch (Exception ignored) {}
+    // Time-limited: starting the stream must not freeze the picture when the
+    // sound server is not answering (see TimedShell.pde).
+    String output = runShellWithTimeout("pactl get-default-sink", PACTL_TIME_LIMIT_MS);
+    if (output == null) return "";
+    String sink = output.trim();
+    if (sink.length() > 0) return sink + ".monitor";
     return "";
   }
 

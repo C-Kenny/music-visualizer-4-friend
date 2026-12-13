@@ -206,25 +206,22 @@ void setupController() {
 // That state can interfere with playback latency / focus on some systems.
 void healPulseDefaultSource() {
   if (config.OS_TYPE == null || !config.OS_TYPE.toLowerCase().contains("linux")) return;
-  try {
-    Process get = new ProcessBuilder("sh", "-c", "pactl get-default-source").redirectErrorStream(true).start();
-    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(get.getInputStream()));
-    String cur = r.readLine();
-    get.waitFor();
-    if (cur == null || !cur.endsWith(".monitor")) return;
-    Process list = new ProcessBuilder("sh", "-c", "pactl list short sources").redirectErrorStream(true).start();
-    java.io.BufferedReader rl = new java.io.BufferedReader(new java.io.InputStreamReader(list.getInputStream()));
-    String line, fix = null;
-    while ((line = rl.readLine()) != null) {
-      String[] parts = line.split("\\s+");
-      if (parts.length >= 2 && !parts[1].endsWith(".monitor")) { fix = parts[1]; break; }
-    }
-    list.waitFor();
-    if (fix != null) {
-      new ProcessBuilder("sh", "-c", "pactl set-default-source " + fix).start().waitFor();
-      println("[Audio] Healed Pulse default source: " + cur + " -> " + fix);
-    }
-  } catch (Exception ignored) {}
+  // Every pactl call is time-limited: this runs inside setup() on the drawing
+  // thread, and an unanswered pactl used to hang startup forever.
+  String currentOutput = runShellWithTimeout("pactl get-default-source", PACTL_TIME_LIMIT_MS);
+  if (currentOutput == null) return;
+  String cur = currentOutput.trim();
+  if (!cur.endsWith(".monitor")) return;
+  String sourceList = runShellWithTimeout("pactl list short sources", PACTL_TIME_LIMIT_MS);
+  if (sourceList == null) return;
+  String fix = null;
+  for (String line : sourceList.split("\n")) {
+    String[] parts = line.split("\\s+");
+    if (parts.length >= 2 && !parts[1].endsWith(".monitor")) { fix = parts[1]; break; }
+  }
+  if (fix != null && runShellWithTimeout("pactl set-default-source " + fix, PACTL_TIME_LIMIT_MS) != null) {
+    println("[Audio] Healed Pulse default source: " + cur + " -> " + fix);
+  }
 }
 
 void initializeAudioDeviceSelector() {
