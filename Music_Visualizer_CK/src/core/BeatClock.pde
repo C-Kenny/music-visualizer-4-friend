@@ -221,7 +221,7 @@ class BeatClock {
   double strongestPeriodSeconds() {
     int count = historyCount;
     double blocksPerSecond = 1 / blockSeconds;
-    int shortestLag = (int) Math.floor(blocksPerSecond * 60 / FASTEST_BPM);
+    int shortestLag = (int) Math.ceil(blocksPerSecond * 60 / FASTEST_BPM);   // never above FASTEST_BPM
     int longestLag = (int) Math.ceil(blocksPerSecond * 60 / SLOWEST_BPM);
     int widestLag = COMB_TEETH * (longestLag + 1) + COMB_TEETH;
     if (widestLag + 2 >= count) widestLag = count - 3;
