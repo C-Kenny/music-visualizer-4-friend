@@ -10,6 +10,11 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 # Normal run (opens file picker for song selection)
 ./run.sh
 
+# React to whatever this computer plays (Spotify, YouTube, ...): live input on
+# the default output's monitor. Only the visualizer's own stream is routed; the
+# system default input is never changed. Also: ./show.sh live
+./run.sh live
+
 # Hot-reload dev mode (restarts on .pde file changes)
 ./watch.sh
 
@@ -21,6 +26,8 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 scripts/docker.sh build     # once, or when Processing/libs/Dockerfile change
 scripts/docker.sh compile   # compile check, exit 0 = OK
 scripts/docker.sh smoke     # CI-style smoke test (--full for the whole matrix), exit 0 = PASS
+scripts/docker.sh export    # CI's Linux release build (tar.gz + .deb) from HEAD into .docker-out/
+bash scripts/install-git-hooks.sh   # once per clone: pre-push runs the above headless (export on tag pushes)
 ```
 
 Docker runs mount the repo read-only and write only `.docker-out/`; code edits need no rebuild. Safe to run while the user is on the main monitor. See `documentation/docker.md`.
@@ -124,11 +131,11 @@ Versions are bare `X.Y.Z` tags; the tag is the only version source. Pushing a ta
 
 1. `git flow release start X.Y.Z` (or `hotfix start` from master).
 2. `python3 scripts/gen_changelog.py --next X.Y.Z`, commit `CHANGELOG.md`.
-3. Smoke test + visual check with `./run.sh`.
+3. `scripts/docker.sh smoke` and `scripts/docker.sh export` (the pre-push hook runs both on a tag push), plus a visual check with `./run.sh`.
 4. `git flow release finish -m "X.Y.Z - summary" X.Y.Z`, then one push: `git push origin master develop X.Y.Z`.
 5. Watch the Release Build; every job (both builds, both mirrors) should be green.
 
-CI uses Processing **4.5.2**, newer local installs differ: `scripts/check_reserved_names.py` catches names its grammar rejects (`record`, `to`, ...). The pre-push smoke test can hang at "DeviceMode opened device" (known audio-stall bug, see `documentation/production_readiness_for_live_shows.md`); if so, push with `--no-verify` and rely on CI.
+CI uses Processing **4.5.2**, newer local installs differ: `scripts/check_reserved_names.py` catches names its grammar rejects (`record`, `to`, ...). The pre-push hook (`scripts/git-hooks/pre-push`) runs in Docker on 4.5.2 when the image exists, so it opens no window; without Docker it falls back to a local `./run.sh` smoke run. git-flow `release finish -m` passes the message through `eval`: no parentheses or apostrophes in tag messages.
 
 ## Library Dependencies
 

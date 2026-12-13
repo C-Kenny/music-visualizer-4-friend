@@ -4,7 +4,22 @@ All notable changes to this project, newest first. Generated from git tags
 and commit messages by `scripts/gen_changelog.py` - edit commit messages, not
 this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
 
+## 2.9.0 - 2026-12-13
+
+### Features
+- **audio:** ./run.sh live and ./show.sh live listen to what the computer plays; source picker moves only our own capture stream, never the system default input
+
+### Fixes
+- **exit:** SIGTERM/Ctrl+C quit like Q so JOGL's hook never kills a live animation thread; under run.sh the debugger froze that exit every time, now 1s clean
+
+### Maintenance
+- **mirror:** manual accept_rewrite run forces mirrors to match a deliberate history rewrite; normal runs still never force
+- **hooks:** tracked pre-push hook runs compile, smoke and (on tags) the release export headless in Docker; install-git-hooks.sh sets core.hooksPath
+- scripts/docker.sh export makes the CI Linux release (tar.gz + .deb) locally from HEAD; staging shared via stage-release.sh; Codeberg mirror names disabled Releases
+
 ## 2.8.0 - 2026-12-13
+
+_live mode shows the playing track artist and title from Spotify, VLC and browsers via MPRIS; readable window title; pactl calls time-limited_
 
 ### Features
 - **now-playing:** live mode shows artist/title from the desktop music player (MPRIS via busctl); readable window title with scene name, song and artist
@@ -13,6 +28,7 @@ this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
 - **audio:** time-limit pactl calls (2s, TimedShell.pde) so a silent sound server cannot hang startup, the source picker or stream start
 
 ### Documentation
+- **changelog:** 2.8.0
 - **readiness:** run.sh freezes on exit/startup are the Processing CLI debugger suspending all threads (gdb-proven); show.sh build is unaffected
 
 ## 2.7.0 - 2026-12-12
