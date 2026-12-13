@@ -20,6 +20,7 @@ PinManager pinManager;
 IScene[] scenes;
 SceneSwitcher sceneSwitcher;
 AudioSourceSwitcher audioSwitcher;
+NowPlaying nowPlaying;  // live-mode artist/title from the desktop's music player (NowPlaying.pde)
 AutoSwitcher   autoSwitcher;
 ParamAutoPilot paramAutoPilot;
 SceneGuard       sceneGuard;
@@ -206,25 +207,22 @@ void setupController() {
 // That state can interfere with playback latency / focus on some systems.
 void healPulseDefaultSource() {
   if (config.OS_TYPE == null || !config.OS_TYPE.toLowerCase().contains("linux")) return;
-  try {
-    Process get = new ProcessBuilder("sh", "-c", "pactl get-default-source").redirectErrorStream(true).start();
-    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(get.getInputStream()));
-    String cur = r.readLine();
-    get.waitFor();
-    if (cur == null || !cur.endsWith(".monitor")) return;
-    Process list = new ProcessBuilder("sh", "-c", "pactl list short sources").redirectErrorStream(true).start();
-    java.io.BufferedReader rl = new java.io.BufferedReader(new java.io.InputStreamReader(list.getInputStream()));
-    String line, fix = null;
-    while ((line = rl.readLine()) != null) {
-      String[] parts = line.split("\\s+");
-      if (parts.length >= 2 && !parts[1].endsWith(".monitor")) { fix = parts[1]; break; }
-    }
-    list.waitFor();
-    if (fix != null) {
-      new ProcessBuilder("sh", "-c", "pactl set-default-source " + fix).start().waitFor();
-      println("[Audio] Healed Pulse default source: " + cur + " -> " + fix);
-    }
-  } catch (Exception ignored) {}
+  // Every pactl call is time-limited: this runs inside setup() on the drawing
+  // thread, and an unanswered pactl used to hang startup forever.
+  String currentOutput = runShellWithTimeout("pactl get-default-source", PACTL_TIME_LIMIT_MS);
+  if (currentOutput == null) return;
+  String cur = currentOutput.trim();
+  if (!cur.endsWith(".monitor")) return;
+  String sourceList = runShellWithTimeout("pactl list short sources", PACTL_TIME_LIMIT_MS);
+  if (sourceList == null) return;
+  String fix = null;
+  for (String line : sourceList.split("\n")) {
+    String[] parts = line.split("\\s+");
+    if (parts.length >= 2 && !parts[1].endsWith(".monitor")) { fix = parts[1]; break; }
+  }
+  if (fix != null && runShellWithTimeout("pactl set-default-source " + fix, PACTL_TIME_LIMIT_MS) != null) {
+    println("[Audio] Healed Pulse default source: " + cur + " -> " + fix);
+  }
 }
 
 void initializeAudioDeviceSelector() {
@@ -893,6 +891,8 @@ void setup() {
     }
   } catch (Exception e) { /* ignore - missing or malformed file */ }
   midiBridge     = new MidiBridge();
+  nowPlaying     = new NowPlaying();
+  nowPlaying.start();
   helpOverlay    = new HelpOverlay();
   displayManager = new DisplayManager();
   demoInput      = new DemoInputDriver();
@@ -1801,6 +1801,7 @@ void drawFrame() {
 
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_AUDIO);
     retryMissingCaptureDevice();
+    nowPlaying.applyToSongName();  // live mode only: "Artist - Title" from the music player
     audio.forward();
     audio.detectBeat();
     analyzer.update(audio);
@@ -2851,11 +2852,37 @@ float drawPostFXBadge(float startY) {
   return boxY - 6 * uiScale();
 }
 
+// Window title, refreshed every TITLE_REFRESH_FRAMES frames (cheap: one
+// string per refresh), in human-readable form:
+//   Music Visualizer CK | fps: 130 | scene: Canada Reef | song: <title> - artist: <artist>
+// The artist part only appears when a music player reports one (live mode,
+// NowPlaying.pde). A plain file shows its name, as it always has.
+final int TITLE_REFRESH_FRAMES = 100;
+
 void addFPSToTitleBar() {
-  if (frameCount % 100 == 0) {
-    surface.setTitle("Music Visualizer CK | fps: " + int(frameRate) + " | scene: " + config.STATE
-      + " | " + config.SONG_TO_VISUALIZE);
+  if (frameCount % TITLE_REFRESH_FRAMES != 0) return;
+  surface.setTitle("Music Visualizer CK | fps: " + int(frameRate)
+    + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart());
+}
+
+// "Canada Reef" for CanadaReefScene: the same friendly names the scene picker shows.
+String currentSceneDisplayName() {
+  if (sceneSwitcher != null && config.STATE >= 0 && config.STATE < sceneSwitcher.SCENE_NAMES.length
+      && sceneSwitcher.SCENE_NAMES[config.STATE] != null) {
+    return sceneSwitcher.SCENE_NAMES[config.STATE];
   }
+  return "Scene " + config.STATE;
+}
+
+String titleBarSongPart() {
+  boolean live = audio != null && audio.isDeviceInput();
+  if (live && nowPlaying != null && nowPlaying.shownTitle() != null) {
+    String artist = nowPlaying.shownArtist();
+    String songPart = "song: " + nowPlaying.shownTitle();
+    if (artist != null && artist.length() > 0) songPart += " - artist: " + artist;
+    return songPart;
+  }
+  return "song: " + (config.SONG_NAME != null ? config.SONG_NAME : "-");
 }
 
 float pulseValBetweenRange(float currentVal, float minVal, float maxVal) {
@@ -2881,12 +2908,17 @@ void drawSongNameOnScreen(PGraphics pg, String song_name, float nameLocationX, f
   pg.fill(255);
   pg.text(song_name, nameLocationX, nameLocationY);
 
-  // Small path line below song name for easy debugging
+  // Small line below the song name: the file path in FILE mode (as always);
+  // in live mode with a player reporting, which player it is.
+  String subLine = config.SONG_TO_VISUALIZE;
+  if (audio != null && audio.isDeviceInput() && nowPlaying != null && nowPlaying.sourceLine() != null) {
+    subLine = nowPlaying.sourceLine();
+  }
   pg.textSize(11 * uiScale());
   pg.fill(0);
-  pg.text(config.SONG_TO_VISUALIZE, nameLocationX + 1, nameLocationY + 18 * uiScale() + 1);
+  pg.text(subLine, nameLocationX + 1, nameLocationY + 18 * uiScale() + 1);
   pg.fill(180, 180, 180, 180);
-  pg.text(config.SONG_TO_VISUALIZE, nameLocationX, nameLocationY + 18 * uiScale());
+  pg.text(subLine, nameLocationX, nameLocationY + 18 * uiScale());
 }
 
 void mouseClicked() {
