@@ -4,13 +4,27 @@ All notable changes to this project, newest first. Generated from git tags
 and commit messages by `scripts/gen_changelog.py` - edit commit messages, not
 this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
 
+## 2.8.0 - 2026-12-13
+
+### Features
+- **now-playing:** live mode shows artist/title from the desktop music player (MPRIS via busctl); readable window title with scene name, song and artist
+
+### Fixes
+- **audio:** time-limit pactl calls (2s, TimedShell.pde) so a silent sound server cannot hang startup, the source picker or stream start
+
+### Documentation
+- **readiness:** run.sh freezes on exit/startup are the Processing CLI debugger suspending all threads (gdb-proven); show.sh build is unaffected
+
 ## 2.7.0 - 2026-12-12
+
+_clean exit on every quit path (Q, window close, SIGTERM) frees the audio device and ports; Docker toolchain for repeatable headless builds; GitLab/Codeberg code mirrors; CHANGELOG_
 
 ### Fixes
 - **exit:** move tidy-up from stop() (Processing 4 never calls it on quit) to dispose() plus a shutdown hook, run once on a 3s-deadline thread; also stops the web, WebSocket and flag servers so no copy keeps the audio device or ports
 - **docker:** make the image a bind-mounted Processing 4.5.2 toolchain; allowlist .dockerignore keeps media/.git out; smoke exit code comes from the result file's PASS line (run.sh exits 0 on FAIL); watchdog saves a jcmd thread dump on hang
 
 ### Documentation
+- **changelog:** 2.7.0
 - **readiness:** record 2.7.0 clean-exit fix as the likely startup-hang trigger; mid-set stalled-input freeze stays an open venue blocker
 - **docker:** document scripts/docker.sh build/compile/smoke, exit codes, .docker-out results and compose profiles so any OS can run the CI smoke test headless
 - **changelog:** generate CHANGELOG.md from tags and commits; release steps in CLAUDE.md
