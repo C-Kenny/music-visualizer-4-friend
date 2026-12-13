@@ -26,6 +26,11 @@ on:
   schedule:
     - cron: '17 3 * * *'   # daily safety run, catches anything a push missed
   workflow_dispatch:
+    inputs:
+      accept_rewrite:
+        description: 'History was rewritten on GitHub on purpose: force the mirrors to match (one run, by hand)'
+        type: boolean
+        default: false
 
 # One mirror push at a time, queued not cancelled, so two quick pushes can't
 # race and leave a mirror half-updated.
@@ -92,7 +97,15 @@ jobs:
           # No --force and no --prune on purpose: a mirror only ever gains
           # history. If someone rewrote history on GitHub this fails loudly
           # instead of silently destroying the backup copy.
-          git push mirror \
+          # A deliberate rewrite is accepted only from a manual run with
+          # accept_rewrite ticked: then the mirrors are forced to match.
+          # Branches and tags that exist only on a mirror are still kept.
+          force_flag=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.accept_rewrite }}" = "true" ]; then
+            echo "::warning::accept_rewrite: forcing the mirror to match GitHub's rewritten history"
+            force_flag="--force"
+          fi
+          git push $force_flag mirror \
             'refs/remotes/origin/*:refs/heads/*' \
             'refs/tags/*:refs/tags/*'
 
