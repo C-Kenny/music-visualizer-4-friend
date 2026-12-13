@@ -4,7 +4,15 @@ All notable changes to this project, newest first. Generated from git tags
 and commit messages by `scripts/gen_changelog.py` - edit commit messages, not
 this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
 
+## 2.10.1 - 2026-12-13
+
+### Documentation
+- **help:** own help lines for the / beat debug and ~ instrument lab scenes; README generator keeps a lone / as a key
+- **scenes:** regenerate scene list with Beat Debug and Instrument Lab
+
 ## 2.10.0 - 2026-12-13
+
+_BeatClock beat detection, analyzer instrument lanes, live mode hears only the music player, beat debug and instrument lab scenes_
 
 ### Features
 - **lab:** pitch per pad (note/octave via Sampler.rate) and loop melodies (scales, octave jumps, low-to-high sweep); pads show note name and Hz
@@ -26,6 +34,9 @@ this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
 - **audio:** find the player's stream via pactl JSON; pw-dump repeats keys and the JSON parser threw, so the player was never followed
 - **audio:** with nothing playing, live mode waits on a paused player in silence instead of hearing Discord and games; full mix only when no player exists
 - **beat:** tempo search never goes above FASTEST_BPM (rounding allowed 215)
+
+### Documentation
+- **changelog:** 2.10.0
 
 ### Maintenance
 - **beat:** beat bench scores the live beat detector against reference beats; song list and folder stay in gitignored .beatbench/
