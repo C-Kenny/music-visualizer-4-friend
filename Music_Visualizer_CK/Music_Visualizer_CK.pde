@@ -21,6 +21,7 @@ IScene[] scenes;
 SceneSwitcher sceneSwitcher;
 AudioSourceSwitcher audioSwitcher;
 NowPlaying nowPlaying;  // live-mode artist/title from the desktop's music player (NowPlaying.pde)
+PlayerAudioCapture playerCapture;  // live mode hears only that player, not the full mix (PlayerAudioCapture.pde)
 AutoSwitcher   autoSwitcher;
 ParamAutoPilot paramAutoPilot;
 SceneGuard       sceneGuard;
@@ -900,6 +901,8 @@ void setup() {
   midiBridge     = new MidiBridge();
   nowPlaying     = new NowPlaying();
   nowPlaying.start();
+  playerCapture  = new PlayerAudioCapture(PLAYER_CAPTURE_SAMPLE_RATE);
+  playerCapture.start();
   helpOverlay    = new HelpOverlay();
   displayManager = new DisplayManager();
   demoInput      = new DemoInputDriver();
@@ -1068,6 +1071,7 @@ void shutdownCleanly(String reason) {
       try { if (recorder != null && recorder.running) recorder.stop(); } catch (Throwable ignored) {}
       try { if (streamer != null && streamer.running) streamer.stop(); } catch (Throwable ignored) {}
       try { if (midiBridge != null && midiBridge.enabled) midiBridge.stop(); } catch (Throwable ignored) {}
+      try { if (playerCapture != null) playerCapture.stop(); } catch (Throwable ignored) {}
       try { if (featureFlagServer != null) featureFlagServer.stop(); } catch (Throwable ignored) {}
       try { if (controllerWS != null) controllerWS.stop(WEB_SOCKET_CLOSE_WAIT_MS); } catch (Throwable ignored) {}
       try { if (frameWatchdog != null) frameWatchdog.stop(); } catch (Throwable ignored) {}
@@ -1852,6 +1856,7 @@ void drawFrame() {
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_AUDIO);
     retryMissingCaptureDevice();
     nowPlaying.applyToSongName();  // live mode only: "Artist - Title" from the music player
+    playerCapture.setWanted(audio.isDeviceInput() && chosenCaptureSource != null && chosenCaptureSource.endsWith(".monitor"));
     audio.forward();
     audio.detectBeat();
     analyzer.update(audio);
@@ -2416,7 +2421,8 @@ float drawAudioSourceBadge(float startY) {
     src = config.audioDeviceSelector != null ? config.audioDeviceSelector.getSelectedDeviceName() : "default";
     // Routed to a Pulse source (PulseRouting.pde): say what it actually hears.
     if (chosenCaptureSource != null) {
-      src = chosenCaptureSource.endsWith(".monitor") ? "what this computer plays (" + chosenCaptureSource + ")" : chosenCaptureSource;
+      if (playerCapture != null && playerCapture.isFollowing()) src = playerCapture.followedPlayerName() + " only (not other apps)";
+      else src = chosenCaptureSource.endsWith(".monitor") ? "what this computer plays (" + chosenCaptureSource + ")" : chosenCaptureSource;
     }
   } else {
     src = config.SONG_NAME != null ? config.SONG_NAME : "-";

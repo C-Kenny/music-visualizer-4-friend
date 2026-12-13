@@ -26,6 +26,7 @@ class Audio {
   boolean manualGainLock = false;  // true after +/- override; AGC stops moving
   private float _recentPeak = 0;
   private float[] _scaled; // reused per-frame scratch buffer
+  private float[] _playerBlock; // one music player's own audio (PlayerAudioCapture), reused
 
   // ── Signal-loss fallback (DEVICE mode) ─────────────────────────────────
   // A dead cable, a muted desk channel or a capture device that never opened
@@ -311,11 +312,19 @@ class Audio {
     if (buffer == null && !captureLineMissing) return;
 
     if (isUsingDeviceInput) {
-      int n = captureLineMissing ? FALLBACK_BUFFER_SIZE : buffer.size();
+      // Live mode following one music player: its own stream replaces the
+      // full mix (PlayerAudioCapture.pde); the mix line stays open as fallback.
+      boolean followingPlayer = playerCapture != null && playerCapture.isFollowing();
+      if (followingPlayer) captureLineMissing = false;
+      int n = (captureLineMissing || buffer == null) ? FALLBACK_BUFFER_SIZE : buffer.size();
       if (_scaled == null || _scaled.length != n) _scaled = new float[n];
+      if (followingPlayer) {
+        if (_playerBlock == null || _playerBlock.length != n) _playerBlock = new float[n];
+        playerCapture.copyLatestBlock(_playerBlock);
+      }
       float framePeak = 0;
       for (int i = 0; i < n && !captureLineMissing; i++) {
-        float v = buffer.get(i);
+        float v = followingPlayer ? _playerBlock[i] : buffer.get(i);
         if (v < 0) v = -v;
         if (v > framePeak) framePeak = v;
       }
@@ -346,7 +355,7 @@ class Audio {
         deviceInputGain += (target - deviceInputGain) * 0.2f;
       }
       deviceInputGain = constrain(deviceInputGain, 1.0f, 200.0f);
-      for (int i = 0; i < n; i++) _scaled[i] = buffer.get(i) * deviceInputGain;
+      for (int i = 0; i < n; i++) _scaled[i] = (followingPlayer ? _playerBlock[i] : buffer.get(i)) * deviceInputGain;
       fft.forward(_scaled);
     } else {
       fft.forward(buffer);

@@ -29,6 +29,9 @@ class NowPlaying {
   // Written by the poll thread, read by the drawing thread.
   private volatile String latestTrack = null;      // "Artist - Title", or null if nothing is playing
   private volatile String latestPlayerName = null; // e.g. "Spotify"
+  // Process id of the playing player (D-Bus owner of its MPRIS name), so
+  // PlayerAudioCapture can find that app's own audio stream. -1 = none.
+  private volatile long latestPlayerPid = -1;
   // The same track split up, for the window title. latestArtist is "" when
   // the player sends no artist (a local file, a stream).
   private volatile String latestTitle = null;
@@ -109,8 +112,14 @@ class NowPlaying {
 
   // ── poll thread ────────────────────────────────────────────────────────
 
+  /** Process id of the player that is playing now, or -1. */
+  long playingPlayerPid() { return latestPlayerPid; }
+  /** Name of the player that is playing now (e.g. "Spotify"), or null. */
+  String playingPlayerName() { return latestPlayerPid > 0 || latestTrack != null ? latestPlayerName : null; }
+
   private void pollOnce() {
     String playing = findPlayingPlayer();
+    latestPlayerPid = (playing == null) ? -1 : readOwnerPid(playing);
     String[] artistAndTitle = (playing == null) ? null : readTrack(playing);
     if (artistAndTitle == null) {
       latestTrack = null;
@@ -125,6 +134,15 @@ class NowPlaying {
     // Written last: applyToSongName() reads it first, so the parts above are
     // already in place whenever a new track appears.
     latestTrack = artistAndTitle[0].length() > 0 ? artistAndTitle[0] + " - " + artistAndTitle[1] : artistAndTitle[1];
+  }
+
+  // D-Bus knows which process owns a bus name: "u 12345" -> 12345.
+  private long readOwnerPid(String busName) {
+    String reply = runShellWithTimeout("busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s " + busName, BUS_TIME_LIMIT_MS);
+    if (reply == null) return -1;
+    String[] parts = reply.trim().split("\\s+");
+    if (parts.length < 2) return -1;
+    try { return Long.parseLong(parts[1]); } catch (NumberFormatException notANumber) { return -1; }
   }
 
   // First player whose PlaybackStatus is "Playing". Paused or stopped players
