@@ -3,6 +3,7 @@
 #
 #   scripts/docker.sh build              build the toolchain image (Processing 4.5.2 + libs)
 #   scripts/docker.sh compile            headless compile check of the current tree
+#   scripts/docker.sh export             Linux release build like CI: tar.gz + .deb into .docker-out/
 #   scripts/docker.sh smoke [--full]     headless smoke test (default QUICK, like CI)
 #   scripts/docker.sh shell              bash inside the toolchain, tree at /src (read-only)
 #
@@ -23,6 +24,7 @@ OUT_DIR="$REPO_ROOT/.docker-out"
 # and captures a thread dump.
 BUILD_TIMEOUT_SECONDS=1800
 COMPILE_TIMEOUT_SECONDS=600
+EXPORT_TIMEOUT_SECONDS=1200
 SMOKE_INNER_TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-900}"
 SMOKE_OUTER_MARGIN_SECONDS=120
 SHELL_TIMEOUT_SECONDS=14400
@@ -32,7 +34,7 @@ EXIT_USAGE=64
 export MSYS_NO_PATHCONV=1
 
 usage() {
-  sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 require_image() {
@@ -77,6 +79,29 @@ case "$command_name" in
     require_image
     run_in_container "$COMPILE_TIMEOUT_SECONDS" \
       --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" compile
+    ;;
+  export)
+    require_image
+    # Build from a clean copy of HEAD, like CI's checkout: only committed files,
+    # so untracked media (bring-your-own skyboxes, songs) can never end up in
+    # a package, and the result is exactly what a push would ship.
+    if [[ -n "$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no)" ]]; then
+      echo "[docker.sh] note: uncommitted changes are NOT in this build (it builds HEAD)" >&2
+    fi
+    CLEAN_TREE="$(mktemp -d)"
+    trap 'remove_container; rm -rf "$CLEAN_TREE"' EXIT
+    git -C "$REPO_ROOT" archive HEAD | tar -x -C "$CLEAN_TREE"
+    # Same version rule as release.yml: on a tag use it, else date + short sha.
+    release_version="$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null | sed 's/^v//' || true)"
+    [[ -n "$release_version" ]] || release_version="0.0.0-$(date +%Y%m%d)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+    mkdir -p "$OUT_DIR"
+    CONTAINER_NAME="mv-toolchain-$$"
+    timeout "$EXPORT_TIMEOUT_SECONDS" docker run --rm --init --name "$CONTAINER_NAME" \
+      --platform "$PLATFORM" \
+      -v "$CLEAN_TREE:/src:ro" \
+      -v "$OUT_DIR:/out" \
+      -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e MV_VERSION="$release_version" \
+      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" export
     ;;
   smoke)
     require_image
