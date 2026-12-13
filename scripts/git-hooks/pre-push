@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# pre-push: check the code before it reaches GitHub, so CI is a formality.
+# Install once with: bash scripts/install-git-hooks.sh
+#
+# With the Docker toolchain (headless, no window, Processing 4.5.2 like CI):
+#   1. reserved-name check   (seconds)
+#   2. compile               (~10 s)
+#   3. smoke test, QUICK     (~1-2 min, same as the Smoke Test workflow)
+#   4. release export        (~45 s, only when pushing a tag: tar.gz + .deb
+#                             exactly as the Release Build workflow makes them)
+# Without Docker it falls back to the old local smoke run (opens a window).
+# Skip in an emergency: git push --no-verify
+set -uo pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+IMAGE_NAME="${MV_DOCKER_IMAGE:-music-visualizer-toolchain:4.5.2}"
+
+block() { echo "[pre-push] $* - push blocked (re-run, or skip with --no-verify)"; exit 1; }
+
+python3 scripts/check_reserved_names.py || block "reserved-name check failed"
+
+# git tells the hook what is being pushed, one line per ref on stdin.
+pushing_tag=0
+while read -r local_ref _local_sha _remote_ref _remote_sha; do
+  [[ "$local_ref" == refs/tags/* ]] && pushing_tag=1
+done
+
+if command -v docker >/dev/null 2>&1 && docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+  echo "[pre-push] compile (Docker, Processing 4.5.2)..."
+  scripts/docker.sh compile >/dev/null 2>&1 || block "compile failed: see .docker-out/compile.log"
+
+  echo "[pre-push] smoke test (Docker, headless)..."
+  scripts/docker.sh smoke 2>&1 | grep -E "^\[docker\] (result|SMOKE)" \
+    || true
+  [[ "$(head -1 .docker-out/smoketest_result 2>/dev/null)" == "PASS" ]] \
+    || block "smoke test failed: see .docker-out/smoketest.log"
+
+  if [[ $pushing_tag -eq 1 ]]; then
+    echo "[pre-push] tag push: release export (tar.gz + .deb, like the Release Build)..."
+    scripts/docker.sh export 2>&1 | grep -E "^\[docker\] (EXPORT|DEB)" || true
+    ls .docker-out/music-visualizer_*.deb >/dev/null 2>&1 \
+      || block "release export failed: see .docker-out/export.log"
+  fi
+  echo "[pre-push] all checks passed"
+  exit 0
+fi
+
+# ── fallback: no Docker toolchain (opens a window on this machine) ────────────
+echo "[pre-push] Docker toolchain not found (scripts/docker.sh build) - running the local smoke test instead"
+touch Music_Visualizer_CK/.smoketest Music_Visualizer_CK/.devmode
+./run.sh
+run_status=$?
+rm -f Music_Visualizer_CK/.smoketest Music_Visualizer_CK/.devmode
+[[ $run_status -eq 0 ]] || block "run.sh failed (exit $run_status)"
+[[ "$(head -1 Music_Visualizer_CK/.smoketest_result 2>/dev/null)" == "PASS" ]] || {
+  cat Music_Visualizer_CK/.smoketest_result 2>/dev/null
+  block "smoke test failed"
+}
+echo "[pre-push] smoke test passed"

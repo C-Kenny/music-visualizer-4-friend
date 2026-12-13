@@ -15,6 +15,7 @@ scripts/docker.sh build          # build the image (once, or when Processing/lib
 scripts/docker.sh compile        # headless Processing --build; exit 0 = compiles
 scripts/docker.sh smoke          # QUICK smoke test, same as CI; exit 0 = PASS
 scripts/docker.sh smoke --full   # full input matrix, like the pre-push hook
+scripts/docker.sh export         # Linux release build from HEAD: tar.gz + .deb, like the Release Build
 scripts/docker.sh shell          # bash in the toolchain, repo at /src (read-only)
 ```
 
@@ -29,6 +30,8 @@ Output goes to `.docker-out/` (gitignored):
 | `smoketest.log` | full sketch output of the last smoke run |
 | `smoketest_result` | the sketch's result file (`PASS`/`FAIL`, `scenes=`, `checks=`, `perf=`) |
 | `smoketest_thread_dump.txt` | only after a timeout: `jcmd Thread.print` of the sketch JVM |
+| `export.log` | release export + `.deb` build output |
+| `MusicVisualizer-linux-amd64.tar.gz`, `music-visualizer_<version>_amd64.deb` | the release files from `export` |
 
 ## How it works
 
@@ -52,6 +55,20 @@ Output goes to `.docker-out/` (gitignored):
 - `scripts/docker.sh` runs `docker-entrypoint.sh` from the mount, so edits to
   it also need no rebuild. The image keeps a copy for `docker compose`; rebuild
   after changing it if you use compose.
+
+## Release export and the pre-push hook
+
+`export` builds a clean copy of HEAD (`git archive`), like CI's checkout: only
+committed files go in, so bring-your-own skyboxes or songs in `media/` can
+never end up in a package, and uncommitted edits are not built (it says so).
+Staging rules live in `scripts/stage-release.sh`, which `release.yml` also
+calls, so the local files match CI's (sizes within 0.01% for 2.8.0). The
+version is the tag on HEAD, else `0.0.0-<date>-<sha>`, as in CI.
+
+`bash scripts/install-git-hooks.sh` points this clone at `scripts/git-hooks/`.
+The pre-push hook then runs: reserved names, compile, QUICK smoke test, and on
+a tag push the release export. About 1-2 minutes, no window. Without the
+image it falls back to a local `./run.sh` smoke run.
 
 ## Compose profiles (interactive)
 
