@@ -40,7 +40,7 @@ DemoInputDriver  demoInput;
 FrameBudget      frameBudget;
 RenderGuard      renderGuard  = new RenderGuard();   // whole-frame crash containment
 SessionState     sessionState = new SessionState();  // resume point for supervised restarts
-final int SCENE_COUNT = 65;
+final int SCENE_COUNT = 66;
 int previousState = -1;
 boolean isProjecting = false; // Prevents HUD/text from rendering when a scene is projected off-screen
 
@@ -871,6 +871,7 @@ void setup() {
   scenes[62] = new NZReefScene();
   scenes[63] = new CanadaReefScene();
   scenes[SCENE_BEAT_DEBUG] = new BeatDebugScene();
+  scenes[SCENE_INSTRUMENT_LAB] = new InstrumentLabScene();
 
   // SceneSwitcher - must be created AFTER scenes[] is populated
   sceneSwitcher  = new SceneSwitcher(SCENE_ORDER);
@@ -1397,6 +1398,7 @@ void handleKeyPressed() {
   if (key == 'w') { switchSceneDirect(SCENE_MATH_WAVE); return; }
   if (key == 'v') { switchSceneDirect(SCENE_EXPLAINER); return; }
   if (key == '/') { switchSceneDirect(SCENE_BEAT_DEBUG); return; }
+  if (key == '\\') { switchSceneDirect(SCENE_INSTRUMENT_LAB); return; }
 
   if (key == 'p') {
     config.DRAW_PLASMA = !config.DRAW_PLASMA;
@@ -1595,6 +1597,7 @@ final int[] SCENE_ORDER = {
   SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
   // SCENE_BEAT_DEBUG - hotkey-only ('/'), excluded from rotation
+  // SCENE_INSTRUMENT_LAB - hotkey-only (backslash), excluded from rotation
   // SCENE_THEY_DONT_KNOW,      // disabled, revisit later
   // SCENE_LIVE_CODE,           // disabled - live code console, revisit later
   // SCENE_SILHOUETTE_PAINTING  // disabled, revisit later

@@ -26,6 +26,11 @@ class Audio {
   boolean manualGainLock = false;  // true after +/- override; AGC stops moving
   private float _recentPeak = 0;
   private float[] _scaled; // reused per-frame scratch buffer
+  // When set, analysis (FFT, beats, instruments, level) listens to this
+  // buffer instead of the song or live input. InstrumentLabScene points it
+  // at its own test-pad output, so what you hear is exactly what is analysed.
+  AudioBuffer analysisOverride = null;
+  float analysisOverrideSampleRate = FALLBACK_SAMPLE_RATE;
   private float[] _playerBlock; // one music player's own audio (PlayerAudioCapture), reused
 
   // ── Signal-loss fallback (DEVICE mode) ─────────────────────────────────
@@ -205,6 +210,7 @@ class Audio {
    * Returns player.mix for file input, audioInput.mix for device input.
    */
   private AudioBuffer getAudioBuffer() {
+    if (analysisOverride != null) return analysisOverride;
     if (!isUsingDeviceInput && player != null) {
       return player.mix;
     } else if (isUsingDeviceInput && audioInput != null) {
@@ -222,10 +228,12 @@ class Audio {
   // from a device. Use these in scenes instead of `audio.player.left` so
   // oscilloscope/waveform scenes work in both modes.
   AudioBuffer left() {
+    if (analysisOverride != null) return analysisOverride;
     if (isUsingDeviceInput && audioInput != null) return audioInput.left;
     return player != null ? player.left : null;
   }
   AudioBuffer right() {
+    if (analysisOverride != null) return analysisOverride;
     if (isUsingDeviceInput && audioInput != null) return audioInput.right;
     return player != null ? player.right : null;
   }
@@ -254,12 +262,13 @@ class Audio {
   // The samples beat detection sees this tick (device input: gain-scaled),
   // for debug views that analyse the same audio. May be null.
   float[] analysisSamples() {
-    if (isUsingDeviceInput && _scaled != null) return _scaled;
+    if (isUsingDeviceInput && analysisOverride == null && _scaled != null) return _scaled;
     AudioBuffer buffer = getAudioBuffer();
     return buffer != null ? buffer.toArray() : null;
   }
 
   float analysisSampleRate() {
+    if (analysisOverride != null) return analysisOverrideSampleRate;
     if (isUsingDeviceInput) return audioInput != null ? audioInput.sampleRate() : FALLBACK_SAMPLE_RATE;
     return player != null ? player.sampleRate() : FALLBACK_SAMPLE_RATE;
   }
@@ -268,14 +277,14 @@ class Audio {
   // compares the old Minim detector with the beat clock this way).
   void detectBeatWith(BeatDetect other) {
     if (other == null) return;
-    if (isUsingDeviceInput && _scaled != null) { other.detect(_scaled); return; }
+    if (isUsingDeviceInput && analysisOverride == null && _scaled != null) { other.detect(_scaled); return; }
     AudioBuffer buffer = getAudioBuffer();
     if (buffer != null) other.detect(buffer);
   }
 
   void detectBeat() {
     if (beat == null) return;
-    if (isUsingDeviceInput && _scaled != null) {
+    if (isUsingDeviceInput && analysisOverride == null && _scaled != null) {
       beat.detect(_scaled);   // also covers the idle pulse when no line is open
       return;
     }
@@ -311,7 +320,7 @@ class Audio {
     boolean captureLineMissing = isUsingDeviceInput && buffer == null;
     if (buffer == null && !captureLineMissing) return;
 
-    if (isUsingDeviceInput) {
+    if (isUsingDeviceInput && analysisOverride == null) {
       // Live mode following one music player: its own stream replaces the
       // full mix (PlayerAudioCapture.pde); the mix line stays open as fallback.
       boolean followingPlayer = playerCapture != null && playerCapture.isFollowing();

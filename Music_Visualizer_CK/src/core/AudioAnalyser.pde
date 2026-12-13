@@ -115,7 +115,7 @@ class AudioAnalyser {
     // Master amplitude
     AudioBuffer L = audio.left();
     AudioBuffer R = audio.right();
-    if (playerCapture != null && playerCapture.isFollowing() && audio.isDeviceInput()) {
+    if (playerCapture != null && playerCapture.isFollowing() && audio.isDeviceInput() && audio.analysisOverride == null) {
       // Following one music player: measure its own audio (already gain
       // scaled), not the full mix with Discord and games in it.
       master = rmsOf(audio.analysisSamples());
@@ -123,7 +123,7 @@ class AudioAnalyser {
       float lv = L != null ? L.level() : 0;
       float rv = R != null ? R.level() : 0;
       master = (lv + rv) / 2.0;
-      if (audio.isDeviceInput()) master *= audio.deviceInputGain;
+      if (audio.isDeviceInput() && audio.analysisOverride == null) master *= audio.deviceInputGain;
     }
 
     // ── Rotation direction flip ───────────────────────────────────────────
