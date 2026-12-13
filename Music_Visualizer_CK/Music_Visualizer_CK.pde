@@ -1006,6 +1006,48 @@ void installShutdownHook() {
   Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
     public void run() { shutdownCleanly("system stop"); }
   }, "CleanShutdownHook"));
+  quitLikeQOnStopSignals();
+}
+
+// SIGTERM / Ctrl+C: quit the way Q does, instead of the JVM's default.
+//
+// Why: on a plain system stop, JOGL's own shutdown hook kills the animation
+// thread with Thread.stop(). That throws (ThreadDeath, rethrown by
+// PSurfaceJOGL), and under ./run.sh the Processing CLI's debugger suspends
+// EVERY thread to report it, including our tidy-up, so the process never
+// exits (seen 3 of 3 times, proven with gdb on 2026-12-13). Processing's
+// exit() stops the animation loop first, then dispose() -> shutdownCleanly(),
+// so JOGL has no running thread left to kill.
+//
+// Safety net: if the drawing thread is stuck and exit() cannot finish, a
+// normal System.exit() follows after STOP_SIGNAL_GRACE_MS.
+final long STOP_SIGNAL_GRACE_MS = 5000;
+
+void quitLikeQOnStopSignals() {
+  String[] stopSignals = { "TERM", "INT" };
+  for (final String signalName : stopSignals) {
+    try {
+      sun.misc.Signal.handle(new sun.misc.Signal(signalName), new sun.misc.SignalHandler() {
+        public void handle(sun.misc.Signal received) {
+          println("[Exit] SIG" + signalName + " - quitting like Q");
+          Thread safetyNet = new Thread(new Runnable() {
+            public void run() {
+              try { Thread.sleep(STOP_SIGNAL_GRACE_MS); } catch (InterruptedException ignored) {}
+              println("[Exit] still running " + STOP_SIGNAL_GRACE_MS + " ms after SIG" + signalName + " - exiting directly");
+              System.exit(0);
+            }
+          }, "StopSignalSafetyNet");
+          safetyNet.setDaemon(true);
+          safetyNet.start();
+          exit();
+        }
+      });
+    } catch (Throwable unsupported) {
+      // Some JVMs or platforms refuse a signal (Windows has no TERM). The
+      // shutdown hook above still tidies up there.
+      println("[Exit] cannot handle SIG" + signalName + " here (" + unsupported.getMessage() + ") - shutdown hook only");
+    }
+  }
 }
 
 // Close audio lines, stop ffmpeg/MediaMTX child processes and the web/MIDI
