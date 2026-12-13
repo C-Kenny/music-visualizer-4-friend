@@ -14,7 +14,7 @@
 // Each pad shows the matching analyzer lane under it as that lane's shape
 // (LaneShapes.pde): press Kick and the kick mandala should pulse. Other
 // shapes moving = bleed between frequency ranges.
-// Not in the show rotation: press ' (apostrophe) to open it.
+// Not in the show rotation: press ~ (Shift + backtick) to open it.
 class InstrumentLabScene implements IScene {
   final int SAMPLE_RATE = 44100;
   final int VOICES_PER_PAD = 4;
