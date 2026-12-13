@@ -59,7 +59,7 @@ class BeatDebugScene implements IScene {
     analyse();
     float ts = uiScale();
     float W = pg.width, H = pg.height;
-    float pad = 24 * ts, labelWidth = 220 * ts, headerHeight = 70 * ts;
+    float pad = 24 * ts, labelWidth = 220 * ts, headerHeight = 100 * ts;
     float graphLeft = pad + labelWidth, graphRight = W - pad;
     float lanesTop = pad + headerHeight, lanesBottom = H - pad;
     float laneHeight = (lanesBottom - lanesTop) / (LANES + 1);
@@ -144,6 +144,7 @@ class BeatDebugScene implements IScene {
     pg.fill(DIM);
     pg.textSize(13 * ts);
     pg.text("last " + int(TIMELINE_SECONDS) + " s, now at the right.  Line = loudness, dot = hit.  Faint lines = beats.  Kick dots on the beat lines = beat is right.", pad, pad + 32 * ts);
+    drawShortcutStrip(pg, "KEYS", SHORTCUTS, pad, pad + 56 * ts, pg.width * 0.75 - pad, ts);
   }
 
   void drawBeatLines(PGraphics pg, float graphLeft, float graphRight, float top, float bottom, float ts) {
@@ -233,6 +234,11 @@ class BeatDebugScene implements IScene {
       "MV_BEAT=classic = old detector everywhere",
     };
   }
+
+  final String[][] SHORTCUTS = {
+    { "~", "instrument lab (test sounds)" }, { "'", "audio source" }, { "\\", "tap tempo" }, { "|", "clear tap" },
+    { "< >", "other scenes" }, { "LB RB", "other scenes (pad)" }, { "`", "how it works" }, { "?", "all keys" },
+  };
 
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] {};

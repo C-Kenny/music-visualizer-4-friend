@@ -37,6 +37,15 @@ class InstrumentLabScene implements IScene {
   final color[] PAD_COLOURS = { color(255, 90, 90), color(255, 170, 60), color(120, 220, 120), color(90, 190, 255), color(200, 140, 255) };
   // Shift+1..5 on a US keyboard; the scene also accepts right-click.
   final char[] MIX_KEYS = { '!', '@', '#', '$', '%' };
+  final String[][] KEYBOARD_SHORTCUTS = {
+    { "1-5", "solo instrument" }, { "click", "solo" }, { "Shift+1-5", "add/remove from loop" }, { "right-click", "add/remove" },
+    { ", .", "change sound" }, { "A", "all in loop" }, { "SPACE", "loop on/off" }, { "[ ]", "loop tempo" },
+    { "/", "beat debug" }, { "?", "all keys" },
+  };
+  final String[][] CONTROLLER_SHORTCUTS = {
+    { "A", "kick" }, { "Y", "bass" }, { "B", "snare" }, { "X", "hi-hat" },
+    { "D-pad L/R", "change sound" }, { "Start", "loop on/off" }, { "LB RB", "other scenes" },
+  };
   final String[][] SOUND_NAMES = {
     { "deep 808", "punchy", "soft acoustic" },
     { "buzzy saw", "deep sub", "plucky" },
@@ -200,14 +209,22 @@ class InstrumentLabScene implements IScene {
     pg.text("Instrument lab", pad, pad);
     pg.fill(130);
     pg.textSize(14 * ts);
-    pg.text("1-5 / click: solo.   Shift+1-5 / right-click: add to mix.   , . : change sound.   A: all.   SPACE: loop.   [ ]: tempo.", pad, pad + 38 * ts);
-    if (output == null) { pg.fill(255, 120, 120); pg.text("No audio output: the lab cannot play sounds here.", pad, pad + 62 * ts); }
-
-    drawBeatRow(pg, pad, pad + 90 * ts, ts);
+    // Keep clear of the system HUD panel in the top-right corner.
+    float stripWidth = W * 0.75 - pad;
+    float y = pad + 40 * ts;
+    y += drawShortcutStrip(pg, "KEYS", KEYBOARD_SHORTCUTS, pad, y, stripWidth, ts) + 4 * ts;
+    y += drawShortcutStrip(pg, "PAD ", CONTROLLER_SHORTCUTS, pad, y, stripWidth, ts) + 10 * ts;
+    if (output == null) {
+      pg.fill(255, 120, 120);
+      pg.textAlign(LEFT, TOP);
+      pg.text("No audio output: the lab cannot play sounds here.", pad, y);
+      y += 24 * ts;
+    }
+    drawBeatRow(pg, pad, y, ts);
 
     padWidth = (W - 2 * pad - 4 * 20 * ts) / INSTRUMENTS;
     padHeight = H * 0.17;
-    float padsTop = H * 0.24;
+    float padsTop = max(H * 0.24, y + 60 * ts);
     for (int i = 0; i < INSTRUMENTS; i++) {
       padX[i] = pad + i * (padWidth + 20 * ts);
       padY[i] = padsTop;
