@@ -1,24 +1,23 @@
 // InstrumentLabScene - test pads: play one instrument at a time (or a mix you
 // pick) and see how the visualizer reacts.
 //
-//   1-5 / click         solo: select that instrument, play it once; the loop
-//                       then plays only it
-//   Shift+1-5 / right-click   add or remove that instrument from the loop mix
-//   , .                 previous / next sound for the selected instrument
-//   A                   all instruments in the loop
-//   SPACE               loop on/off      [ ]  loop tempo
+// Every control is an on-screen button that shows its own key and
+// controller button, so nothing needs remembering:
+//   pad (click / its number key)     solo: play it; the loop plays only it
+//   "+ add to loop" bar on a pad (or Shift+number, right-click)   mix
+//   buttons row: previous/next sound, loop on/off, slower/faster, all in loop
+// Controller: D-pad left/right picks a pad, A plays it, D-pad up/down
+// changes its sound, Y adds it to the loop, X = all, Start = loop.
 //
-// Loop pattern (eighth-note steps): kick on 1 and 3, bass on 1 and the "and"
-// of 2, vocal held from 1, snare on 2 and 4, hats on every eighth.
+// Ten instruments, each with a few sounds, all SYNTHESISED here (a few lines
+// of maths each): no sample files, no licences, same on every machine. Each
+// pad says which analyzer lane it should light; the five lane shapes at the
+// bottom (LaneShapes.pde) show what the visualizer actually hears. Shapes
+// other than the expected one moving = the sound spills into other ranges.
 //
-// The sounds are SYNTHESISED here (a few lines of maths each): no sample
-// files, no licences, identical on every machine. They play through a Minim
-// AudioOutput, and the analysis (audio.analysisOverride) listens to that
-// output, so what you hear is exactly what is analysed. A song is paused
-// while the lab is open; in live mode the music keeps playing but is ignored.
-//
-// Under each pad is that lane's shape (LaneShapes.pde): solo Kick and only
-// the kick mandala should pulse. Other shapes moving = bleed between ranges.
+// Sounds play through a Minim AudioOutput and the analysis listens to that
+// output (audio.analysisOverride), so what you hear is exactly what is
+// analysed. A song pauses while the lab is open; live input is ignored.
 // Not in the show rotation: press ~ (Shift + backtick) to open it.
 class InstrumentLabScene implements IScene {
   final int SAMPLE_RATE = 44100;
@@ -26,33 +25,45 @@ class InstrumentLabScene implements IScene {
   final float LOOP_START_BPM = 120;
   final float LOOP_BPM_STEP = 5;
   final float LOOP_SLOWEST_BPM = 60, LOOP_FASTEST_BPM = 200;
-  final int STEPS_PER_BEAT = 2;              // eighth notes
-  final int STEPS_PER_BAR = STEPS_PER_BEAT * 4;
+  final int STEPS_PER_BEAT = 2;              // eighth notes; a bar is 8 steps
   final float PEAK_LEVEL = 0.8;
   final float PAD_FADE = 0.12;
+  final int PADS_PER_ROW = 5;
 
-  final int KICK = 0, BASS = 1, VOCAL = 2, SNARE = 3, HAT = 4;
-  final int INSTRUMENTS = 5;
-  final String[] PAD_NAMES = { "Kick", "Bass", "Vocal", "Snare", "Hi-hat" };
-  final color[] PAD_COLOURS = { color(255, 90, 90), color(255, 170, 60), color(120, 220, 120), color(90, 190, 255), color(200, 140, 255) };
-  // Shift+1..5 on a US keyboard; the scene also accepts right-click.
-  final char[] MIX_KEYS = { '!', '@', '#', '$', '%' };
-  final String[][] KEYBOARD_SHORTCUTS = {
-    { "1-5", "solo instrument" }, { "click", "solo" }, { "Shift+1-5", "add/remove from loop" }, { "right-click", "add/remove" },
-    { ", .", "change sound" }, { "A", "all in loop" }, { "SPACE", "loop on/off" }, { "[ ]", "loop tempo" },
-    { "/", "beat debug" }, { "?", "all keys" },
-  };
-  final String[][] CONTROLLER_SHORTCUTS = {
-    { "A", "kick" }, { "Y", "bass" }, { "B", "snare" }, { "X", "hi-hat" },
-    { "D-pad L/R", "change sound" }, { "Start", "loop on/off" }, { "LB RB", "other scenes" },
+  // Analyzer lanes, in analyzer.instruments order.
+  final int KICK_LANE = 0, BASS_LANE = 1, MELODY_LANE = 2, SNARE_LANE = 3, HATS_LANE = 4;
+  final int LANES = 5;
+  final color[] LANE_COLOURS = { color(255, 90, 90), color(255, 170, 60), color(120, 220, 120), color(90, 190, 255), color(200, 140, 255) };
+
+  // Instruments (pads), in key order 1..9, 0.
+  final int KICK = 0, SNARE = 1, HAT = 2, BASS = 3, VOCAL = 4, GUITAR = 5, PIANO = 6, VIOLIN = 7, FLUTE = 8, SYNTH = 9;
+  final int INSTRUMENTS = 10;
+  final String[] PAD_NAMES = { "Kick", "Snare", "Hi-hat", "Bass", "Vocal", "Guitar", "Piano", "Violin", "Flute", "Synth" };
+  final char[] PAD_KEYS = { '1', '2', '3', '4', '5', '6', '7', '8', '9', '0' };
+  // Shift + the number key on a US keyboard (other layouts: use the "+ add to loop" bar).
+  final char[] MIX_KEYS = { '!', '@', '#', '$', '%', '^', '&', '*', '(', ')' };
+  final int[] EXPECTED_LANE = { KICK_LANE, SNARE_LANE, HATS_LANE, BASS_LANE, MELODY_LANE, MELODY_LANE, MELODY_LANE, MELODY_LANE, MELODY_LANE, MELODY_LANE };
+  // When each instrument plays in the loop: one bar of eighth notes, x = play.
+  final String[] LOOP_PATTERN = {
+    "x...x...", "..x...x.", "xxxxxxxx", "x..x....", "x.......",
+    "x...x...", "x..x..x.", "x.......", "x...x...", "x.x.x.x.",
   };
   final String[][] SOUND_NAMES = {
     { "deep 808", "punchy", "soft acoustic" },
+    { "tight snare", "clap", "rimshot" },
+    { "closed hat", "open hat", "shaker", "crash cymbal" },
     { "buzzy saw", "deep sub", "plucky" },
     { "\"aah\"", "\"ooh\"", "\"eee\"", "low male \"aah\"" },
-    { "tight snare", "clap", "rimshot" },
-    { "closed hat", "open hat", "shaker" },
+    { "plucked note", "chord strum", "low E string", "muted pluck" },
+    { "middle C", "low C", "C major chord" },
+    { "bowed A", "low G", "pizzicato" },
+    { "high A", "low A" },
+    { "saw lead", "detuned chord" },
   };
+
+  // Buttons in the controls row.
+  final int PREVIOUS_SOUND = 0, NEXT_SOUND = 1, LOOP_TOGGLE = 2, SLOWER = 3, FASTER = 4, ALL_IN_LOOP = 5;
+  final int CONTROL_BUTTONS = 6;
 
   AudioOutput output;
   ddf.minim.ugens.Sampler[] pads = new ddf.minim.ugens.Sampler[INSTRUMENTS];
@@ -68,9 +79,11 @@ class InstrumentLabScene implements IScene {
   int loopStep = 0;
   int nextStepMillis = 0;
 
-  // Pad rectangles in buffer pixels, for mouse clicks.
-  float[] padX = new float[INSTRUMENTS], padY = new float[INSTRUMENTS];
-  float padWidth = 0, padHeight = 0, bufferToWindow = 1;
+  // Where things were drawn (buffer pixels), for mouse clicks: x, y, w, h.
+  float[][] padRect = new float[INSTRUMENTS][4];
+  float[][] loopBarRect = new float[INSTRUMENTS][4];
+  float[][] controlRect = new float[CONTROL_BUTTONS][4];
+  float bufferToWindow = 1;
 
   void onEnter() {
     if (audio == null || audio.minim == null) return;
@@ -105,41 +118,61 @@ class InstrumentLabScene implements IScene {
     pads[instrument].patch(output);
   }
 
+  // ── Input ──
+
   void applyController(Controller c) {
-    if (c.aJustPressed) solo(KICK, true);
-    if (c.yJustPressed) solo(BASS, true);
-    if (c.bJustPressed) solo(SNARE, true);
-    if (c.xJustPressed) solo(HAT, true);
-    if (c.dpadLeftJustPressed) changeSound(-1);
-    if (c.dpadRightJustPressed) changeSound(1);
+    if (c.dpadLeftJustPressed) solo((selected + INSTRUMENTS - 1) % INSTRUMENTS, true);
+    if (c.dpadRightJustPressed) solo((selected + 1) % INSTRUMENTS, true);
+    if (c.aJustPressed) solo(selected, true);
+    if (c.dpadUpJustPressed) changeSound(1);
+    if (c.dpadDownJustPressed) changeSound(-1);
+    if (c.yJustPressed) toggleInMix(selected);
+    if (c.xJustPressed) allInLoop();
     if (c.startJustPressed) toggleLoop();
   }
 
   boolean claimsKey(char k) {
-    if (k >= '1' && k <= '5') return true;
-    for (char mixKey : MIX_KEYS) if (k == mixKey) return true;
+    for (int i = 0; i < INSTRUMENTS; i++) if (k == PAD_KEYS[i] || k == MIX_KEYS[i]) return true;
     return k == ' ' || k == '[' || k == ']' || k == ',' || k == '.' || k == 'a' || k == 'A';
   }
 
   void handleKey(char k) {
-    if (k >= '1' && k <= '5') solo(k - '1', true);
-    for (int i = 0; i < INSTRUMENTS; i++) if (k == MIX_KEYS[i]) toggleInMix(i);
-    if (k == ',') changeSound(-1);
-    if (k == '.') changeSound(1);
-    if (k == 'a' || k == 'A') for (int i = 0; i < INSTRUMENTS; i++) inLoop[i] = true;
-    if (k == ' ') toggleLoop();
-    if (k == '[') loopBpm = max(LOOP_SLOWEST_BPM, loopBpm - LOOP_BPM_STEP);
-    if (k == ']') loopBpm = min(LOOP_FASTEST_BPM, loopBpm + LOOP_BPM_STEP);
+    for (int i = 0; i < INSTRUMENTS; i++) {
+      if (k == PAD_KEYS[i]) solo(i, true);
+      if (k == MIX_KEYS[i]) toggleInMix(i);
+    }
+    if (k == ',') pressControl(PREVIOUS_SOUND);
+    if (k == '.') pressControl(NEXT_SOUND);
+    if (k == ' ') pressControl(LOOP_TOGGLE);
+    if (k == '[') pressControl(SLOWER);
+    if (k == ']') pressControl(FASTER);
+    if (k == 'a' || k == 'A') pressControl(ALL_IN_LOOP);
   }
 
   void handleMousePressed(int button, float x, float y) {
     float bx = x * bufferToWindow, by = y * bufferToWindow;
     for (int i = 0; i < INSTRUMENTS; i++) {
-      boolean inside = bx >= padX[i] && bx <= padX[i] + padWidth && by >= padY[i] && by <= padY[i] + padHeight;
-      if (!inside) continue;
-      if (button == RIGHT) toggleInMix(i);
-      else solo(i, true);
+      if (inside(loopBarRect[i], bx, by)) { toggleInMix(i); return; }
+      if (inside(padRect[i], bx, by)) {
+        if (button == RIGHT) toggleInMix(i);
+        else solo(i, true);
+        return;
+      }
     }
+    for (int b = 0; b < CONTROL_BUTTONS; b++) if (inside(controlRect[b], bx, by)) pressControl(b);
+  }
+
+  boolean inside(float[] r, float x, float y) {
+    return x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
+  }
+
+  void pressControl(int button) {
+    if (button == PREVIOUS_SOUND) changeSound(-1);
+    if (button == NEXT_SOUND) changeSound(1);
+    if (button == LOOP_TOGGLE) toggleLoop();
+    if (button == SLOWER) loopBpm = max(LOOP_SLOWEST_BPM, loopBpm - LOOP_BPM_STEP);
+    if (button == FASTER) loopBpm = min(LOOP_FASTEST_BPM, loopBpm + LOOP_BPM_STEP);
+    if (button == ALL_IN_LOOP) allInLoop();
   }
 
   void solo(int instrument, boolean playNow) {
@@ -151,6 +184,10 @@ class InstrumentLabScene implements IScene {
   void toggleInMix(int instrument) {
     inLoop[instrument] = !inLoop[instrument];
     selected = instrument;
+  }
+
+  void allInLoop() {
+    for (int i = 0; i < INSTRUMENTS; i++) inLoop[i] = true;
   }
 
   void changeSound(int direction) {
@@ -177,12 +214,10 @@ class InstrumentLabScene implements IScene {
     int stepMillis = round(60000 / loopBpm / STEPS_PER_BEAT);
     int now = millis();
     while (now >= nextStepMillis) {
-      int step = loopStep % STEPS_PER_BAR;
-      if (inLoop[KICK] && (step == 0 || step == 4)) play(KICK);
-      if (inLoop[BASS] && (step == 0 || step == 3)) play(BASS);
-      if (inLoop[VOCAL] && step == 0) play(VOCAL);
-      if (inLoop[SNARE] && (step == 2 || step == 6)) play(SNARE);
-      if (inLoop[HAT]) play(HAT);
+      for (int i = 0; i < INSTRUMENTS; i++) {
+        String pattern = LOOP_PATTERN[i];
+        if (inLoop[i] && pattern.charAt(loopStep % pattern.length()) == 'x') play(i);
+      }
       loopStep++;
       nextStepMillis += stepMillis;
     }
@@ -197,7 +232,7 @@ class InstrumentLabScene implements IScene {
     beatFlash = lerp(beatFlash, 0, PAD_FADE);
 
     float ts = uiScale();
-    float W = pg.width, H = pg.height, pad = 40 * ts;
+    float W = pg.width, H = pg.height, margin = 32 * ts, gap = 14 * ts;
     bufferToWindow = W / (float) width;
     pg.background(0);
     pg.blendMode(BLEND);
@@ -206,35 +241,36 @@ class InstrumentLabScene implements IScene {
     pg.fill(225);
     pg.textAlign(LEFT, TOP);
     pg.textSize(26 * ts);
-    pg.text("Instrument lab", pad, pad);
+    pg.text("Instrument lab", margin, margin);
     pg.fill(130);
     pg.textSize(14 * ts);
-    // Keep clear of the system HUD panel in the top-right corner.
-    float stripWidth = W * 0.75 - pad;
-    float y = pad + 40 * ts;
-    y += drawShortcutStrip(pg, "KEYS", KEYBOARD_SHORTCUTS, pad, y, stripWidth, ts) + 4 * ts;
-    y += drawShortcutStrip(pg, "PAD ", CONTROLLER_SHORTCUTS, pad, y, stripWidth, ts) + 10 * ts;
-    if (output == null) {
-      pg.fill(255, 120, 120);
-      pg.textAlign(LEFT, TOP);
-      pg.text("No audio output: the lab cannot play sounds here.", pad, y);
-      y += 24 * ts;
-    }
-    drawBeatRow(pg, pad, y, ts);
+    pg.text("Click a pad (or press its key) to hear it alone.  The bar on each pad adds it to the loop.  Shapes at the bottom = what the visualizer hears.", margin, margin + 36 * ts);
+    if (output == null) { pg.fill(255, 120, 120); pg.text("No audio output: the lab cannot play sounds here.", margin, margin + 56 * ts); }
 
-    padWidth = (W - 2 * pad - 4 * 20 * ts) / INSTRUMENTS;
-    padHeight = H * 0.17;
-    float padsTop = max(H * 0.24, y + 60 * ts);
+    // Keep the top rows clear of the system HUD panel in the top-right corner.
+    float topRowsWidth = W * 0.75 - margin;
+    float y = margin + 80 * ts;
+    drawBeatRow(pg, margin, y, ts);
+    y += 50 * ts;
+    drawControls(pg, margin, y, topRowsWidth, 56 * ts, ts);
+    y = max(y + 56 * ts + 2 * gap, H * 0.27);
+
+    float padWidth = (W - 2 * margin - (PADS_PER_ROW - 1) * gap) / PADS_PER_ROW;
+    float padHeight = H * 0.15;
     for (int i = 0; i < INSTRUMENTS; i++) {
-      padX[i] = pad + i * (padWidth + 20 * ts);
-      padY[i] = padsTop;
-      drawPad(pg, i, padX[i], padY[i], padWidth, padHeight, ts);
-      drawLaneMeter(pg, i, padX[i], padsTop + padHeight + 30 * ts, padWidth, H - (padsTop + padHeight + 30 * ts) - pad, ts);
+      int column = i % PADS_PER_ROW, row = i / PADS_PER_ROW;
+      drawPad(pg, i, margin + column * (padWidth + gap), y + row * (padHeight + gap), padWidth, padHeight, ts);
+    }
+    y += 2 * (padHeight + gap) + gap;
+
+    float shapeWidth = (W - 2 * margin - (LANES - 1) * gap) / LANES;
+    for (int lane = 0; lane < LANES; lane++) {
+      drawLaneShapeBox(pg, lane, margin + lane * (shapeWidth + gap), y, shapeWidth, H - margin - y, ts);
     }
   }
 
   void drawBeatRow(PGraphics pg, float x, float y, float ts) {
-    float lamp = 34 * ts;
+    float lamp = 30 * ts;
     pg.noStroke();
     pg.fill(40);
     pg.ellipse(x + lamp / 2, y + lamp / 2, lamp, lamp);
@@ -242,74 +278,159 @@ class InstrumentLabScene implements IScene {
     pg.ellipse(x + lamp / 2, y + lamp / 2, lamp, lamp);
     pg.fill(225);
     pg.textAlign(LEFT, CENTER);
-    pg.textSize(18 * ts);
+    pg.textSize(17 * ts);
     String heard = analyzer.hasTempo ? "beat clock hears " + nf(analyzer.bpm, 0, 1) + " BPM" : "beat clock: finding the tempo...";
     String mix = "";
     for (int i = 0; i < INSTRUMENTS; i++) if (inLoop[i]) mix += (mix.length() > 0 ? " + " : "") + PAD_NAMES[i];
-    String loop = (looping ? "loop playing at " : "loop off, ") + nf(loopBpm, 0, 0) + " BPM: " + (mix.length() > 0 ? mix : "nothing selected");
-    pg.text("BEAT    " + heard + "      " + loop, x + lamp + 16 * ts, y + lamp / 2);
+    String loop = (looping ? "loop playing at " : "loop stopped, ") + nf(loopBpm, 0, 0) + " BPM: " + (mix.length() > 0 ? mix : "nothing in the loop");
+    pg.text("BEAT    " + heard + "      " + loop, x + lamp + 14 * ts, y + lamp / 2);
+  }
+
+  void drawControls(PGraphics pg, float x, float y, float totalWidth, float h, float ts) {
+    String[] labels = {
+      "< previous sound", "next sound >", looping ? "Stop loop" : "Start loop",
+      "Slower  (-" + nf(LOOP_BPM_STEP, 0, 0) + " BPM)", "Faster  (+" + nf(LOOP_BPM_STEP, 0, 0) + " BPM)", "All in loop",
+    };
+    String[] keys = { "key ,   pad D-pad down", "key .   pad D-pad up", "key SPACE   pad Start", "key [", "key ]", "key A   pad X" };
+    float gap = 10 * ts;
+    float w = (totalWidth - (CONTROL_BUTTONS - 1) * gap) / CONTROL_BUTTONS;
+    for (int b = 0; b < CONTROL_BUTTONS; b++) {
+      float bx = x + b * (w + gap);
+      controlRect[b] = new float[] { bx, y, w, h };
+      boolean lit = b == LOOP_TOGGLE && looping;
+      pg.stroke(lit ? color(120, 220, 120) : color(110));
+      pg.strokeWeight(1.5 * ts);
+      pg.fill(lit ? color(30, 70, 30) : color(28));
+      pg.rect(bx, y, w, h, 8 * ts);
+      pg.noStroke();
+      pg.textAlign(CENTER, CENTER);
+      pg.fill(235);
+      pg.textSize(15 * ts);
+      pg.text(labels[b], bx + w / 2, y + h * 0.36);
+      pg.fill(130);
+      pg.textSize(11 * ts);
+      pg.text(keys[b], bx + w / 2, y + h * 0.74);
+    }
   }
 
   void drawPad(PGraphics pg, int i, float x, float y, float w, float h, float ts) {
-    color c = PAD_COLOURS[i];
+    color c = LANE_COLOURS[EXPECTED_LANE[i]];
     float glow = padGlow[i];
-    float base = inLoop[i] ? 0.3 : 0.08;   // pads in the loop are lit
+    float base = inLoop[i] ? 0.25 : 0.08;
+    float loopBarHeight = h * 0.24;
+    padRect[i] = new float[] { x, y, w, h - loopBarHeight };
+    loopBarRect[i] = new float[] { x, y + h - loopBarHeight, w, loopBarHeight };
+
     pg.stroke(c);
-    pg.strokeWeight((i == selected ? 5 : 2) * ts);
+    pg.strokeWeight((i == selected ? 5 : 1.5) * ts);
     pg.fill(red(c) * (base + 0.6 * glow), green(c) * (base + 0.6 * glow), blue(c) * (base + 0.6 * glow));
-    pg.rect(x, y, w, h, 14 * ts);
+    pg.rect(x, y, w, h, 12 * ts);
+
+    // Key chip, top-left.
+    pg.textSize(14 * ts);
+    String keyLabel = "key " + PAD_KEYS[i];
+    float chipWidth = pg.textWidth(keyLabel) + 12 * ts;
     pg.noStroke();
-    pg.fill(inLoop[i] ? 255 : 150);
+    pg.fill(0, 150);
+    pg.rect(x + 8 * ts, y + 8 * ts, chipWidth, 22 * ts, 5 * ts);
+    pg.fill(235);
+    pg.textAlign(LEFT, CENTER);
+    pg.text(keyLabel, x + 14 * ts, y + 19 * ts);
+    if (i == selected) {
+      pg.textAlign(RIGHT, CENTER);
+      pg.fill(200);
+      pg.textSize(11 * ts);
+      pg.text("selected  (pad A plays)", x + w - 10 * ts, y + 19 * ts);
+    }
+
+    float bodyHeight = h - loopBarHeight;
     pg.textAlign(CENTER, CENTER);
-    pg.textSize(40 * ts);
-    pg.text(str(i + 1), x + w / 2, y + h * 0.32);
-    pg.textSize(18 * ts);
-    pg.text(PAD_NAMES[i], x + w / 2, y + h * 0.62);
+    pg.fill(255);
+    pg.textSize(22 * ts);
+    pg.text(PAD_NAMES[i], x + w / 2, y + bodyHeight * 0.45);
     pg.textSize(13 * ts);
-    pg.fill(inLoop[i] ? 230 : 120);
-    String sub = "< " + SOUND_NAMES[i][sound[i]] + " >";
-    pg.text(sub + (inLoop[i] ? "   IN LOOP" : ""), x + w / 2, y + h * 0.84);
+    pg.fill(210);
+    pg.text("< " + SOUND_NAMES[i][sound[i]] + " >", x + w / 2, y + bodyHeight * 0.68);
+    pg.fill(c);
+    pg.textSize(11 * ts);
+    pg.text("should light: " + analyzer.instruments[EXPECTED_LANE[i]].name, x + w / 2, y + bodyHeight * 0.88);
+
+    // "+ add to loop" bar along the bottom of the pad.
+    float barY = y + h - loopBarHeight;
+    pg.fill(inLoop[i] ? c : color(0, 120));
+    pg.rect(x + 3 * ts, barY, w - 6 * ts, loopBarHeight - 3 * ts, 0, 0, 10 * ts, 10 * ts);
+    pg.fill(inLoop[i] ? 0 : 190);
+    pg.textSize(12 * ts);
+    String barLabel = inLoop[i] ? "IN LOOP  (click to remove)" : "+ add to loop";
+    pg.text(barLabel + "    Shift+" + PAD_KEYS[i], x + w / 2, barY + loopBarHeight / 2 - 1 * ts);
   }
 
-  // The analyzer lane this pad should light up, drawn as that lane's shape
-  // from LaneShapes.pde (the same shapes any scene can reuse).
-  void drawLaneMeter(PGraphics pg, int i, float x, float y, float w, float h, float ts) {
-    InstrumentLane lane = analyzer.instruments[i];
-    float labelSpace = 40 * ts;
-    float shapeSize = min(w, h - labelSpace);
-    drawLaneShape(pg, lane, x + w / 2, y + (h - labelSpace) / 2, shapeSize, PAD_COLOURS[i], millis() / 1000.0);
+  // One analyzer lane, drawn as its shape, with its label ABOVE the shape
+  // (the HUD panels sit along the bottom edge). Framed when the selected pad
+  // should light it.
+  void drawLaneShapeBox(PGraphics pg, int lane, float x, float y, float w, float h, float ts) {
+    InstrumentLane heard = analyzer.instruments[lane];
+    float labelSpace = 30 * ts;
+    if (EXPECTED_LANE[selected] == lane) {
+      pg.noFill();
+      pg.stroke(LANE_COLOURS[lane], 120);
+      pg.strokeWeight(1.5 * ts);
+      pg.rect(x, y, w, h, 12 * ts);
+    }
     pg.noStroke();
-    pg.fill(130);
+    pg.fill(LANE_COLOURS[lane]);
     pg.textAlign(CENTER, TOP);
-    pg.textSize(12 * ts);
-    pg.text("heard as " + lane.name + "  (" + lane.rangeLabel() + ")", x + w / 2, y + h - labelSpace + 8 * ts);
+    pg.textSize(13 * ts);
+    pg.text("heard as " + heard.name + "  (" + heard.rangeLabel() + ")", x + w / 2, y + 8 * ts);
+    float shapeSize = min(w, h - labelSpace) * 0.85;
+    drawLaneShape(pg, heard, x + w / 2, y + labelSpace + (h - labelSpace) / 2, shapeSize, LANE_COLOURS[lane], millis() / 1000.0);
   }
 
   // ── Synthesised sounds (mono, SAMPLE_RATE) ──
 
   float[] makeSound(int instrument, int variant) {
     switch (instrument) {
-      case KICK:  // kick: start pitch, end pitch, pitch drop speed, length of the boom, click
+      case KICK:    // start pitch, end pitch, pitch drop speed, length of the boom, click
         if (variant == 1) return kickSound(180, 60, 0.02, 0.07, 0.5);
         if (variant == 2) return kickSound(110, 55, 0.05, 0.09, 0.15);
         return kickSound(150, 45, 0.035, 0.2, 0.3);
-      case BASS:  // bass: pitch, how many harmonics, how bright, length
-        if (variant == 1) return bassSound(41, 2, 3.0, 0.45);
-        if (variant == 2) return bassSound(82, 16, 1.0, 0.12);
-        return bassSound(55, 12, 1.5, 0.25);
-      case VOCAL:  // vocal: voice pitch and the vowel's three resonances (formants)
-        if (variant == 1) return vocalSound(220, new float[] { 300, 870, 2240 });
-        if (variant == 2) return vocalSound(220, new float[] { 270, 2290, 3010 });
-        if (variant == 3) return vocalSound(110, new float[] { 730, 1090, 2440 });
-        return vocalSound(220, new float[] { 800, 1150, 2900 });
       case SNARE:
         if (variant == 1) return clapSound();
         if (variant == 2) return snareSound(0.15, 0.012, 450, 0.02);
         return snareSound(0.7, 0.06, 185, 0.03);
-      default:  // hats: length, decay, how many shakes
+      case HAT:     // length, decay, how many shakes
         if (variant == 1) return hatSound(0.4, 0.12, 1);
         if (variant == 2) return hatSound(0.15, 0.03, 3);
+        if (variant == 3) return hatSound(1.5, 0.45, 1);
         return hatSound(0.08, 0.015, 1);
+      case BASS:    // pitch, how many harmonics, how dark, length
+        if (variant == 1) return bassSound(41, 2, 3.0, 0.45);
+        if (variant == 2) return bassSound(82, 16, 1.0, 0.12);
+        return bassSound(55, 12, 1.5, 0.25);
+      case VOCAL:   // voice pitch and the vowel's three resonances (formants)
+        if (variant == 1) return vocalSound(220, new float[] { 300, 870, 2240 });
+        if (variant == 2) return vocalSound(220, new float[] { 270, 2290, 3010 });
+        if (variant == 3) return vocalSound(110, new float[] { 730, 1090, 2440 });
+        return vocalSound(220, new float[] { 800, 1150, 2900 });
+      case GUITAR:  // notes, time between strings, how long the string rings
+        if (variant == 1) return pluckedStrings(new float[] { 82.4, 123.5, 164.8, 207.7, 246.9, 329.6 }, 0.018, 0.996);
+        if (variant == 2) return pluckedStrings(new float[] { 82.4 }, 0, 0.997);
+        if (variant == 3) return pluckedStrings(new float[] { 196 }, 0, 0.97);
+        return pluckedStrings(new float[] { 196 }, 0, 0.996);
+      case PIANO:   // notes
+        if (variant == 1) return pianoNotes(new float[] { 130.8 });
+        if (variant == 2) return pianoNotes(new float[] { 261.6, 329.6, 392.0 });
+        return pianoNotes(new float[] { 261.6 });
+      case VIOLIN:
+        if (variant == 1) return bowedString(196);
+        if (variant == 2) return pluckedStrings(new float[] { 440 }, 0, 0.985);
+        return bowedString(440);
+      case FLUTE:
+        if (variant == 1) return fluteNote(440);
+        return fluteNote(880);
+      default:      // synth: notes
+        if (variant == 1) return synthNotes(new float[] { 220, 261.6, 329.6 });
+        return synthNotes(new float[] { 220 });
     }
   }
 
@@ -377,6 +498,113 @@ class InstrumentLabScene implements IScene {
     return normalised(s);
   }
 
+  // Plucked strings (Karplus-Strong): a burst of noise circulates in a loop
+  // one string-period long and is gently smoothed each trip round, which
+  // turns it into a decaying string tone. `ringing` near 1 = long sustain.
+  // Several notes `gapSeconds` apart make a strum.
+  float[] pluckedStrings(float[] notesHz, float gapSeconds, float ringing) {
+    final float LENGTH = 1.6;
+    float[] s = silence(LENGTH + gapSeconds * notesHz.length);
+    java.util.Random noise = new java.util.Random(5);
+    for (int n = 0; n < notesHz.length; n++) {
+      int period = max(2, round(SAMPLE_RATE / notesHz[n]));
+      float[] string = new float[period];
+      for (int i = 0; i < period; i++) string[i] = noise.nextFloat() * 2 - 1;
+      int start = round(n * gapSeconds * SAMPLE_RATE), position = 0;
+      for (int i = start; i < s.length; i++) {
+        int next = (position + 1) % period;
+        s[i] += string[position];
+        string[position] = ringing * 0.5 * (string[position] + string[next]);
+        position = next;
+      }
+    }
+    return normalised(s);
+  }
+
+  // Piano-ish: each note's harmonics fade, the high ones faster; real piano
+  // strings are stiff, so their harmonics sit slightly sharp (stiffness).
+  float[] pianoNotes(float[] notesHz) {
+    final float LENGTH = 2.0, STIFFNESS = 0.0004;
+    final int MOST_HARMONICS = 15;
+    float[] s = silence(LENGTH);
+    for (float pitch : notesHz) {
+      for (int harmonic = 1; harmonic <= MOST_HARMONICS; harmonic++) {
+        float frequency = harmonic * pitch * sqrt(1 + STIFFNESS * harmonic * harmonic);
+        if (frequency > 8000) break;
+        float strength = 1.0 / harmonic, fadeSeconds = 1.2 / pow(harmonic, 0.7);
+        for (int i = 0; i < s.length; i++) {
+          float t = i / (float) SAMPLE_RATE;
+          s[i] += strength * sin(TWO_PI * frequency * t) * exp(-t / fadeSeconds) * min(1, t / 0.002);
+        }
+      }
+    }
+    return normalised(s);
+  }
+
+  // Bowed string: a bright, buzzy tone (all harmonics) that swells in slowly,
+  // with vibrato, and the wooden body boosting around 3 kHz.
+  float[] bowedString(float pitchHz) {
+    final float LENGTH = 1.2, BODY_HZ = 3000, BODY_WIDTH = 1200;
+    float[] s = silence(LENGTH);
+    float phase = 0;
+    for (int i = 0; i < s.length; i++) {
+      float t = i / (float) SAMPLE_RATE;
+      float pitch = pitchHz * (1 + 0.007 * sin(TWO_PI * 6 * t) * min(1, t / 0.3));
+      phase += TWO_PI * pitch / SAMPLE_RATE;
+      float v = 0;
+      for (int harmonic = 1; harmonic * pitch < 8000; harmonic++) {
+        float distance = (harmonic * pitch - BODY_HZ) / BODY_WIDTH;
+        v += sin(harmonic * phase) / harmonic * (1 + 1.5 * exp(-distance * distance));
+      }
+      float envelope = min(1, t / 0.15) * min(1, (LENGTH - t) / 0.15);
+      s[i] = v * envelope;
+    }
+    return normalised(s);
+  }
+
+  // Flute: almost a pure tone with a little breath noise and vibrato.
+  float[] fluteNote(float pitchHz) {
+    final float LENGTH = 1.0;
+    float[] s = silence(LENGTH);
+    java.util.Random noise = new java.util.Random(6);
+    float phase = 0, breath = 0;
+    for (int i = 0; i < s.length; i++) {
+      float t = i / (float) SAMPLE_RATE;
+      float pitch = pitchHz * (1 + 0.005 * sin(TWO_PI * 5 * t));
+      phase += TWO_PI * pitch / SAMPLE_RATE;
+      breath += 0.1 * ((noise.nextFloat() * 2 - 1) - breath);   // soft, muffled hiss
+      float tone = sin(phase) + 0.25 * sin(2 * phase) + 0.1 * sin(3 * phase);
+      float envelope = min(1, t / 0.08) * min(1, (LENGTH - t) / 0.1);
+      s[i] = (tone + 0.4 * breath) * envelope;
+    }
+    return normalised(s);
+  }
+
+  // Synth: two slightly out-of-tune sawtooth waves per note (the "fat" sound),
+  // through a filter that starts bright and closes down.
+  float[] synthNotes(float[] notesHz) {
+    final float LENGTH = 0.6, DETUNE = 1.006;
+    float[] s = silence(LENGTH);
+    float[] phases = new float[notesHz.length * 2];
+    float filtered = 0;
+    for (int i = 0; i < s.length; i++) {
+      float t = i / (float) SAMPLE_RATE;
+      float raw = 0;
+      for (int n = 0; n < notesHz.length; n++) {
+        for (int copy = 0; copy < 2; copy++) {
+          int p = n * 2 + copy;
+          phases[p] = (phases[p] + notesHz[n] * (copy == 0 ? 1 : DETUNE) / SAMPLE_RATE) % 1;
+          raw += 2 * phases[p] - 1;
+        }
+      }
+      float cutoffShare = 0.05 + 0.4 * exp(-t / 0.15);
+      filtered += cutoffShare * (raw - filtered);
+      float envelope = min(1, t / 0.01) * min(1, (LENGTH - t) / 0.08);
+      s[i] = filtered * envelope;
+    }
+    return normalised(s);
+  }
+
   // Bright noise plus a short "body" tone.
   float[] snareSound(float noiseAmount, float noiseDecay, float bodyHz, float bodyDecay) {
     float[] s = silence(0.25);
@@ -436,11 +664,12 @@ class InstrumentLabScene implements IScene {
     return new String[] {
       "=== INSTRUMENT LAB ===",
       "",
-      "Pads are synthesised (no sample files):",
-      "  kick = falling sine, bass = harmonics,",
-      "  vowels = formants (aah 800/1150/2900,",
-      "  ooh 300/870/2240, eee 270/2290/3010)",
-      "  snare/clap/hat = filtered noise",
+      "All sounds synthesised (no sample files):",
+      "  guitar = Karplus-Strong plucked string",
+      "  piano = fading, slightly sharp harmonics",
+      "  violin = buzzy saw + body resonance",
+      "  vowels = formants (aah/ooh/eee)",
+      "  drums = falling sine / filtered noise",
       "Played through a Minim AudioOutput;",
       "  audio.analysisOverride = output.mix",
     };
@@ -448,11 +677,11 @@ class InstrumentLabScene implements IScene {
 
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] {
-      new ControllerLayout("A", "Solo kick"),
-      new ControllerLayout("Y", "Solo bass"),
-      new ControllerLayout("B", "Solo snare"),
-      new ControllerLayout("X", "Solo hi-hat"),
-      new ControllerLayout("D-pad left/right", "Change sound"),
+      new ControllerLayout("D-pad left/right", "Pick a pad"),
+      new ControllerLayout("A", "Play it (solo)"),
+      new ControllerLayout("D-pad up/down", "Change sound"),
+      new ControllerLayout("Y", "Add to loop"),
+      new ControllerLayout("X", "All in loop"),
       new ControllerLayout("Start", "Loop on/off"),
     };
   }
