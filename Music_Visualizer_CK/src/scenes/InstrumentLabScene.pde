@@ -11,9 +11,10 @@
 // output, so what you hear is exactly what is analysed. A song is paused
 // while the lab is open; in live mode the music keeps playing but is ignored.
 //
-// Each pad shows the matching analyzer lane under it (InstrumentLanes.pde):
-// press Kick and the kick meter should jump. Other meters moving = bleed.
-// Not in the show rotation: press \ to open it.
+// Each pad shows the matching analyzer lane under it as that lane's shape
+// (LaneShapes.pde): press Kick and the kick mandala should pulse. Other
+// shapes moving = bleed between frequency ranges.
+// Not in the show rotation: press ' (apostrophe) to open it.
 class InstrumentLabScene implements IScene {
   final int SAMPLE_RATE = 44100;
   final int VOICES_PER_PAD = 4;
@@ -32,7 +33,6 @@ class InstrumentLabScene implements IScene {
   AudioOutput output;
   ddf.minim.ugens.Sampler[] pads;
   float[] padGlow = new float[5];
-  float[] laneFlash = new float[5];
   float beatFlash = 0;
   boolean songWasPlaying = false;
 
@@ -123,8 +123,6 @@ class InstrumentLabScene implements IScene {
     runLoop();
     for (int i = 0; i < 5; i++) {
       padGlow[i] = lerp(padGlow[i], 0, PAD_FADE);
-      if (analyzer.instruments[i].hit) laneFlash[i] = 1;
-      laneFlash[i] = lerp(laneFlash[i], 0, PAD_FADE);
     }
     if (analyzer.isBeat) beatFlash = 1;
     beatFlash = lerp(beatFlash, 0, PAD_FADE);
@@ -142,14 +140,14 @@ class InstrumentLabScene implements IScene {
     pg.text("Instrument lab", pad, pad);
     pg.fill(130);
     pg.textSize(14 * ts);
-    pg.text("1-5 or click: play a pad.   SPACE: loop.   [ ]: loop tempo.   Meters under each pad = what the visualizer hears in that lane.", pad, pad + 38 * ts);
+    pg.text("1-5 or click: play a pad.   SPACE: loop.   [ ]: loop tempo.   Shapes under each pad = what the visualizer hears in that lane.", pad, pad + 38 * ts);
     if (pads == null) { pg.fill(255, 120, 120); pg.text("No audio output: the lab cannot play sounds here.", pad, pad + 62 * ts); }
 
     drawBeatRow(pg, pad, pad + 90 * ts, W - 2 * pad, ts);
 
     padWidth = (W - 2 * pad - 4 * 20 * ts) / 5;
-    padHeight = H * 0.28;
-    float padsTop = H * 0.33;
+    padHeight = H * 0.17;
+    float padsTop = H * 0.24;
     for (int i = 0; i < 5; i++) {
       padX[i] = pad + i * (padWidth + 20 * ts);
       padY[i] = padsTop;
@@ -188,26 +186,18 @@ class InstrumentLabScene implements IScene {
     pg.text(PAD_NAMES[i], x + w / 2, y + h * 0.75);
   }
 
-  // The analyzer lane this pad should light up: level bar + a flash on hits.
+  // The analyzer lane this pad should light up, drawn as that lane's shape
+  // from LaneShapes.pde (the same shapes any scene can reuse).
   void drawLaneMeter(PGraphics pg, int i, float x, float y, float w, float h, float ts) {
     InstrumentLane lane = analyzer.instruments[i];
-    color c = PAD_COLOURS[i];
     float labelSpace = 40 * ts;
-    float meterHeight = h - labelSpace;
-    pg.noStroke();
-    pg.fill(25);
-    pg.rect(x + w * 0.3, y, w * 0.4, meterHeight);
-    pg.fill(c);
-    pg.rect(x + w * 0.3, y + meterHeight * (1 - lane.level), w * 0.4, meterHeight * lane.level);
-    pg.noFill();
-    pg.stroke(255, 255 * laneFlash[i]);
-    pg.strokeWeight(3 * ts);
-    pg.rect(x + w * 0.3 - 6 * ts, y - 6 * ts, w * 0.4 + 12 * ts, meterHeight + 12 * ts);
+    float shapeSize = min(w, h - labelSpace);
+    drawLaneShape(pg, lane, x + w / 2, y + (h - labelSpace) / 2, shapeSize, PAD_COLOURS[i], millis() / 1000.0);
     pg.noStroke();
     pg.fill(130);
     pg.textAlign(CENTER, TOP);
     pg.textSize(12 * ts);
-    pg.text("heard as " + lane.name + "\n" + lane.rangeLabel(), x + w / 2, y + meterHeight + 8 * ts);
+    pg.text("heard as " + lane.name + "  (" + lane.rangeLabel() + ")", x + w / 2, y + h - labelSpace + 8 * ts);
   }
 
   // ── Synthesised sounds (mono, SAMPLE_RATE) ──
