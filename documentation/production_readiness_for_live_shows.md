@@ -164,6 +164,25 @@ Startup hung in two layers:
 Not covered by the container: real PipeWire, and a USB interface stalling or
 being unplugged. Recheck those on the venue laptop.
 
+### Dev-only: `./run.sh` freezes come from the Processing debugger
+
+`./run.sh` starts the sketch through `processing cli`, which attaches to it as
+a debugger (JDWP, `-agentlib:jdwp=...suspend=y`) to report exceptions. When an
+exception fires at a bad moment, the debugger suspends **every** thread and
+sometimes never resumes them. Proven with `gdb` on 2026-12-13
+(`ThreadSelfSuspensionHandshake` in the suspended threads):
+
+- **SIGTERM exit:** JOGL throws while closing its window; the debugger
+  suspends `CleanShutdown` and the shutdown hook, so `[Exit] tidy-up done`
+  never prints and the process never exits. Reproduced 3 of 3 times.
+- **Docker "frozen at launch":** the drawing thread blocked over 5 s, JOGL
+  threw "Waited 5000ms", the VM was suspended, so a `join(5000)` never
+  returned and `jcmd` could not attach. It looked like a JVM-wide wedge.
+
+`./show.sh` runs an exported build with no debugger, so a venue run should
+not hit this. Debug recipe: the snap blocks `jcmd` and swallows `kill -3`, but
+`gdb -p <pid> -batch -ex "thread apply all bt 14"` works.
+
 ---
 
 ## Critical - will ruin the set if missing
