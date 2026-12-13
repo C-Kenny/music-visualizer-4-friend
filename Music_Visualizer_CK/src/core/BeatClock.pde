@@ -33,12 +33,16 @@ class BeatClock {
   final double TEMPO_CHECK_SECONDS = 0.5;
   final double SLOWEST_BPM = 60;
   final double FASTEST_BPM = 200;
-  final double PREFERRED_BPM = 120;
+  double preferredBpm = 120;
   final double PREFERENCE_WIDTH_OCTAVES = 1.0;
   // A new tempo within this fraction of the current one is the same tempo,
   // just refined; anything else must win this many checks in a row.
   final double SAME_TEMPO_FRACTION = 0.06;
-  final int TEMPO_SWITCH_CHECKS = 3;
+  int tempoSwitchChecks = 3;
+  // Switching to exactly double or half the tempo is the most visible jump
+  // (every other flash vanishes, or doubles), so it needs more checks.
+  int octaveSwitchChecks = 3;
+  final double OCTAVE_RATIO_TOLERANCE = 0.08;
   final double TEMPO_REFINE_SHARE = 0.3;
 
   // Phase search: recent beats count more than older ones.
@@ -46,6 +50,12 @@ class BeatClock {
   final double PHASE_RECENCY_BEATS = 4;
   // Share of a measured phase error corrected at each check (1 = jump).
   double phaseCorrection = 0.8;
+  // Largest phase error acted on per check, as a share of the period.
+  double maxCorrectionShare = 0.2;
+  // Share of the same error used to nudge the tempo (a phase-locked loop):
+  // beats that keep landing late mean the period is a bit short.
+  double periodCorrection = 0.0;
+  final double PERIOD_NUDGE_LIMIT = 0.02;   // at most 2% per check
   // Onsets are measured when a block ENDS; the sound started earlier.
   // Extra lead time (seconds) on top of half a block.
   double analysisLeadSeconds = 0.025;
@@ -213,7 +223,7 @@ class BeatClock {
   // busy fill cannot swing the tempo. Each candidate period is scored as a
   // COMB: its repeat strength at 1x, 2x, 3x and 4x the period. The true beat
   // lines up with its own bars; a triplet or swing pattern (2/3 or 3/2 of
-  // the beat) does not. A mild preference for PREFERRED_BPM breaks ties.
+  // the beat) does not. A mild preference for preferredBpm breaks ties.
   final int COMB_TEETH = 4;
   final double REPEAT_AVERAGE_SHARE = 0.25;
   double[] averagedRepeat;
@@ -259,7 +269,7 @@ class BeatClock {
         if (peak > -1e9) comb += peak;
       }
       double bpm = 60 / (lag * blockSeconds);
-      double octavesAway = Math.log(bpm / PREFERRED_BPM) / Math.log(2);
+      double octavesAway = Math.log(bpm / preferredBpm) / Math.log(2);
       double preference = Math.exp(-0.5 * octavesAway * octavesAway / (PREFERENCE_WIDTH_OCTAVES * PREFERENCE_WIDTH_OCTAVES));
       score[lag] = preference * comb;
       if (lag >= shortestLag && lag <= longestLag && (bestLag < 0 || score[lag] > score[bestLag])) bestLag = lag;
@@ -290,7 +300,9 @@ class BeatClock {
       pendingPeriodSeconds = measuredPeriod;
       pendingPeriodWins = 1;
     }
-    if (pendingPeriodWins >= TEMPO_SWITCH_CHECKS) {
+    double ratio = pendingPeriodSeconds / beatPeriodSeconds;
+    boolean octaveJump = Math.abs(ratio - 2) < 2 * OCTAVE_RATIO_TOLERANCE || Math.abs(ratio - 0.5) < 0.5 * OCTAVE_RATIO_TOLERANCE;
+    if (pendingPeriodWins >= (octaveJump ? octaveSwitchChecks : tempoSwitchChecks)) {
       beatPeriodSeconds = pendingPeriodSeconds;
       pendingPeriodWins = 0;
     }
@@ -322,13 +334,23 @@ class BeatClock {
       nextBeatTime = measuredNext;
       return;
     }
-    while (nextBeatTime <= nowSeconds) nextBeatTime += beatPeriodSeconds;
+    // A beat that fell due this very tick is left for update() to fire (this
+    // check runs first; skipping it here dropped a beat now and then). Only
+    // beats left stale by a quiet spell are moved on.
+    double dueAllowance = beatPeriodSeconds * 0.5;
+    while (nextBeatTime <= nowSeconds - dueAllowance) nextBeatTime += beatPeriodSeconds;
     double error = measuredNext - nextBeatTime;
     error -= beatPeriodSeconds * Math.round(error / beatPeriodSeconds);  // nearest beat, +-half a period
+    // An error near half a beat is ambiguous (early or late?); a big jump the
+    // wrong way drops a beat, so each correction is capped.
+    double correctionLimit = beatPeriodSeconds * maxCorrectionShare;
+    error = Math.max(-correctionLimit, Math.min(correctionLimit, error));
     nextBeatTime += error * phaseCorrection;
-    // Never two beats closer than half a period, never one in the past.
+    double nudge = error * periodCorrection;
+    double nudgeLimit = beatPeriodSeconds * PERIOD_NUDGE_LIMIT;
+    beatPeriodSeconds += Math.max(-nudgeLimit, Math.min(nudgeLimit, nudge));
+    // Never two beats closer than half a period.
     if (lastBeatTime > 0 && nextBeatTime - lastBeatTime < beatPeriodSeconds * 0.5) nextBeatTime += beatPeriodSeconds;
-    while (nextBeatTime <= nowSeconds) nextBeatTime += beatPeriodSeconds;
   }
 
   boolean startUpOnsetNow(double nowSeconds) {

@@ -11,6 +11,7 @@
 //   minim  Minim's BeatDetect, the detector before BeatClock
 //   clock  BeatClock.pde (compiled from the sketch source by run.sh);
 //          tunables via -Dbeat.broadWeight= -Dbeat.phaseCorrection= -Dbeat.lead=
+//          -Dbeat.preferredBpm= -Dbeat.periodCorrection=
 import ddf.minim.analysis.BeatDetect;
 
 import javax.sound.sampled.AudioFormat;
@@ -43,6 +44,11 @@ public class MinimBench {
       clock.broadWeight = Double.parseDouble(System.getProperty("beat.broadWeight", String.valueOf(clock.broadWeight)));
       clock.phaseCorrection = Double.parseDouble(System.getProperty("beat.phaseCorrection", String.valueOf(clock.phaseCorrection)));
       clock.analysisLeadSeconds = Double.parseDouble(System.getProperty("beat.lead", String.valueOf(clock.analysisLeadSeconds)));
+      clock.preferredBpm = Double.parseDouble(System.getProperty("beat.preferredBpm", String.valueOf(clock.preferredBpm)));
+      clock.periodCorrection = Double.parseDouble(System.getProperty("beat.periodCorrection", String.valueOf(clock.periodCorrection)));
+      clock.maxCorrectionShare = Double.parseDouble(System.getProperty("beat.maxCorrection", String.valueOf(clock.maxCorrectionShare)));
+      clock.tempoSwitchChecks = Integer.parseInt(System.getProperty("beat.tempoSwitchChecks", String.valueOf(clock.tempoSwitchChecks)));
+      clock.octaveSwitchChecks = Integer.parseInt(System.getProperty("beat.octaveSwitchChecks", String.valueOf(clock.octaveSwitchChecks)));
       boolean useClock = detector.equals("clock");
       float[] block = new float[BUFFER_SIZE];
       String id = wav.getName().replace(".wav", "");
