@@ -97,6 +97,8 @@ generated from the same source (`HelpOverlay.pde`), so they can't drift apart.
 | `<` / `>` | prev / next scene |
 | `Tab` | scene switcher overlay |
 | `w` / `v` | hotkey-only scenes (Math Wave / Explainer) |
+| `/` | beat debug scene: beats and instrument lanes |
+| `~` | instrument lab: test sounds and lane shapes |
 
 **Song + Audio**
 
