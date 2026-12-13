@@ -1396,6 +1396,7 @@ void handleKeyPressed() {
   // Hotkey-only scenes (excluded from rotation order)
   if (key == 'w') { switchSceneDirect(SCENE_MATH_WAVE); return; }
   if (key == 'v') { switchSceneDirect(SCENE_EXPLAINER); return; }
+  if (key == '/') { switchSceneDirect(SCENE_BEAT_DEBUG); return; }
 
   if (key == 'p') {
     config.DRAW_PLASMA = !config.DRAW_PLASMA;
@@ -1593,7 +1594,7 @@ final int[] SCENE_ORDER = {
   SCENE_NZ_REEF,
   SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
-  // SCENE_BEAT_DEBUG - scene picker (Demos) or .devscene BeatDebug, excluded from rotation
+  // SCENE_BEAT_DEBUG - hotkey-only ('/'), excluded from rotation
   // SCENE_THEY_DONT_KNOW,      // disabled, revisit later
   // SCENE_LIVE_CODE,           // disabled - live code console, revisit later
   // SCENE_SILHOUETTE_PAINTING  // disabled, revisit later

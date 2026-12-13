@@ -37,7 +37,7 @@ class HelpOverlay {
     "1..0\tjump to SCENE_ORDER[0..9]",
     "<  >\tprev / next scene",
     "Tab\tscene switcher overlay",
-    "w  v\thotkey-only scenes (Math Wave / Explainer)",
+    "w  v  /\thotkey-only scenes (Math Wave / Explainer / Beat Debug)",
     "",
     "SONG + AUDIO\t",
     "'\taudio source switcher",

@@ -10,8 +10,7 @@
 //              and snare overlap). Line = loudness, dot = a hit.
 // Reading it: kick dots sitting on the beat lines = the beat is right.
 //
-// Not in the show rotation: open it from the scene picker (Demos) or with
-// .devscene = BeatDebug.
+// Not in the show rotation: press / (or .devscene = BeatDebug).
 class BeatDebugScene implements IScene {
   final float TIMELINE_SECONDS = 4;
   final int TICKS_PER_SECOND = 60;     // drawScene runs on the 60 Hz logic tick
