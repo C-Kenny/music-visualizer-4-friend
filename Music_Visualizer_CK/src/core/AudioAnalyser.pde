@@ -11,6 +11,25 @@ class AudioAnalyser {
   float master;    // Overall RMS level / amplitude
   boolean isBeat;  // True on the frame a beat onset fires
 
+  // ── Instruments (InstrumentLanes.pde) ─────────────────────────────────────
+  // Each has .level (0..1), .hit (true on the tick a hit starts) and
+  // .sinceHit (seconds). Approximate: frequency ranges, not true separation.
+  InstrumentLanes lanes = new InstrumentLanes();
+  InstrumentLane kick     = lanes.kick;
+  InstrumentLane bassLine = lanes.bassLine;   // `bass` above is the older 0..1 band average
+  InstrumentLane vocals   = lanes.vocals;
+  InstrumentLane snare    = lanes.snare;
+  InstrumentLane hats     = lanes.hats;
+  InstrumentLane[] instruments = lanes.all;
+
+  // ── Beat position (BeatClock) ─────────────────────────────────────────────
+  // beatPhase: 0 on the beat, rising to 1 just before the next. Lets a scene
+  // swell INTO the beat, or ease out after it, instead of flash-and-decay.
+  // Stays 0 until a tempo is found (hasTempo) or with MV_BEAT=classic.
+  float beatPhase = 0;
+  float bpm = 0;
+  boolean hasTempo = false;
+
   // Full spectrum of normalized averages for complex scenes
   float[] spectrum;
 
@@ -32,6 +51,13 @@ class AudioAnalyser {
     spectrum = new float[48];
   }
 
+  float rmsOf(float[] samples) {
+    if (samples == null || samples.length == 0) return 0;
+    float sum = 0;
+    for (float v : samples) sum += v * v;
+    return sqrt(sum / samples.length);
+  }
+
   void update(Audio audio) {
     if (audio == null || audio.fft == null) return;
 
@@ -46,6 +72,17 @@ class AudioAnalyser {
     } else {
       isBeat = audio.beat.isOnset();
     }
+    if (audio.beat instanceof BeatClockDetect) {
+      BeatClockDetect clock = (BeatClockDetect) audio.beat;
+      hasTempo = clock.hasTempo();
+      bpm = (float) clock.beatsPerMinute();
+      beatPhase = (float) clock.beatPhase();
+    } else {
+      hasTempo = false;
+      bpm = 0;
+      beatPhase = 0;
+    }
+    lanes.update(audio);
 
     // Accumulate normalised averages from the Audio class.
     // Audio.normalisedAvg() already handles peak tracking for us.
@@ -78,10 +115,16 @@ class AudioAnalyser {
     // Master amplitude
     AudioBuffer L = audio.left();
     AudioBuffer R = audio.right();
-    float lv = L != null ? L.level() : 0;
-    float rv = R != null ? R.level() : 0;
-    master = (lv + rv) / 2.0;
-    if (audio.isDeviceInput()) master *= audio.deviceInputGain;
+    if (playerCapture != null && playerCapture.isFollowing() && audio.isDeviceInput()) {
+      // Following one music player: measure its own audio (already gain
+      // scaled), not the full mix with Discord and games in it.
+      master = rmsOf(audio.analysisSamples());
+    } else {
+      float lv = L != null ? L.level() : 0;
+      float rv = R != null ? R.level() : 0;
+      master = (lv + rv) / 2.0;
+      if (audio.isDeviceInput()) master *= audio.deviceInputGain;
+    }
 
     // ── Rotation direction flip ───────────────────────────────────────────
     // Same pattern as HourglassScene: pre-scanned major drop + bass sanity +

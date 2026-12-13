@@ -4,10 +4,9 @@
 //   BEAT lane  white bars = beat clock beats, grey = Minim's old detector
 //              (fed the same audio, for comparison). Faint beat lines run
 //              down through every lane.
-//   Instrument lanes  each listens to the frequency range where that
-//              instrument mostly lives (a live mix cannot be truly split
-//              into instruments; kick, bass and hats separate well, vocals
-//              and snare overlap). Line = loudness, dot = a hit.
+//   Instrument lanes  exactly what scenes read from analyzer.kick, .bassLine,
+//              .vocals, .snare, .hats (InstrumentLanes.pde): line = .level,
+//              dot = .hit. Bottom bar: analyzer.beatPhase.
 // Reading it: kick dots sitting on the beat lines = the beat is right.
 //
 // Not in the show rotation: press / (or .devscene = BeatDebug).
@@ -16,14 +15,6 @@ class BeatDebugScene implements IScene {
   final int TICKS_PER_SECOND = 60;     // drawScene runs on the 60 Hz logic tick
   final int HISTORY = (int) (TIMELINE_SECONDS * TICKS_PER_SECOND);
 
-  // Hit detection per lane: a rise this many deviations above the lane's
-  // usual rise, at least MINIMUM_HIT_RISE, and not too soon after the last.
-  final float HIT_DEVIATIONS = 2.5;
-  final float MINIMUM_HIT_RISE = 0.04;
-  final int TICKS_BETWEEN_HITS = 6;
-  final float RISE_AVERAGING = 0.05;
-  final float PEAK_RELEASE = 0.998;    // display scale relaxes slowly
-  final float LOG_COMPRESSION = 10;
   final float LAMP_FADE = 0.15;
 
   final color BACKGROUND = color(0);
@@ -32,11 +23,8 @@ class BeatDebugScene implements IScene {
   final color BEAT_LINE = color(255, 40);
   final color LANE_EDGE = color(35);
 
-  String[] laneNames   = { "Kick",      "Bass",       "Vocals / melody", "Snare / claps", "Hats / cymbals" };
-  float[]  laneLowHz   = { 40,          120,          300,               2500,            6000 };
-  float[]  laneHighHz  = { 120,         300,          2500,              6000,            16000 };
   color[]  laneColours = { color(255, 90, 90), color(255, 170, 60), color(120, 220, 120), color(90, 190, 255), color(200, 140, 255) };
-  final int LANES = 5;
+  final int LANES = 5;   // analyzer.instruments.length
 
   // History rings, one slot per tick; index `head` is the newest.
   float[][] loudness = new float[LANES][HISTORY];
@@ -45,18 +33,9 @@ class BeatDebugScene implements IScene {
   boolean[] classicBeats = new boolean[HISTORY];
   int head = 0;
 
-  // Per-lane analysis state.
-  float[] previousLevel = new float[LANES];
-  float[] riseMean = new float[LANES];
-  float[] riseSpread = new float[LANES];
-  float[] peak = new float[LANES];
-  int[] ticksSinceHit = new int[LANES];
   float[] lamp = new float[LANES];
   float beatLamp = 0;
 
-  ddf.minim.analysis.FFT spectrum;
-  int spectrumSize = 0;
-  float previousFingerprint = Float.NaN;
   BeatDetect classicDetector = new BeatDetect();
 
   void onEnter() {
@@ -64,7 +43,6 @@ class BeatDebugScene implements IScene {
     for (int lane = 0; lane < LANES; lane++) {
       java.util.Arrays.fill(loudness[lane], 0);
       java.util.Arrays.fill(hits[lane], false);
-      peak[lane] = 0;
     }
     java.util.Arrays.fill(clockBeats, false);
     java.util.Arrays.fill(classicBeats, false);
@@ -137,51 +115,13 @@ class BeatDebugScene implements IScene {
     if (clockBeats[head]) beatLamp = 1;
     beatLamp = lerp(beatLamp, 0, LAMP_FADE);
 
-    float[] samples = audio.analysisSamples();
-    boolean newBlock = false;
-    if (samples != null && samples.length >= 64) {
-      if (samples.length != spectrumSize) {
-        spectrumSize = samples.length;
-        spectrum = new ddf.minim.analysis.FFT(spectrumSize, audio.analysisSampleRate());
-        spectrum.window(ddf.minim.analysis.FFT.HANN);
-      }
-      float fingerprint = samples[0] + samples[spectrumSize / 3] * 3 + samples[spectrumSize / 2] * 5 + samples[spectrumSize - 1] * 7;
-      newBlock = fingerprint != previousFingerprint;
-      previousFingerprint = fingerprint;
-      if (newBlock) spectrum.forward(samples);
-    }
-
     for (int lane = 0; lane < LANES; lane++) {
-      ticksSinceHit[lane]++;
-      hits[lane][head] = false;
-      if (!newBlock) {
-        // The same audio block as last tick: carry the loudness on.
-        loudness[lane][head] = loudness[lane][(head - 1 + HISTORY) % HISTORY];
-        continue;
-      }
-      float level = laneLevel(lane);
-      float rise = max(0, level - previousLevel[lane]);
-      previousLevel[lane] = level;
-      boolean hit = rise > MINIMUM_HIT_RISE
-        && rise > riseMean[lane] + HIT_DEVIATIONS * riseSpread[lane]
-        && ticksSinceHit[lane] >= TICKS_BETWEEN_HITS;
-      riseMean[lane] += (rise - riseMean[lane]) * RISE_AVERAGING;
-      riseSpread[lane] += (abs(rise - riseMean[lane]) - riseSpread[lane]) * RISE_AVERAGING;
-      if (hit) { hits[lane][head] = true; ticksSinceHit[lane] = 0; lamp[lane] = 1; }
-      peak[lane] = max(peak[lane] * PEAK_RELEASE, level);
-      loudness[lane][head] = peak[lane] > 0 ? level / peak[lane] : 0;
+      InstrumentLane instrument = analyzer.instruments[lane];
+      loudness[lane][head] = instrument.level;
+      hits[lane][head] = instrument.hit;
+      if (instrument.hit) lamp[lane] = 1;
+      lamp[lane] = lerp(lamp[lane], 0, LAMP_FADE);
     }
-    for (int lane = 0; lane < LANES; lane++) lamp[lane] = lerp(lamp[lane], 0, LAMP_FADE);
-  }
-
-  // Average loudness of the lane's frequency range, log-compressed.
-  float laneLevel(int lane) {
-    float binHz = audio.analysisSampleRate() / spectrumSize;
-    int first = max(1, round(laneLowHz[lane] / binHz));
-    int last = min(spectrumSize / 2, max(first, round(laneHighHz[lane] / binHz)));
-    float sum = 0;
-    for (int bin = first; bin <= last; bin++) sum += spectrum.getBand(bin);
-    return log(1 + LOG_COMPRESSION * sum / (last - first + 1));
   }
 
   // ── Drawing ──
@@ -244,18 +184,19 @@ class BeatDebugScene implements IScene {
       if (clockBeats[slot]) { pg.stroke(255); pg.line(x, top + h * 0.12, x, top + h * 0.6); }
       if (classicBeats[slot]) { pg.stroke(DIM); pg.line(x, top + h * 0.66, x, top + h * 0.88); }
     }
-  }
-
-  String rangeLabel(int lane) {
-    float low = laneLowHz[lane], high = laneHighHz[lane];
-    if (high < 1000) return int(low) + "-" + int(high) + " Hz";
-    if (low < 1000) return int(low) + " Hz - " + nf(high / 1000, 0, 1) + " kHz";
-    return nf(low / 1000, 0, 1) + "-" + nf(high / 1000, 0, 0) + " kHz";
+    // analyzer.beatPhase: fills toward the next beat, empties on it.
+    float barWidth = 120 * ts, barHeight = 6 * ts, barX = pad, barY = top + h * 0.82;
+    pg.noStroke();
+    pg.fill(LANE_EDGE);
+    pg.rect(barX, barY, barWidth, barHeight);
+    pg.fill(255);
+    pg.rect(barX, barY, barWidth * analyzer.beatPhase, barHeight);
   }
 
   void drawLane(PGraphics pg, int lane, float pad, float graphLeft, float graphRight, float top, float h, float ts) {
     color c = laneColours[lane];
-    drawLaneFrame(pg, pad, graphRight, top, h, laneNames[lane], rangeLabel(lane), c, lamp[lane], ts);
+    InstrumentLane instrument = analyzer.instruments[lane];
+    drawLaneFrame(pg, pad, graphRight, top, h, instrument.name, instrument.rangeLabel(), c, lamp[lane], ts);
 
     float base = top + h * 0.9, tallest = h * 0.75;
     pg.noFill();
@@ -282,11 +223,11 @@ class BeatDebugScene implements IScene {
     return new String[] {
       "=== BEAT DEBUG ===",
       "",
-      "Each lane = one frequency range:",
-      "  kick 40-120 Hz, bass 120-300 Hz,",
-      "  vocals/melody 0.3-2.5 kHz,",
-      "  snare/claps 2.5-6 kHz, hats 6-16 kHz",
-      "Hit = loudness rise well above usual",
+      "Lanes = analyzer.kick / .bassLine /",
+      "  .vocals / .snare / .hats",
+      "  .level 0..1, .hit, .sinceHit",
+      "  (frequency ranges, InstrumentLanes.pde)",
+      "Bar under BEAT = analyzer.beatPhase",
       "BEAT lane: BeatClock (white) vs",
       "  Minim BeatDetect (grey)",
       "MV_BEAT=classic = old detector everywhere",

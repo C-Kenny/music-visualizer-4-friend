@@ -77,10 +77,16 @@ Scene cycling order defined in `SCENE_ORDER[]`. LB/RB bumpers step through it; n
 ### Audio
 
 ```java
+analyzer.bass / .mid / .high / .master   // 0..1 band averages + overall level
+analyzer.isBeat              // true on the tick a beat fires (BeatClock: steady, nod-along)
+analyzer.beatPhase           // 0 on the beat -> 1 just before the next (smooth pulses); .bpm, .hasTempo
+analyzer.kick / .bassLine / .vocals / .snare / .hats   // .level 0..1, .hit (tick), .sinceHit (s)
 audio.fft.getAvg(i)          // FFT band i (log-averaged)
-audio.beat.isOnset()         // true on beat
+audio.beat.isOnset()         // same beats as analyzer.isBeat
 audio.player.left.get(i)     // raw left channel sample (oscilloscope use)
 ```
+
+Prefer `analyzer.*` over raw FFT. Instruments are frequency-range approximations (InstrumentLanes.pde). Press `/` for the beat debug scene: it draws exactly these values. Beat detection is measured with `scripts/beatbench/run.sh` (songs stay in gitignored `.beatbench/`).
 
 Frequency band convention across scenes:
 - **Bass:** bands `0` to `fftSize/6`
