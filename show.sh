@@ -3,6 +3,7 @@
 #
 #   ./show.sh              build, then run with the startup audio dialog
 #   ./show.sh device       build, then run on live audio input (no dialog)
+#   ./show.sh live         live input listening to what this computer plays (Spotify etc.)
 #   ./show.sh --no-build   reuse the last build (fast relaunch at the venue)
 #
 # Differences from ./run.sh, all of which matter on stage:
@@ -42,11 +43,13 @@ SLOW_RESTART_DELAY_SECONDS=5
 
 DO_BUILD=1
 AUDIO_MODE=""
+LISTEN_TO=""
 SKETCH_ARGS=()
 for arg in "$@"; do
   case "$arg" in
     --no-build) DO_BUILD=0 ;;
     device)     AUDIO_MODE="DEVICE" ;;
+    live)       AUDIO_MODE="DEVICE"; LISTEN_TO="speakers" ;;
     -h|--help)  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)          SKETCH_ARGS+=("$arg") ;;
   esac
@@ -143,6 +146,13 @@ fi
 export MV_USER_DATA_DIR="$ORIGIN_DIR"
 export MV_SUPERVISED=1
 [[ -n "$AUDIO_MODE" ]] && export MV_AUDIO_MODE="$AUDIO_MODE"
+# `live`: listen to what this computer plays (the default output's monitor).
+# PULSE_SOURCE is per process: the system's default input is not changed.
+if [[ "$LISTEN_TO" == "speakers" ]]; then
+  export MV_LISTEN_TO=speakers
+  speaker_monitor="$(timeout 2 pactl get-default-sink 2>/dev/null)"
+  [[ -n "$speaker_monitor" ]] && export PULSE_SOURCE="${speaker_monitor}.monitor"
+fi
 # Out of memory: exit at once (so we relaunch) instead of limping along.
 # JVM crash reports go to the log folder instead of littering the repo.
 # FORK: the Processing 4.5.8 snap ships jspawnhelper without its execute bit,

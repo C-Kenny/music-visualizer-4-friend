@@ -102,6 +102,10 @@ void loadSongToVisualize() {
       return;
     }
     
+    // Listen to the chosen source (e.g. the speaker monitor) by moving only
+    // our own stream; the system default input is left alone.
+    routeLiveCaptureToChosenSource();
+
     // Note: DropPredictor cannot scan live audio (it's real-time, not seekable)
     logToStdout("[Audio] Running in DEVICE mode - DropPredictor disabled (look-ahead not possible)");
     
@@ -183,6 +187,7 @@ void retryMissingCaptureDevice() {
     if (audio.audioInput != null) {
       config.SONG_NAME = "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName();
       println("[Audio] capture device is back: " + config.SONG_NAME);
+      routeLiveCaptureToChosenSource();
     }
   } catch (Throwable t) {
     logSubsystemCrash("capture-retry", t);
@@ -781,6 +786,7 @@ void setup() {
   surface.setTitle(config.TITLE_BAR);
   setupController();
   sessionState.restoreAudioDevice();
+  applyLaunchListenChoice();  // `./run.sh live`: listen to what this computer plays
   loadSongToVisualize();
   // Supervised restart in FILE mode: pick the track up where it was cut off.
   if (sessionState.resumed && audio != null && !audio.isDeviceInput() && audio.player != null
@@ -2364,6 +2370,10 @@ float drawAudioSourceBadge(float startY) {
   String src;
   if (audio.isDeviceInput()) {
     src = config.audioDeviceSelector != null ? config.audioDeviceSelector.getSelectedDeviceName() : "default";
+    // Routed to a Pulse source (PulseRouting.pde): say what it actually hears.
+    if (chosenCaptureSource != null) {
+      src = chosenCaptureSource.endsWith(".monitor") ? "what this computer plays (" + chosenCaptureSource + ")" : chosenCaptureSource;
+    }
   } else {
     src = config.SONG_NAME != null ? config.SONG_NAME : "-";
   }
