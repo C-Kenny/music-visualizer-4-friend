@@ -98,6 +98,33 @@ class BeatDebugScene implements IScene {
     pg.stroke(TEXT);
     pg.strokeWeight(1.5 * ts);
     pg.line(graphRight, lanesTop, graphRight, lanesBottom);
+    if (audio.idlePulseActive) drawIdlePulseBanner(pg, W, H, ts);
+  }
+
+  // With no music the visualizer feeds itself a steady fake beat (the idle
+  // pulse) so the visuals keep moving. Say so plainly, or the lanes look like
+  // a perfect drummer is playing.
+  void drawIdlePulseBanner(PGraphics pg, float W, float H, float ts) {
+    float bannerWidth = 760 * ts, bannerHeight = 96 * ts;
+    float x = (W - bannerWidth) / 2, y = (H - bannerHeight) / 2;
+    pg.noStroke();
+    pg.fill(0, 220);
+    pg.rect(x, y, bannerWidth, bannerHeight, 10 * ts);
+    pg.stroke(255, 200, 60);
+    pg.strokeWeight(2 * ts);
+    pg.noFill();
+    pg.rect(x, y, bannerWidth, bannerHeight, 10 * ts);
+    pg.noStroke();
+    pg.textAlign(CENTER, CENTER);
+    pg.fill(255, 200, 60);
+    pg.textSize(24 * ts);
+    pg.text("NO MUSIC - showing the idle pulse", W / 2, y + bannerHeight * 0.33);
+    pg.fill(TEXT);
+    pg.textSize(14 * ts);
+    String hearing = (playerCapture != null && playerCapture.isFollowing())
+      ? "Listening only to " + playerCapture.followedPlayerName() + ", which is silent. "
+      : "The live input is silent. ";
+    pg.text(hearing + "These beats are a steady fake pulse that keeps the visuals moving.", W / 2, y + bannerHeight * 0.7);
   }
 
   // ── Analysis (one step per logic tick) ──
