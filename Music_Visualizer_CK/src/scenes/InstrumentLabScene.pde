@@ -6,8 +6,14 @@
 //   pad (click / its number key)     solo: play it; the loop plays only it
 //   "+ add to loop" bar on a pad (or Shift+number, right-click)   mix
 //   buttons row: previous/next sound, loop on/off, slower/faster, all in loop
+//   pitch row: note/octave down/up, melody (scale the loop walks), reset
 // Controller: D-pad left/right picks a pad, A plays it, D-pad up/down
-// changes its sound, Y adds it to the loop, X = all, Start = loop.
+// changes its sound, Y adds it to the loop, X = all, Start = loop,
+// LT/RT = note down/up, B = next melody.
+//
+// Pitch works by playback speed (Sampler.rate): 2x = one octave up, and
+// 2^(n/12) = n semitones. Each pad has several single-voice samplers used in
+// turn, so a ringing note keeps its pitch when the next one changes it.
 //
 // Ten instruments, each with a few sounds, all SYNTHESISED here (a few lines
 // of maths each): no sample files, no licences, same on every machine. Each
@@ -61,12 +67,43 @@ class InstrumentLabScene implements IScene {
     { "saw lead", "detuned chord" },
   };
 
-  // Buttons in the controls row.
+  // Base note of each sound in Hz (0 = noise, no clear note), for the
+  // note name shown on the pad.
+  final float[][] SOUND_BASE_HZ = {
+    { 45, 60, 55 }, { 185, 0, 450 }, { 0, 0, 0, 0 }, { 55, 41, 82 }, { 220, 220, 220, 110 },
+    { 196, 82.4, 82.4, 196 }, { 261.6, 130.8, 261.6 }, { 440, 196, 440 }, { 880, 440 }, { 220, 220 },
+  };
+  final String[] NOTE_NAMES = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+  final int SEMITONES_PER_OCTAVE = 12;
+  final int LOWEST_PITCH_STEP = -36, HIGHEST_PITCH_STEP = 48;
+
+  // Melodies the loop walks through (semitones from the pad's own pitch).
+  // Drums keep their pitch; every other instrument follows the melody.
+  final String[] MELODY_NAMES = { "one note", "major scale", "minor pentatonic", "octave jumps", "low-to-high sweep" };
+  final int[][] MELODIES = {
+    { 0 },
+    { 0, 2, 4, 5, 7, 9, 11, 12 },
+    { 0, 3, 5, 7, 10, 12 },
+    { -12, 0, 12, 24 },
+    { -24, -21, -18, -15, -12, -9, -6, -3, 0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36 },
+  };
+  final String MELODY_PATTERN = "x.x.x.x.";   // a note on every beat while a melody plays
+
+  // Buttons: the controls row, then the pitch row.
   final int PREVIOUS_SOUND = 0, NEXT_SOUND = 1, LOOP_TOGGLE = 2, SLOWER = 3, FASTER = 4, ALL_IN_LOOP = 5;
-  final int CONTROL_BUTTONS = 6;
+  final int NOTE_DOWN = 6, NOTE_UP = 7, OCTAVE_DOWN = 8, OCTAVE_UP = 9, NEXT_MELODY = 10, RESET_PITCH = 11;
+  final int BUTTONS_PER_ROW = 6;
+  final int CONTROL_BUTTONS = 12;
+  final float TRIGGER_PRESSED = 0.5;
 
   AudioOutput output;
-  ddf.minim.ugens.Sampler[] pads = new ddf.minim.ugens.Sampler[INSTRUMENTS];
+  ddf.minim.ugens.Sampler[][] voices = new ddf.minim.ugens.Sampler[INSTRUMENTS][];
+  int[] nextVoice = new int[INSTRUMENTS];
+  int[] pitchStep = new int[INSTRUMENTS];       // semitones up/down from the sound's own pitch
+  int[] melodyPosition = new int[INSTRUMENTS];
+  float[] lastPlayedStep = new float[INSTRUMENTS];
+  int melody = 0;
+  boolean leftTriggerWasDown = false, rightTriggerWasDown = false;
   int[] sound = new int[INSTRUMENTS];          // chosen sound per instrument
   boolean[] inLoop = new boolean[INSTRUMENTS];
   int selected = KICK;
@@ -102,20 +139,24 @@ class InstrumentLabScene implements IScene {
   void onExit() {
     if (audio != null) audio.analysisOverride = null;
     if (output != null) { output.close(); output = null; }
-    for (int i = 0; i < INSTRUMENTS; i++) pads[i] = null;
+    for (int i = 0; i < INSTRUMENTS; i++) voices[i] = null;
     if (songWasPlaying && audio != null && audio.player != null) audio.player.play();
     songWasPlaying = false;
   }
 
-  // (Re)build one pad's sampler with its chosen sound.
+  // (Re)build one pad's samplers with its chosen sound: VOICES_PER_PAD
+  // single-voice samplers, so each ringing note keeps its own pitch.
   void loadPad(int instrument) {
     if (output == null) return;
-    if (pads[instrument] != null) pads[instrument].unpatch(output);
+    if (voices[instrument] != null) for (ddf.minim.ugens.Sampler v : voices[instrument]) v.unpatch(output);
     float[] samples = makeSound(instrument, sound[instrument]);
     MultiChannelBuffer buffer = new MultiChannelBuffer(samples.length, 1);
     buffer.setChannel(0, samples);
-    pads[instrument] = new ddf.minim.ugens.Sampler(buffer, SAMPLE_RATE, VOICES_PER_PAD);
-    pads[instrument].patch(output);
+    voices[instrument] = new ddf.minim.ugens.Sampler[VOICES_PER_PAD];
+    for (int v = 0; v < VOICES_PER_PAD; v++) {
+      voices[instrument][v] = new ddf.minim.ugens.Sampler(buffer, SAMPLE_RATE, 1);
+      voices[instrument][v].patch(output);
+    }
   }
 
   // ── Input ──
@@ -129,11 +170,18 @@ class InstrumentLabScene implements IScene {
     if (c.yJustPressed) toggleInMix(selected);
     if (c.xJustPressed) allInLoop();
     if (c.startJustPressed) toggleLoop();
+    if (c.bJustPressed) pressControl(NEXT_MELODY);
+    boolean leftDown = c.lt > TRIGGER_PRESSED, rightDown = c.rt > TRIGGER_PRESSED;
+    if (leftDown && !leftTriggerWasDown) pressControl(NOTE_DOWN);
+    if (rightDown && !rightTriggerWasDown) pressControl(NOTE_UP);
+    leftTriggerWasDown = leftDown;
+    rightTriggerWasDown = rightDown;
   }
 
   boolean claimsKey(char k) {
     for (int i = 0; i < INSTRUMENTS; i++) if (k == PAD_KEYS[i] || k == MIX_KEYS[i]) return true;
-    return k == ' ' || k == '[' || k == ']' || k == ',' || k == '.' || k == 'a' || k == 'A';
+    return k == ' ' || k == '[' || k == ']' || k == ',' || k == '.' || k == 'a' || k == 'A'
+        || k == 'z' || k == 'x' || k == 'Z' || k == 'X' || k == 'm' || k == 'M' || k == 'r' || k == 'R';
   }
 
   void handleKey(char k) {
@@ -147,6 +195,12 @@ class InstrumentLabScene implements IScene {
     if (k == '[') pressControl(SLOWER);
     if (k == ']') pressControl(FASTER);
     if (k == 'a' || k == 'A') pressControl(ALL_IN_LOOP);
+    if (k == 'z') pressControl(NOTE_DOWN);
+    if (k == 'x') pressControl(NOTE_UP);
+    if (k == 'Z') pressControl(OCTAVE_DOWN);
+    if (k == 'X') pressControl(OCTAVE_UP);
+    if (k == 'm' || k == 'M') pressControl(NEXT_MELODY);
+    if (k == 'r' || k == 'R') pressControl(RESET_PITCH);
   }
 
   void handleMousePressed(int button, float x, float y) {
@@ -173,6 +227,21 @@ class InstrumentLabScene implements IScene {
     if (button == SLOWER) loopBpm = max(LOOP_SLOWEST_BPM, loopBpm - LOOP_BPM_STEP);
     if (button == FASTER) loopBpm = min(LOOP_FASTEST_BPM, loopBpm + LOOP_BPM_STEP);
     if (button == ALL_IN_LOOP) allInLoop();
+    if (button == NOTE_DOWN) shiftPitch(-1);
+    if (button == NOTE_UP) shiftPitch(1);
+    if (button == OCTAVE_DOWN) shiftPitch(-SEMITONES_PER_OCTAVE);
+    if (button == OCTAVE_UP) shiftPitch(SEMITONES_PER_OCTAVE);
+    if (button == NEXT_MELODY) { melody = (melody + 1) % MELODIES.length; for (int i = 0; i < INSTRUMENTS; i++) melodyPosition[i] = 0; }
+    if (button == RESET_PITCH) { pitchStep[selected] = 0; play(selected); }
+  }
+
+  void shiftPitch(int semitones) {
+    pitchStep[selected] = constrain(pitchStep[selected] + semitones, LOWEST_PITCH_STEP, HIGHEST_PITCH_STEP);
+    play(selected);
+  }
+
+  boolean followsMelody(int instrument) {
+    return melody > 0 && instrument != KICK && instrument != SNARE && instrument != HAT;
   }
 
   void solo(int instrument, boolean playNow) {
@@ -203,10 +272,29 @@ class InstrumentLabScene implements IScene {
     nextStepMillis = millis();
   }
 
-  void play(int instrument) {
-    if (pads[instrument] == null) return;
-    pads[instrument].trigger();
+  void play(int instrument) { play(instrument, 0); }
+
+  // Play one note `melodyStep` semitones away from the pad's own pitch.
+  void play(int instrument, int melodyStep) {
+    if (voices[instrument] == null) return;
+    float step = constrain(pitchStep[instrument] + melodyStep, LOWEST_PITCH_STEP, HIGHEST_PITCH_STEP);
+    ddf.minim.ugens.Sampler voice = voices[instrument][nextVoice[instrument]];
+    nextVoice[instrument] = (nextVoice[instrument] + 1) % VOICES_PER_PAD;
+    voice.rate.setLastValue(pow(2, step / SEMITONES_PER_OCTAVE));
+    voice.trigger();
+    lastPlayedStep[instrument] = step;
     padGlow[instrument] = 1;
+  }
+
+  // "A3  220 Hz" for a sound with a clear note; "+3 semitones" for noise.
+  String noteLabel(int instrument) {
+    float step = lastPlayedStep[instrument];
+    float baseHz = SOUND_BASE_HZ[instrument][sound[instrument]];
+    if (baseHz <= 0) return step == 0 ? "own pitch" : (step > 0 ? "+" : "") + int(step) + " semitones";
+    float hz = baseHz * pow(2, step / SEMITONES_PER_OCTAVE);
+    int midiNote = round(69 + SEMITONES_PER_OCTAVE * log(hz / 440) / log(2));   // 69 = A4 = 440 Hz
+    String name = NOTE_NAMES[((midiNote % 12) + 12) % 12] + (midiNote / 12 - 1);
+    return name + "  " + (hz >= 1000 ? nf(hz / 1000, 0, 2) + " kHz" : nf(hz, 0, 0) + " Hz");
   }
 
   void runLoop() {
@@ -215,8 +303,16 @@ class InstrumentLabScene implements IScene {
     int now = millis();
     while (now >= nextStepMillis) {
       for (int i = 0; i < INSTRUMENTS; i++) {
-        String pattern = LOOP_PATTERN[i];
-        if (inLoop[i] && pattern.charAt(loopStep % pattern.length()) == 'x') play(i);
+        if (!inLoop[i]) continue;
+        String pattern = followsMelody(i) ? MELODY_PATTERN : LOOP_PATTERN[i];
+        if (pattern.charAt(loopStep % pattern.length()) != 'x') continue;
+        if (followsMelody(i)) {
+          int[] notes = MELODIES[melody];
+          play(i, notes[melodyPosition[i] % notes.length]);
+          melodyPosition[i]++;
+        } else {
+          play(i);
+        }
       }
       loopStep++;
       nextStepMillis += stepMillis;
@@ -252,11 +348,12 @@ class InstrumentLabScene implements IScene {
     float y = margin + 80 * ts;
     drawBeatRow(pg, margin, y, ts);
     y += 50 * ts;
-    drawControls(pg, margin, y, topRowsWidth, 56 * ts, ts);
-    y = max(y + 56 * ts + 2 * gap, H * 0.27);
+    float buttonHeight = 50 * ts;
+    drawControls(pg, margin, y, topRowsWidth, buttonHeight, gap * 0.6, ts);
+    y = max(y + 2 * buttonHeight + gap * 0.6 + 2 * gap, H * 0.27);
 
     float padWidth = (W - 2 * margin - (PADS_PER_ROW - 1) * gap) / PADS_PER_ROW;
-    float padHeight = H * 0.15;
+    float padHeight = H * 0.14;
     for (int i = 0; i < INSTRUMENTS; i++) {
       int column = i % PADS_PER_ROW, row = i / PADS_PER_ROW;
       drawPad(pg, i, margin + column * (padWidth + gap), y + row * (padHeight + gap), padWidth, padHeight, ts);
@@ -286,30 +383,35 @@ class InstrumentLabScene implements IScene {
     pg.text("BEAT    " + heard + "      " + loop, x + lamp + 14 * ts, y + lamp / 2);
   }
 
-  void drawControls(PGraphics pg, float x, float y, float totalWidth, float h, float ts) {
+  void drawControls(PGraphics pg, float x, float y, float totalWidth, float h, float rowGap, float ts) {
     String[] labels = {
       "< previous sound", "next sound >", looping ? "Stop loop" : "Start loop",
       "Slower  (-" + nf(LOOP_BPM_STEP, 0, 0) + " BPM)", "Faster  (+" + nf(LOOP_BPM_STEP, 0, 0) + " BPM)", "All in loop",
+      PAD_NAMES[selected] + ": note down", PAD_NAMES[selected] + ": note up", "Octave down", "Octave up", "Melody: " + MELODY_NAMES[melody], "Reset pitch",
     };
-    String[] keys = { "key ,   pad D-pad down", "key .   pad D-pad up", "key SPACE   pad Start", "key [", "key ]", "key A   pad X" };
+    String[] keys = {
+      "key ,   pad D-pad down", "key .   pad D-pad up", "key SPACE   pad Start", "key [", "key ]", "key A   pad X",
+      "key z   pad LT", "key x   pad RT", "key Shift+Z", "key Shift+X", "key m   pad B", "key r",
+    };
     float gap = 10 * ts;
-    float w = (totalWidth - (CONTROL_BUTTONS - 1) * gap) / CONTROL_BUTTONS;
+    float w = (totalWidth - (BUTTONS_PER_ROW - 1) * gap) / BUTTONS_PER_ROW;
     for (int b = 0; b < CONTROL_BUTTONS; b++) {
-      float bx = x + b * (w + gap);
-      controlRect[b] = new float[] { bx, y, w, h };
-      boolean lit = b == LOOP_TOGGLE && looping;
+      float bx = x + (b % BUTTONS_PER_ROW) * (w + gap);
+      float by = y + (b / BUTTONS_PER_ROW) * (h + rowGap);
+      controlRect[b] = new float[] { bx, by, w, h };
+      boolean lit = (b == LOOP_TOGGLE && looping) || (b == NEXT_MELODY && melody > 0);
       pg.stroke(lit ? color(120, 220, 120) : color(110));
       pg.strokeWeight(1.5 * ts);
       pg.fill(lit ? color(30, 70, 30) : color(28));
-      pg.rect(bx, y, w, h, 8 * ts);
+      pg.rect(bx, by, w, h, 8 * ts);
       pg.noStroke();
       pg.textAlign(CENTER, CENTER);
       pg.fill(235);
       pg.textSize(15 * ts);
-      pg.text(labels[b], bx + w / 2, y + h * 0.36);
+      pg.text(labels[b], bx + w / 2, by + h * 0.36);
       pg.fill(130);
       pg.textSize(11 * ts);
-      pg.text(keys[b], bx + w / 2, y + h * 0.74);
+      pg.text(keys[b], bx + w / 2, by + h * 0.74);
     }
   }
 
@@ -350,10 +452,10 @@ class InstrumentLabScene implements IScene {
     pg.text(PAD_NAMES[i], x + w / 2, y + bodyHeight * 0.45);
     pg.textSize(13 * ts);
     pg.fill(210);
-    pg.text("< " + SOUND_NAMES[i][sound[i]] + " >", x + w / 2, y + bodyHeight * 0.68);
+    pg.text("< " + SOUND_NAMES[i][sound[i]] + " >    " + noteLabel(i), x + w / 2, y + bodyHeight * 0.68);
     pg.fill(c);
     pg.textSize(11 * ts);
-    pg.text("should light: " + analyzer.instruments[EXPECTED_LANE[i]].name, x + w / 2, y + bodyHeight * 0.88);
+    pg.text("should light: " + analyzer.instruments[EXPECTED_LANE[i]].name + (followsMelody(i) ? "   (follows melody)" : ""), x + w / 2, y + bodyHeight * 0.88);
 
     // "+ add to loop" bar along the bottom of the pad.
     float barY = y + h - loopBarHeight;
@@ -683,6 +785,8 @@ class InstrumentLabScene implements IScene {
       new ControllerLayout("Y", "Add to loop"),
       new ControllerLayout("X", "All in loop"),
       new ControllerLayout("Start", "Loop on/off"),
+      new ControllerLayout("LT / RT", "Note down / up"),
+      new ControllerLayout("B", "Next melody"),
     };
   }
 }
