@@ -1,6 +1,6 @@
 # Scene List
 
-Every scene has a fixed **state number** (its index in the `scenes[]` array, set once in `setup()` and never changed). Which scenes are actually reachable day-to-day is a separate list: `SCENE_ORDER[]` in `Music_Visualizer_CK.pde` picks 35 of the 64 total scenes as "the rotation."
+Every scene has a fixed **state number** (its index in the `scenes[]` array, set once in `setup()` and never changed). Which scenes are actually reachable day-to-day is a separate list: `SCENE_ORDER[]` in `Music_Visualizer_CK.pde` picks 35 of the 66 total scenes as "the rotation."
 
 - **LB / RB** (controller) and **`<` / `>`** (keyboard) step through `SCENE_ORDER` - previous/next in that list, not by state number.
 - **Number keys `1`-`9`, `0`** jump straight to `SCENE_ORDER[0..9]` - i.e. only the *first 10 entries* of the rotation get a direct number-key slot. The remaining rotation scenes (and anything outside the rotation entirely) are reached via **`Tab`** (visual scene picker), LB/RB cycling, or `.devscene` (accepts a state number or a scene class name - see the [README](../README.md#dev-overrides)).
@@ -91,7 +91,9 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 | 49 | They Dont Know | `TheyDontKnowScene.pde` | disabled, revisit later |
 | 50 | Live Code | `LiveCodeScene.pde` | disabled - live code console, revisit later |
 | 51 | Silhouette Painting | `SilhouettePaintingScene.pde` | disabled, revisit later |
+| 64 | Beat Debug | `?.pde` (not found) | hotkey-only ('/'), excluded from rotation |
+| 65 | Instrument Lab | `?.pde` (not found) | hotkey-only ('~'), excluded from rotation |
 
 ## Scene count
 
-64 total (`SCENE_COUNT` in `Music_Visualizer_CK.pde`), 35 in the active rotation, 2 hotkey-only, 27 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.
+66 total (`SCENE_COUNT` in `Music_Visualizer_CK.pde`), 35 in the active rotation, 2 hotkey-only, 29 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.

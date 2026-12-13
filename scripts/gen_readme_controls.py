@@ -44,7 +44,8 @@ def parse_help_lines():
 
 def key_md(raw):
     """Wrap each key token in backticks: 'g  G' -> '`g` / `G`', 'F6 / F7' unchanged shape."""
-    tokens = [t for t in re.split(r"\s*/\s*|\s{2,}", raw.strip()) if t]
+    # A key that IS the slash stays a key; elsewhere " / " separates keys.
+    tokens = ["/"] if raw.strip() == "/" else [t for t in re.split(r"\s*/\s*|\s{2,}", raw.strip()) if t]
     def wrap(t):
         # A literal backtick can't be wrapped in single backticks (would
         # start a code fence) - markdown's escape is double-backticks with
