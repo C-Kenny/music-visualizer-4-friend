@@ -104,13 +104,29 @@ class PlayerAudioCapture {
       // Nothing playing. Never followed anyone: the full mix stays on.
       // Otherwise stay on the last player (sticky); if its stream went away,
       // look for it again so it is back as soon as it plays.
-      if (followedPlayer == null) return;
-      if (recorder != null && recorder.isAlive()) return;
-      playingPid = followedPid;
-      playingName = followedPlayer;
+      if (followedPlayer != null && recorder != null && recorder.isAlive()) return;
+      if (followedPlayer != null) {
+        playingPid = followedPid;
+        playingName = followedPlayer;
+      } else {
+        // Never followed anyone yet: wait on a paused player if there is one
+        // (silence until it plays) rather than hear Discord, games, ...
+        playingPid = nowPlaying != null ? nowPlaying.idlePlayerPid() : -1;
+        playingName = nowPlaying != null ? nowPlaying.idlePlayerName() : null;
+        if (playingPid <= 0 && playingName == null) return;   // no player at all: full mix
+      }
     }
     String[] stream = findPlayerStream(playingPid, playingName);
-    if (stream == null) return;   // player has no audio stream yet: keep what we have
+    if (stream == null) {
+      // The player has no audio stream yet: wait on it in silence (checked
+      // again next time) rather than fall back to every other app.
+      if (followedPlayer == null && playingName != null) {
+        followedPlayer = playingName;
+        followedPid = playingPid;
+        println("[Audio] waiting for " + playingName + " to play (other apps are not heard)");
+      }
+      return;
+    }
     String serial = stream[0];
     if (serial.equals(followedSerial) && recorder != null && recorder.isAlive()) return;
     startRecording(serial, playingName != null ? playingName : stream[1], playingPid);
