@@ -132,24 +132,25 @@ class PlayerAudioCapture {
     startRecording(serial, playingName != null ? playingName : stream[1], playingPid);
   }
 
-  // The player's output stream in `pw-dump`: { serial, app name }. Prefers a
-  // stream owned by the player's process (or one of its child processes),
-  // then one whose app name matches the player; a running stream wins over
-  // an idle one (Spotify, for one, keeps two).
+  // The player's playback stream from `pactl -f json list sink-inputs`:
+  // { serial, app name }. Prefers a stream owned by the player's process (or
+  // one of its child processes), then one whose app name matches the player;
+  // a playing stream wins over a paused ("corked") one (Spotify keeps two).
+  // (pw-dump is not used: its JSON repeats keys, which the parser rejects.)
   private String[] findPlayerStream(long playerPid, String playerName) {
-    String dump = runShellWithTimeout("pw-dump", PLAYER_CAPTURE_DUMP_TIME_LIMIT_MS);
-    if (dump == null) return null;
-    JSONArray objects = parseJSONArray(dump);
-    if (objects == null) return null;
+    String listing = runShellWithTimeout("pactl -f json list sink-inputs", PLAYER_CAPTURE_DUMP_TIME_LIMIT_MS);
+    if (listing == null) return null;
+    JSONArray streams;
+    try { streams = parseJSONArray(listing); } catch (RuntimeException unreadable) { return null; }
+    if (streams == null) return null;
     String[] best = null;
     int bestScore = 0;
-    for (int i = 0; i < objects.size(); i++) {
-      JSONObject object = objects.getJSONObject(i);
-      if (object == null || !object.hasKey("info") || object.isNull("info")) continue;
-      JSONObject info = object.getJSONObject("info");
-      if (!info.hasKey("props") || info.isNull("props")) continue;
-      JSONObject props = info.getJSONObject("props");
-      if (!"Stream/Output/Audio".equals(props.getString("media.class", ""))) continue;
+    for (int i = 0; i < streams.size(); i++) {
+      JSONObject stream = streams.getJSONObject(i);
+      if (stream == null || !stream.hasKey("properties") || stream.isNull("properties")) continue;
+      JSONObject props = stream.getJSONObject("properties");
+      String serial = props.getString("object.serial", "");
+      if (!serial.matches("[0-9]+")) continue;
       int score = 0;
       long streamPid = parseLongOr(props.getString("application.process.id", ""), -1);
       if (playerPid > 0 && streamPid > 0 && isSameOrChildProcess(streamPid, playerPid)) score += 4;
@@ -157,10 +158,11 @@ class PlayerAudioCapture {
       String binary = props.getString("application.process.binary", "");
       if (playerName != null && (appName.equalsIgnoreCase(playerName) || binary.equalsIgnoreCase(playerName))) score += 2;
       if (score == 0) continue;
-      if ("running".equals(info.getString("state", ""))) score += 1;
+      boolean paused = stream.hasKey("corked") && stream.getBoolean("corked", false);
+      if (!paused) score += 1;
       if (score > bestScore) {
         bestScore = score;
-        best = new String[] { String.valueOf(props.getInt("object.serial", -1)), appName };
+        best = new String[] { serial, appName };
       }
     }
     return best;
