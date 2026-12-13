@@ -7,7 +7,10 @@
 // So each call sees the latest COMPLETE block at that moment, and two calls
 // can see the same block. Detections are written as times in seconds.
 //
-// Usage: java -cp <minim jars>:. MinimBench <audio dir> <out dir>
+// Usage: java -cp <minim jars>:. MinimBench <audio dir> <out dir> [minim|clock]
+//   minim  Minim's BeatDetect, the detector before BeatClock
+//   clock  BeatClock.pde (compiled from the sketch source by run.sh);
+//          tunables via -Dbeat.broadWeight= -Dbeat.phaseCorrection= -Dbeat.lead=
 import ddf.minim.analysis.BeatDetect;
 
 import javax.sound.sampled.AudioFormat;
@@ -24,17 +27,23 @@ public class MinimBench {
   public static void main(String[] args) throws Exception {
     File audioDir = new File(args[0]);
     File outDir = new File(args[1]);
+    String detector = args.length > 2 ? args[2] : "minim";
     outDir.mkdirs();
     File[] wavs = audioDir.listFiles((dir, name) -> name.endsWith(".wav"));
     Arrays.sort(wavs);
     for (File wav : wavs) {
       float[] samples = readMono(wav);
       float sampleRate = 44100f;
-      BeatDetect beat = new BeatDetect();  // default: SOUND_ENERGY, as in Audio.pde
+      BeatDetect beat = new BeatDetect();  // default: SOUND_ENERGY, as Audio.pde had it
       // Live calls are ~16 ms apart, above the default 10 ms refractory time;
       // offline they come back-to-back in wall-clock time, so turn the
       // wall-clock refractory check off to match live behaviour.
       beat.setSensitivity(0);
+      BeatClock clock = new BeatClock(sampleRate);
+      clock.broadWeight = Double.parseDouble(System.getProperty("beat.broadWeight", String.valueOf(clock.broadWeight)));
+      clock.phaseCorrection = Double.parseDouble(System.getProperty("beat.phaseCorrection", String.valueOf(clock.phaseCorrection)));
+      clock.analysisLeadSeconds = Double.parseDouble(System.getProperty("beat.lead", String.valueOf(clock.analysisLeadSeconds)));
+      boolean useClock = detector.equals("clock");
       float[] block = new float[BUFFER_SIZE];
       String id = wav.getName().replace(".wav", "");
       try (PrintWriter out = new PrintWriter(new File(outDir, id + ".txt"))) {
@@ -45,13 +54,21 @@ public class MinimBench {
           if (completeBlocks < 1) continue;
           int blockStart = (completeBlocks - 1) * BUFFER_SIZE;
           System.arraycopy(samples, blockStart, block, 0, BUFFER_SIZE);
-          beat.detect(block);
-          if (beat.isOnset()) {
+          boolean onset;
+          if (useClock) {
+            clock.update(block, t);
+            onset = clock.isBeat();
+          } else {
+            beat.detect(block);
+            onset = beat.isOnset();
+          }
+          if (onset) {
             out.printf("%.4f%n", t);
             detections++;
           }
         }
-        System.out.println("[minim] " + id + " " + detections + " detections");
+        System.out.println("[" + detector + "] " + id + " " + detections + " detections"
+            + (useClock ? String.format(" (%.1f BPM at the end)", clock.beatsPerMinute()) : ""));
       }
     }
   }

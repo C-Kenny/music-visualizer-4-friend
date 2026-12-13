@@ -23,6 +23,7 @@ ArrayList<SceneGroup> buildSceneGroups() {
   SceneGroup demos = new SceneGroup("Demos (client-facing)");
   demos.add(SCENE_EXPLAINER, "Visualizer Explainer");
   demos.add(SCENE_MATH_WAVE, "Math Wave");
+  demos.add(SCENE_BEAT_DEBUG, "Beat Debug");
   g.add(demos);
 
   SceneGroup production = new SceneGroup("Production (concert)");

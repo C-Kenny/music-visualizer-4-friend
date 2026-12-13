@@ -140,7 +140,7 @@ class Audio {
       volumeEffect = new DevVolumeEffect(volume);
       player.addEffect(volumeEffect);
       applyDevVolume();
-      beat = new BeatDetect();
+      beat = makeBeatDetector(player.sampleRate());
       fft = new FFT(player.bufferSize(), player.sampleRate());
       fft.logAverages(22, bandsPerOctave);
     } else {
@@ -168,7 +168,7 @@ class Audio {
         // Analysis chain is built even when the line failed to open, so this
         // instance still works as a last-resort "idle pulse only" source
         // (see forward()). Callers detect the failure via audioInput == null.
-        beat = new BeatDetect();
+        beat = makeBeatDetector(audioInput != null ? audioInput.sampleRate() : FALLBACK_SAMPLE_RATE);
         if (audioInput == null) {
           System.err.println("[Audio] Failed to open audio input device: " + chosenName);
           fft = new FFT(FALLBACK_BUFFER_SIZE, FALLBACK_SAMPLE_RATE);
@@ -248,6 +248,15 @@ class Audio {
     if (b == null) return 0;
     float v = b.get(i);
     return isUsingDeviceInput ? v * deviceInputGain : v;
+  }
+
+  // Run another detector on exactly the audio the main one sees (BeatDebugScene
+  // compares the old Minim detector with the beat clock this way).
+  void detectBeatWith(BeatDetect other) {
+    if (other == null) return;
+    if (isUsingDeviceInput && _scaled != null) { other.detect(_scaled); return; }
+    AudioBuffer buffer = getAudioBuffer();
+    if (buffer != null) other.detect(buffer);
   }
 
   void detectBeat() {

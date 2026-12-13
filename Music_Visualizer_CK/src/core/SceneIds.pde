@@ -71,3 +71,4 @@ static final int SCENE_COAST_GLOBE         = 60;
 static final int SCENE_SPRITE_LAB          = 61;
 static final int SCENE_NZ_REEF             = 62;
 static final int SCENE_CANADA_REEF         = 63;
+static final int SCENE_BEAT_DEBUG          = 64;

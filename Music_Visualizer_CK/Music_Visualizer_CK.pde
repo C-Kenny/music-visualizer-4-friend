@@ -39,7 +39,7 @@ DemoInputDriver  demoInput;
 FrameBudget      frameBudget;
 RenderGuard      renderGuard  = new RenderGuard();   // whole-frame crash containment
 SessionState     sessionState = new SessionState();  // resume point for supervised restarts
-final int SCENE_COUNT = 64;
+final int SCENE_COUNT = 65;
 int previousState = -1;
 boolean isProjecting = false; // Prevents HUD/text from rendering when a scene is projected off-screen
 
@@ -869,6 +869,7 @@ void setup() {
   scenes[61] = new SpriteLabScene();
   scenes[62] = new NZReefScene();
   scenes[63] = new CanadaReefScene();
+  scenes[SCENE_BEAT_DEBUG] = new BeatDebugScene();
 
   // SceneSwitcher - must be created AFTER scenes[] is populated
   sceneSwitcher  = new SceneSwitcher(SCENE_ORDER);
@@ -1588,6 +1589,7 @@ final int[] SCENE_ORDER = {
   SCENE_NZ_REEF,
   SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
+  // SCENE_BEAT_DEBUG - scene picker (Demos) or .devscene BeatDebug, excluded from rotation
   // SCENE_THEY_DONT_KNOW,      // disabled, revisit later
   // SCENE_LIVE_CODE,           // disabled - live code console, revisit later
   // SCENE_SILHOUETTE_PAINTING  // disabled, revisit later

@@ -1,0 +1,17 @@
+# Reference beats from "Beat This!" (CPJKU, ISMIR 2024), a state-of-the-art
+# beat tracker, much more reliable than librosa on rap, lo-fi and swing.
+# CPU only. Build: scripts/beatbench/run.sh build
+FROM python:3.12-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg git \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1 \
+ && pip install --no-cache-dir numpy==2.1.3 soxr einops rotary-embedding-torch soundfile mir_eval==0.8.2 \
+ && pip install --no-cache-dir "beat_this @ git+https://github.com/CPJKU/beat_this.git"
+
+# Fetch the model weights at build time, so bench runs need no network.
+RUN python -c "from beat_this.inference import File2Beats; File2Beats(checkpoint_path='final0', device='cpu', dbn=False)"
+
+WORKDIR /bench
