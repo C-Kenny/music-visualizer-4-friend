@@ -29,6 +29,13 @@ class NowPlaying {
   // Written by the poll thread, read by the drawing thread.
   private volatile String latestTrack = null;      // "Artist - Title", or null if nothing is playing
   private volatile String latestPlayerName = null; // e.g. "Spotify"
+  // Process id of the playing player (D-Bus owner of its MPRIS name), so
+  // PlayerAudioCapture can find that app's own audio stream. -1 = none.
+  private volatile long latestPlayerPid = -1;
+  // When nothing plays: a paused/stopped player, so live mode can wait on it
+  // (silence) instead of hearing every other app. -1 / null = none at all.
+  private volatile long idlePlayerPid = -1;
+  private volatile String idlePlayerName = null;
   // The same track split up, for the window title. latestArtist is "" when
   // the player sends no artist (a local file, a stream).
   private volatile String latestTitle = null;
@@ -109,8 +116,23 @@ class NowPlaying {
 
   // ── poll thread ────────────────────────────────────────────────────────
 
+  /** Process id of the player that is playing now, or -1. */
+  long playingPlayerPid() { return latestPlayerPid; }
+  /** A player that exists but is not playing (paused/stopped), or -1. */
+  long idlePlayerPid() { return idlePlayerPid; }
+  String idlePlayerName() { return idlePlayerName; }
+
+  /** Name of the player that is playing now (e.g. "Spotify"), or null. */
+  String playingPlayerName() { return latestPlayerPid > 0 || latestTrack != null ? latestPlayerName : null; }
+
   private void pollOnce() {
     String playing = findPlayingPlayer();
+    latestPlayerPid = (playing == null) ? -1 : readOwnerPid(playing);
+    if (playing == null) {
+      String idle = findAnyPlayer();
+      idlePlayerPid = (idle == null) ? -1 : readOwnerPid(idle);
+      idlePlayerName = (idle == null) ? null : readIdentity(idle);
+    }
     String[] artistAndTitle = (playing == null) ? null : readTrack(playing);
     if (artistAndTitle == null) {
       latestTrack = null;
@@ -125,6 +147,26 @@ class NowPlaying {
     // Written last: applyToSongName() reads it first, so the parts above are
     // already in place whenever a new track appears.
     latestTrack = artistAndTitle[0].length() > 0 ? artistAndTitle[0] + " - " + artistAndTitle[1] : artistAndTitle[1];
+  }
+
+  // Any MPRIS player at all, playing or not.
+  private String findAnyPlayer() {
+    String busList = runShellWithTimeout("busctl --user list --no-legend", BUS_TIME_LIMIT_MS);
+    if (busList == null) return null;
+    for (String line : busList.split("\n")) {
+      String busName = line.trim().split("\\s+")[0];
+      if (busName.startsWith(MPRIS_PREFIX) && busName.matches(SAFE_BUS_NAME)) return busName;
+    }
+    return null;
+  }
+
+  // D-Bus knows which process owns a bus name: "u 12345" -> 12345.
+  private long readOwnerPid(String busName) {
+    String reply = runShellWithTimeout("busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s " + busName, BUS_TIME_LIMIT_MS);
+    if (reply == null) return -1;
+    String[] parts = reply.trim().split("\\s+");
+    if (parts.length < 2) return -1;
+    try { return Long.parseLong(parts[1]); } catch (NumberFormatException notANumber) { return -1; }
   }
 
   // First player whose PlaybackStatus is "Playing". Paused or stopped players

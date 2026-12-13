@@ -4,13 +4,44 @@ All notable changes to this project, newest first. Generated from git tags
 and commit messages by `scripts/gen_changelog.py` - edit commit messages, not
 this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
 
+## 2.10.0 - 2026-12-13
+
+### Features
+- **lab:** pitch per pad (note/octave via Sampler.rate) and loop melodies (scales, octave jumps, low-to-high sweep); pads show note name and Hz
+- **lab:** 10 instruments (adds guitar, piano, violin, flute, synth); every control is a labelled on-screen button showing its key and controller button; lane labels above shapes, clear of HUD
+- **lab,debug:** on-screen keyboard and controller shortcuts (ShortcutStrip.pde key chips) in the instrument lab and beat debug scenes
+- **lab:** solo one instrument (1-5) or build a mix (Shift+1-5/right-click); several synthesised sounds per instrument (, .): 808/punchy/acoustic kicks, aah/ooh/eee vowels, clap, shaker
+- **lab:** lanes drawn as familiar shapes (LaneShapes.pde: kick mandala, bass rose, vocal Lissajous, snare star, hat sparkles); lab moves to the apostrophe key, backslash is tap tempo
+- **lab:** instrument lab scene (backslash) - synthesised kick/bass/aah/snare/hat pads and a steady loop, analysed exactly as heard via audio.analysisOverride; meters show each analyzer lane
+- **audio:** analyzer.kick/bassLine/vocals/snare/hats (level, hit, sinceHit) and analyzer.beatPhase/bpm for every scene; master follows the player in live mode; debug scene draws these
+- **beat-debug:** / opens the beat debug scene (help overlay lists it)
+- **beat-debug:** banner when the idle pulse is showing, so a silent player is not mistaken for detected drums
+- **audio:** live mode hears only the playing music player (pw-record on its own PipeWire stream), not Discord or games; sticky through pauses; MV_FOLLOW_PLAYER=0 for the full mix
+- **beat-debug:** lanes per instrument range (kick, bass, vocals, snare, hats) with loudness lines and hit dots under a beat lane; beat lines run through all lanes
+- **beat:** BeatClock - kick-weighted onsets, comb tempo, predicted beat grid behind audio.beat; bench F 0.28 -> 0.64; MV_BEAT=classic for the old one
+
+### Fixes
+- **lab:** open the instrument lab with ~; apostrophe is the audio source switcher
+- **beat:** never skip a beat that falls due on a tempo check; cap phase corrections at 20% of a beat; bench reports wobble. Worst-case wobble 26.5% -> 15.5%
+- **audio:** find the player's stream via pactl JSON; pw-dump repeats keys and the JSON parser threw, so the player was never followed
+- **audio:** with nothing playing, live mode waits on a paused player in silence instead of hearing Discord and games; full mix only when no player exists
+- **beat:** tempo search never goes above FASTEST_BPM (rounding allowed 215)
+
+### Maintenance
+- **beat:** beat bench scores the live beat detector against reference beats; song list and folder stay in gitignored .beatbench/
+
 ## 2.9.0 - 2026-12-13
+
+_run.sh live and show.sh live listen to what the computer plays; source picker leaves the system default input alone; clean Ctrl+C exit; local release build_
 
 ### Features
 - **audio:** ./run.sh live and ./show.sh live listen to what the computer plays; source picker moves only our own capture stream, never the system default input
 
 ### Fixes
 - **exit:** SIGTERM/Ctrl+C quit like Q so JOGL's hook never kills a live animation thread; under run.sh the debugger froze that exit every time, now 1s clean
+
+### Documentation
+- **changelog:** 2.9.0
 
 ### Maintenance
 - **mirror:** manual accept_rewrite run forces mirrors to match a deliberate history rewrite; normal runs still never force
