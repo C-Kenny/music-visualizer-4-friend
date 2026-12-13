@@ -41,9 +41,6 @@ class AudioSourceSwitcher {
   int BG_COLOR, BORDER_COLOR, ROW_LIVE, ROW_CURSOR;
   int TEXT_HEADER, TEXT_DIM, TEXT_HINT, TEXT_WARN;
 
-  // Pulse default-source backup so we can restore on exit/mode switch.
-  String savedPulseDefault = null;
-
   AudioSourceSwitcher() {
     BG_COLOR     = color(0, 210);
     BORDER_COLOR = color(0, 255, 0);
@@ -53,11 +50,8 @@ class AudioSourceSwitcher {
     TEXT_DIM     = color(150, 255, 150);
     TEXT_HINT    = color(100, 200, 100);
     TEXT_WARN    = color(255, 200, 80);
-
-    // Restore default source if the JVM dies mid-session.
-    Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
-      public void run() { restorePulseDefault(); }
-    }));
+    // Nothing to restore on exit any more: picking a Pulse source moves only
+    // this app's own capture stream (PulseRouting.pde), never the system default.
   }
 
   void toggle() {
@@ -161,7 +155,7 @@ class AudioSourceSwitcher {
       return;
     }
     // Already in DEVICE mode - try to find the active row.
-    String active = pactlGetDefaultSource();
+    String active = chosenCaptureSource;
     for (int i = 0; i < entries.size(); i++) {
       Entry e = entries.get(i);
       if (e.kind == KIND_DEVICE_PULSE && e.pulseName != null && e.pulseName.equals(active)) {
@@ -243,17 +237,17 @@ class AudioSourceSwitcher {
 
     switch (e.kind) {
       case KIND_FILE_RANDOM:
-        restorePulseDefault();
+        chooseCaptureSource(null);
         config.AUDIO_INPUT_MODE = "FILE";
         nextSong();
         break;
       case KIND_FILE_BROWSE:
-        restorePulseDefault();
+        chooseCaptureSource(null);
         config.AUDIO_INPUT_MODE = "FILE";
         selectInput("Select song to visualize", "fileSelected");
         break;
       case KIND_DEVICE_JAVA:
-        restorePulseDefault();
+        chooseCaptureSource(null);
         config.AUDIO_INPUT_MODE = "DEVICE";
         if (config.audioDeviceSelector != null) {
           config.audioDeviceSelector.selectDevice(e.javaIdx);
@@ -263,9 +257,10 @@ class AudioSourceSwitcher {
         loadSongToVisualize();
         break;
       case KIND_DEVICE_PULSE:
-        applyPulseSource(e.pulseName);
+        chooseCaptureSource(e.pulseName);
         config.AUDIO_INPUT_MODE = "DEVICE";
-        // Open Java's `default` mixer (which Pulse now routes from chosen source).
+        // Open Java's `default` mixer; loadSongToVisualize() then moves just
+        // that stream to the chosen source (PulseRouting.pde).
         if (config.audioDeviceSelector != null) {
           for (int i = 0; i < config.audioDeviceSelector.getDeviceCount(); i++) {
             String n = config.audioDeviceSelector.deviceNames.get(i);
@@ -366,13 +361,9 @@ class AudioSourceSwitcher {
       return config.audioDeviceSelector.getSelectedIndex() == e.javaIdx;
     }
     if (e.kind == KIND_DEVICE_PULSE) {
-      return e.pulseName != null && e.pulseName.equals(savedPulseActiveName());
+      return e.pulseName != null && e.pulseName.equals(chosenCaptureSource);
     }
     return false;
-  }
-
-  String savedPulseActiveName() {
-    return savedPulseDefault == null ? null : pactlGetDefaultSource();
   }
 
   // ── Pulse helpers ─────────────────────────────────────────────────────────
@@ -396,39 +387,6 @@ class AudioSourceSwitcher {
       }
     }
     return out;
-  }
-
-  String pactlGetDefaultSource() {
-    String s = runShell("pactl get-default-source");
-    return s == null ? null : s.trim();
-  }
-
-  void applyPulseSource(String name) {
-    if (savedPulseDefault == null) {
-      String prior = pactlGetDefaultSource();
-      // Don't preserve a `.monitor` as the "real" default - it usually means
-      // a previous run died before restoring. Pick the first plain input
-      // instead so we land back on a real mic on exit.
-      if (prior == null || prior.endsWith(".monitor")) {
-        for (String[] row : listPulseSources()) {
-          if (!row[0].endsWith(".monitor")) { prior = row[0]; break; }
-        }
-      }
-      savedPulseDefault = prior;
-    }
-    runShell("pactl set-default-source " + shellQuote(name));
-    println("[Audio] Pulse default source -> " + name + " (saved prior: " + savedPulseDefault + ")");
-  }
-
-  void restorePulseDefault() {
-    if (savedPulseDefault == null) return;
-    runShell("pactl set-default-source " + shellQuote(savedPulseDefault));
-    println("[Audio] Pulse default source restored: " + savedPulseDefault);
-    savedPulseDefault = null;
-  }
-
-  String shellQuote(String s) {
-    return "'" + s.replace("'", "'\\''") + "'";
   }
 
   String truncateToWidth(String s, float maxW) {

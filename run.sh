@@ -93,10 +93,24 @@ touch "$ORIGIN_DIR/featureflags.json"
 [ -f "$ORIGIN_DIR/.devadmintoken" ] || touch "$ORIGIN_DIR/.devadmintoken"
 
 # `./run.sh device` => start in DEVICE input mode, skip file picker
+# `./run.sh live`   => DEVICE mode listening to whatever this computer plays
+#                      (Spotify, YouTube, ...): the default output's monitor.
+#                      PULSE_SOURCE is per process, so the system's default
+#                      input (your mic) is not changed.
 if [[ "${1:-}" == "device" ]]; then
   export MV_AUDIO_MODE=DEVICE
   shift
   echo "[run.sh] Starting in DEVICE audio mode (env MV_AUDIO_MODE=DEVICE)"
+elif [[ "${1:-}" == "live" ]]; then
+  export MV_AUDIO_MODE=DEVICE MV_LISTEN_TO=speakers
+  shift
+  speaker_monitor="$(timeout 2 pactl get-default-sink 2>/dev/null)"
+  if [[ -n "$speaker_monitor" ]]; then
+    export PULSE_SOURCE="${speaker_monitor}.monitor"
+    echo "[run.sh] Live: listening to what this computer plays ($PULSE_SOURCE)"
+  else
+    echo "[run.sh] Live: no pactl answer - the sketch will route to the speaker monitor itself"
+  fi
 fi
 
 # Start child processes with plain fork() instead of the JDK's jspawnhelper.

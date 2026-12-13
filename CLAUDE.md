@@ -10,6 +10,11 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 # Normal run (opens file picker for song selection)
 ./run.sh
 
+# React to whatever this computer plays (Spotify, YouTube, ...): live input on
+# the default output's monitor. Only the visualizer's own stream is routed; the
+# system default input is never changed. Also: ./show.sh live
+./run.sh live
+
 # Hot-reload dev mode (restarts on .pde file changes)
 ./watch.sh
 
