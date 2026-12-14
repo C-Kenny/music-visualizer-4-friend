@@ -102,7 +102,7 @@ opted in yet (handy before converting one). Exit 1 if anything is found.
 
 **Speed test** - `scripts/docker.sh speed <scene>[,<scene>...]` (names or
 numbers, like `.devscene`). Renders the scene twice in test mode, at a pretend
-60 and a pretend 144 fps, saves the scene picture at 2, 4, 6 and 8 pretend
+60 and a pretend 144 fps, saves the scene picture at 2.25, 4.25, 6.25 and 8.25 pretend
 seconds and compares each pair (`scripts/test/speed-compare.py`). The score
 is how much of what is on screen differs, in percent of the picture's
 brightness; PASS at 20% or less. About 1.5-2.5 minutes per scene. Pictures and

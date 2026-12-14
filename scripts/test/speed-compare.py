@@ -3,7 +3,7 @@
 
     speed-compare.py [--threshold N] [--label NAME] <folder at 60 fps> <folder at 144 fps>
 
-Each folder holds PNGs named by pretend moment (02s.png, 04s.png, ...), made
+Each folder holds PNGs named by pretend moment (02.25s.png, 04.25s.png, ...), made
 by scripts/test/speed-test.sh. For every moment found in both folders the two
 pictures are shrunk to a small thumbnail (so a particle a few pixels off does
 not count, but a shape turned or moved further does). The score is the mean
@@ -21,7 +21,7 @@ import argparse
 import pathlib
 import sys
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 # Calibrated with MV_FORCE_EVERY_FRAME=1 (see the Checks section of
 # documentation/frame_rate_independence.md): scenes timed by millis() scored
@@ -29,6 +29,11 @@ from PIL import Image, ImageChops, ImageStat
 # frame-tied ones BeatDebug 39-45%, Worm 36-53%. Unforced, unconverted: 0%.
 DEFAULT_THRESHOLD_PERCENT = 20.0
 THUMBNAIL_WIDTH = 160          # pixels; small enough that random sparkle averages out
+# Thin lines on a dark picture: a one-pixel edge difference (anti-aliasing,
+# a sub-frame timing offset) would count fully. A slight blur on the thumbnail
+# forgives offsets of about a thumbnail pixel; a shape turned or moved further
+# by a wrong speed still scores high.
+EDGE_FORGIVENESS_BLUR = 1.0    # thumbnail pixels
 DARKEST_BRIGHTNESS_PERCENT = 2.0  # an almost black picture is scored as if this bright
 FULL_BRIGHTNESS = 255.0
 PERCENT = 100.0
@@ -38,7 +43,8 @@ EXIT_PASS, EXIT_FAIL, EXIT_NOTHING = 0, 1, 2
 def thumbnail(path):
     picture = Image.open(path).convert("RGB")
     height = max(1, round(picture.height * THUMBNAIL_WIDTH / picture.width))
-    return picture.resize((THUMBNAIL_WIDTH, height), Image.Resampling.BOX)
+    small = picture.resize((THUMBNAIL_WIDTH, height), Image.Resampling.BOX)
+    return small.filter(ImageFilter.GaussianBlur(EDGE_FORGIVENESS_BLUR))
 
 
 def mean_percent(picture):

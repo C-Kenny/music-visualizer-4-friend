@@ -33,7 +33,7 @@ Output goes to `.docker-out/` (gitignored):
 | `smoketest.log` | full sketch output of the last smoke run |
 | `smoketest_result` | the sketch's result file (`PASS`/`FAIL`, `scenes=`, `checks=`, `perf=`) |
 | `smoketest_thread_dump.txt` | only after a timeout: `jcmd Thread.print` of the sketch JVM |
-| `speed/<scene>/fps60/`, `fps144/`, `*.log` | speed-test pictures (`02s.png` ...) and sketch logs; see `documentation/frame_rate_independence.md` |
+| `speed/<scene>/fps60/`, `fps144/`, `*.log` | speed-test pictures (`02.25s.png` ...) and sketch logs; see `documentation/frame_rate_independence.md` |
 | `export.log` | release export + `.deb` build output |
 | `MusicVisualizer-linux-amd64.tar.gz`, `music-visualizer_<version>_amd64.deb` | the release files from `export` |
 

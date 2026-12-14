@@ -22,7 +22,7 @@
  *
  * Environment (set by speed-test.sh):
  *   MV_SPEED_CAPTURE_DIR      folder for the captured PNGs; unset = no capture
- *   MV_SPEED_CAPTURE_SECONDS  pretend seconds to capture at, e.g. "2,4,6,8"
+ *   MV_SPEED_CAPTURE_SECONDS  pretend seconds to capture at, e.g. "2.25,4.25"
  *   MV_FORCE_EVERY_FRAME=1    draw the scene on every frame even if it has not
  *                             opted in (shows what an unconverted scene would do)
  * After the last capture the sketch quits.
@@ -31,7 +31,10 @@
 final String SPEED_CAPTURE_DIR_ENV     = "MV_SPEED_CAPTURE_DIR";
 final String SPEED_CAPTURE_SECONDS_ENV = "MV_SPEED_CAPTURE_SECONDS";
 final String FORCE_EVERY_FRAME_ENV     = "MV_FORCE_EVERY_FRAME";
-final String SPEED_DEFAULT_CAPTURE_SECONDS = "2,4,6,8";
+// Midway between beats of the 120 BPM test pulse (a beat every 0.5 s). A
+// capture on a beat tick magnifies a harmless one-tick offset: the 60 fps run
+// has already drawn 1/60 s past the beat, the 144 fps run only 1/144 s.
+final String SPEED_DEFAULT_CAPTURE_SECONDS = "2.25,4.25,6.25,8.25";
 
 // Field values are read from the environment only; whether test mode is on
 // is asked of frameClock when used, so the order the two globals are created
@@ -39,7 +42,7 @@ final String SPEED_DEFAULT_CAPTURE_SECONDS = "2,4,6,8";
 class SpeedTestMode {
   final boolean forceEveryFrameWanted = "1".equals(System.getenv(FORCE_EVERY_FRAME_ENV));
   final String captureDir = System.getenv(SPEED_CAPTURE_DIR_ENV);
-  int[] captureSeconds = new int[0];
+  float[] captureSeconds = new float[0];
   int nextCapture = 0;
   boolean preparedOnce = false;
   PretendTimeAudioBuffer testSignal;
@@ -48,7 +51,7 @@ class SpeedTestMode {
     if (captureDir == null) return;
     String wanted = System.getenv(SPEED_CAPTURE_SECONDS_ENV);
     if (wanted == null || wanted.trim().isEmpty()) wanted = SPEED_DEFAULT_CAPTURE_SECONDS;
-    captureSeconds = sort(parseInt(splitTokens(wanted, ", ")));
+    captureSeconds = sort(parseFloat(splitTokens(wanted, ", ")));
     new java.io.File(captureDir).mkdirs();
     println("[SPEEDTEST] capturing at " + join(str(captureSeconds), ",") + " s into " + captureDir
             + (forceEveryFrameWanted ? " (every scene drawn every frame)" : ""));
@@ -82,9 +85,9 @@ class SpeedTestMode {
   // it likes.
   void afterDraw(PGraphics scenePicture) {
     if (!active() || captureDir == null || nextCapture >= captureSeconds.length) return;
-    long captureAtDraw = (long) captureSeconds[nextCapture] * frameClock.fixedFps;
+    long captureAtDraw = Math.round((double) captureSeconds[nextCapture] * frameClock.fixedFps);
     if (frameClock.pretendDraws < captureAtDraw) return;
-    String file = captureDir + "/" + nf(captureSeconds[nextCapture], 2) + "s.png";
+    String file = captureDir + "/" + nf(captureSeconds[nextCapture], 2, 2) + "s.png";
     scenePicture.save(file);
     println("[SPEEDTEST] captured " + file + " at draw " + frameClock.pretendDraws);
     nextCapture++;

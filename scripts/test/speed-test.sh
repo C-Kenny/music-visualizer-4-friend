@@ -15,7 +15,7 @@
 # MV_SPEED_ALLOW_HOST=1 (the user may be on the main monitor).
 #
 # Settings (environment):
-#   SPEED_CAPTURE_SECONDS  pretend seconds to compare at   (default 2,4,6,8)
+#   SPEED_CAPTURE_SECONDS  pretend seconds to compare at   (default 2.25,4.25,6.25,8.25: between beats)
 #   SPEED_RESOLUTION       render size                     (default 640x360; small = fast in software GL)
 #   SPEED_THRESHOLD        pass/fail score, see speed-compare.py (default there)
 #   SPEED_OUT              results folder                  (default .docker-out/speed)
@@ -28,7 +28,7 @@ cd "$(dirname "$0")/../.."   # repo root (this file lives in scripts/test/)
 SKETCH_NAME="Music_Visualizer_CK"
 LOW_FPS=60
 HIGH_FPS=144
-CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-2,4,6,8}"
+CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-2.25,4.25,6.25,8.25}"
 RESOLUTION="${SPEED_RESOLUTION:-640x360}"
 OUT_ROOT="${SPEED_OUT:-$(pwd)/.docker-out/speed}"
 RUN_TIMEOUT_SECONDS="${SPEED_RUN_TIMEOUT_SECONDS:-600}"
