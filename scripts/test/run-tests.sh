@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run-tests.sh - compile-check the sketch then run all unit tests
-# Usage: ./run-tests.sh
+# Usage: scripts/test/run-tests.sh
 set -euo pipefail
 
 run_processing() {
@@ -15,7 +15,7 @@ run_processing() {
   fi
 }
 
-REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"  # this file lives in scripts/test/
 SKETCH_DIR="$REPO_ROOT/Music_Visualizer_CK"
 TESTS_DIR="$REPO_ROOT/tests"
 

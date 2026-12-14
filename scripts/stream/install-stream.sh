@@ -5,7 +5,7 @@
 #
 # Installs into the user data dir so it's auto-located and survives upgrades.
 #
-# Usage:  ./install-stream.sh
+# Usage:  scripts/stream/install-stream.sh
 #
 # After install, press F6 in the running sketch to start streaming, then open
 # the URL printed in the HUD on a TV/phone browser on the same LAN.

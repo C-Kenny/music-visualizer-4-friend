@@ -84,10 +84,7 @@ run_compile() {
   rm -rf "$WORK_DIR/.build"
   mkdir -p "$build_dir"
   # Same flattening as run.sh: Processing wants every .pde in one folder.
-  local source_folder
-  for source_folder in "" src/core src/scenes src/scenes/games src/fractals; do
-    cp "$SKETCH_NAME/$source_folder"/*.pde "$build_dir/" 2>/dev/null || true
-  done
+  bash scripts/build/flatten-sketch.sh "$SKETCH_NAME" "$build_dir"
   ln -s "$WORK_DIR/$SKETCH_NAME/data" "$build_dir/data"
   ln -s "$WORK_DIR/$SKETCH_NAME/libraries" "$build_dir/libraries"
   [[ -d "$SKETCH_NAME/code" ]] && ln -s "$WORK_DIR/$SKETCH_NAME/code" "$build_dir/code"
@@ -112,7 +109,7 @@ run_compile() {
 }
 
 # ── export: the same Linux release build CI makes (tar.gz + .deb) ─────────────
-# Staging rules come from scripts/stage-release.sh, shared with release.yml,
+# Staging rules come from scripts/build/stage-release.sh, shared with release.yml,
 # so this is what the Release Build workflow would ship. Version: $MV_VERSION
 # (scripts/docker.sh passes the tag or a date+sha fallback, like CI).
 run_export() {
@@ -122,7 +119,7 @@ run_export() {
   mkdir -p "$WORK_DIR" "$OUT_DIR"
   rm -rf "$WORK_DIR/.export" "$WORK_DIR/dist"
   rm -f "$OUT_DIR/export.log" "$OUT_DIR"/MusicVisualizer-linux-amd64.tar.gz "$OUT_DIR"/music-visualizer_*.deb
-  bash "$SOURCE_DIR/scripts/stage-release.sh" "$SOURCE_DIR" "$build_dir"
+  bash "$SOURCE_DIR/scripts/build/stage-release.sh" "$SOURCE_DIR" "$build_dir"
 
   log "exporting linux-amd64 (version $version)"
   local export_status=0

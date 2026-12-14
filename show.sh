@@ -76,11 +76,7 @@ build_app() {
   say "building standalone app (about half a minute)..."
   rm -rf "$SHOW_ROOT/stage" "$SHOW_ROOT/app.new"
   mkdir -p "$STAGE_DIR"
-  cp "$ORIGIN_DIR"/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/core/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/scenes/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/scenes/games/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/fractals/*.pde "$STAGE_DIR/" 2>/dev/null || true
+  bash scripts/build/flatten-sketch.sh "$ORIGIN_DIR" "$STAGE_DIR" || return 1
   cp -rL "$ORIGIN_DIR/data" "$STAGE_DIR/data"
   ln -s "$ORIGIN_DIR/libraries" "$STAGE_DIR/libraries"
   [[ -d "$ORIGIN_DIR/code" ]] && ln -s "$ORIGIN_DIR/code" "$STAGE_DIR/code"

@@ -61,7 +61,7 @@ Output goes to `.docker-out/` (gitignored):
 `export` builds a clean copy of HEAD (`git archive`), like CI's checkout: only
 committed files go in, so bring-your-own skyboxes or songs in `media/` can
 never end up in a package, and uncommitted edits are not built (it says so).
-Staging rules live in `scripts/stage-release.sh`, which `release.yml` also
+Staging rules live in `scripts/build/stage-release.sh`, which `release.yml` also
 calls, so the local files match CI's (sizes within 0.01% for 2.8.0). The
 version is the tag on HEAD, else `0.0.0-<date>-<sha>`, as in CI.
 
@@ -73,13 +73,13 @@ image it falls back to a local `./run.sh` smoke run.
 ## Compose profiles (interactive)
 
 ```bash
-docker compose --profile vnc up                    # watch at vnc://localhost:5900, phone UI on :8080
-docker compose --profile host up                   # window on the host X server (Linux only)
-docker compose --profile smoke run --rm vis-smoke  # same as scripts/docker.sh smoke
+docker compose -f docker/docker-compose.yml --profile vnc up                    # watch at vnc://localhost:5900, phone UI on :8080
+docker compose -f docker/docker-compose.yml --profile host up                   # window on the host X server (Linux only)
+docker compose -f docker/docker-compose.yml --profile smoke run --rm vis-smoke  # same as scripts/docker.sh smoke
 ```
 
 If a host port is taken, override it: `MV_VNC_PORT=15900 MV_HTTP_PORT=18080
-MV_WS_PORT=18081 docker compose --profile vnc up`. The `vnc` and `host` profiles start in dev mode (random/default song, no file
+MV_WS_PORT=18081 docker compose -f docker/docker-compose.yml --profile vnc up`. The `vnc` and `host` profiles start in dev mode (random/default song, no file
 picker). `host` shares your X socket, GPU, input devices and sound server
 socket; set `HOST_UID` if your user id is not 1000. It plays through the host
 sound server but changes nothing on the host. The `host` profile has not been

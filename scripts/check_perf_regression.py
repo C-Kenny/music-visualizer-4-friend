@@ -44,7 +44,7 @@ def parse_result(path):
     if not path.exists():
         raise SystemExit(
             f"{path} not found - run the smoke test first "
-            "(./smoketest.sh or touch .smoketest && ./run.sh)."
+            "(scripts/test/smoketest.sh or touch .smoketest && ./run.sh)."
         )
     perf = {}
     for line in path.read_text().splitlines():

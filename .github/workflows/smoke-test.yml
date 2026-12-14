@@ -56,7 +56,7 @@ jobs:
 
       - name: Install Processing libraries
         if: steps.cache-libs.outputs.cache-hit != 'true'
-        run: bash scripts/ci-install-libs.sh
+        run: bash scripts/build/ci-install-libs.sh
 
       # ── System deps ───────────────────────────────────────────────────────
       - name: Install display + OpenGL + audio (cached)

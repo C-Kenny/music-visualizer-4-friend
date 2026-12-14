@@ -137,7 +137,7 @@ void testDeviceModeConstructor(SmokeTestRunner runner) {
     }
     if (opened) {
       // Sample ~1s of incoming audio so the user can confirm signal is flowing
-      // (e.g. after `./loopback.sh on` + playing music). Idle/no-source =>
+      // (e.g. after `scripts/audio/loopback.sh on` + playing music). Idle/no-source =>
       // RMS near 0; live signal => clearly non-zero.
       float sumSq = 0;
       int samples = 0;

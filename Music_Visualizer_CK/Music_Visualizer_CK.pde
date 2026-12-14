@@ -1127,7 +1127,7 @@ void toggleAudioInputMode() {
     pickPreferredAudioDevice();
     println("[Audio] Switched to DEVICE input mode. Use F1/F2 to select device.");
     if (config.OS_TYPE != null && config.OS_TYPE.toLowerCase().contains("linux")) {
-      println("[Audio] LINUX TIP: to capture YT/Spotify, run `./loopback.sh on` then pick `default`. `./loopback.sh off` to restore mic.");
+      println("[Audio] LINUX TIP: to capture YT/Spotify, run `scripts/audio/loopback.sh on` then pick `default`. `scripts/audio/loopback.sh off` to restore mic.");
     }
   } else {
     config.AUDIO_INPUT_MODE = "FILE";

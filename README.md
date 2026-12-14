@@ -176,8 +176,34 @@ cd music-visualizer-4-friend
 ./run.sh device          # start in live audio capture mode
 ./show.sh device         # LIVE SHOW: supervised standalone build, auto-restart + resume
 ./preflight.sh device    # read-only venue checklist (see documentation/show_day_runbook.md)
-./watch.sh               # hot-reload dev mode (restarts on .pde save)
+scripts/dev/watch.sh     # hot-reload dev mode (restarts on .pde save)
 ```
+
+#### Where things live
+
+```text
+run.sh, show.sh, preflight.sh   the commands you type (run_windows.bat on Windows)
+Music_Visualizer_CK/            the Processing sketch
+  Music_Visualizer_CK.pde       entry point: setup(), draw(), scene switching
+  src/core/                     audio analysis, input, HUD, settings, web control
+  src/scenes/                   one file per visual scene (src/scenes/games/ for games)
+  src/fractals/                 fractal renderers shared by scenes
+  data/                         shaders, fonts, images the sketch loads
+  libraries/                    bundled Processing libraries
+scripts/                        helpers: build/ (packaging, CI), test/, dev/ (hot reload,
+                                profiling, capture), audio/ (capture diagnostics),
+                                stream/, beatbench/ (beat detection scoring)
+docker/                         headless toolchain image (used by scripts/docker.sh)
+documentation/                  guides for VJs and venue admins, design notes
+web/, featureflags-ui/          phone controller and admin pages
+media/                          skyboxes and artwork (songs are never committed)
+tests/                          JUnit and Python checks (scripts/test/run-tests.sh)
+```
+
+Processing only compiles `.pde` files that sit directly in the sketch folder,
+so every launcher first copies the `src/` tree flat into `.build/` with
+`scripts/build/flatten-sketch.sh`. Add new code under `src/` in any folder;
+two `.pde` files with the same name stop the build with a clear message.
 
 Low-power machines:
 
@@ -211,16 +237,16 @@ All gitignored, all live in `Music_Visualizer_CK/`:
 #### Tests
 
 ```bash
-./run-tests.sh           # Maven JUnit checks (requires mvn on PATH)
+scripts/test/run-tests.sh           # Maven JUnit checks (requires mvn on PATH)
 touch Music_Visualizer_CK/.smoketest && ./run.sh   # full scene sweep
 ```
 
 #### Capturing preview gifs
 
 ```bash
-./capture.sh                                            # all 12 default scenes
-./capture.sh --only 17,19 --duration 20                 # subset, longer
-./capture.sh --song /path/to/track.mp3
+scripts/dev/capture.sh                                            # all 12 default scenes
+scripts/dev/capture.sh --only 17,19 --duration 20                 # subset, longer
+scripts/dev/capture.sh --song /path/to/track.mp3
 ```
 
 Needs `xdotool`, `ffmpeg`, `pactl`. Outputs `media/previews/scene_NN_*.{mp4,gif}`.

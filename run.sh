@@ -36,12 +36,8 @@ BUILD_DIR="$BUILD_ROOT/$SKETCH_NAME"
 rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_DIR"
 
-# Copy all .pde files into the flat build directory
-cp Music_Visualizer_CK/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/core/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/scenes/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/scenes/games/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/fractals/*.pde "$BUILD_DIR/" 2>/dev/null || true
+# Copy all .pde files into the flat build directory (Processing needs them in one folder)
+bash scripts/build/flatten-sketch.sh Music_Visualizer_CK "$BUILD_DIR" || exit 1
 
 # Symlink resources and libraries from the original repo
 # We use absolute paths or relative paths from the BUILD_DIR to the original repo

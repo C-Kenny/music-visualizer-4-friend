@@ -1,13 +1,15 @@
 #!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"  # repo root (this file lives in scripts/dev/)
 SKETCH_DIR="$SCRIPT_DIR/Music_Visualizer_CK"
 PID=""
 
 start() {
   touch "$SKETCH_DIR/.devmode" "$SCRIPT_DIR/.devmode" "$HOME/.devmode"
-  # setsid gives Processing its own process group so stop() can kill it
+  # Launch through run.sh: it flattens src/ into .build/ first (Processing
+  # only compiles .pde files that sit directly in the sketch folder).
+  # setsid gives it its own process group so stop() can kill it
   # safely without affecting this script or inotifywait
-  setsid /snap/bin/processing cli --sketch="$SKETCH_DIR" --force --run &
+  ( cd "$SCRIPT_DIR" && exec setsid ./run.sh ) &
   PID=$!
   echo "Started (PID $PID)"
 }
@@ -19,8 +21,8 @@ stop() {
     [ -n "$PGID" ] && kill -KILL -- -"$PGID" 2>/dev/null || true
     kill -KILL "$PID" 2>/dev/null || true
   fi
-  # Fallback: match only the Processing launcher binary, not this script or inotifywait
-  pkill -KILL -f "/snap/bin/processing" 2>/dev/null || true
+  # Fallback: only this checkout's sketch (other Processing windows survive)
+  pkill -KILL -f "sketch-path=$SCRIPT_DIR/\.build/Music_Visualizer_CK" 2>/dev/null || true
   # Give the JVM time to fully release the audio device
   sleep 0.8
   PID=""

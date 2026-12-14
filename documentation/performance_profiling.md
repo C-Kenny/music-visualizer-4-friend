@@ -98,8 +98,8 @@ script).
 
 ```bash
 ./run.sh                          # leave it running, switch scenes
-./profile.sh 60                   # 60s CPU sample, opens flame.html
-./profile.sh 60 alloc             # alloc events (find GC pressure)
+scripts/dev/profile.sh 60                   # 60s CPU sample, opens flame.html
+scripts/dev/profile.sh 60 alloc             # alloc events (find GC pressure)
 ```
 
 Wrapper auto-finds the sketch PID via `pgrep`, attaches via JVMTI,
@@ -313,11 +313,11 @@ common.
 1. Run sketch. Hit **F8** to see FrameBudget. Identify slow scene or
    phase. After a longer run, `python3 scripts/frame_report.py` ranks
    every scene you visited.
-2. `./profile.sh 60` (or `240` for stepping through every scene).
+2. `scripts/dev/profile.sh 60` (or `240` for stepping through every scene).
 3. Run the awk one-liners against `/tmp/flame.collapsed`.
 4. For each top hotspot, **read the code** before "optimizing". Ask:
    should this run at all? Is the inner loop doing work that doesn't
    depend on the inner variable?
-5. Smoke test (`./smoketest.sh`) - confirms no regression and gives a
+5. Smoke test (`scripts/test/smoketest.sh`) - confirms no regression and gives a
    leaderboard delta.
 6. Release via git-flow.

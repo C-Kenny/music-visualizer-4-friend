@@ -61,7 +61,7 @@ telling anyone to scan a QR code.
   VENUE (24fps, ~1.5 Mbit) for weak WiFi. Switch to VENUE proactively if
   you know the network is going to be crowded.
 - Needs a MediaMTX binary. If you get `"MediaMTX not found"`, run
-  `./install-stream.sh` once (fetches it automatically).
+  `scripts/stream/install-stream.sh` once (fetches it automatically).
 - If F6/F7 don't seem to do anything (WM stealing the keypress), use the
   **START STREAM** button on the operator dashboard instead (see below) - 
   no auth needed if you're on the laptop itself.

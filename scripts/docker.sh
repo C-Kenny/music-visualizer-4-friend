@@ -72,13 +72,13 @@ command_name="${1:-help}"
 
 case "$command_name" in
   build)
-    timeout "$BUILD_TIMEOUT_SECONDS" docker build --platform "$PLATFORM" -t "$IMAGE_NAME" "$@" "$REPO_ROOT"
+    timeout "$BUILD_TIMEOUT_SECONDS" docker build --platform "$PLATFORM" -t "$IMAGE_NAME" -f "$REPO_ROOT/docker/Dockerfile" "$@" "$REPO_ROOT"
     docker image ls "$IMAGE_NAME"
     ;;
   compile)
     require_image
     run_in_container "$COMPILE_TIMEOUT_SECONDS" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" compile
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" compile
     ;;
   export)
     require_image
@@ -101,7 +101,7 @@ case "$command_name" in
       -v "$CLEAN_TREE:/src:ro" \
       -v "$OUT_DIR:/out" \
       -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e MV_VERSION="$release_version" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" export
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" export
     ;;
   smoke)
     require_image
@@ -109,12 +109,12 @@ case "$command_name" in
     [[ "${1:-}" == "--full" ]] && quick_mode=0
     run_in_container "$((SMOKE_INNER_TIMEOUT_SECONDS + SMOKE_OUTER_MARGIN_SECONDS))" \
       -e SMOKETEST_QUICK="$quick_mode" -e SMOKE_TIMEOUT_SECONDS="$SMOKE_INNER_TIMEOUT_SECONDS" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" smoke
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" smoke
     ;;
   shell)
     require_image
     run_in_container "$SHELL_TIMEOUT_SECONDS" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" shell "$@"
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" shell "$@"
     ;;
   help|-h|--help)
     usage
