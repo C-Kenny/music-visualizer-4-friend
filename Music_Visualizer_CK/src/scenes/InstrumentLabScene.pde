@@ -168,6 +168,10 @@ class InstrumentLabScene implements IScene {
     solo(selected, false);
   }
 
+  // The loop sequencer and the scale demo schedule sound by millis(), so
+  // drawing more often only makes their timing finer.
+  boolean rendersEveryFrame() { return true; }
+
   void onExit() {
     scaleDemo.release();
     if (audio != null) audio.analysisOverride = null;
@@ -419,15 +423,15 @@ class InstrumentLabScene implements IScene {
   void drawScene(PGraphics pg) {
     followListeningVolume();
     if (showingScaleDemo) {
-      for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, PAD_FADE);
+      for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, ease(PAD_FADE));
       bufferToWindow = pg.width / (float) width;
       scaleDemo.draw(pg, uiScale());
       return;
     }
     runLoop();
-    for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, PAD_FADE);
-    if (analyzer.isBeat) beatFlash = 1;
-    beatFlash = lerp(beatFlash, 0, PAD_FADE);
+    for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, ease(PAD_FADE));
+    if (beatOnce()) beatFlash = 1;
+    beatFlash = lerp(beatFlash, 0, ease(PAD_FADE));
 
     float ts = uiScale();
     float W = pg.width, H = pg.height, margin = 32 * ts, gap = 14 * ts;
