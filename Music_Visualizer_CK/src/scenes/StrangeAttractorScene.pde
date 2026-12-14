@@ -78,7 +78,7 @@ class StrangeAttractorScene implements IScene {
 
   // ── Audio smoothing ───────────────────────────────────────────────────────
   float sBass = 0, sMid = 0, sHigh = 0, sBeat = 0;
-  int   beatCooldown = 0;
+  float beatCooldown = 0;                // in 60 fps frames, counted down by elapsed time
 
   // ── Camera ────────────────────────────────────────────────────────────────
   float camAzim = 0.4, camPitch = 0.25;
@@ -101,7 +101,7 @@ class StrangeAttractorScene implements IScene {
 
   int   colorMode  = 0;                   // 0 speed, 1 depth, 2 angle, 3 phase
   final String[] COLOR_MODES = { "Speed", "Depth", "Angle", "Phase" };
-  int   explodeFrames = 0;
+  float explodeFrames = 0;               // in 60 fps frames, counted down by elapsed time
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -249,12 +249,14 @@ class StrangeAttractorScene implements IScene {
 
   // ── Draw ──────────────────────────────────────────────────────────────────
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // Audio
-    sBass = lerp(sBass, analyzer.bass, 0.10);
-    sMid  = lerp(sMid,  analyzer.mid,  0.10);
-    sHigh = lerp(sHigh, analyzer.high, 0.10);
-    if (audio.beat.isOnset()) {
+    sBass = lerp(sBass, analyzer.bass, ease(0.10));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.10));
+    if (audio.beat.isOnset() && newTick()) {
       sBeat = 1.0;
       if (beatCooldown <= 0 && nextIdx < 0) {
         // Rotate to next attractor on beat (with a cooldown so we don't
@@ -263,25 +265,25 @@ class StrangeAttractorScene implements IScene {
         beatCooldown = 180;
       }
     }
-    sBeat = lerp(sBeat, 0, 0.08);
-    if (beatCooldown > 0) beatCooldown--;
+    sBeat = lerp(sBeat, 0, ease(0.08));
+    if (beatCooldown > 0) beatCooldown -= stepAt60(1);
 
     // Smooth inputs
-    paramBias = lerp(paramBias, targetBias, 0.06);
-    timeScale = lerp(timeScale, targetTime, 0.08);
-    camAzim   = lerp(camAzim,   targetAzim,  0.08);
-    camPitch  = lerp(camPitch,  targetPitch, 0.08);
-    camDist   = lerp(camDist,   targetDist,  0.06);
+    paramBias = lerp(paramBias, targetBias, ease(0.06));
+    timeScale = lerp(timeScale, targetTime, ease(0.08));
+    camAzim   = lerp(camAzim,   targetAzim,  ease(0.08));
+    camPitch  = lerp(camPitch,  targetPitch, ease(0.08));
+    camDist   = lerp(camDist,   targetDist,  ease(0.06));
 
     // Auto orbit nudges targetAzim slowly
     if (autoOrbit) {
-      orbitPhase += 0.0025;
+      orbitPhase += stepAt60(0.0025);
       targetAzim = orbitPhase;
     }
 
     // Advance morph between attractors
     if (nextIdx >= 0) {
-      morphT += 0.006 * timeScale;
+      morphT += stepAt60(0.006 * timeScale);
       if (morphT >= 1.0) {
         activeIdx = nextIdx;
         nextIdx   = -1;
@@ -302,9 +304,10 @@ class StrangeAttractorScene implements IScene {
     float sx = 0, sy = 0, sz = 0;
     for (int i = 0; i < activeN; i++) { sx += px[i]; sy += py[i]; sz += pz[i]; }
     float meanX = sx / N, meanY = sy / N, meanZ = sz / N;
-    centerX = lerp(centerX, meanX, 0.06);
-    centerY = lerp(centerY, meanY, 0.06);
-    centerZ = lerp(centerZ, meanZ, 0.06);
+    float centerEase = ease(0.06);
+    centerX = lerp(centerX, meanX, centerEase);
+    centerY = lerp(centerY, meanY, centerEase);
+    centerZ = lerp(centerZ, meanZ, centerEase);
 
     pg.pushMatrix();
     pg.translate(pg.width * 0.5, pg.height * 0.5, 0);
@@ -348,7 +351,10 @@ class StrangeAttractorScene implements IScene {
     float w       = morphT;               // blend weight for "next" during morph
     int   sysA    = activeIdx, sysB = (nextIdx >= 0) ? nextIdx : activeIdx;
     float kick    = explodeFrames > 0 ? 40.0 : 0;
-    if (explodeFrames > 0) explodeFrames--;
+    if (explodeFrames > 0) explodeFrames -= stepAt60(1);
+    // Deltas below are "per 60 fps frame" (they also set the streak length);
+    // positions move by this frame's share of them.
+    float framesThisDraw = stepAt60(1);
 
     // Integrate each particle in attractor-local coordinates. We divide
     // by the system scale going in and multiply on render, so particles
@@ -391,7 +397,7 @@ class StrangeAttractorScene implements IScene {
       if (dzW >  maxStep) dzW =  maxStep; else if (dzW < -maxStep) dzW = -maxStep;
 
       dx[i] = dxW;  dy[i] = dyW;  dz[i] = dzW;
-      px[i] += dxW; py[i] += dyW; pz[i] += dzW;
+      px[i] += dxW * framesThisDraw; py[i] += dyW * framesThisDraw; pz[i] += dzW * framesThisDraw;
 
       // Bounding sphere: respawn particles that flee too far.
       float r2 = px[i]*px[i] + py[i]*py[i] + pz[i]*pz[i];
@@ -439,7 +445,7 @@ class StrangeAttractorScene implements IScene {
           break;
         }
         default: { // Phase - static per-particle hue cycling with time
-          hue = (phase[i] * 360 + frameCount * 0.6) % 360;
+          hue = (phase[i] * 360 + animationFrames() * 0.6) % 360;
           sat = 90; bri = 70 + sHigh * 25; alp = 70;
           break;
         }

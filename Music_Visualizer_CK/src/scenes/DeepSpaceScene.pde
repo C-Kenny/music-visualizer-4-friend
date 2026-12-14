@@ -10,8 +10,11 @@ class DeepSpaceScene implements IScene {
       pz = z;
     }
 
+    // speed is in pixels per 60 fps frame. The streak tail (pz) stays one
+    // 60 fps frame behind, so streaks keep their length at any frame rate.
     void update(float speed) {
-      z = z - speed;
+      z = z - stepAt60(speed);
+      pz = z + speed;
       if (z < 1) {
         z = width;
         x = random(-width, width);
@@ -32,8 +35,6 @@ class DeepSpaceScene implements IScene {
 
       float px = map(x / pz, 0, 1, 0, pg.width/2);
       float py = map(y / pz, 0, 1, 0, pg.height/2);
-
-      pz = z;
 
       pg.stroke(255, 150);
       pg.strokeWeight(map(z, 0, pg.width, 2, 0));
@@ -63,6 +64,8 @@ class DeepSpaceScene implements IScene {
   // as a fraction of screen size. Only kicks in while an orbit is detected.
   final float VANISH_REACH_X = 0.18;
   final float VANISH_REACH_Y = 0.07;
+
+  boolean rendersEveryFrame() { return true; }
 
   void drawScene(PGraphics pg) {
     pg.background(0);
@@ -98,7 +101,7 @@ class DeepSpaceScene implements IScene {
   void drawNebula(PGraphics pg) {
     pg.pushStyle();
     pg.noStroke();
-    nebulaPhase += 0.005;
+    nebulaPhase += stepAt60(0.005);
     float res = 70;
     for (float x = -pg.width/2; x < pg.width/2; x += res) {
       for (float y = -pg.height/2; y < pg.height/2; y += res) {

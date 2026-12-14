@@ -23,6 +23,10 @@ class FluidSimScene implements IScene {
   float kill = 0.062;
   
   PImage display;
+  // Simulation steps owed but not yet run. The sim runs whole steps only (a
+  // fractional Gray-Scott step is unstable), so at high frame rates some
+  // frames run a step and some run none, keeping the 60 fps evolution speed.
+  float simStepDebt = 0;
 
   // A/X are already reset/seed, so sticks map by hand in applyController
   // rather than via routeParamsToSticks' default A-reset binding. Feed/kill
@@ -65,6 +69,8 @@ class FluidSimScene implements IScene {
 
   void onExit() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // Modulate parameters based on audio
     float bass = analyzer.bass;
@@ -74,17 +80,19 @@ class FluidSimScene implements IScene {
     feed = 0.04 + bass * 0.04 + pFeedBias.value;
     kill = 0.06 + high * 0.01 + pKillBias.value;
 
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       seedRandom();
     }
 
     // Simulation steps per frame (faster = evolves quicker under the same feed/kill)
-    int steps = round(pSimSpeed.value);
+    simStepDebt += stepAt60(round(pSimSpeed.value));
+    int steps = (int) simStepDebt;
+    simStepDebt -= steps;
     for (int step = 0; step < steps; step++) {
       updateSimulation();
     }
     
-    renderToImage();
+    if (steps > 0) renderToImage();   // nothing changed otherwise: reuse the last image
     
     pg.beginDraw();
     pg.background(0);
