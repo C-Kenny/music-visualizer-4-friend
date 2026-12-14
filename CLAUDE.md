@@ -136,7 +136,7 @@ Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, compos
 Versions are bare `X.Y.Z` tags; the tag is the only version source. Pushing a tag runs `release.yml` (Linux + Windows builds, then GitLab/Codeberg mirrors).
 
 1. `git flow release start X.Y.Z` (or `hotfix start` from master).
-2. `python3 scripts/gen_changelog.py --next X.Y.Z`, commit `CHANGELOG.md`.
+2. Write the `CHANGELOG.md` entry by hand for people downloading the app: a short headline and a few plain-words bullets (Improved / Fixed / Moved), no scopes, file names or jargon. `python3 scripts/gen_changelog.py` prints the commits since the last tag as raw notes; it never edits the file. Commit `CHANGELOG.md`.
 3. `scripts/docker.sh smoke` and `scripts/docker.sh export` (the pre-push hook runs both on a tag push), plus a visual check with `./run.sh`.
 4. `git flow release finish -m "X.Y.Z - summary" X.Y.Z`, then one push: `git push origin master develop X.Y.Z`.
 5. Watch the Release Build; every job (both builds, both mirrors) should be green.

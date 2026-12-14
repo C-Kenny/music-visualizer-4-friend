@@ -1,35 +1,27 @@
 #!/usr/bin/env python3
 """
-gen_changelog.py - builds CHANGELOG.md from git tags and commit messages.
+gen_changelog.py - lists the commits since the last release, as raw notes for
+writing the next CHANGELOG.md entry. It never edits CHANGELOG.md.
 
-Each release section lists the commits between that tag and the one before
-it, grouped by their conventional-commit type (feat, fix, perf, ...). The
-release's tag message, when it says more than "Release X", is shown as the
-summary line. Commits not yet in any tag go under "Unreleased".
+CHANGELOG.md is written by hand for people downloading the app: a line or
+two per version in plain words (what is new, better, fixed). Commit messages
+are written for developers, so they are the source material, not the text.
 
 Usage:
-    scripts/gen_changelog.py                 # rewrite CHANGELOG.md
-    scripts/gen_changelog.py --next 2.7.0    # in a release branch: label the
-                                             # unreleased commits as 2.7.0, today
+    scripts/gen_changelog.py              # commits since the last tag
+    scripts/gen_changelog.py --all-types  # also docs/chore/ci/refactor commits
 
-Git flow: run with --next VERSION on the release (or hotfix) branch, commit
-CHANGELOG.md, then `git flow release finish`. The tag does not exist yet at
-that point, which is what --next is for.
-
-There is deliberately no --check for CI: the changelog lists commits up to
-HEAD, so committing CHANGELOG.md itself always makes it one commit behind.
-Regenerate it at release time instead.
+Release steps: run this, write a short user-facing entry at the top of
+CHANGELOG.md from it, commit, then `git flow release finish`.
 """
 
 import argparse
-import datetime
 import pathlib
 import re
 import subprocess
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-CHANGELOG_PATH = REPO_ROOT / "CHANGELOG.md"
 
 # Conventional-commit type -> section heading, in the order sections appear.
 SECTION_FOR_TYPE = {
@@ -49,15 +41,7 @@ SECTION_ORDER = ["Features", "Fixes", "Performance", "Documentation", "Maintenan
 # "feat(reef): add boat" -> type "feat", scope "reef", text "add boat"
 CONVENTIONAL_SUBJECT = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?!?:\s*(?P<text>.+)$")
 
-# Tag messages that only repeat the version say nothing worth showing.
-EMPTY_TAG_MESSAGE = re.compile(r"^((release|hotfix)\s*)?(v?[\d.]+\s*)*$", re.IGNORECASE)
 
-HEADER = """# Changelog
-
-All notable changes to this project, newest first. Generated from git tags
-and commit messages by `scripts/gen_changelog.py` - edit commit messages, not
-this file. Versions are git tags (bare `X.Y.Z` since 2.3, `vX.Y.Z` before).
-"""
 
 
 def git(*args):
@@ -88,6 +72,13 @@ def tags_oldest_first():
 def commit_subjects(revision_range):
     output = git("log", "--no-merges", "--format=%s", revision_range)
     return [plain_text(subject) for subject in output.splitlines() if subject.strip()]
+
+
+def section_of(subject):
+    match = CONVENTIONAL_SUBJECT.match(subject)
+    if match and match.group("type") in SECTION_FOR_TYPE:
+        return SECTION_FOR_TYPE[match.group("type")]
+    return "Other changes"
 
 
 def group_by_section(subjects):
@@ -121,44 +112,23 @@ def render_release(title, date, summary, subjects):
     return lines
 
 
-def build_changelog(next_version=None):
-    tags = tags_oldest_first()
-    releases = []  # newest first, built below
-    previous_tag = None
-    for tag in tags:
-        revision_range = f"{previous_tag}..{tag['name']}" if previous_tag else tag["name"]
-        summary = tag["message"]
-        version = "v?" + re.escape(tag["name"].lstrip("v"))
-        # git flow adds the tag name on its own line, which reads as a trailing
-        # " 2.6.0"; also drop a leading "Release 2.6.0 - " that repeats the heading.
-        summary = re.sub(rf"\s+{version}$", "", summary)
-        summary = re.sub(rf"^((release|hotfix)(\s+version)?\s+)?{version}\s*[-:]\s*", "", summary, flags=re.IGNORECASE)
-        if EMPTY_TAG_MESSAGE.match(summary) or summary.lower().startswith("merge"):
-            summary = ""
-        releases.append(render_release(tag["name"], tag["date"], summary, commit_subjects(revision_range)))
-        previous_tag = tag["name"]
-
-    unreleased = commit_subjects(f"{previous_tag}..HEAD") if previous_tag else []
-    if unreleased:
-        if next_version:
-            title, date = next_version, datetime.date.today().isoformat()
-        else:
-            title, date = "Unreleased", ""
-        releases.append(render_release(title, date, "", unreleased))
-
-    lines = [HEADER]
-    for release in reversed(releases):
-        lines += release
-    return "\n".join(lines).rstrip() + "\n"
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--next", metavar="VERSION", help="label unreleased commits as this version")
+    parser.add_argument("--all-types", action="store_true",
+                        help="include documentation and maintenance commits")
     options = parser.parse_args()
 
-    CHANGELOG_PATH.write_text(build_changelog(options.next))
-    print(f"Wrote {CHANGELOG_PATH.relative_to(REPO_ROOT)}")
+    tags = tags_oldest_first()
+    last_tag = tags[-1]["name"] if tags else None
+    subjects = commit_subjects(f"{last_tag}..HEAD" if last_tag else "HEAD")
+    if not options.all_types:
+        user_facing = {"Features", "Fixes", "Performance", "Other changes"}
+        subjects = [s for s in subjects if section_of(s) in user_facing]
+    if not subjects:
+        print(f"No user-facing commits since {last_tag}.")
+        return 0
+    print(f"Commits since {last_tag} (raw notes; summarise them for users in CHANGELOG.md):\n")
+    print("\n".join(render_release("Next", "", "", subjects)[1:]).strip())
     return 0
 
 
