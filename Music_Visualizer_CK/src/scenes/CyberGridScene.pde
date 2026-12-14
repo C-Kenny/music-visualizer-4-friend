@@ -22,7 +22,7 @@ class CyberGridScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
-    flying -= map(analyzer.bass, 0, 1, 0.02, 0.2) * pSpeed.value; // scroll speed (bass + knob)
+    flying -= stepAt60(map(analyzer.bass, 0, 1, 0.02, 0.2) * pSpeed.value); // scroll speed (bass + knob)
     float yoff = flying;
     for (int y = 0; y < rows; y++) {
       float xoff = 0;
@@ -95,6 +95,8 @@ class CyberGridScene implements IScene {
         }
     }
   }
+
+  boolean rendersEveryFrame() { return true; }
 
   void onEnter() {
   }

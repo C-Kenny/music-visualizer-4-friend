@@ -69,7 +69,7 @@ class RecursiveMandalaScene implements IScene {
   float zoom           = 1.0;
   float manualRotDelta = 0;
   float beatFlash      = 0;
-  int   beatBoost      = 0;       // +1 depth for exactly 1 frame per beat
+  int   beatBoost      = 0;       // +1 depth during the beat's logic tick
   float lt = 0, rt     = 0;
 
   // Organic movement - noise target + lerped actual position (prevents jitter)
@@ -130,6 +130,8 @@ class RecursiveMandalaScene implements IScene {
 
   void onExit() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   // ── Main render ─────────────────────────────────────────────────────────────
 
   void drawScene(PGraphics pg) {
@@ -140,32 +142,33 @@ class RecursiveMandalaScene implements IScene {
     if (glowShader == null) glowShader = loadShader("mandala_glow.glsl");
 
     // Smooth audio
-    sBass  = lerp(sBass,  analyzer.bass,  0.15);
-    sMid   = lerp(sMid,   analyzer.mid,   0.12);
-    sHigh  = lerp(sHigh,  analyzer.high,  0.20);
+    sBass  = lerp(sBass,  analyzer.bass,  ease(0.15));
+    sMid   = lerp(sMid,   analyzer.mid,   ease(0.12));
+    sHigh  = lerp(sHigh,  analyzer.high,  ease(0.20));
 
-    // Beat - +1 depth, last exactly 1 frame
-    if (analyzer.isBeat) { beatFlash = 1.0; beatBoost = 1; }
-    beatFlash = max(0, beatFlash - 0.055);
-    if (beatBoost > 0) beatBoost--;
+    // Beat - +1 depth for the beat's logic tick (1/60 s, one frame at 60 fps).
+    // analyzer.isBeat stays true for every frame drawn in that tick.
+    if (beatOnce()) beatFlash = 1.0;
+    beatBoost = analyzer.isBeat ? 1 : 0;
+    beatFlash = max(0, beatFlash - stepAt60(0.055));
 
     // Hard-cap effective depth to prevent exponential blowup
     int depth = min(maxDepth + beatBoost, HARD_MAX_DEPTH);
 
     // Rotation - mid + triggers
     float speedMod = 1.0 + sMid * 0.5 + (rt - lt) * 1.2;
-    globalRot += rotSpeed * speedMod;
+    globalRot += stepAt60(rotSpeed * speedMod);
 
     // Organic drift - noise target lerped very slowly into actual position
     // Lerp factor 0.012 means it takes ~80 frames to close half the gap → butter smooth
     float driftSpeed = 0.0012 + sMid * 0.0010;
-    driftPhase   += driftSpeed;
-    breathePhase += 0.014;
+    driftPhase   += stepAt60(driftSpeed);
+    breathePhase += stepAt60(0.014);
 
     float targetX = (noise(driftPhase, 0.0)   - 0.5) * 2.0 * driftAmp * glowBuf.width;
     float targetY = (noise(driftPhase, 100.0)  - 0.5) * 2.0 * driftAmp * glowBuf.height;
-    driftX = lerp(driftX, targetX, 0.012);
-    driftY = lerp(driftY, targetY, 0.012);
+    driftX = lerp(driftX, targetX, ease(0.012));
+    driftY = lerp(driftY, targetY, ease(0.012));
     float breathe = 1.0 + sin(breathePhase) * 0.06; // ±6% slow scale breathe
 
     // ── Draw mandala into off-screen buffer ─────────────────────────────────

@@ -58,7 +58,8 @@ class MerkabaStarScene implements IScene {
   // Setting Y-orbit-rate to 0 freezes the camera → pure geometric tumble.
   float rotX = 0, rotZ = 0;
   int   rotPath    = 0;
-  int   pathFrames = 0;
+  final int PATH_FRAMES_AT_60 = 500;   // ~8 s on each rotation path
+  Every nextPath = new Every(PATH_FRAMES_AT_60 / TUNED_AT_FPS);
   float[][] PATH_RATES = {
     { 0.0f,  1.0f,  0.0f },   // 0: classic orbit only
     { 0.6f,  1.0f,  0.0f },   // 1: orbit + strong forward tilt
@@ -100,8 +101,10 @@ class MerkabaStarScene implements IScene {
     buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
     buf.smooth(4);
     camAzim=0.55; camElev=0.30; beatExpand=0;
-    rotX=0; rotZ=0; rotPath=0; pathFrames=0;
+    rotX=0; rotZ=0; rotPath=0; nextPath.waited=0;
   }
+
+  boolean rendersEveryFrame() { return true; }
 
   void onExit() {
     if (buf != null) { buf.dispose(); buf = null; }
@@ -153,17 +156,17 @@ class MerkabaStarScene implements IScene {
       buf.smooth(4);
     }
 
-    sBass = lerp(sBass, analyzer.bass, 0.07);
-    sMid  = lerp(sMid,  analyzer.mid,  0.07);
-    sHigh = lerp(sHigh, analyzer.high, 0.07);
-    if (audio.beat.isOnset()) { sBeat = 1.0; beatExpand = config.calmFactor(); }
-    sBeat      = lerp(sBeat,      0, 0.07);
-    beatExpand = lerp(beatExpand, 0, 0.11);
+    sBass = lerp(sBass, analyzer.bass, ease(0.07));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.07));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.07));
+    if (audio.beat.isOnset() && newTick()) { sBeat = 1.0; beatExpand = config.calmFactor(); }
+    sBeat      = lerp(sBeat,      0, ease(0.07));
+    beatExpand = lerp(beatExpand, 0, ease(0.11));
 
-    camDist  = lerp(camDist,  targetDist,   0.06);
-    rotSpeed = lerp(rotSpeed, targetRotSpeed, 0.05);
+    camDist  = lerp(camDist,  targetDist,   ease(0.06));
+    rotSpeed = lerp(rotSpeed, targetRotSpeed, ease(0.05));
 
-    float spd = analyzer.rotDir * rotSpeed * (1.0 + sMid * 2.0);
+    float spd = stepAt60(analyzer.rotDir * rotSpeed * (1.0 + sMid * 2.0));
     float[] pr = PATH_RATES[rotPath];
 
     // Y-orbit rate varies per path (0 = camera frozen → pure geometric tumble)
@@ -172,9 +175,8 @@ class MerkabaStarScene implements IScene {
     rotX    += spd * pr[0];
     rotZ    += spd * pr[2];
 
-    // Advance path every ~500 frames (~8 s at 60fps) - distinct enough to notice
-    pathFrames++;
-    if (pathFrames > 500) { pathFrames = 0; rotPath = (rotPath + 1) % 5; }
+    // Advance path every ~8 s - distinct enough to notice
+    if (nextPath.ready()) rotPath = (rotPath + 1) % 5;
 
     // Circumradius: bass pulse + beat expansion
     float R  = 165.0 * (1.0 + sBass * 0.16 + sBeat * 0.24 + beatExpand * 0.10);
@@ -358,7 +360,7 @@ class MerkabaStarScene implements IScene {
         break;
       case 1: // rainbow
         b.colorMode(HSB, 360, 100, 100, 255);
-        float h = ((idx * 52) + (isA ? 0 : 30) + config.logicalFrameCount * 0.35f) % 360;
+        float h = ((idx * 52) + (isA ? 0 : 30) + animationFrames() * 0.35f) % 360;
         b.stroke(h, 70, 52+(int)(bright*48), (int)(alpha*215));
         b.colorMode(RGB, 255);
         break;
@@ -380,7 +382,7 @@ class MerkabaStarScene implements IScene {
         break;
       case 1:
         b.colorMode(HSB, 360, 100, 100, 255);
-        float h = ((idx*52)+(isA?0:30)+config.logicalFrameCount*0.35f) % 360;
+        float h = ((idx*52)+(isA?0:30)+animationFrames()*0.35f) % 360;
         b.fill(h, 65, 40+(int)(bright*35), (int)(alpha*255));
         b.colorMode(RGB, 255);
         break;
@@ -401,7 +403,7 @@ class MerkabaStarScene implements IScene {
         break;
       case 1:
         b.colorMode(HSB, 360, 100, 100, 255);
-        float h = (isA ? 210 : 130) + config.logicalFrameCount * 0.5f;
+        float h = (isA ? 210 : 130) + animationFrames() * 0.5f;
         b.fill(h % 360, 60, 72+(int)(bright*28), (int)(alpha*255));
         b.colorMode(RGB, 255);
         break;
