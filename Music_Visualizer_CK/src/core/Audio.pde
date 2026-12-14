@@ -60,12 +60,35 @@ class Audio {
   // player.setGain() - setGain() only works if the underlying JavaSound line
   // exposes a MASTER_GAIN FloatControl, which PulseAudio's JavaSound bridge
   // commonly doesn't expose, so setGain() silently no-ops on many Linux
-  // machines. The effect chain (AudioSource.stream.setAudioEffect) is wired
-  // completely separately from the SignalSplitter that feeds FFT/BeatDetect
-  // (AudioSource.stream.setAudioListener), so scenes stay just as
-  // audio-reactive at any volume. Read by the VOLUME HUD badge (toggle: V).
+  // machines. Read by the VOLUME HUD badge (toggle: V).
+  //
+  // Minim runs the effect chain BEFORE it fills player.left/right/mix (its
+  // playback loop is read, process effects, write, broadcast), so those
+  // buffers hold the song after this volume. At 5% volume every level
+  // threshold in the scenes (analyzer.master > 0.05 and friends) never
+  // fired. Analysis therefore reads the player through heardAtFullVolume(),
+  // which divides the volume back out. The samples are still floats at that
+  // point, so nothing is lost, and the visuals look the same at any volume.
   float volume = 1.0;
   DevVolumeEffect volumeEffect;
+  static final float QUIETEST_UNDONE_VOLUME = 0.01; // below this the song is silent anyway
+  private AudioPlayer playerSeenAtFullVolume;
+  private ScaledAudioBuffer mixAtFullVolume, leftAtFullVolume, rightAtFullVolume;
+
+  // One of the player's buffers with the playback volume undone.
+  private AudioBuffer heardAtFullVolume(AudioBuffer playerBuffer) {
+    if (player != playerSeenAtFullVolume) {
+      playerSeenAtFullVolume = player;
+      mixAtFullVolume   = new ScaledAudioBuffer(player.mix);
+      leftAtFullVolume  = new ScaledAudioBuffer(player.left);
+      rightAtFullVolume = new ScaledAudioBuffer(player.right);
+    }
+    float undoVolume = 1.0 / max(volume, QUIETEST_UNDONE_VOLUME);
+    mixAtFullVolume.gain = leftAtFullVolume.gain = rightAtFullVolume.gain = undoVolume;
+    if (playerBuffer == player.left)  return leftAtFullVolume;
+    if (playerBuffer == player.right) return rightAtFullVolume;
+    return mixAtFullVolume;
+  }
 
   void setVolume(float v) {
     volume = constrain(v, 0.0, 2.0);
@@ -212,7 +235,7 @@ class Audio {
   private AudioBuffer getAudioBuffer() {
     if (analysisOverride != null) return analysisOverride;
     if (!isUsingDeviceInput && player != null) {
-      return player.mix;
+      return heardAtFullVolume(player.mix);
     } else if (isUsingDeviceInput && audioInput != null) {
       return audioInput.mix;
     }
@@ -230,12 +253,12 @@ class Audio {
   AudioBuffer left() {
     if (analysisOverride != null) return analysisOverride;
     if (isUsingDeviceInput && audioInput != null) return audioInput.left;
-    return player != null ? player.left : null;
+    return player != null ? heardAtFullVolume(player.left) : null;
   }
   AudioBuffer right() {
     if (analysisOverride != null) return analysisOverride;
     if (isUsingDeviceInput && audioInput != null) return audioInput.right;
-    return player != null ? player.right : null;
+    return player != null ? heardAtFullVolume(player.right) : null;
   }
   AudioBuffer mix() {
     return getAudioBuffer();
@@ -510,5 +533,24 @@ class DevVolumeEffect implements AudioEffect {
       signalLeft[i]  *= gain;
       signalRight[i] *= gain;
     }
+  }
+}
+// An audio buffer read through a gain: the instrument lab plays at the
+// listening volume (quiet), but the analysis must see the sound at full
+// level, exactly like the song player (see heardAtFullVolume). This undoes
+// a volume for the analysis only.
+class ScaledAudioBuffer implements AudioBuffer {
+  final AudioBuffer source;
+  float gain = 1;
+
+  ScaledAudioBuffer(AudioBuffer source) { this.source = source; }
+
+  int size() { return source.size(); }
+  float get(int i) { return source.get(i) * gain; }
+  float level() { return source.level() * gain; }
+  float[] toArray() {
+    float[] samples = source.toArray();
+    for (int i = 0; i < samples.length; i++) samples[i] *= gain;
+    return samples;
   }
 }
