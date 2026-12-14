@@ -192,6 +192,8 @@ class ShaderScene implements IScene {
   void onEnter() { background(0); }
   void onExit()  { }
 
+  boolean rendersEveryFrame() { return true; }
+
   void handleKey(char k) {
     if (k == 'y' || k == 'Y') console.forceReload();
   }

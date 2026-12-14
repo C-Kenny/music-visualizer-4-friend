@@ -68,11 +68,12 @@ class Shapes3DScene implements IScene {
     }
 
     // audio-driven pulse
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       pulse = 1.0;
       angle += 0.18;
     }
-    pulse *= 0.86;
+    pulse *= decay(0.86);
+    continuousAngle += stepAt60(0.0006);
 
     float radius = min(pg.width, pg.height) * 0.22;
     // gentle rotation for the whole emblem
@@ -81,7 +82,7 @@ class Shapes3DScene implements IScene {
     float plateSize = radius * 1.4 * plateScale;
 
     // gentle rotation for the whole emblem
-    pg.rotate(angle + config.logicalFrameCount * 0.0006);
+    pg.rotate(angle + continuousAngle);
     // background plate (rotated square -> diamond) - darker for contrast
     pg.pushMatrix();
       pg.rotate(radians(45));
@@ -201,6 +202,8 @@ class Shapes3DScene implements IScene {
   }
 
   void onExit() {}
+
+  boolean rendersEveryFrame() { return true; }
 
   void applyController(Controller c) {
     // controller.* values are mapped to screen coords (0..width or 0..height) by Controller
