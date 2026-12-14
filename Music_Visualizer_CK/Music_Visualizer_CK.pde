@@ -2936,7 +2936,8 @@ final int TITLE_REFRESH_FRAMES = 100;
 void addFPSToTitleBar() {
   if (frameCount % TITLE_REFRESH_FRAMES != 0) return;
   surface.setTitle("Music Visualizer CK | fps: " + int(frameRate)
-    + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart());
+    + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart()
+    + (devBuildLabel() != null ? " | dev: " + devBuildLabel() : ""));
 }
 
 // "Canada Reef" for CanadaReefScene: the same friendly names the scene picker shows.
