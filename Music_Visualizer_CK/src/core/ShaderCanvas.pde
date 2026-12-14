@@ -134,11 +134,11 @@ class ShaderCanvas {
   // to frame, and a shader multiplies them across millions of pixels, so any
   // jump shows up as flicker.
   void followAudio() {
-    smoothBass = lerp(smoothBass, analyzer.bass, AUDIO_FOLLOW);
-    smoothMid  = lerp(smoothMid,  analyzer.mid,  AUDIO_FOLLOW);
-    smoothHigh = lerp(smoothHigh, analyzer.high, AUDIO_FOLLOW);
-    beatPulse *= BEAT_FADE_PER_FRAME;
-    if (analyzer.isBeat) beatPulse = 1.0;
+    smoothBass = lerp(smoothBass, analyzer.bass, ease(AUDIO_FOLLOW));
+    smoothMid  = lerp(smoothMid,  analyzer.mid,  ease(AUDIO_FOLLOW));
+    smoothHigh = lerp(smoothHigh, analyzer.high, ease(AUDIO_FOLLOW));
+    beatPulse *= decay(BEAT_FADE_PER_FRAME);
+    if (beatOnce()) beatPulse = 1.0;
   }
 
   // Watch how long frames take and move up or down a resolution step.
