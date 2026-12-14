@@ -49,6 +49,8 @@ class AntigravityScene implements IScene {
     wind += delta;
   }
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // Solid background prevents bleed from previous scenes
     pg.background(10, 12, 18);
@@ -65,7 +67,7 @@ class AntigravityScene implements IScene {
     pg.blendMode(ADD);
 
     // On beat, trigger a visual pulse effect spanning outward
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       triggerPulse();
       // Increase spawn rate slightly on beat for Bass
       for (int i=0; i<3; i++) spawnParticle(pg.width, pg.height, "BASS");
@@ -81,18 +83,18 @@ class AntigravityScene implements IScene {
       pg.ellipse(pg.width/2.0, pg.height/2.0, pulseRippleRadius, pulseRippleRadius);
       pg.colorMode(RGB, 255);
       
-      pulseRippleRadius += 25 + higRaw * 20;
-      pulseRippleIntensity -= 0.02;
+      pulseRippleRadius += stepAt60(25 + higRaw * 20);
+      pulseRippleIntensity -= stepAt60(0.02);
     }
 
     // Spawn new particles continuously based on frequency spikes
-    if (basRaw > 0.6 && random(1) < 0.3) {
+    if (basRaw > 0.6 && chance(0.3)) {
       spawnParticle(pg.width, pg.height, "BASS");
     }
-    if (midRaw > 0.4 && random(1) < 0.4) {
+    if (midRaw > 0.4 && chance(0.4)) {
       spawnParticle(pg.width, pg.height, "MID");
     }
-    if (higRaw > 0.3 && random(1) < 0.6) {
+    if (higRaw > 0.3 && chance(0.6)) {
       spawnParticle(pg.width, pg.height, "HIGH");
     }
 
@@ -108,9 +110,9 @@ class AntigravityScene implements IScene {
       
       // Jitter horizontally based on high hats for high-freq particles
       if (higRaw > 0.4 && p.type.equals("HIGH")) {
-        p.loc.x += random(-higRaw*8, higRaw*8);
+        p.loc.x += stepAt60(random(-higRaw*8, higRaw*8));
       } else if (higRaw > 0.5) {
-        p.loc.x += random(-higRaw*2, higRaw*2);
+        p.loc.x += stepAt60(random(-higRaw*2, higRaw*2));
       }
       
       // When a pulse hits the particle, give it an outward shove
@@ -236,13 +238,15 @@ class AntigravityScene implements IScene {
     }
 
     void update() {
-      vel.add(acc);
+      // Forces and velocities are "per 60 fps frame": scale both by this frame's length
+      float framesThisDraw = stepAt60(1);
+      vel.add(PVector.mult(acc, framesThisDraw));
       if (type.equals("HIGH")) vel.limit(15);
       else vel.limit(8);
       
-      loc.add(vel);
+      loc.add(PVector.mult(vel, framesThisDraw));
       acc.mult(0); // Clear acceleration
-      lifespan -= 1.0;
+      lifespan -= stepAt60(1.0);
     }
 
     void display(PGraphics pg, float baseHue, float midIntensity) {

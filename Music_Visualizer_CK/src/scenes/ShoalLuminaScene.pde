@@ -55,8 +55,9 @@ class ShoalLuminaScene implements IScene {
       for (int i = 0; i < N; i++) smoothAmp[i] = 0;
       initialised = true;
     }
+    float ampEase = ease(0.22);
     for (int i = 0; i < N; i++) {
-      smoothAmp[i] = lerp(smoothAmp[i], analyzer.spectrum[i], 0.22);
+      smoothAmp[i] = lerp(smoothAmp[i], analyzer.spectrum[i], ampEase);
     }
   }
 
@@ -76,18 +77,20 @@ class ShoalLuminaScene implements IScene {
     return h;
   }
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     ensureAudio();
     float bass = analyzer.bass;
     float mid = analyzer.mid;
     float high = analyzer.high;
 
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       surge = 1.0;
     }
-    surge *= 0.86;
+    surge *= decay(0.86);
 
-    phase += phaseSpeed * (0.85 + mid * 0.5);
+    phase += stepAt60(phaseSpeed * (0.85 + mid * 0.5));
 
     pg.colorMode(HSB, 360, 255, 255, 255);
     float skyB = 8 + bass * 18 + surge * 22;
@@ -100,7 +103,7 @@ class ShoalLuminaScene implements IScene {
     for (int i = 0; i < NUM_STARS; i++) {
       float sx = starX[i] * pg.width;
       float sy = starY[i] * pg.height * 0.46;
-      float tw = 0.35 + high * 0.95 + sin(config.logicalFrameCount * 0.04 + starPhase[i]) * 0.25;
+      float tw = 0.35 + high * 0.95 + sin(animationFrames() * 0.04 + starPhase[i]) * 0.25;
       float br = 90 + high * 155 * tw;
       pg.fill(40, 30, br, 40 + high * 200);
       pg.ellipse(sx, sy, 2.2 + high * 3, 2.2 + high * 3);
@@ -127,7 +130,7 @@ class ShoalLuminaScene implements IScene {
         float y = horizon + layer * (5.2 * uiScale())
                 + sin(u) * amp
                 + sin(u * 2.17 + layer * 0.3) * amp * 0.45
-                + sin(x * 0.001 + config.logicalFrameCount * 0.02) * amp * 0.15;
+                + sin(x * 0.001 + animationFrames() * 0.02) * amp * 0.15;
         pg.vertex(x, y);
       }
       pg.endShape();
@@ -144,7 +147,7 @@ class ShoalLuminaScene implements IScene {
       float baseY = horizon + sparkY[i] * (pg.height - horizon) * 0.92;
       float bob = sin(phase * 3 + i * 0.7) * mid * 12;
       float sy = baseY + bob;
-      sparkX[i] += sparkV[i] * 0.0004 * (1 + mid);
+      sparkX[i] += stepAt60(sparkV[i] * 0.0004 * (1 + mid));
       if (sparkX[i] >= 1.0) sparkX[i] -= 1.0;
       int bi = (i * 7) % analyzer.spectrum.length;
       float a = smoothAmp[bi] * mid * (40 + sparkle * 80);

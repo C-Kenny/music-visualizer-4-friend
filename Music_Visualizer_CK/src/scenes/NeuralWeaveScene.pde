@@ -32,7 +32,10 @@ class NeuralWeaveScene implements IScene {
   static final int MAX_BRIDGES = 40;
   int[][] bridges = new int[MAX_BRIDGES][4];
   int bridgeCount = 0;
-  int bridgeTick    = 0;
+  // Bridges reshuffle every 1.5 s (was every 90 frames at 60 fps).
+  // bridgeGeneration counts reshuffles and seeds the layout.
+  Every bridgeReshuffle = new Every(1.5);
+  int bridgeGeneration  = 0;
 
   float[] smoothAmp;
   boolean initialised = false;
@@ -52,13 +55,13 @@ class NeuralWeaveScene implements IScene {
   float nodeJX(int i, int j) {
     float m = (0.12 + metabolism * 0.88) * (1.0 + growthMode * 0.07);
     return sin(i * 1.31 + j * 0.77 + organicPhase * 1.2) * (5.5 + techInject * 5.0) * m
-         + cos(config.logicalFrameCount * 0.019 + i * 0.4) * 2.2 * m;
+         + cos(animationFrames() * 0.019 + i * 0.4) * 2.2 * m;
   }
 
   float nodeJY(int i, int j) {
     float m = (0.12 + metabolism * 0.88) * (1.0 + growthMode * 0.07);
     return cos(j * 1.21 + i * 0.63 + organicPhase) * (5.5 + techInject * 5.0) * m
-         + sin(config.logicalFrameCount * 0.017 + j * 0.35) * 2.2 * m;
+         + sin(animationFrames() * 0.017 + j * 0.35) * 2.2 * m;
   }
 
   void regenBridges() {
@@ -66,7 +69,7 @@ class NeuralWeaveScene implements IScene {
     if (growthMode == 0) return;
     int target = (growthMode == 1) ? 20 : 36;
     bridgeCount = min(MAX_BRIDGES, target);
-    randomSeed(bridgeTick / 90 + cols * 1000 + rows * 17);
+    randomSeed(bridgeGeneration + cols * 1000 + rows * 17);
     for (int k = 0; k < bridgeCount; k++) {
       int i0 = (int)random(cols + 1);
       int j0 = (int)random(rows + 1);
@@ -103,7 +106,7 @@ class NeuralWeaveScene implements IScene {
       float h = (globalHue + k * 26 + (labMode ? 15 : 0)) % 360;
       float al = (6 + metabolism * 62 + pulse * 35) * (labMode ? 0.75 : 1.0);
       pg.fill(h, 150 + (labMode ? 40 : 0), 255, constrain(al, 0, 115));
-      float wob = 1.0 + sin(config.logicalFrameCount * 0.018 + k * 1.1) * 0.07;
+      float wob = 1.0 + sin(animationFrames() * 0.018 + k * 1.1) * 0.07;
       pg.ellipse(bx, by, spread * wob * 1.05, spread * 0.95 * wob);
     }
   }
@@ -118,7 +121,7 @@ class NeuralWeaveScene implements IScene {
     if (len < 0.001) return;
     float nx = -dy / len;
     float ny = dx / len;
-    float bow = (14 + techInject * 22) * (1.0 + sin(config.logicalFrameCount * 0.035 + band) * 0.35);
+    float bow = (14 + techInject * 22) * (1.0 + sin(animationFrames() * 0.035 + band) * 0.35);
     float cx1 = mx + nx * bow;
     float cy1 = my + ny * bow;
 
@@ -169,6 +172,8 @@ class NeuralWeaveScene implements IScene {
     pg.popStyle();
   }
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     if (!initialised) {
       smoothAmp = new float[analyzer.spectrum.length];
@@ -176,26 +181,27 @@ class NeuralWeaveScene implements IScene {
     }
 
     int N = analyzer.spectrum.length;
+    float ampEase = ease(0.24);
     for (int i = 0; i < N; i++) {
-      smoothAmp[i] = lerp(smoothAmp[i], analyzer.spectrum[i], 0.24);
+      smoothAmp[i] = lerp(smoothAmp[i], analyzer.spectrum[i], ampEase);
     }
 
     float bass = analyzer.bass;
     float mid  = analyzer.mid;
     float high = analyzer.high;
 
-    organicPhase += 0.0016 + mid * 0.001 + bass * 0.0004;
+    organicPhase += stepAt60(0.0016 + mid * 0.001 + bass * 0.0004);
 
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       ripple = 1.0;
       globalHue = (globalHue + random(28, 72)) % 360;
     }
-    ripple *= 0.91;
-    rot += analyzer.rotDir * (rotSpeed + mid * 0.00012 + high * 0.00004);
+    ripple *= decay(0.91);
+    rot += stepAt60(analyzer.rotDir * (rotSpeed + mid * 0.00012 + high * 0.00004));
 
-    bridgeTick++;
-    if (growthMode > 0 && bridgeTick % 90 == 0) {
-      regenBridges();
+    if (bridgeReshuffle.ready()) {
+      bridgeGeneration++;
+      if (growthMode > 0) regenBridges();
     }
 
     pg.background(3, 5, 12);
@@ -258,7 +264,7 @@ class NeuralWeaveScene implements IScene {
         float x = i * cellW + nodeJX(i, j);
         float y = j * cellH + nodeJY(i, j);
         float d = dist(x, y, mx, my);
-        float rip = ripple * (0.4 + 0.6 * sin(d * 0.08 + config.logicalFrameCount * 0.12));
+        float rip = ripple * (0.4 + 0.6 * sin(d * 0.08 + animationFrames() * 0.12));
         int b = (i * 13 + j * 17) % N;
         float a = smoothAmp[b];
         float hue = hueFor((float)b / max(1, N - 1), a);
@@ -310,7 +316,7 @@ class NeuralWeaveScene implements IScene {
     pg.strokeWeight(sw);
 
     int segs = max(4, (int)(dist(x1, y1, x2, y2) / 14));
-    float ph = config.logicalFrameCount * 0.04 + band * 0.3;
+    float ph = animationFrames() * 0.04 + band * 0.3;
     float org = metabolism * (1.2 + growthMode * 0.15);
     pg.noFill();
     pg.beginShape();

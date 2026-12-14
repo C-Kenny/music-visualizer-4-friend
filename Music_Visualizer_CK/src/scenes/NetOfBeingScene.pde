@@ -88,6 +88,8 @@ class NetOfBeingScene implements IScene, IForeground {
   // ── Draw ──────────────────────────────────────────────────────────────────
   String fgLabel() { return "Net of Being"; }
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     pg.beginDraw();
     pg.background(4, 3, 8);
@@ -113,20 +115,20 @@ class NetOfBeingScene implements IScene, IForeground {
   }
 
   void drawForeground(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.10);
-    sMid  = lerp(sMid,  analyzer.mid,  0.10);
-    sHigh = lerp(sHigh, analyzer.high, 0.10);
-    if (audio.beat.isOnset()) { sBeat = 1.0; rippleCenter = 0; rippleAlpha = 1.0; }
-    sBeat = lerp(sBeat, 0, 0.06);
+    sBass = lerp(sBass, analyzer.bass, ease(0.10));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.10));
+    if (audio.beat.isOnset() && newTick()) { sBeat = 1.0; rippleCenter = 0; rippleAlpha = 1.0; }
+    sBeat = lerp(sBeat, 0, ease(0.06));
 
-    zoom     = lerp(zoom,     targetZoom, 0.04);
-    cellSize = lerp(cellSize, targetCell,  0.04);
-    hueBase  = lerpAngle(hueBase, targetHue, 0.03);
+    zoom     = lerp(zoom,     targetZoom, ease(0.04));
+    cellSize = lerp(cellSize, targetCell,  ease(0.04));
+    hueBase  = lerpAngle(hueBase, targetHue, ease(0.03));
 
-    phase       += 0.008 + sMid * 0.02;
-    breathPhase += 0.015 + sBass * 0.03;
-    rippleCenter += 4.0 + sBass * 6.0;
-    rippleAlpha  = lerp(rippleAlpha, 0, 0.03);
+    phase       += stepAt60(0.008 + sMid * 0.02);
+    breathPhase += stepAt60(0.015 + sBass * 0.03);
+    rippleCenter += stepAt60(4.0 + sBass * 6.0);
+    rippleAlpha  = lerp(rippleAlpha, 0, ease(0.03));
 
     float accentHue = palettes[paletteIdx][1];
     float threadHue = palettes[paletteIdx][2];

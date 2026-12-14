@@ -38,6 +38,10 @@ class ParticleFountainScene implements IScene {
   float gravity = 0.12;
   float emitRateMultiplier = 1.0;
   boolean longTrail = false;
+  // Particles owed but not yet born, per band (bass, mid, high). The emit
+  // rates are "per 60 fps frame"; at higher frame rates a frame earns only
+  // part of a particle, so the rest carries over to the next frame.
+  float[] spawnDebt = new float[3];
 
   ParticleFountainScene() {
     // Initial origin = pg center. sceneBuffer is the canvas every scene draws
@@ -48,11 +52,22 @@ class ParticleFountainScene implements IScene {
     for (int i = 0; i < MAX_PARTICLES; i++) pool.add(new Particle());
   }
 
+  boolean rendersEveryFrame() { return true; }
+
+  // How many particles to spawn this frame, for a band that spawned
+  // perFrameAt60 particles each 60 fps frame.
+  int spawnsThisFrame(int band, int perFrameAt60) {
+    spawnDebt[band] += stepAt60(perFrameAt60);
+    int count = (int) spawnDebt[band];
+    spawnDebt[band] -= count;
+    return count;
+  }
+
   void drawScene(PGraphics pg) {
     float bassLevel = analyzer.bass;
     float midLevel  = analyzer.mid;
     float highLevel = analyzer.high;
-    boolean isBeat = analyzer.isBeat;
+    boolean isBeat = beatOnce();
 
     if (!config.USING_CONTROLLER) {
       emitAngle = atan2(pg.parent.mouseY - originY, pg.parent.mouseX - originX);
@@ -61,7 +76,8 @@ class ParticleFountainScene implements IScene {
     float trailOpacity = longTrail ? 18 : 40;
     pg.noStroke();
     pg.rectMode(CORNER);
-    pg.fill(0, 0, 0, trailOpacity);
+    // Trail fade: the old per-frame alpha, shrunk so the trail lasts as long at any frame rate
+    pg.fill(0, 0, 0, 255 * ease(trailOpacity / 255.0));
     pg.rect(0, 0, pg.width, pg.height);
 
     if (particles.size() < MAX_PARTICLES) {
@@ -74,12 +90,12 @@ class ParticleFountainScene implements IScene {
     pg.colorMode(HSB, 360, 255, 255, 255);
     for (int i = particles.size() - 1; i >= 0; i--) {
       Particle p = particles.get(i);
-      p.vy  += gravity;
-      p.vx  *= 0.995;
-      p.vy  *= 0.995;
-      p.x   += p.vx;
-      p.y   += p.vy;
-      p.life -= p.lifeDecay;
+      p.vy  += stepAt60(gravity);
+      p.vx  *= decay(0.995);
+      p.vy  *= decay(0.995);
+      p.x   += stepAt60(p.vx);
+      p.y   += stepAt60(p.vy);
+      p.life -= stepAt60(p.lifeDecay);
 
       if (p.life <= 0 || p.x < -50 || p.x > pg.width + 50 || p.y > pg.height + 50) {
         particles.remove(i);
@@ -154,7 +170,7 @@ class ParticleFountainScene implements IScene {
   }
 
   void emitBass(float level) {
-    int count = int(level * 2.5 * emitRateMultiplier);
+    int count = spawnsThisFrame(0, int(level * 2.5 * emitRateMultiplier));
     for (int i = 0; i < count && particles.size() < MAX_PARTICLES; i++) {
       float angle = emitAngle + random(-emitSpread * 0.5, emitSpread * 0.5);
       float speed = random(2, 5) * (1 + level);
@@ -164,7 +180,7 @@ class ParticleFountainScene implements IScene {
   }
 
   void emitMid(float level) {
-    int count = int(level * 4.0 * emitRateMultiplier);
+    int count = spawnsThisFrame(1, int(level * 4.0 * emitRateMultiplier));
     for (int i = 0; i < count && particles.size() < MAX_PARTICLES; i++) {
       float angle = emitAngle + random(-emitSpread * 0.5, emitSpread * 0.5);
       float speed = random(3, 7) * (1 + level * 0.8);
@@ -174,7 +190,7 @@ class ParticleFountainScene implements IScene {
   }
 
   void emitHigh(float level) {
-    int count = int(level * 6.0 * emitRateMultiplier);
+    int count = spawnsThisFrame(2, int(level * 6.0 * emitRateMultiplier));
     for (int i = 0; i < count && particles.size() < MAX_PARTICLES; i++) {
       float angle = emitAngle + random(-emitSpread * 0.7, emitSpread * 0.7);
       float speed = random(5, 12) * (1 + level * 0.6);

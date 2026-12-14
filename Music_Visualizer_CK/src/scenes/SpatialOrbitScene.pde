@@ -48,24 +48,31 @@ class SpatialOrbitScene implements IScene {
   float   shockRadius  = 0;
   float   cometHeat    = 0;   // eased orbitStrength for colours
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // ── Audio follow ────────────────────────────────────────────────────────
-    smoothMaster = lerp(smoothMaster, analyzer.master, 0.1);
-    smoothBass   = lerp(smoothBass,   analyzer.bass,   0.15);
+    smoothMaster = lerp(smoothMaster, analyzer.master, ease(0.1));
+    smoothBass   = lerp(smoothBass,   analyzer.bass,   ease(0.15));
+    float barEase = ease(0.25);
     for (int i = 0; i < SPECTRUM_BARS; i++) {
-      smoothBars[i] = lerp(smoothBars[i], analyzer.spectrum[i], 0.25);
+      smoothBars[i] = lerp(smoothBars[i], analyzer.spectrum[i], barEase);
     }
-    if (analyzer.isBeat) { beatShock = 1; shockRadius = 0; }
-    beatShock  *= SHOCK_DECAY;
-    shockRadius += 14;
-    cometHeat = lerp(cometHeat, spatial.orbitStrength, 0.05);
+    if (beatOnce()) { beatShock = 1; shockRadius = 0; }
+    beatShock  *= decay(SHOCK_DECAY);
+    shockRadius += stepAt60(14);
+    cometHeat = lerp(cometHeat, spatial.orbitStrength, ease(0.05));
 
     // Comet rides the tracker's angle; a beat nudges it off the ring a touch.
+    // The trail records once per 60 Hz tick (the tracker updates per tick too),
+    // so it still covers 2.5 s at any frame rate.
     float cometAngle = spatial.azimuth;
-    trailAngle[trailIndex]  = cometAngle;
-    trailRadius[trailIndex] = 1 + smoothBass * 0.08;
-    trailIndex  = (trailIndex + 1) % TRAIL_LENGTH;
-    trailFilled = min(trailFilled + 1, TRAIL_LENGTH);
+    if (newTick()) {
+      trailAngle[trailIndex]  = cometAngle;
+      trailRadius[trailIndex] = 1 + smoothBass * 0.08;
+      trailIndex  = (trailIndex + 1) % TRAIL_LENGTH;
+      trailFilled = min(trailFilled + 1, TRAIL_LENGTH);
+    }
 
     // ── Render ──────────────────────────────────────────────────────────────
     pg.background(3, 4, 10);
