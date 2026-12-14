@@ -22,6 +22,11 @@ class AudioAnalyser {
   InstrumentLane hats     = lanes.hats;
   InstrumentLane[] instruments = lanes.all;
 
+  // ── Pitch (PitchTracker.pde) ──────────────────────────────────────────────
+  // pitch.hz / .midiNote / .confidence / .hasNote: the strongest note.
+  // pitch.chroma[12]: how much of each note name (C first) is sounding.
+  PitchTracker pitch = new PitchTracker(44100);
+
   // ── Beat position (BeatClock) ─────────────────────────────────────────────
   // beatPhase: 0 on the beat, rising to 1 just before the next. Lets a scene
   // swell INTO the beat, or ease out after it, instead of flash-and-decay.
@@ -83,6 +88,11 @@ class AudioAnalyser {
       beatPhase = 0;
     }
     lanes.update(audio);
+    if (lanes.newSamples != null) {
+      float sampleRate = audio.analysisSampleRate();
+      if (sampleRate > 0 && sampleRate != pitch.sampleRate) pitch = new PitchTracker(sampleRate);
+      pitch.update(lanes.newSamples);
+    }
 
     // Accumulate normalised averages from the Audio class.
     // Audio.normalisedAvg() already handles peak tracking for us.
