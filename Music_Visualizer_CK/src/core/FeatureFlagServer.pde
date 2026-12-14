@@ -986,7 +986,7 @@ class FeatureFlagServer {
     }
   }
 
-  // Serves the static UI from ../../featureflags-ui/index.html so phones can hit
+  // Serves the static UI from ../../web/remote/index.html so phones can hit
   // http://<pc-lan-ip>:8080/ without copying files.
   class UiHandler implements com.sun.net.httpserver.HttpHandler {
     public void handle(com.sun.net.httpserver.HttpExchange ex) throws IOException {
@@ -1005,7 +1005,7 @@ class FeatureFlagServer {
         ex.getResponseHeaders().add("Set-Cookie",
           "vis_admin=" + getAdminToken() + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400");
       }
-      java.io.File root = new java.io.File(resourcePath("featureflags-ui")).getCanonicalFile();
+      java.io.File root = new java.io.File(resourcePath("web/remote")).getCanonicalFile();
       java.io.File f = new java.io.File(root, path).getCanonicalFile();
       if (!f.getPath().startsWith(root.getPath()) || !f.exists() || f.isDirectory()) {
         ex.sendResponseHeaders(404, -1); ex.close(); return;

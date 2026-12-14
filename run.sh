@@ -130,6 +130,10 @@ if [[ -n "${MV_JFR:-}" ]]; then
   echo "[run.sh] Java Flight Recorder on: $JFR_FILE (written when the sketch quits)"
 fi
 
+# A JVM crash writes hs_err_pid<n>.log into the current folder (the repo root)
+# by default; keep it beside crash_log.txt in the sketch folder instead.
+export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:ErrorFile=$ORIGIN_DIR/hs_err_pid%p.log"
+
 # Run using processing cli. --run must come last: everything after it goes to the
 # sketch as its own arguments (e.g. --resolution=WxH), not to Java. The CLI has no
 # option for JVM flags; to pass one (e.g. a heap cap), export JDK_JAVA_OPTIONS.

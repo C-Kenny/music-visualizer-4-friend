@@ -41,7 +41,7 @@ for skybox_dir in "$REPO_ROOT"/media/skyboxes/*/; do
     cp -r "$skybox_dir" "$BUILD/data/media/skyboxes/"
   fi
 done
-[ -d "$REPO_ROOT/featureflags-ui" ] && cp -r "$REPO_ROOT/featureflags-ui" "$BUILD/data/featureflags-ui"
+[ -d "$REPO_ROOT/web/remote" ] && mkdir -p "$BUILD/data/web" && cp -r "$REPO_ROOT/web/remote" "$BUILD/data/web/remote"
 
 # Keep the legacy dev-layout symlink so sketchPath("../../media/...") also
 # resolves during the staging phase (4th-priority fallback in resourcePath()).

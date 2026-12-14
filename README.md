@@ -195,7 +195,7 @@ scripts/                        helpers: build/ (packaging, CI), test/, dev/ (ho
                                 stream/, beatbench/ (beat detection scoring)
 docker/                         headless toolchain image (used by scripts/docker.sh)
 documentation/                  guides for VJs and venue admins, design notes
-web/, featureflags-ui/          phone controller and admin pages
+web/                            browser version (web/remote/: phone controller and admin pages)
 media/                          skyboxes and artwork (songs are never committed)
 tests/                          JUnit and Python checks (scripts/test/run-tests.sh)
 ```

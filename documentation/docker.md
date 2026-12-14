@@ -36,7 +36,7 @@ Output goes to `.docker-out/` (gitignored):
 ## How it works
 
 - The repo is mounted read-only at `/src`. The entrypoint copies the sketch,
-  `run.sh`, `scripts/` and `featureflags-ui/` into a throwaway `/work` and runs
+  `run.sh`, `scripts/` and `web/remote/` into a throwaway `/work` and runs
   there, so source edits need no rebuild and the run cannot change your tree.
   Only `.docker-out/` is written, owned by your user.
 - Per-developer state (`.devsong`, `.devscene`, `.resolution`, feature flags,

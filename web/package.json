@@ -4,8 +4,8 @@
   "version": "1.8.1-hotfix",
   "description": "Development tooling for readability and style consistency",
   "scripts": {
-    "lint:web": "eslint web/config.js web/sketch.js web/scenes/scene_mandala.js",
-    "format:web": "prettier --write web/config.js web/sketch.js web/scenes/scene_mandala.js"
+    "lint:web": "eslint config.js sketch.js scenes/scene_mandala.js",
+    "format:web": "prettier --write config.js sketch.js scenes/scene_mandala.js"
   },
   "devDependencies": {
     "eslint": "^8.57.1",

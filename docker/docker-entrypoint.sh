@@ -67,7 +67,7 @@ stage_work_tree() {
     "$SOURCE_DIR/$SKETCH_NAME/" "$WORK_DIR/$SKETCH_NAME/"
   cp "$SOURCE_DIR/run.sh" "$WORK_DIR/run.sh"
   rsync -a --delete "$SOURCE_DIR/scripts/" "$WORK_DIR/scripts/"
-  [[ -d "$SOURCE_DIR/featureflags-ui" ]] && rsync -a --delete "$SOURCE_DIR/featureflags-ui/" "$WORK_DIR/featureflags-ui/"
+  [[ -d "$SOURCE_DIR/web/remote" ]] && mkdir -p "$WORK_DIR/web" && rsync -a --delete "$SOURCE_DIR/web/remote/" "$WORK_DIR/web/remote/"
   # media/ (songs, skyboxes) is never copied. A symlink into the read-only
   # mount lets skybox scenes read it; without it they use generated skyboxes.
   rm -rf "$WORK_DIR/media"
