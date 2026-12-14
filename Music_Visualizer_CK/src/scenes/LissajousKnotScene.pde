@@ -39,6 +39,13 @@ class LissajousKnotScene implements IScene {
   final float DIRECTION_FLIP_COOLDOWN_SECONDS = 20;
   final int RATIO_SHUFFLE_EVERY_TICKS = 60;      // a beat on every 60th logic tick reshuffles
   
+  // The bass shake draws its own random numbers, restarted from the logic
+  // tick number each frame: the knot takes a new shaken shape 60 times a
+  // second at any frame rate (not 144 times at 144 fps), frames within one
+  // tick show the same shape, and the shake never shifts the sequence the
+  // beat-time ratio shuffles read from random().
+  java.util.Random shakeRandom = new java.util.Random();
+
   int displayMode = 3; // 0=Lissajous, 1=Torus, 2=Combined, 3=Combined+Interaction
   boolean autoPan = true;
   
@@ -118,6 +125,7 @@ class LissajousKnotScene implements IScene {
       delta += PI/4;
     }
     
+    shakeRandom.setSeed(config.logicalFrameCount);
     float scale = (1.0 + bassIntensity * 0.5) * userScale;
     hueShift = (hueShift + stepAt60(midIntensity * 2 + userHueOffset)) % 360;
     
@@ -155,7 +163,7 @@ class LissajousKnotScene implements IScene {
         // Audio-Reactive Physics: Bass shakes the knot vertices violently
         if (bassIntensity > 0.3) {
             float jitter = pow((bassIntensity - 0.3), 1.5) * 45.0; 
-            float jx = random(-jitter, jitter), jy = random(-jitter, jitter), jz = random(-jitter, jitter);
+            float jx = shake(jitter), jy = shake(jitter), jz = shake(jitter);
             x += jx; y += jy; z += jz;
             tX += jx; tY += jy; tZ += jz;
         }
@@ -235,6 +243,11 @@ class LissajousKnotScene implements IScene {
     
     // Reset transient offsets slowly
     userHueOffset *= decay(0.95);
+  }
+
+  // A random offset in -size..size from the shake's own generator.
+  float shake(float size) {
+    return (shakeRandom.nextFloat() * 2 - 1) * size;
   }
 
   void applyController(Controller c) {
