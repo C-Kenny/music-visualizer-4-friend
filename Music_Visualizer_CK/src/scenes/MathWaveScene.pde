@@ -171,20 +171,23 @@ class MathWaveScene implements IScene {
     }
   }
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   // ── Draw ──────────────────────────────────────────────────────────────────────
 
   void drawScene(PGraphics pg) {
     if (needsAudioInit) initAudio();  // kicks off background thread, returns immediately
 
     // Smooth freq / amplitude
-    currentFreq = lerp(currentFreq, targetFreq, 0.04);
-    currentAmp  = lerp(currentAmp,  targetAmp,  0.06);
+    currentFreq = lerp(currentFreq, targetFreq, ease(0.04));
+    currentAmp  = lerp(currentAmp,  targetAmp,  ease(0.06));
     if (wave != null) {
       wave.setFrequency(currentFreq);
       wave.setAmplitude(currentAmp);
     }
 
-    vizPhase += VIZ_SPEED;
+    vizPhase += stepAt60(VIZ_SPEED);
 
     pg.beginDraw();
     pg.background(8, 8, 14);

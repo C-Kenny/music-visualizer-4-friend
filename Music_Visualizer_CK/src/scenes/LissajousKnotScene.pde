@@ -35,7 +35,9 @@ class LissajousKnotScene implements IScene {
   
   // Dynamic rotation
   float rotDir = 1.0;
-  int lastDirChangeFrame = 0;
+  float lastDirChangeSeconds = 0;               // sceneSeconds() of the last flip
+  final float DIRECTION_FLIP_COOLDOWN_SECONDS = 20;
+  final int RATIO_SHUFFLE_EVERY_TICKS = 60;      // a beat on every 60th logic tick reshuffles
   
   int displayMode = 3; // 0=Lissajous, 1=Torus, 2=Combined, 3=Combined+Interaction
   boolean autoPan = true;
@@ -63,10 +65,14 @@ class LissajousKnotScene implements IScene {
     baseCol = color(180, 255, 255);
     camRotX = 0;
     camRotY = 0;
+    lastDirChangeSeconds = 0;  // sceneSeconds() restarts with the scene
     if (!skybox.loaded) loadSkybox(0);
   }
 
   void onExit() {}
+
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
 
   void drawScene(PGraphics pg) {
     pg.beginDraw();
@@ -82,7 +88,7 @@ class LissajousKnotScene implements IScene {
     pg.translate(pg.width / 2, pg.height / 2, 0);
 
     // Camera Orbit 
-    if (autoPan) camRotY += 0.002;
+    if (autoPan) camRotY += stepAt60(0.002);
     pg.rotateX(camRotX);
     pg.rotateY(camRotY);
     
@@ -90,22 +96,22 @@ class LissajousKnotScene implements IScene {
     skybox.draw(pg);
     
     // Smoothly lerp frequency ratios
-    A = lerp(A, targetA, 0.05);
-    B = lerp(B, targetB, 0.05);
-    C = lerp(C, targetC, 0.05);
+    A = lerp(A, targetA, ease(0.05));
+    B = lerp(B, targetB, ease(0.05));
+    C = lerp(C, targetC, ease(0.05));
     
     // Apply baseline rotation + beat rotation
-    pg.rotateX((frameCount * 0.005 + (midIntensity * 0.1)) * rotDir);
-    pg.rotateY((frameCount * 0.007 + (midIntensity * 0.1)) * rotDir);
+    pg.rotateX((animationFrames() * 0.005 + (midIntensity * 0.1)) * rotDir);
+    pg.rotateY((animationFrames() * 0.007 + (midIntensity * 0.1)) * rotDir);
     
     // Dynamic Rotation Direction Change on Heavy Beats (20 sec cooldown)
-    if (analyzer.bass > 0.8 && analyzer.isBeat && frameCount - lastDirChangeFrame > 1200) {
+    if (analyzer.bass > 0.8 && beatOnce() && sceneSeconds() - lastDirChangeSeconds > DIRECTION_FLIP_COOLDOWN_SECONDS) {
       rotDir *= -1.0;
-      lastDirChangeFrame = frameCount;
+      lastDirChangeSeconds = sceneSeconds();
     }
     
     // If no manual override recently, auto-rotate ratios on beat
-    if (!controller.isConnected() && analyzer.isBeat && frameCount % 60 == 0) {
+    if (!controller.isConnected() && beatOnce() && config.logicalFrameCount % RATIO_SHUFFLE_EVERY_TICKS == 0) {
       targetA = floor(random(1, 6));
       targetB = floor(random(1, 8));
       targetC = floor(random(1, 5));
@@ -113,7 +119,7 @@ class LissajousKnotScene implements IScene {
     }
     
     float scale = (1.0 + bassIntensity * 0.5) * userScale;
-    hueShift = (hueShift + midIntensity * 2 + userHueOffset) % 360;
+    hueShift = (hueShift + stepAt60(midIntensity * 2 + userHueOffset)) % 360;
     
     pg.noFill();
     pg.strokeWeight(6 + bassIntensity * 12);
@@ -228,7 +234,7 @@ class LissajousKnotScene implements IScene {
     pg.endDraw();
     
     // Reset transient offsets slowly
-    userHueOffset *= 0.95;
+    userHueOffset *= decay(0.95);
   }
 
   void applyController(Controller c) {

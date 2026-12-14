@@ -122,22 +122,25 @@ class RoseCurveScene implements IScene {
 
   // ── Draw ──────────────────────────────────────────────────────────────────
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // Audio smoothing
-    sBass = lerp(sBass, analyzer.bass, 0.08);
-    sMid  = lerp(sMid,  analyzer.mid,  0.08);
-    sHigh = lerp(sHigh, analyzer.high, 0.08);
-    if (audio.beat.isOnset()) sBeat = 1.0;
-    sBeat = lerp(sBeat, 0, 0.08);
+    sBass = lerp(sBass, analyzer.bass, ease(0.08));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.08));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.08));
+    if (audio.beat.isOnset() && newTick()) sBeat = 1.0;
+    sBeat = lerp(sBeat, 0, ease(0.08));
 
     // Smooth user inputs
-    userScale = lerp(userScale, targetScale,     0.05);
-    hueOffset = lerp(hueOffset, targetHue,       0.04);
-    speedMult = lerp(speedMult, targetSpeedMult, 0.05);
+    userScale = lerp(userScale, targetScale,     ease(0.05));
+    hueOffset = lerp(hueOffset, targetHue,       ease(0.04));
+    speedMult = lerp(speedMult, targetSpeedMult, ease(0.05));
 
     // Rotation
     float midBoost = 1.0 + sMid * 2.5;
-    masterRot += baseRotSpeed * speedMult * midBoost;
+    masterRot += stepAt60(baseRotSpeed * speedMult * midBoost);
 
     // Compute base radius and audio-reactive values
     float baseR      = min(pg.width, pg.height) * 0.30 * userScale;
