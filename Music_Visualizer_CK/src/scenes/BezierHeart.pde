@@ -31,8 +31,9 @@ class BezierHeart {
     rightX4 = 0;  rightY4 = 178;
   }
 
+  // Not called anywhere today; time-based in case it is used again.
   void updateAngle() {
-    animationAngle += animationSpeed;
+    animationAngle += stepAt60(animationSpeed);
   }
 
   void updateFillColor(float newFillGreen) {

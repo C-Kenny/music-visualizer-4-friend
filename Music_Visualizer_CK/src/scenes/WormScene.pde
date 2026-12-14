@@ -52,36 +52,37 @@ class Worm {
               float speedScale) {
 
     float topSpeed = (2.2 + mid * 0.2) * speedMult * speedScale;
-    float t      = config.logicalFrameCount * 0.003 + noiseOff;
+    float t      = animationFrames() * 0.003 + noiseOff;
     float wander = pg.parent.noise(sx[0] * 0.004 + noiseOff,
                          sy[0] * 0.004 + noiseOff * 1.7, t) * TWO_PI * 2.5;
 
     if (luring) {
       float dx = lureX - sx[0], dy = lureY - sy[0];
       float d  = max(dist(sx[0], sy[0], lureX, lureY), 1);
-      vx += dx / d * 1.4;
-      vy += dy / d * 1.4;
+      vx += stepAt60(dx / d * 1.4);
+      vy += stepAt60(dy / d * 1.4);
     } else if (repelling) {
       float dx = sx[0] - repelX, dy = sy[0] - repelY;
       float d  = max(dist(sx[0], sy[0], repelX, repelY), 1);
-      vx += dx / d * 1.8;
-      vy += dy / d * 1.8;
+      vx += stepAt60(dx / d * 1.8);
+      vy += stepAt60(dy / d * 1.8);
     } else {
-      vx += cos(wander) * 0.22 * (1 + mid * 0.04);
-      vy += sin(wander) * 0.22 * (1 + mid * 0.04);
+      vx += stepAt60(cos(wander) * 0.22 * (1 + mid * 0.04));
+      vy += stepAt60(sin(wander) * 0.22 * (1 + mid * 0.04));
     }
 
     float spd = dist(0, 0, vx, vy);
     if (spd > topSpeed) { vx = vx / spd * topSpeed; vy = vy / spd * topSpeed; }
 
     float mg = 90;
-    if (sx[0] < mg)          vx += 0.55;
-    if (sx[0] > pg.width  - mg) vx -= 0.55;
-    if (sy[0] < mg)          vy += 0.55;
-    if (sy[0] > pg.height - mg) vy -= 0.55;
+    float edgePush = stepAt60(0.55);
+    if (sx[0] < mg)          vx += edgePush;
+    if (sx[0] > pg.width  - mg) vx -= edgePush;
+    if (sy[0] < mg)          vy += edgePush;
+    if (sy[0] > pg.height - mg) vy -= edgePush;
 
-    sx[0] = constrain(sx[0] + vx, 0, pg.width);
-    sy[0] = constrain(sy[0] + vy, 0, pg.height);
+    sx[0] = constrain(sx[0] + stepAt60(vx), 0, pg.width);
+    sy[0] = constrain(sy[0] + stepAt60(vy), 0, pg.height);
 
     for (int i = 1; i < N; i++) {
       float dx = sx[i-1] - sx[i];
@@ -98,7 +99,7 @@ class Worm {
       float ang = random(TWO_PI);
       vx += cos(ang) * bass * 0.55;
       vy += sin(ang) * bass * 0.55;
-      hue = (baseHue + config.logicalFrameCount * 0.8 + random(40)) % 360;
+      hue = (baseHue + animationFrames() * 0.8 + random(40)) % 360;
     }
   }
 
@@ -111,7 +112,7 @@ class Worm {
       float r    = lerp(17, 4, t) * pulse;
       float segHue;
       switch (colorMode) {
-        case 1:  segHue = (hue + i * 10 + config.logicalFrameCount * 0.6f) % 360; break; 
+        case 1:  segHue = (hue + i * 10 + animationFrames() * 0.6f) % 360; break; 
         case 2:  segHue = map(i, 0, N - 1, hue, (hue + 120) % 360); break; 
         default: segHue = hue; break;                                         
       }
@@ -166,9 +167,9 @@ class DirtParticle {
     maxLife = life = random(20, 50);
   }
   boolean update() {
-    vy += 0.4; 
-    x += vx; y += vy;
-    life--;
+    vy += stepAt60(0.4);
+    x += stepAt60(vx); y += stepAt60(vy);
+    life -= stepAt60(1);
     return life > 0;
   }
   void draw(PGraphics pg) {
@@ -231,8 +232,11 @@ class WormScene implements IScene {
     }
   }
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
-    boolean isBeat = analyzer.isBeat;
+    boolean isBeat = beatOnce();
     int fftSize = audio.fft.avgSize();
     int bassEnd = max(1, (int)(fftSize * 0.18));
     int midEnd  = max(bassEnd + 1, (int)(fftSize * 0.52));
