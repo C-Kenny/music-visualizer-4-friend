@@ -215,13 +215,17 @@ class TableTennis3DScene extends TableTennisScene {
   void drawScene(PGraphics pg) {
     ensureResources(pg);
     
-    if (projectedSceneIdx != -1) {
+    // A projected scene that still moves per frame only redraws on logic
+    // ticks (it would run too fast at 144 fps); between ticks the table keeps
+    // the last texture.
+    IScene projected = projectedSceneIdx != -1 ? scenes[PROJECTABLE_SCENES[projectedSceneIdx]] : null;
+    if (projected != null && (newTick() || projected.rendersEveryFrame())) {
       isProjecting = true;
       tableTexture.beginDraw();
       tableTexture.pushStyle();
       tableTexture.pushMatrix();
       tableTexture.background(0);
-      scenes[PROJECTABLE_SCENES[projectedSceneIdx]].drawScene(tableTexture);
+      projected.drawScene(tableTexture);
       tableTexture.popMatrix();
       tableTexture.popStyle();
       tableTexture.endDraw();
@@ -232,7 +236,7 @@ class TableTennis3DScene extends TableTennisScene {
     // drawScene does. Without this, tableY is frozen to constructor-time dims
     // and the camera lookAt point drifts whenever the buffer is resized.
     relayoutForBuffer(pg.width, pg.height);
-    sceneTime += 1.0 / 60.0;
+    sceneTime += stepAt60(1.0 / 60.0);
 
     float bass = 0, mid = 0;
     for (int i = 0;  i < 8;  i++) bass += analyzer.spectrum[i];
@@ -240,16 +244,27 @@ class TableTennis3DScene extends TableTennisScene {
     bass /= 8.0;
     mid  /= 16.0;
 
-    if (analyzer.isBeat) onBeat(bass, mid);
-    impactFlash *= 0.82;
-    pointFlash  *= 0.88;
-    beatGlow    *= 0.93;
-    powerFlash  *= 0.85;
-    bassSmooth   = lerp(bassSmooth, bass, 0.15);
+    // onBeat nudges spin and paddle lunges (gameplay), so once per beat.
+    if (beatOnce()) onBeat(bass, mid);
+    // Glows, flashes and camera shake fade by elapsed time.
+    impactFlash *= decay(0.82);
+    pointFlash  *= decay(0.88);
+    beatGlow    *= decay(0.93);
+    powerFlash  *= decay(0.85);
+    bassSmooth   = lerp(bassSmooth, bass, ease(0.15));
     powerReady   = beatGlow > 0.4;
-    shake       *= 0.80;
+    shake       *= decay(0.80);
     if (powerFlash > 0.7) shake = powerFlash * 7;
 
+    // Gameplay (player keys, AI, physics, collisions) on logic ticks only,
+    // so it plays exactly as tuned at any frame rate.
+    if (newTick()) stepGame();
+
+    // ── Render 3D scene to innerBuf ──────────────────────────────────────────
+    render3D(pg, bass, mid);
+  }
+
+  void stepGame() {
     applyPlayerKeyboard();
     updatePaddleTargets();
     movePaddles();
@@ -296,8 +311,9 @@ class TableTennis3DScene extends TableTennisScene {
 
     trail3D.add(new PVector(ballX, ballY, ballZ));
     if (trail3D.size() > MAX_TRAIL) trail3D.remove(0);
+  }
 
-    // ── Render 3D scene to innerBuf ──────────────────────────────────────────
+  void render3D(PGraphics pg, float bass, float mid) {
     innerBuf.beginDraw();
     innerBuf.background(10, 28, 10);
 
@@ -1107,4 +1123,8 @@ class TableTennis3DScene extends TableTennisScene {
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] {};
   }
+
+  // Gameplay steps on logic ticks (stepGame), visuals and camera shake by
+  // elapsed time.
+  boolean rendersEveryFrame() { return true; }
 }
