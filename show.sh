@@ -76,15 +76,11 @@ build_app() {
   say "building standalone app (about half a minute)..."
   rm -rf "$SHOW_ROOT/stage" "$SHOW_ROOT/app.new"
   mkdir -p "$STAGE_DIR"
-  cp "$ORIGIN_DIR"/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/core/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/scenes/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/scenes/games/*.pde "$STAGE_DIR/" 2>/dev/null || true
-  cp "$ORIGIN_DIR"/src/fractals/*.pde "$STAGE_DIR/" 2>/dev/null || true
+  bash scripts/build/flatten-sketch.sh "$ORIGIN_DIR" "$STAGE_DIR" || return 1
   cp -rL "$ORIGIN_DIR/data" "$STAGE_DIR/data"
   ln -s "$ORIGIN_DIR/libraries" "$STAGE_DIR/libraries"
   [[ -d "$ORIGIN_DIR/code" ]] && ln -s "$ORIGIN_DIR/code" "$STAGE_DIR/code"
-  [[ -d featureflags-ui ]] && cp -r featureflags-ui "$STAGE_DIR/data/featureflags-ui"
+  [[ -d web/remote ]] && mkdir -p "$STAGE_DIR/data/web" && cp -r web/remote "$STAGE_DIR/data/web/remote"
   mkdir -p "$STAGE_DIR/data/media/skyboxes"
   [[ -f media/h3_emblem.jpg ]] && cp media/h3_emblem.jpg "$STAGE_DIR/data/media/h3_emblem.jpg"
   for skybox in media/skyboxes/*/; do
@@ -159,6 +155,9 @@ fi
 # so the default launcher can't start ffmpeg/MediaMTX or let JOGL pick a temp
 # dir (see run.sh). Plain fork() sidesteps it on every JDK version.
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=$LOG_DIR/hs_err_%p.log -Djdk.lang.Process.launchMechanism=FORK"
+
+# A JVM crash dump goes to the show logs, not the folder show.sh was started from.
+export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:ErrorFile=$LOG_DIR/hs_err_pid%p.log"
 
 # MV_JFR=1 ./show.sh  records a Java Flight Recorder profile of each launch into
 # .show/logs/ (light "default" settings, about 1% overhead, so it is safe during a

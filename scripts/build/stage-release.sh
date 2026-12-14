@@ -2,8 +2,8 @@
 # stage-release.sh - build the flat sketch folder Processing's exporter needs.
 #
 # Usage:
-#   bash scripts/stage-release.sh <repo-root> <build-dir>
-#   e.g. bash scripts/stage-release.sh . .build/Music_Visualizer_CK
+#   bash scripts/build/stage-release.sh <repo-root> <build-dir>
+#   e.g. bash scripts/build/stage-release.sh . .build/Music_Visualizer_CK
 #
 # One copy of the staging rules, shared by the Release Build workflow
 # (.github/workflows/release.yml) and the local `scripts/docker.sh export`, so
@@ -19,9 +19,7 @@ rm -rf "$BUILD" && mkdir -p "$BUILD"
 BUILD="$(cd "$BUILD" && pwd)"
 
 # Processing wants every .pde in one folder (same flattening as run.sh).
-for source_folder in "" src/core src/scenes src/scenes/games src/fractals; do
-  cp "$SKETCH/$source_folder"/*.pde "$BUILD/" 2>/dev/null || true
-done
+bash "$(dirname "$0")/flatten-sketch.sh" "$SKETCH" "$BUILD"
 cp -r "$SKETCH/data" "$BUILD/data"
 cp -r "$SKETCH/libraries" "$BUILD/libraries"
 [ -d "$SKETCH/code" ] && cp -r "$SKETCH/code" "$BUILD/code"
@@ -43,7 +41,7 @@ for skybox_dir in "$REPO_ROOT"/media/skyboxes/*/; do
     cp -r "$skybox_dir" "$BUILD/data/media/skyboxes/"
   fi
 done
-[ -d "$REPO_ROOT/featureflags-ui" ] && cp -r "$REPO_ROOT/featureflags-ui" "$BUILD/data/featureflags-ui"
+[ -d "$REPO_ROOT/web/remote" ] && mkdir -p "$BUILD/data/web" && cp -r "$REPO_ROOT/web/remote" "$BUILD/data/web/remote"
 
 # Keep the legacy dev-layout symlink so sketchPath("../../media/...") also
 # resolves during the staging phase (4th-priority fallback in resourcePath()).

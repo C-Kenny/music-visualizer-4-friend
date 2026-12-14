@@ -2,7 +2,7 @@
 # build-deb.sh - wrap Processing's exported Linux app into a .deb.
 #
 # Usage:
-#   bash scripts/build-deb.sh <path-to-exported-app> [version]
+#   bash scripts/build/build-deb.sh <path-to-exported-app> [version]
 #
 # <path-to-exported-app> is the folder Processing's exporter produced, e.g.
 # .export/Music_Visualizer_CK (containing 'Music_Visualizer_CK' executable +

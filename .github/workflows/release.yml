@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           curl -sL https://github.com/processing/processing4/releases/download/processing-1313-4.5.2/processing-4.5.2-windows-x64-portable.zip -o p.zip
-          scripts/ci-unzip.sh p.zip "$HOME"
+          scripts/build/ci-unzip.sh p.zip "$HOME"
           test -f "$HOME/Processing/Processing.exe" || { echo "Processing.exe missing after extract"; ls "$HOME"; exit 1; }
           echo "PROCESSING_BIN=$HOME/Processing/Processing.exe" >> $GITHUB_ENV
 
@@ -82,15 +82,15 @@ jobs:
           esac
           mkdir -p "$SKETCHBOOK_LIBS"
           for z in Music_Visualizer_CK/libraries/*.zip; do
-            scripts/ci-unzip.sh "$z" "$SKETCHBOOK_LIBS"
+            scripts/build/ci-unzip.sh "$z" "$SKETCHBOOK_LIBS"
           done
 
       # ── Stage flat sketch dir (same shape as run.sh) ─────────────────────
-      # Rules live in scripts/stage-release.sh, shared with the local
+      # Rules live in scripts/build/stage-release.sh, shared with the local
       # `scripts/docker.sh export`, so a local build matches what CI ships.
       - name: Stage sketch
         shell: bash
-        run: bash scripts/stage-release.sh . .build/Music_Visualizer_CK
+        run: bash scripts/build/stage-release.sh . .build/Music_Visualizer_CK
 
       # ── Export application ────────────────────────────────────────────────
       # Processing 4.5.2 CLI form: `Processing cli ... --variant=<plat-arch> --export`.
@@ -138,7 +138,7 @@ jobs:
           else
             VERSION="0.0.0-$(date +%Y%m%d)-$(git rev-parse --short HEAD)"
           fi
-          bash scripts/build-deb.sh .export/Music_Visualizer_CK "$VERSION"
+          bash scripts/build/build-deb.sh .export/Music_Visualizer_CK "$VERSION"
 
       - name: Upload .deb artifact
         if: matrix.platform == 'linux' && matrix.arch == 'amd64'

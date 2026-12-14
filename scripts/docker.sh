@@ -44,6 +44,9 @@ require_image() {
   fi
 }
 
+# shellcheck source=lib/progress.sh
+source "$REPO_ROOT/scripts/lib/progress.sh"
+
 CONTAINER_NAME=""
 remove_container() {
   [[ -n "$CONTAINER_NAME" ]] && docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
@@ -72,13 +75,13 @@ command_name="${1:-help}"
 
 case "$command_name" in
   build)
-    timeout "$BUILD_TIMEOUT_SECONDS" docker build --platform "$PLATFORM" -t "$IMAGE_NAME" "$@" "$REPO_ROOT"
+    run_with_progress build timeout "$BUILD_TIMEOUT_SECONDS" docker build --platform "$PLATFORM" -t "$IMAGE_NAME" -f "$REPO_ROOT/docker/Dockerfile" "$@" "$REPO_ROOT"
     docker image ls "$IMAGE_NAME"
     ;;
   compile)
     require_image
-    run_in_container "$COMPILE_TIMEOUT_SECONDS" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" compile
+    run_with_progress compile run_in_container "$COMPILE_TIMEOUT_SECONDS" \
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" compile
     ;;
   export)
     require_image
@@ -96,25 +99,26 @@ case "$command_name" in
     [[ -n "$release_version" ]] || release_version="0.0.0-$(date +%Y%m%d)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
     mkdir -p "$OUT_DIR"
     CONTAINER_NAME="mv-toolchain-$$"
-    timeout "$EXPORT_TIMEOUT_SECONDS" docker run --rm --init --name "$CONTAINER_NAME" \
+    run_with_progress export timeout "$EXPORT_TIMEOUT_SECONDS" docker run --rm --init --name "$CONTAINER_NAME" \
       --platform "$PLATFORM" \
       -v "$CLEAN_TREE:/src:ro" \
       -v "$OUT_DIR:/out" \
       -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e MV_VERSION="$release_version" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" export
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" export
     ;;
   smoke)
     require_image
     quick_mode=1
     [[ "${1:-}" == "--full" ]] && quick_mode=0
-    run_in_container "$((SMOKE_INNER_TIMEOUT_SECONDS + SMOKE_OUTER_MARGIN_SECONDS))" \
+    smoke_step=smoke; (( quick_mode == 0 )) && smoke_step=smoke-full
+    run_with_progress "$smoke_step" run_in_container "$((SMOKE_INNER_TIMEOUT_SECONDS + SMOKE_OUTER_MARGIN_SECONDS))" \
       -e SMOKETEST_QUICK="$quick_mode" -e SMOKE_TIMEOUT_SECONDS="$SMOKE_INNER_TIMEOUT_SECONDS" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" smoke
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" smoke
     ;;
   shell)
     require_image
     run_in_container "$SHELL_TIMEOUT_SECONDS" \
-      --entrypoint /src/docker-entrypoint.sh "$IMAGE_NAME" shell "$@"
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" shell "$@"
     ;;
   help|-h|--help)
     usage

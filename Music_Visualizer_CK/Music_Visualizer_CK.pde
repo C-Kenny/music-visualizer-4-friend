@@ -1127,7 +1127,7 @@ void toggleAudioInputMode() {
     pickPreferredAudioDevice();
     println("[Audio] Switched to DEVICE input mode. Use F1/F2 to select device.");
     if (config.OS_TYPE != null && config.OS_TYPE.toLowerCase().contains("linux")) {
-      println("[Audio] LINUX TIP: to capture YT/Spotify, run `./loopback.sh on` then pick `default`. `./loopback.sh off` to restore mic.");
+      println("[Audio] LINUX TIP: to capture YT/Spotify, run `scripts/audio/loopback.sh on` then pick `default`. `scripts/audio/loopback.sh off` to restore mic.");
     }
   } else {
     config.AUDIO_INPUT_MODE = "FILE";
@@ -2936,7 +2936,8 @@ final int TITLE_REFRESH_FRAMES = 100;
 void addFPSToTitleBar() {
   if (frameCount % TITLE_REFRESH_FRAMES != 0) return;
   surface.setTitle("Music Visualizer CK | fps: " + int(frameRate)
-    + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart());
+    + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart()
+    + (devBuildLabel() != null ? " | dev: " + devBuildLabel() : ""));
 }
 
 // "Canada Reef" for CanadaReefScene: the same friendly names the scene picker shows.

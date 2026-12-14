@@ -43,12 +43,12 @@ RUN wget -q "https://github.com/processing/processing4/releases/download/process
 
 # Contributed libraries into /root/sketchbook/libraries (bundled zips, no network).
 COPY Music_Visualizer_CK/libraries /opt/mv-toolchain/Music_Visualizer_CK/libraries
-COPY scripts/ci-install-libs.sh /opt/mv-toolchain/scripts/ci-install-libs.sh
-RUN bash /opt/mv-toolchain/scripts/ci-install-libs.sh
+COPY scripts/build/ci-install-libs.sh /opt/mv-toolchain/scripts/build/ci-install-libs.sh
+RUN bash /opt/mv-toolchain/scripts/build/ci-install-libs.sh
 
 # Default entrypoint for docker compose. scripts/docker.sh uses the copy in the
 # mounted tree instead, so edits to the entrypoint also need no rebuild.
-COPY docker-entrypoint.sh /usr/local/bin/mv-entrypoint
+COPY docker/docker-entrypoint.sh /usr/local/bin/mv-entrypoint
 RUN chmod +x /usr/local/bin/mv-entrypoint
 
 WORKDIR /work

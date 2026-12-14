@@ -8,13 +8,13 @@
 # failing on every push.
 #
 # Usage:
-#   bash scripts/ci-install-libs.sh
+#   bash scripts/build/ci-install-libs.sh
 set -euo pipefail
 
 LIBS="${SKETCHBOOK_LIBS:-$HOME/sketchbook/libraries}"
 mkdir -p "$LIBS"
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUNDLED="$REPO_ROOT/Music_Visualizer_CK/libraries"
 
 echo "Installing Processing libraries to: $LIBS"

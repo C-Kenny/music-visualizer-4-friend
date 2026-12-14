@@ -3,9 +3,9 @@
 # for N seconds, output an interactive flame graph (HTML).
 #
 # Usage:
-#   ./profile.sh               # 60s sample, opens flame.html
-#   ./profile.sh 30            # 30s sample
-#   ./profile.sh 60 alloc      # CPU + allocation events
+#   scripts/dev/profile.sh               # 60s sample, opens flame.html
+#   scripts/dev/profile.sh 30            # 30s sample
+#   scripts/dev/profile.sh 60 alloc      # CPU + allocation events
 #
 # Safety notes:
 #   - Sampling profiler. ~1% CPU overhead. No code modification.
@@ -16,6 +16,7 @@
 #   - Requires async-profiler installed at $ASPROF_HOME or in ./tools/.
 
 set -euo pipefail
+cd "$(dirname "$0")/../.."  # repo root: tools/ and output files live there
 
 DURATION="${1:-60}"
 EVENT="${2:-cpu}"

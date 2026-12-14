@@ -3,7 +3,7 @@
 # Linux only. Prints: Pulse/PipeWire sources, Pulse default, Java AudioSystem
 # input mixers, sample-rate compatibility hints. No GUI required.
 #
-# Usage:  ./audio-probe.sh
+# Usage:  scripts/audio/audio-probe.sh
 #
 # Why: JVM on Linux only enumerates ALSA mixers (typically just `default`),
 # so to capture system audio you flip the Pulse default source to a sink
@@ -72,12 +72,12 @@ bold "=== Recommendation ==="
 cat <<'EOF'
 To capture system audio (Spotify/YouTube/etc) in the visualizer:
 
-  1. Run:  ./loopback.sh on
+  1. Run:  scripts/audio/loopback.sh on
      (sets default Pulse source = current sink monitor)
   2. Launch: ./run.sh
   3. Press '  (apostrophe) to open the Audio Source picker
   4. Pick a "monitor" entry, or pick [default] (which is now the monitor)
-  5. To restore: ./loopback.sh off
+  5. To restore: scripts/audio/loopback.sh off
 
 To capture a mic / line-in:
   - Just pick the appropriate row in the picker; default routing handles it.

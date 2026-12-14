@@ -2,6 +2,7 @@
 # smoketest.sh - run the smoke-test harness and report pass/fail
 
 set -euo pipefail
+cd "$(dirname "$0")/../.."  # repo root (this file lives in scripts/test/)
 
 run_processing() {
   if command -v snap >/dev/null 2>&1; then
@@ -24,11 +25,7 @@ BUILD_DIR="$BUILD_ROOT/$SKETCH_NAME"
 rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_DIR"
 
-cp Music_Visualizer_CK/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/core/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/scenes/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/scenes/games/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/fractals/*.pde "$BUILD_DIR/" 2>/dev/null || true
+bash scripts/build/flatten-sketch.sh Music_Visualizer_CK "$BUILD_DIR"
 
 ORIGIN_DIR="$(pwd)/Music_Visualizer_CK"
 ln -s "$ORIGIN_DIR/data" "$BUILD_DIR/data"
@@ -69,7 +66,7 @@ export MV_USER_DATA_DIR="$(cd "$BUILD_DIR" && pwd)"
 # Always test at one window size, or the perf baseline compares different pixel
 # counts (a 1440p desk vs a 1080p laptop) and flags "regressions" that are just a
 # bigger window. 1920x1000 is what the 1080p venue laptop renders (1080 less the
-# 80 px left for the taskbar). Override: SMOKE_RESOLUTION=2560x1360 ./smoketest.sh
+# 80 px left for the taskbar). Override: SMOKE_RESOLUTION=2560x1360 scripts/test/smoketest.sh
 echo "${SMOKE_RESOLUTION:-1920x1000}" > "$MV_USER_DATA_DIR/.resolution"
 
 # Start child processes with plain fork() instead of the JDK's jspawnhelper.
