@@ -138,13 +138,15 @@ class GravityStringsScene implements IScene {
     };
   }
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // Skybox first (P3D buffer expected)
     if (skyboxOn) drawSkyboxBg(pg);
     else pg.background(0);
 
     // Audio + beat
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       pulse = 1.0;
       rotation += 0.08;
       pluck(2.2);
@@ -155,23 +157,23 @@ class GravityStringsScene implements IScene {
     // Sag physics
     int maxSkip = numAnchors / 2;
     for (int si = 0; si < maxSkip; si++) {
-      sagVel[si] += gravity * 0.02;
-      sagVel[si] -= sag[si] * SPRING_K;
-      sagVel[si] *= DAMPING;
-      sag[si] += sagVel[si];
+      sagVel[si] += stepAt60(gravity * 0.02);
+      sagVel[si] -= stepAt60(sag[si] * SPRING_K);
+      sagVel[si] *= decay(DAMPING);
+      sag[si] += stepAt60(sagVel[si]);
       sag[si] = constrain(sag[si], -4.0, 4.0);
     }
 
-    pulse    *= 0.88;
-    phase    += 0.04;
-    rotation += rotationSpeed;
-    wellPhase += wellSpin;
+    pulse    *= decay(0.88);
+    phase    += stepAt60(0.04);
+    rotation += stepAt60(rotationSpeed);
+    wellPhase += stepAt60(wellSpin);
 
     // Update ripples
     for (int i = 0; i < MAX_RIPPLES; i++) {
       if (rippleAge[i] > 0) {
-        rippleR[i] += 8.0 + analyzer.bass * 4.0;
-        rippleAge[i] -= 1.0;
+        rippleR[i] += stepAt60(8.0 + analyzer.bass * 4.0);
+        rippleAge[i] -= stepAt60(1.0);
       }
     }
 
@@ -351,7 +353,7 @@ class GravityStringsScene implements IScene {
       loadSkyboxByName(skybox, SKYBOXES[skyboxIdx]);
     }
     pg.background(0);
-    camRotY += 0.0008 + analyzer.bass * 0.002;
+    camRotY += stepAt60(0.0008 + analyzer.bass * 0.002);
     pg.pushMatrix();
     pg.translate(pg.width / 2, pg.height / 2);
     pg.rotateX(camRotX);
