@@ -175,6 +175,13 @@ class ParalyzedScene implements IScene {
   int   sparkTrailIdx = 0, sparkTrailFilled = 0;
   ArrayList<float[]> teslaBolt = new ArrayList<float[]>(); // rebuilt each frame: x1,y1,x2,y2
   Every rechargeTimer = new Every(25 / TUNED_AT_FPS); // was every 25th frame at 60 fps
+  // The bolt is rebuilt with fresh jitter on every drawn frame, so it draws
+  // more random numbers per second at 144 fps than at 60. Its own generator
+  // keeps that from shifting the shared random() sequence, which picks where
+  // cracks appear and which way bass hits jolt the spark.
+  final long BOLT_RANDOM_SEED = 7;
+  java.util.Random boltRandom = new java.util.Random(BOLT_RANDOM_SEED);
+  float boltRandomBetween(float low, float high) { return low + boltRandom.nextFloat() * (high - low); }
 
   boolean rendersEveryFrame() { return true; }
 
@@ -360,14 +367,14 @@ class ParalyzedScene implements IScene {
     float px = x1, py = y1;
     for (int i = 1; i <= segs; i++) {
       float t = (float) i / segs;
-      float bx = lerp(x1, x2, t) + random(-jitter, jitter);
-      float by = lerp(y1, y2, t) + random(-jitter, jitter);
+      float bx = lerp(x1, x2, t) + boltRandomBetween(-jitter, jitter);
+      float by = lerp(y1, y2, t) + boltRandomBetween(-jitter, jitter);
       if (i == segs) { bx = x2; by = y2; } // always land exactly on the spark
       teslaBolt.add(new float[]{px, py, bx, by});
       // occasional short branch fork, more likely near the live (spark) end
-      if (i > 2 && random(1) < 0.16 + 0.25 * ((float) i / segs)) {  // fps-ok: bolt shape, rebuilt each frame, not a per-frame event
-        float fa = random(TWO_PI);
-        float flen = jitter * random(1.5, 3.5);
+      if (i > 2 && boltRandomBetween(0, 1) < 0.16 + 0.25 * ((float) i / segs)) {  // fps-ok: bolt shape, rebuilt each frame, not a per-frame event
+        float fa = boltRandomBetween(0, TWO_PI);
+        float flen = jitter * boltRandomBetween(1.5, 3.5);
         teslaBolt.add(new float[]{bx, by, bx + cos(fa) * flen, by + sin(fa) * flen, 1}); // flagged as a branch via extra element
       }
       px = bx; py = by;

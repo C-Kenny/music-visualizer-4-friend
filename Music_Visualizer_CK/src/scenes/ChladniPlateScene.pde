@@ -89,6 +89,17 @@ class ChladniPlateScene implements IScene {
   float[][] gVX = new float[N_FACES][MAX_PER_FACE];
   float[][] gVY = new float[N_FACES][MAX_PER_FACE];
 
+  // Grains draw thousands of random shoves per drawn frame, so at 144 fps they
+  // use far more random numbers per second than at 60. Their own generator
+  // keeps that from shifting the shared random() sequence, and the beat's
+  // mode pick has its own too, so the plate pattern a beat brings in does not
+  // depend on the frame rate.
+  final long GRAIN_SHOVE_SEED = 11;
+  final long MODE_PICK_SEED   = 23;
+  java.util.Random grainShoveRandom = new java.util.Random(GRAIN_SHOVE_SEED);
+  java.util.Random modePickRandom   = new java.util.Random(MODE_PICK_SEED);
+  float randomShove() { return grainShoveRandom.nextFloat() * 2 - 1; } // -1..1
+
   // ── Audio smoothing ───────────────────────────────────────────────────────
   float sBass = 0, sMid = 0, sHigh = 0, sBeat = 0;
   float beatCooldown = 0;   // counted in 60 fps frames
@@ -195,7 +206,7 @@ class ChladniPlateScene implements IScene {
     for (int i = 1; i < ACTIVE_MODES; i++) {
       if (modeAmp[i] < modeAmp[weakest]) weakest = i;
     }
-    int[] p = MODE_BANK[(int) random(MODE_BANK.length)];
+    int[] p = MODE_BANK[modePickRandom.nextInt(MODE_BANK.length)];
     modeN[weakest] = p[0];
     modeM[weakest] = p[1];
     modeAmp[weakest] = 0;
@@ -413,8 +424,8 @@ class ChladniPlateScene implements IScene {
         float u = uAtNorm(gx[i], gy[i], f) * envelope;
         float mag = abs(u);
 
-        gvx[i] += random(-1, 1) * mag * kick * shoveScale;
-        gvy[i] += random(-1, 1) * mag * kick * shoveScale;
+        gvx[i] += randomShove() * mag * kick * shoveScale;
+        gvy[i] += randomShove() * mag * kick * shoveScale;
 
         float uxp = uAtNorm(gx[i] + eps, gy[i],       f) * envelope;
         float uxm = uAtNorm(gx[i] - eps, gy[i],       f) * envelope;
