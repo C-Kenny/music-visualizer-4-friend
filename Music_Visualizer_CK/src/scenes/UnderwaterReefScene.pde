@@ -557,7 +557,7 @@ class UnderwaterReefScene implements IScene {
   void drawScene(PGraphics pg) {
     // nanoTime, not millis(): at 144 Hz a frame is 6.9 ms, and whole milliseconds
     // would flip between 6 and 7, making every movement stutter by +-14%.
-    long now = System.nanoTime();
+    long now = frameNanos();  // real nanoTime, or pretend time in the speed test
     float dt = lastNs < 0 ? 0 : min((now - lastNs) / 1e9f, MAX_FRAME_SECONDS);
     lastNs = now;
     time += dt;
