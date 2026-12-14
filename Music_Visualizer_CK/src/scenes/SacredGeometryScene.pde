@@ -22,12 +22,15 @@ class SacredGeometryScene implements IScene {
   void onEnter() { rotation = 0; }
   void onExit() {}
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.1);
-    sMid = lerp(sMid, analyzer.mid, 0.1);
-    sHigh = lerp(sHigh, analyzer.high, 0.1);
+    sBass = lerp(sBass, analyzer.bass, ease(0.1));
+    sMid = lerp(sMid, analyzer.mid, ease(0.1));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.1));
     
-    rotation += analyzer.rotDir * (0.005 + sMid * 0.02) * pSpin.value;
+    rotation += stepAt60(analyzer.rotDir * (0.005 + sMid * 0.02) * pSpin.value);
 
     pg.background(5, 5, 10);
     pg.translate(pg.width/2, pg.height/2);
@@ -68,7 +71,7 @@ class SacredGeometryScene implements IScene {
 
     if (alpha < 4) return;  // skip invisible levels
 
-    float hue = (180 + (3 - depth) * 50 + config.logicalFrameCount * 0.2 + pHue.value) % 360;
+    float hue = (180 + (3 - depth) * 50 + animationFrames() * 0.2 + pHue.value) % 360;
     pg.colorMode(HSB, 360, 255, 255, 255);
     pg.stroke(hue, 210, 255, alpha);
     pg.colorMode(RGB, 255);
@@ -137,7 +140,7 @@ class SacredGeometryScene implements IScene {
        float angle = TWO_PI * i / detail;
        float x = cos(angle) * r * 0.5;
        float y = sin(angle) * r * 0.5;
-       pg.stroke((180 + i * (180.0/detail) + frameCount + pHue.value) % 360, 255, 255, 120);
+       pg.stroke((180 + i * (180.0/detail) + animationFrames() + pHue.value) % 360, 255, 255, 120);
        pg.ellipse(x, y, r*1.5, r*1.5);
     }
     pg.colorMode(RGB, 255);

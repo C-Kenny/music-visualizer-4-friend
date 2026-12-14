@@ -114,6 +114,9 @@ class DotMandalaScene implements IScene, IForeground {
   // ── Draw ──────────────────────────────────────────────────────────────────
   String fgLabel() { return "Dot Mandala"; }
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     pg.beginDraw();
     pg.background(5, 8, 22);
@@ -138,9 +141,9 @@ class DotMandalaScene implements IScene, IForeground {
 
   void drawForeground(PGraphics pg) {
     // -- Audio update --
-    sBass = lerp(sBass, analyzer.bass, 0.08);
-    sMid  = lerp(sMid,  analyzer.mid,  0.08);
-    sHigh = lerp(sHigh, analyzer.high, 0.08);
+    sBass = lerp(sBass, analyzer.bass, ease(0.08));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.08));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.08));
 
     // Per-ring spectrum levels
     for (int ri = 0; ri < RINGS.length; ri++) {
@@ -149,18 +152,22 @@ class DotMandalaScene implements IScene, IForeground {
       for (int b = lo; b < hi && b < analyzer.spectrum.length; b++) {
         sum += analyzer.spectrum[b];
       }
-      ringLevels[ri] = lerp(ringLevels[ri], sum / max(1, hi - lo), 0.10);
+      ringLevels[ri] = lerp(ringLevels[ri], sum / max(1, hi - lo), ease(0.10));
     }
 
     // Beat bloom
-    if (audio.beat.isOnset()) fireBoom();
-    wavePhase += waveSpeed;
-    waveAlpha  = lerp(waveAlpha, 0, 0.07);
+    if (audio.beat.isOnset() && newTick()) fireBoom();
+    wavePhase += stepAt60(waveSpeed);
+    waveAlpha  = lerp(waveAlpha, 0, ease(0.07));
 
     // Rotation
-    rotSpeed = lerp(rotSpeed, targetRot + sBass * 0.006, 0.04);
-    rotation += rotSpeed;
-    userScale = lerp(userScale, targetScale, 0.05);
+    rotSpeed = lerp(rotSpeed, targetRot + sBass * 0.006, ease(0.04));
+    rotation += stepAt60(rotSpeed);
+    userScale = lerp(userScale, targetScale, ease(0.05));
+
+    // Spring step sizes for this frame (tuned per 60 fps frame)
+    float springDamping = decay(0.70);
+    float framesAt60    = stepAt60(1);
 
     pg.noStroke();
     pg.pushMatrix();
@@ -207,8 +214,8 @@ class DotMandalaScene implements IScene, IForeground {
         // Audio pushes dots outward; spring pulls them back to rest (offset=0)
         float audioForce = dotAv * 6.0 + wavePulse * 10.0;
         float springF    = -dotRadOff[ri][i] * 0.085;   // restoring force
-        dotRadVel[ri][i] = dotRadVel[ri][i] * 0.70 + audioForce + springF;
-        dotRadOff[ri][i] += dotRadVel[ri][i];
+        dotRadVel[ri][i] = dotRadVel[ri][i] * springDamping + (audioForce + springF) * framesAt60;
+        dotRadOff[ri][i] += dotRadVel[ri][i] * framesAt60;
         dotRadOff[ri][i]  = constrain(dotRadOff[ri][i], -rPulse * 0.35, rPulse * 0.65);
 
         float angle  = TWO_PI * i / nDots + ringRot;
@@ -254,7 +261,7 @@ class DotMandalaScene implements IScene, IForeground {
       case 0: pg.stroke(60, 150, 255, 40 + (int)(sHigh * 40)); break;
       case 1:
         pg.colorMode(HSB, 360, 100, 100, 255);
-        pg.stroke((config.logicalFrameCount * 1.5) % 360, 70, 80, 50);
+        pg.stroke((animationFrames() * 1.5) % 360, 70, 80, 50);
         pg.colorMode(RGB, 255);
         break;
       case 2: pg.stroke(140, 220, 255, 38 + (int)(sHigh * 38)); break;
@@ -284,7 +291,7 @@ class DotMandalaScene implements IScene, IForeground {
         break;
       case 1: // rainbow
         pg.colorMode(HSB, 360, 100, 100, 255);
-        float h = (ri * 36 + di * 6 + config.logicalFrameCount * 0.5f) % 360;
+        float h = (ri * 36 + di * 6 + animationFrames() * 0.5f) % 360;
         pg.fill(h, 70, 55 + (int)(bright * 45), 150 + (int)(bright * 105) + (int)(wave * 60));
         pg.colorMode(RGB, 255);
         break;
@@ -308,7 +315,7 @@ class DotMandalaScene implements IScene, IForeground {
       case 0: pg.fill(210, 240, 255, 210); break;
       case 1:
         pg.colorMode(HSB, 360, 100, 100, 255);
-        pg.fill((config.logicalFrameCount * 1.2f) % 360, 60, 100, 215);
+        pg.fill((animationFrames() * 1.2f) % 360, 60, 100, 215);
         pg.colorMode(RGB, 255);
         break;
       case 2: pg.fill(180, 240, 255, 220); break;

@@ -128,6 +128,9 @@ class SriYantraScene implements IScene, IForeground {
 
   // ── Draw ──────────────────────────────────────────────────────────────────
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     pg.beginDraw();
     pg.background(4, 3, 10);
@@ -151,14 +154,14 @@ class SriYantraScene implements IScene, IForeground {
   // Draw only the yantra geometry - no background, no blend mode changes.
   // Used by combo scenes that supply their own background layer.
   void drawForeground(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.06);
-    sMid  = lerp(sMid,  analyzer.mid,  0.06);
-    sHigh = lerp(sHigh, analyzer.high, 0.06);
-    if (audio.beat.isOnset()) sBeat = 1.0;
-    sBeat = lerp(sBeat, 0, 0.06);
+    sBass = lerp(sBass, analyzer.bass, ease(0.06));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.06));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.06));
+    if (audio.beat.isOnset() && newTick()) sBeat = 1.0;
+    sBeat = lerp(sBeat, 0, ease(0.06));
 
-    userScale = lerp(userScale, targetScale, 0.04);
-    if (autoRotate) rotation += analyzer.rotDir * (0.0015 + sMid * 0.008) * pRotSpeed.value;
+    userScale = lerp(userScale, targetScale, ease(0.04));
+    if (autoRotate) rotation += stepAt60(analyzer.rotDir * (0.0015 + sMid * 0.008) * pRotSpeed.value);
 
     float S  = min(pg.width, pg.height) * 0.42 * userScale * (1.0 + sBass * 0.06);
     float ts = uiScale();

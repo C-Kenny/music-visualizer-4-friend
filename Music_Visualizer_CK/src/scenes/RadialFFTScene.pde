@@ -36,6 +36,9 @@ class RadialFFTScene implements IScene {
 
   RadialFFTScene() {}
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // ── Init smoothed array on first call ──
     if (!initialised) {
@@ -51,17 +54,17 @@ class RadialFFTScene implements IScene {
 
     for (int i = 0; i < N; i++) {
       float raw = analyzer.spectrum[i];
-      smoothAmp[i] = lerp(smoothAmp[i], raw * scaleMult, 0.25);
+      smoothAmp[i] = lerp(smoothAmp[i], raw * scaleMult, ease(0.25));
     }
 
-    boolean isBeat = analyzer.isBeat;
+    boolean isBeat = beatOnce();
     if (isBeat) {
       beatPulse = 1.0;
       hueShift  = (hueShift + random(40, 90)) % 360;
     }
-    beatPulse *= 0.88;
+    beatPulse *= decay(0.88);
 
-    rotation += rotSpeed + (rotSpeed >= 0 ? 1 : -1) * rawMid * 0.00008;
+    rotation += stepAt60(rotSpeed + (rotSpeed >= 0 ? 1 : -1) * rawMid * 0.00008);
 
     // ── Background ─────────────────────────────────────────────────────────
     pg.background(4, 6, 16);
