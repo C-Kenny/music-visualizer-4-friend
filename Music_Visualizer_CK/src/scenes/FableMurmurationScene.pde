@@ -60,7 +60,7 @@ class FableMurmurationScene implements IScene {
 
   float beatShock   = 0;   // 1 on beat, decays - radial kick + flash
   float burst       = 0;   // 1 on drop, decays slowly - full-scene scatter
-  int   burstCooldown = 0;
+  float burstCooldown = 0; // in 60 fps frames, counted down by elapsed time
   float orbitAngle  = 0;   // camera orbit
   float hueBase     = 0.62; // start in the blue-violet range
   float smoothBass  = 0, smoothMid = 0, smoothHigh = 0;
@@ -150,24 +150,27 @@ class FableMurmurationScene implements IScene {
     }
   }
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     float t = millis() * 0.001;
 
-    smoothBass = lerp(smoothBass, analyzer.bass,   0.15);
-    smoothMid  = lerp(smoothMid,  analyzer.mid,    0.12);
-    smoothHigh = lerp(smoothHigh, analyzer.high,   0.20);
-    smoothLoud = lerp(smoothLoud, analyzer.master, 0.08);
-    slowBass   = lerp(slowBass,   analyzer.bass,   0.01); // ~2s memory
+    smoothBass = lerp(smoothBass, analyzer.bass,   ease(0.15));
+    smoothMid  = lerp(smoothMid,  analyzer.mid,    ease(0.12));
+    smoothHigh = lerp(smoothHigh, analyzer.high,   ease(0.20));
+    smoothLoud = lerp(smoothLoud, analyzer.master, ease(0.08));
+    slowBass   = lerp(slowBass,   analyzer.bass,   ease(0.01)); // ~2s memory
+    float spectrumEase = ease(0.25);
     for (int b = 0; b < smoothSpectrum.length; b++) {
-      smoothSpectrum[b] = lerp(smoothSpectrum[b], analyzer.spectrum[b], 0.25);
+      smoothSpectrum[b] = lerp(smoothSpectrum[b], analyzer.spectrum[b], spectrumEase);
     }
 
     // Beat shock strength rides the actual kick energy - soft onsets nudge,
     // hard kicks slam. Stops dense tracks turning into constant mush.
-    if (analyzer.isBeat) beatShock = max(beatShock, 0.25 + smoothBass * 0.75);
+    if (beatOnce()) beatShock = max(beatShock, 0.25 + smoothBass * 0.75);
 
     // Drop detection: bass far above its own recent average = the drop hit.
-    if (burstCooldown > 0) burstCooldown--;
+    if (burstCooldown > 0) burstCooldown = max(0, burstCooldown - stepAt60(1));
     boolean dropHit = smoothBass > slowBass * BURST_TRIGGER_RATIO
                    && smoothBass > BURST_MIN_BASS
                    && burstCooldown == 0;
@@ -177,7 +180,7 @@ class FableMurmurationScene implements IScene {
       hueBase = (hueBase + BURST_HUE_JUMP) % 1.0; // new color chapter per drop
     }
 
-    hueBase = (hueBase + HUE_DRIFT_PER_SEC / 60.0) % 1.0;
+    hueBase = (hueBase + stepAt60(HUE_DRIFT_PER_SEC / 60.0)) % 1.0;
 
     // Morph endpoints: blend slot of floor(morph) with slot of ceil(morph).
     int   shapeA   = constrain((int) floor(pMorph.value), 0, SHAPE_COUNT - 1);
@@ -193,6 +196,9 @@ class FableMurmurationScene implements IScene {
     float swirl    = 0.05 * pSwirl.value * (0.20 + smoothMid * 2.2);
     float shockNow = beatShock * SHOCK_KICK;
     float burstNow = dropHit ? BURST_KICK : 0; // one-frame impulse, then free flight
+    // Velocities are "per 60 fps frame"; forces and moves scale with this frame's length.
+    float framesThisDraw = stepAt60(1);
+    float damping = decay(DAMPING);
 
     // ── Physics ─────────────────────────────────────────────────────────────
     for (int i = 0; i < FLOCK_SIZE; i++) {
@@ -207,26 +213,28 @@ class FableMurmurationScene implements IScene {
       tx *= breathe; ty *= breathe; tz *= breathe;
 
       // Spring toward the slot + orbital swirl around Y + beat shockwave.
-      vx[i] += (tx - px[i]) * spring;
-      vy[i] += (ty - py[i]) * spring;
-      vz[i] += (tz - pz[i]) * spring;
+      vx[i] += (tx - px[i]) * spring * framesThisDraw;
+      vy[i] += (ty - py[i]) * spring * framesThisDraw;
+      vz[i] += (tz - pz[i]) * spring * framesThisDraw;
 
-      vx[i] += -pz[i] * swirl * 0.02;   // tangential push = orbit, not noise:
-      vz[i] +=  px[i] * swirl * 0.02;   // keeps the flock turning as one body
+      vx[i] += -pz[i] * swirl * 0.02 * framesThisDraw;   // tangential push = orbit, not noise:
+      vz[i] +=  px[i] * swirl * 0.02 * framesThisDraw;   // keeps the flock turning as one body
 
       if (shockNow > 0.01 || burstNow > 0) {
         float r = sqrt(px[i]*px[i] + py[i]*py[i] + pz[i]*pz[i]) + 1;
-        float kick = shockNow + burstNow * (0.7 + 0.6 * noise(i * 0.91)); // ragged edge
+        // The shock pushes every frame while it fades (scaled by frame length);
+        // the drop burst is a single impulse (not scaled).
+        float kick = shockNow * framesThisDraw + burstNow * (0.7 + 0.6 * noise(i * 0.91)); // ragged edge
         vx[i] += px[i] / r * kick;
         vy[i] += py[i] / r * kick * 0.7;
         vz[i] += pz[i] / r * kick;
       }
 
-      vx[i] *= DAMPING; vy[i] *= DAMPING; vz[i] *= DAMPING;
-      px[i] += vx[i];   py[i] += vy[i];   pz[i] += vz[i];
+      vx[i] *= damping; vy[i] *= damping; vz[i] *= damping;
+      px[i] += vx[i] * framesThisDraw;   py[i] += vy[i] * framesThisDraw;   pz[i] += vz[i] * framesThisDraw;
     }
-    beatShock *= SHOCK_DECAY;
-    burst     *= BURST_DECAY;
+    beatShock *= decay(SHOCK_DECAY);
+    burst     *= decay(BURST_DECAY);
 
     // ── Render ──────────────────────────────────────────────────────────────
     pg.background(2, 2, 8);
@@ -237,7 +245,7 @@ class FableMurmurationScene implements IScene {
     // When 8D panning is detected, the camera lets go of its own drift and
     // circles the flock at the same rate the sound laps the listener's head.
     float ownSpin = (0.0024 + smoothBass * 0.004) * analyzer.rotDir;
-    orbitAngle += lerp(ownSpin, spatial.angularVelocity, spatial.orbitStrength);
+    orbitAngle += stepAt60(lerp(ownSpin, spatial.angularVelocity, spatial.orbitStrength));
     float fit = min(pg.width, pg.height) / 900.0; // world→screen fit, baked into verts
     pg.translate(pg.width * 0.5, pg.height * 0.5,
                  (120 * beatShock + 200 * burst) * fit - 60); // dolly-in on hits
