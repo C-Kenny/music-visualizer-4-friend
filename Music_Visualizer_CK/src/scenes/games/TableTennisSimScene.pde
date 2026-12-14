@@ -56,12 +56,14 @@ class TableTennisSimScene implements IScene {
   int stepsThisGen = 0;
   boolean showPanel = true;
   float beatFlash = 0;
-  int lastEvolveFlash = 0;      // frame stamp for a brief grid pulse
+  // Brief grid pulse after a generation: 8 frames at 60 fps.
+  final float EVOLVE_PULSE_SECONDS = 8 / TUNED_AT_FPS;
+  float lastEvolveSeconds = -EVOLVE_PULSE_SECONDS;   // sceneSeconds() of the last generation
 
   // aggregate stats for the panel (recomputed each evolve)
   float aggMoon, aggRally, aggServerWin, aggFitness;
 
-  void onEnter() { reseed(); }
+  void onEnter() { reseed(); lastEvolveSeconds = -EVOLVE_PULSE_SECONDS; }
   void onExit() {}
 
   void reseed() {
@@ -91,18 +93,22 @@ class TableTennisSimScene implements IScene {
   void drawScene(PGraphics pg) {
     pg.colorMode(RGB, 255);
 
-    // ── Sim speed from bass: 1..8 physics steps this frame ──────────────────
-    int subSteps = 1 + round(constrain(analyzer.bass, 0, 1) * 7);
-    for (int s = 0; s < subSteps; s++) {
-      for (int i = 0; i < POP; i++) games[i].step();
-      stepsThisGen += 1;
+    // The sims and the genetic tuner step on 60 Hz logic ticks only, so the
+    // matches, their fitness and the generation timing stay exactly as tuned.
+    // ── Sim speed from bass: 1..8 physics steps per tick ─────────────────────
+    if (newTick()) {
+      int subSteps = 1 + round(constrain(analyzer.bass, 0, 1) * 7);
+      for (int s = 0; s < subSteps; s++) {
+        for (int i = 0; i < POP; i++) games[i].step();
+        stepsThisGen += 1;
+      }
     }
 
     // ── Generation advance: on beat (after min data) or timeout ─────────────
-    boolean beat = audio.beat.isOnset();
+    boolean beat = audio.beat.isOnset() && newTick();
     if (beat) beatFlash = 1.0;
-    beatFlash = lerp(beatFlash, 0, 0.08);
-    if ((beat && stepsThisGen >= MIN_GEN_STEPS) || stepsThisGen >= MAX_GEN_STEPS) {
+    beatFlash = lerp(beatFlash, 0, ease(0.08));
+    if (newTick() && ((beat && stepsThisGen >= MIN_GEN_STEPS) || stepsThisGen >= MAX_GEN_STEPS)) {
       evolve();
     }
 
@@ -137,7 +143,8 @@ class TableTennisSimScene implements IScene {
     // fitness-tinted border (red = unstable, green = clean). Use live running
     // fitness so cells react before the generation flips.
     float f = constrain(g.liveFitness(), 0, 1);
-    float pulse = (frameCount - lastEvolveFlash < 8) ? 60 : 0;
+    float sinceEvolve = sceneSeconds() - lastEvolveSeconds;
+    float pulse = (sinceEvolve >= 0 && sinceEvolve < EVOLVE_PULSE_SECONDS) ? 60 : 0;
     pg.noFill();
     pg.strokeWeight(g.genome == bestEver ? 3 : 1.5);
     pg.stroke(255 * (1 - f), 200 * f + 30 + pulse, 60 * f + pulse * 0.5,
@@ -258,7 +265,7 @@ class TableTennisSimScene implements IScene {
         games[gi] = new TTSimGame(parent.mutate(), gi * 104729 + generation * 31 + 5);
       }
     }
-    generation++; stepsThisGen = 0; lastEvolveFlash = frameCount;
+    generation++; stepsThisGen = 0; lastEvolveSeconds = sceneSeconds();
   }
 
   // Export the current best genome to tt_genome.cfg. `order` is the fitness-
@@ -326,6 +333,9 @@ class TableTennisSimScene implements IScene {
       new ControllerLayout("B", "Toggle data panel")
     };
   }
+
+  // Sims and evolution step on logic ticks, the pulse and flash by time.
+  boolean rendersEveryFrame() { return true; }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

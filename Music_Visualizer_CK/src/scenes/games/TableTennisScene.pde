@@ -198,18 +198,18 @@ class TableTennisScene implements IScene {
     bass /= 8.0;
     mid /= 16.0;
 
-    if (analyzer.isBeat) onBeat(bass, mid);
-    impactFlash *= 0.82;
-    pointFlash  *= 0.88;
-    beatGlow    *= 0.93;
-    powerFlash  *= 0.85;
-    bassSmooth   = lerp(bassSmooth, bass, 0.15);
+    // onBeat nudges spin and paddle lunges (gameplay), so once per beat.
+    if (beatOnce()) onBeat(bass, mid);
+    // Glows and flashes fade by elapsed time.
+    impactFlash *= decay(0.82);
+    pointFlash  *= decay(0.88);
+    beatGlow    *= decay(0.93);
+    powerFlash  *= decay(0.85);
+    bassSmooth   = lerp(bassSmooth, bass, ease(0.15));
     powerReady   = beatGlow > 0.4;
 
     drawTable(pg);
-    updatePaddleTargets();
-    movePaddles();
-    updatePhysics();
+    if (newTick()) stepGame();
     drawTrail(pg);
     drawPaddles(pg);
     drawBall(pg);
@@ -217,6 +217,16 @@ class TableTennisScene implements IScene {
     drawScore(pg);
     drawHUD(pg);
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
+  }
+
+  // One step of the game: AI, paddles, ball, collisions, scoring. Runs on
+  // the 60 Hz logic tick only, so the physics step and the collisions stay
+  // exactly as tuned (a longer step could let the ball pass through a paddle).
+  // The scene still draws every frame for smooth glows and flashes.
+  void stepGame() {
+    updatePaddleTargets();
+    movePaddles();
+    updatePhysics();
   }
 
   // ── beat ──────────────────────────────────────────────────────────────────
@@ -1006,4 +1016,7 @@ class TableTennisScene implements IScene {
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] {};
   }
+
+  // Gameplay steps on logic ticks (stepGame), visuals fade by elapsed time.
+  boolean rendersEveryFrame() { return true; }
 }
