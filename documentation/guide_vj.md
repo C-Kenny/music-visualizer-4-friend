@@ -22,6 +22,12 @@ things in" version.
 - This picker is the easy path - you generally don't need `loopback.sh`
   manually anymore, that's the advanced/scripted fallback if the picker
   doesn't see your source for some reason (see `documentation/audio_capture_strategy.md`).
+- **Start audio before the visualizer.** Make sure the sound server is up
+  (`./preflight.sh device` passes, music plays from the laptop) *before*
+  launching. If the visuals run but ignore the music, or the app sits on the
+  loading screen, quit and relaunch once audio works. Details and other
+  failure cases: `documentation/production_readiness_for_live_shows.md`
+  ("Status as of 2026-12-14").
 
 **2. Build a setlist (optional but recommended for a planned set).**
 

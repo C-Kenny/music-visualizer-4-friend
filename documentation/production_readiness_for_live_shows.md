@@ -71,9 +71,36 @@ Operator instructions and the full failure / fallback table live in
   the runbook's "Before doors" list is still owed.
 - ⏳ No long soak test (several hours) has been run for memory growth.
 
-## Status as of 2026-12-12 - open risk, MUST FIX before a venue
+## Status as of 2026-12-14 - sound server stalls: known risk, NOT a blocker
 
-### ❌ BLOCKER: a stalled sound input can freeze live (device) mode
+Decision (2026-12-14): the sound-server stall is downgraded from go-live
+blocker to a known risk, handled at the venue with the workarounds below.
+The partial fix is parked on `bugfix/audio-startup-deadline` (not merged).
+
+### What can go wrong
+
+| # | When | What you see | Venue workaround |
+|---|------|--------------|------------------|
+| 1 | Sound server (PipeWire/PulseAudio) **frozen at launch** | develop/release builds: the app hangs on the loading screen forever (Java's device listing waits inside native ALSA code). The parked branch starts on the idle pulse instead and gets audio back once the server answers. | Run `./preflight.sh device` first; if `pactl info` does not answer within a second or two, restart the sound server (`systemctl --user restart pipewire pipewire-pulse wireplumber`), then launch. If the app is already stuck, quit it and relaunch. |
+| 2 | Sound server **not running at launch**, started later | App starts and runs the idle pulse, but never finds an audio device, even after the server is back. Cause: ALSA defines its `default` device through the `pulse_load_if_running` hook (`/etc/alsa/conf.d/99-pulse.conf`), which runs once, when ALSA first loads its config; the config then stays cached for the life of the process. On a laptop with real sound hardware you may get a raw hardware device instead, bypassing PipeWire (so `live` speaker capture is lost). | Start audio first, then the visualizer. If the visuals run but ignore the music, quit and relaunch once the sound server is up. |
+| 3 | Sound server **frozen or killed mid-set** | Picture keeps moving (Docker test 2026-12-13): only Minim's reader thread waits. Whether audio comes back by itself after a kill + restart is not verified. | If the visuals stop reacting after a sound-server hiccup, quit and relaunch (`./show.sh` resumes the session). |
+| 4 | **USB interface unplugged** or real PipeWire stalls | Untested: the Docker container has PulseAudio and no real hardware. | Before doors: plug in, run a test track, and do not unplug the interface during the set. Rehearse an unplug once on the venue laptop to know what happens. |
+| 5 | Dev only: `./run.sh` freezes on exit or startup | The Processing CLI debugger suspends every thread on an exception (see below). | Use `./show.sh` (exported build, no debugger) at a venue. |
+
+### If it is picked up again
+
+- Case 2 fix: call ALSA's `snd_config_update_free_global()` (through JNA, which
+  Processing ships; check the exported build can load it) once the server
+  answers, then list devices again. Fallback: exit cleanly and let `show.sh`
+  relaunch.
+- Re-test cases 1-3 on the exported build, not `./run.sh`.
+- Docker repro script (modes `control`, `freeze`, `dead`): freeze/kill the
+  container's pulseaudio before `./run.sh device`, resume at t=25 s, watch the
+  `[Audio]` lines. Start the JVM with `-XX:+StartAttachListener` for `jcmd`.
+
+## Status as of 2026-12-12 - (superseded 2026-12-14: no longer a blocker)
+
+### Was a blocker: a stalled sound input can freeze live (device) mode
 
 **What we saw:** the smoke test hung at startup in about half of its local
 runs (3 of 6 on 2026-12-12). Each time the last line printed was
