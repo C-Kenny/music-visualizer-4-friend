@@ -68,6 +68,8 @@ class CosmicLatticeScene implements IScene {
   void onEnter() {}
   void onExit()  {}
 
+  boolean rendersEveryFrame() { return true; }
+
   void applyController(Controller c) {
     float ly = 1.0 - (c.ly / (float) height);
     float lx = (c.lx - width * 0.5f) / (width * 0.5f);
@@ -115,25 +117,25 @@ class CosmicLatticeScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.10);
-    sMid  = lerp(sMid,  analyzer.mid,  0.10);
-    sHigh = lerp(sHigh, analyzer.high, 0.10);
-    if (audio.beat.isOnset()) { sBeat = 1.0; pulseWave = 0; pulseAlpha = 1.0; sBeatFlash = 1.0; }
-    sBeat      = lerp(sBeat, 0, 0.06);
-    sBeatFlash = lerp(sBeatFlash, 0, 0.08);
-    pulseWave += 5.0 + sBass * 8.0;
-    pulseAlpha = lerp(pulseAlpha, 0, 0.02);
+    sBass = lerp(sBass, analyzer.bass, ease(0.10));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.10));
+    if (audio.beat.isOnset() && newTick()) { sBeat = 1.0; pulseWave = 0; pulseAlpha = 1.0; sBeatFlash = 1.0; }
+    sBeat      = lerp(sBeat, 0, ease(0.06));
+    sBeatFlash = lerp(sBeatFlash, 0, ease(0.08));
+    pulseWave += stepAt60(5.0 + sBass * 8.0);
+    pulseAlpha = lerp(pulseAlpha, 0, ease(0.02));
 
-    zoom    = lerp(zoom,    targetZoom,   0.04);
-    driftX  = lerp(driftX,  targetDriftX, 0.03);
-    hueBase = lerpAngle(hueBase, targetHue, 0.03);
-    density = lerp(density, targetDensity, 0.07);
-    threadWarp = lerp(threadWarp, targetThreadWarp, 0.08);
+    zoom    = lerp(zoom,    targetZoom,   ease(0.04));
+    driftX  = lerp(driftX,  targetDriftX, ease(0.03));
+    hueBase = lerpAngle(hueBase, targetHue, ease(0.03));
+    density = lerp(density, targetDensity, ease(0.07));
+    threadWarp = lerp(threadWarp, targetThreadWarp, ease(0.08));
 
-    phase        += 0.005 + sMid * 0.018 + sBass * 0.006;
-    flowPhase    += 0.02  + sMid * 0.05;
-    orbitPhase   += 0.004 + sHigh * 0.01;
-    mandalaPhase += 0.0018 + sBass * 0.006;
+    phase        += stepAt60(0.005 + sMid * 0.018 + sBass * 0.006);
+    flowPhase    += stepAt60(0.02  + sMid * 0.05);
+    orbitPhase   += stepAt60(0.004 + sHigh * 0.01);
+    mandalaPhase += stepAt60(0.0018 + sBass * 0.006);
 
     float ts = uiScale();
     float gs = (gridSpacing * zoom) / density;
