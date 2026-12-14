@@ -32,7 +32,7 @@ class CoastGlobeScene implements IScene {
   // about 40 seconds. Bass adds a gentle push on top.
   final float BASE_SPIN_PER_SECOND = 0.16;
   final float BASS_SPIN_BOOST      = 0.12;
-  // How quickly the globe turns to face a coast when focusing (0..1 per frame).
+  // How quickly the globe turns to face a coast when focusing (0..1 per 60 fps frame).
   final float FOCUS_EASE_PER_FRAME = 0.04;
   // Longest slice of time we add up, so a hiccup cannot spin the globe wildly.
   final float MAX_FRAME_SECONDS    = 0.1;
@@ -43,7 +43,6 @@ class CoastGlobeScene implements IScene {
   float spin = 0;                 // how far the globe has turned, in radians
   int   focusedCoast = -1;        // -1 = free spinning, otherwise a coast number
   boolean showCaption = true;
-  int   lastDrawMs = -1;
 
   SceneParam pSpin  = new SceneParam("spin",     "Spin Speed",             0.0, 3.0, 1.0);
   SceneParam pTilt  = new SceneParam("tilt",     "Tilt (degrees)",       -30.0, 60.0, 18.0);
@@ -64,17 +63,18 @@ class CoastGlobeScene implements IScene {
       if (!atlas.coasts.isEmpty()) spin = -radians(atlas.coasts.get(0).globeLon);
     }
     canvas.restartClock();
-    lastDrawMs = -1;
   }
 
   void onExit() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     if (shader == null) onEnter();
 
-    int now = millis();
-    float frameSeconds = (lastDrawMs < 0) ? 0 : min((now - lastDrawMs) / 1000.0, MAX_FRAME_SECONDS);
-    lastDrawMs = now;
+    // FrameClock measures the frame in nanoseconds: whole milliseconds
+    // would flip between 6 and 7 at 144 fps and make the spin stutter.
+    float frameSeconds = min(frameClock.frameSeconds, MAX_FRAME_SECONDS);
     advanceSpin(frameSeconds);
 
     float tilt = radians(pTilt.value);
@@ -96,7 +96,7 @@ class CoastGlobeScene implements IScene {
       // A coast faces the camera when spin = -its longitude. Take the short way round.
       float target = -radians(atlas.coasts.get(focusedCoast).globeLon);
       float shortestWay = atan2(sin(target - spin), cos(target - spin));
-      spin += shortestWay * FOCUS_EASE_PER_FRAME;
+      spin += shortestWay * ease(FOCUS_EASE_PER_FRAME);
     } else {
       spin += frameSeconds * pSpin.value * (BASE_SPIN_PER_SECOND + BASS_SPIN_BOOST * canvas.smoothBass);
     }

@@ -20,17 +20,18 @@ class TunnelBackground implements IBackground {
   TunnelBackground() { tunnel = new Tunnel(); }
 
   void drawBackground(PGraphics pg) {
-    zoomSustain.update(analyzer.bass);
+    // TriggerEngine eases per call at a 60 fps rate: feed it once per logic tick.
+    if (newTick()) zoomSustain.update(analyzer.bass);
     float sustain = zoomSustain.getValue();
 
-    if (audio.beat.isOnset()) {
+    if (audio.beat.isOnset() && newTick()) {
       zoomSpeed  = 3;
       twistValue = 1.0;
       if (sustain > 0.5) dropTwist = 1.0;   // drop: buildup + beat
     }
-    zoomSpeed  = lerp(zoomSpeed,  0, 0.06);
-    twistValue = lerp(twistValue, 0, 0.10);
-    dropTwist  = lerp(dropTwist,  0, 0.035);
+    zoomSpeed  = lerp(zoomSpeed,  0, ease(0.06));
+    twistValue = lerp(twistValue, 0, ease(0.10));
+    dropTwist  = lerp(dropTwist,  0, ease(0.035));
 
     int zoom  = (int)(zoomSpeed + analyzer.bass * 0.15 + sustain * 10);
     int twist = (int)(twistValue * 18 + dropTwist * 60);

@@ -40,7 +40,7 @@ class Plasma {
       cx2 = bw * 0.25; cy2 = bh * 0.75;
     }
 
-    t += 0.5;
+    t += stepAt60(0.5);
     float bs = plasma_bubble_size / 2.0;  // scale to half-res space
 
     cx1 = bw * (0.5 + 0.38 * sin(t * 0.007));

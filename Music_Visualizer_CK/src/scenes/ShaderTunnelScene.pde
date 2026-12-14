@@ -24,7 +24,6 @@ class ShaderTunnelScene implements IScene {
   final float MAX_FRAME_SECONDS = 0.1;
 
   float travel = 0;
-  int lastDrawMs = -1;
 
   SceneParam pSpeed  = new SceneParam("speed",  "Flight Speed",   0.2, 3.0, 1.0);
   SceneParam pTwist  = new SceneParam("twist",  "Spiral Twist",  -3.0, 3.0, 1.0);
@@ -36,17 +35,18 @@ class ShaderTunnelScene implements IScene {
   void onEnter() {
     shader = loadShader("shaders/tunnel.glsl");   // per scene
     canvas.restartClock();
-    lastDrawMs = -1;
   }
 
   void onExit() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     if (shader == null) onEnter();
 
-    int now = millis();
-    float frameSeconds = (lastDrawMs < 0) ? 0 : min((now - lastDrawMs) / 1000.0, MAX_FRAME_SECONDS);
-    lastDrawMs = now;
+    // FrameClock measures the frame in nanoseconds: whole milliseconds
+    // would flip between 6 and 7 at 144 fps and make the flight stutter.
+    float frameSeconds = min(frameClock.frameSeconds, MAX_FRAME_SECONDS);
 
     // Fly faster on loud bass. canvas.smoothBass is already eased, so this
     // speeds up and slows down smoothly instead of twitching.

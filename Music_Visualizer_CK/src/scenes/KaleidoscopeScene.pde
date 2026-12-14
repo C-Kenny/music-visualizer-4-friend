@@ -80,23 +80,25 @@ class KaleidoscopeScene implements IScene {
 
   void onExit() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   // ── Main render ─────────────────────────────────────────────────────────────
 
   void drawScene(PGraphics pg) {
     if (kaleidoShader == null) kaleidoShader = loadShader("kaleidoscope_3d.glsl");
 
-    sBass  = lerp(sBass,  analyzer.bass,  0.12);
-    sMid   = lerp(sMid,   analyzer.mid,   0.10);
-    sHigh  = lerp(sHigh,  analyzer.high,  0.16);
+    sBass  = lerp(sBass,  analyzer.bass,  ease(0.12));
+    sMid   = lerp(sMid,   analyzer.mid,   ease(0.10));
+    sHigh  = lerp(sHigh,  analyzer.high,  ease(0.16));
 
-    if (analyzer.isBeat) beatFlash = 0.35;
-    beatFlash = max(0, beatFlash - 0.016);
+    if (beatOnce()) beatFlash = 0.35;
+    beatFlash = max(0, beatFlash - stepAt60(0.016));
 
     float dir    = flipDir ? -1 : 1;
     float spdMod = 1.0 + sMid * 0.5 + (rt - lt) * 1.2;
-    if (autoRotate) rotation += dir * rotSpeed * spdMod;
-    rotation += manualRot;
-    manualRot *= 0.88;
+    if (autoRotate) rotation += stepAt60(dir * rotSpeed * spdMod);
+    rotation += stepAt60(manualRot);   // manualRot = stick spin per 60 fps frame
+    manualRot *= decay(0.88);
 
     float liveZoom = zoom * (1.0 + sBass * 0.06);
 

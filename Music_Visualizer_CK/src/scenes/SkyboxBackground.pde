@@ -31,8 +31,8 @@ class SkyboxBackground implements IBackground {
     pg.translate(pg.width / 2, pg.height / 2);
 
     // Slow auto-pan; bass adds a subtle extra drift
-    camRotY += 0.0008 + analyzer.bass * 0.002;
-    camRotX  = lerp(camRotX, 0.15 + sin(camRotY * 0.4) * 0.08, 0.02);
+    camRotY += stepAt60(0.0008 + analyzer.bass * 0.002);
+    camRotX  = lerp(camRotX, 0.15 + sin(camRotY * 0.4) * 0.08, ease(0.02));
 
     pg.rotateX(camRotX);
     pg.rotateY(camRotY);
