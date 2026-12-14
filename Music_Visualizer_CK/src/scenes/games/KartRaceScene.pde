@@ -1103,7 +1103,7 @@ class KartRaceScene implements IScene {
 
     // Heard a beat: maybe hop, and not exactly on it.
     void hearBeat() {
-      if (random(1) < hopChance && hopInSeconds < 0) hopInSeconds = random(MAX_HOP_DELAY_SECONDS);
+      if (random(1) < hopChance && hopInSeconds < 0) hopInSeconds = random(MAX_HOP_DELAY_SECONDS);  // fps-ok: once per beat, caller uses beatOnce()
     }
 
     // Asked to boost by the music (a drop): each driver reacts in their own time.
@@ -1133,9 +1133,9 @@ class KartRaceScene implements IScene {
       airSeconds = 0;
       airSecondsExpected = 2 * hopSpeed / HOP_GRAVITY;
       trick = TRICK_NONE;
-      if (airSecondsExpected > TRICK_MIN_AIR_SECONDS && random(1) < showboating) {
+      if (airSecondsExpected > TRICK_MIN_AIR_SECONDS && random(1) < showboating) {  // fps-ok: once per ramp launch
         trick = 1 + (int) random(3);          // spin, barrel roll or flip
-        trickDirection = (random(1) < 0.5) ? 1 : -1;
+        trickDirection = (random(1) < 0.5) ? 1 : -1;  // fps-ok: once per ramp launch
       }
     }
 

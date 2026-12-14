@@ -29,9 +29,9 @@ class CyberGridScene implements IScene {
       for (int x = 0; x < cols; x++) {
         terrain[x][y] = map(noise(xoff, yoff), 0, 1, -80, 80)
                       * pRelief.value * (1 + analyzer.bass * pPunch.value);
-        xoff += 0.15;
+        xoff += 0.15;  // fps-ok: spacing between terrain samples, not motion
       }
-      yoff += 0.15;
+      yoff += 0.15;  // fps-ok: spacing between terrain samples, not motion
     }
 
     pg.background(5, 5, 20); // Deep dark blue background

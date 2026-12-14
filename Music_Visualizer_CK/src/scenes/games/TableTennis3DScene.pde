@@ -172,7 +172,7 @@ class TableTennis3DScene extends TableTennisScene {
     if (ballY + BALL_RADIUS >= floorY && ballVY > 0) {
       ballY  = floorY - BALL_RADIUS;
       ballVY *= -0.50;
-      ballVX *= 0.80;
+      ballVX *= 0.80;  // fps-ok: once per floor bounce
       outBounceCount++;
       if (outBounceCount >= 2) {
         outOfBounds = false;

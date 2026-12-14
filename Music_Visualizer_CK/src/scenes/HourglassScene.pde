@@ -131,7 +131,7 @@ class HourglassScene implements IScene {
                        && sandFraction >= 0.65  // at least 2/3 full before flipping
                        && cooldownOk;
     if (massiveDrop) {
-      targetRotation += PI;
+      targetRotation += PI;  // fps-ok: one flip per drop, cooldown in seconds
       flipCount++;
       sandFraction = 1.0 - sandFraction;
       lastFlipSeconds = sceneSeconds();

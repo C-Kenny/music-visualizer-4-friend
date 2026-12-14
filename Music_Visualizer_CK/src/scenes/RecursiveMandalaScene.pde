@@ -149,7 +149,7 @@ class RecursiveMandalaScene implements IScene {
     // Beat - +1 depth for the beat's logic tick (1/60 s, one frame at 60 fps).
     // analyzer.isBeat stays true for every frame drawn in that tick.
     if (beatOnce()) beatFlash = 1.0;
-    beatBoost = analyzer.isBeat ? 1 : 0;
+    beatBoost = analyzer.isBeat ? 1 : 0;  // fps-ok: extra depth held for the whole beat tick on purpose
     beatFlash = max(0, beatFlash - stepAt60(0.055));
 
     // Hard-cap effective depth to prevent exponential blowup

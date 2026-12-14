@@ -63,6 +63,13 @@ BEAT_FLAG = re.compile(r"\banalyzer\.isBeat\b|\.hit\b|\bisOnset\s*\(\s*\)")
 BEAT_GUARD = re.compile(r"\bnewTick\s*\(|\bbeatOnce\s*\(")
 NANO_TIME = re.compile(r"\bSystem\.nanoTime\s*\(")
 FOR_HEADER = re.compile(r"\bfor\s*\(")
+# Code under these runs once per tick or once per event, not per drawn frame.
+GUARDED_IF = re.compile(r"\bif\s*\(.*(?:\bnewTick\s*\(|\bbeatOnce\s*\(|\.ready\s*\()")
+# "if (newTick()) stepGame();": that method only runs on ticks.
+TICK_CALL = re.compile(r"\bif\s*\(\s*newTick\s*\(\s*\)\s*\)\s*\{?\s*(\w+)\s*\(")
+TICK_MARK = "fps-tick"  # "// fps-tick: reason" on or above a method header: it runs on ticks
+# "if (h < 0) h += 360;": wrapping a value back into range, not motion.
+WRAP_AROUND = re.compile(r"\bif\s*\(([^;]*)\)\s*\{?\s*([\w.\[\]]+)\s*[+-]=")
 
 
 def strip_comments_and_strings(source):
@@ -89,10 +96,14 @@ def strip_comments_and_strings(source):
     return "".join(out)
 
 
-def enclosing_methods_per_line(code):
-    """For each line, the methods it sits inside or opens (outermost first)."""
+def enclosing_methods_per_line(code, raw_lines=None):
+    """For each line, the methods it sits inside or opens (outermost first),
+    and whether it sits inside a tick/beat-guarded block. Also returns the
+    names of methods marked with TICK_MARK."""
     stack, statement_start = [], 0
     per_line = [[]]  # what encloses the start of each line
+    guarded_per_line = [False]
+    marked_methods = set()
     for index, char in enumerate(code):
         if char == "{":
             header = " ".join(code[statement_start:index].split())
@@ -104,6 +115,14 @@ def enclosing_methods_per_line(code):
                   and "=" not in header.split("(")[0]):
                 stack.append(("method", method_match.group(1)))
                 per_line[-1].append(method_match.group(1))  # one-line methods count too
+                if raw_lines is not None:
+                    header_line = code.count("\n", 0, index)
+                    nearby = raw_lines[max(0, header_line - 2):header_line + 1]
+                    if any(TICK_MARK in line for line in nearby):
+                        marked_methods.add(method_match.group(1))
+            elif GUARDED_IF.search(header):
+                stack.append(("guard", ""))
+                guarded_per_line[-1] = True
             else:
                 stack.append(("block", ""))
             statement_start = index + 1
@@ -115,7 +134,8 @@ def enclosing_methods_per_line(code):
             statement_start = index + 1
         elif char == "\n":
             per_line.append([name for kind, name in stack if kind == "method"])
-    return per_line
+            guarded_per_line.append(any(kind == "guard" for kind, _ in stack))
+    return per_line, guarded_per_line, marked_methods
 
 
 def third_argument_of_lerp(line, start):
@@ -171,6 +191,35 @@ def findings_in_line(code_line):
     return reasons
 
 
+CALL = re.compile(r"(?<!\w)(\w+)\s*\(")  # also obj.method(
+
+
+def methods_only_called_on_ticks(code_lines, enclosing, guarded, tick_methods):
+    """Helpers like updateBall(), called only from stepGame() (a tick method)
+    or inside a newTick()/beatOnce() block, run on ticks too. Repeats until
+    nothing new is found, so helpers of helpers count."""
+    defined = {name for methods in enclosing for name in methods}
+    call_sites = {}  # method name -> list of (caller method or None, guarded)
+    for index, line in enumerate(code_lines):
+        methods = enclosing[index] if index < len(enclosing) else []
+        caller = methods[-1] if methods else None
+        is_guarded = (index < len(guarded) and guarded[index]) or bool(GUARDED_IF.search(line))
+        for name in CALL.findall(line):
+            if name in defined and name != caller and name not in NOT_METHOD_WORDS:
+                call_sites.setdefault(name, []).append((methods, is_guarded))
+    found = set(tick_methods)
+    changed = True
+    while changed:
+        changed = False
+        for name, sites in call_sites.items():
+            if name in found:
+                continue
+            if all(is_guarded or any(m in found for m in methods) for methods, is_guarded in sites):
+                found.add(name)
+                changed = True
+    return found - set(tick_methods)
+
+
 def lint_file(path, check_all):
     source = path.read_text(encoding="utf-8", errors="replace")
     if not check_all and not OPTS_IN.search(strip_comments_and_strings(source)):
@@ -179,14 +228,21 @@ def lint_file(path, check_all):
     code = strip_comments_and_strings(source)
     code_lines = code.split("\n")
     class_names = set(CLASS_NAME.findall(code))
-    enclosing = enclosing_methods_per_line(code)
+    enclosing, guarded, marked = enclosing_methods_per_line(code, raw_lines)
+    tick_methods = TICK_OR_ONCE_METHODS | marked | set(TICK_CALL.findall(code))
+    tick_methods |= methods_only_called_on_ticks(code_lines, enclosing, guarded, tick_methods | class_names)
     results = []
     for number, (raw, code_line) in enumerate(zip(raw_lines, code_lines), start=1):
         if SILENCE_MARK in raw or not code_line.strip():
             continue
         methods = enclosing[number - 1] if number - 1 < len(enclosing) else []
         # Tick-or-once methods, and constructors (named like their class).
-        if any(name in TICK_OR_ONCE_METHODS or name in class_names for name in methods):
+        if any(name in tick_methods or name in class_names for name in methods):
+            continue
+        if (number - 1 < len(guarded) and guarded[number - 1]) or GUARDED_IF.search(code_line):
+            continue
+        wrap = WRAP_AROUND.search(code_line)
+        if wrap and wrap.group(2) in wrap.group(1):
             continue
         for reason in dict.fromkeys(findings_in_line(code_line)):
             results.append((number, reason, raw.strip()))

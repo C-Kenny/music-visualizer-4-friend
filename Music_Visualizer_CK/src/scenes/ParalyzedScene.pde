@@ -365,7 +365,7 @@ class ParalyzedScene implements IScene {
       if (i == segs) { bx = x2; by = y2; } // always land exactly on the spark
       teslaBolt.add(new float[]{px, py, bx, by});
       // occasional short branch fork, more likely near the live (spark) end
-      if (i > 2 && random(1) < 0.16 + 0.25 * ((float) i / segs)) {
+      if (i > 2 && random(1) < 0.16 + 0.25 * ((float) i / segs)) {  // fps-ok: bolt shape, rebuilt each frame, not a per-frame event
         float fa = random(TWO_PI);
         float flen = jitter * random(1.5, 3.5);
         teslaBolt.add(new float[]{bx, by, bx + cos(fa) * flen, by + sin(fa) * flen, 1}); // flagged as a branch via extra element

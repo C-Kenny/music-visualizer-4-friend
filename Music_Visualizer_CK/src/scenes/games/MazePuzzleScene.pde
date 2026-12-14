@@ -312,7 +312,7 @@ class MazePuzzleScene implements IScene {
     pg.directionalLight(DIR_LIGHT_R, DIR_LIGHT_G, DIR_LIGHT_B, DIR_LIGHT_X, DIR_LIGHT_Y, DIR_LIGHT_Z);
     // isBeat stays true for one whole logic tick, so easing toward it over
     // every frame of that tick adds up to the same rise as one 60 fps frame.
-    pulse = lerp(pulse, analyzer.isBeat ? 1.0 : 0.0, ease(PULSE_LERP_SPEED));
+    pulse = lerp(pulse, analyzer.isBeat ? 1.0 : 0.0, ease(PULSE_LERP_SPEED));  // fps-ok: eased by time, so total rise over the tick equals one 60 fps frame
 
     for (String key : blocks) {
       String[] p = key.split(",");
