@@ -69,7 +69,9 @@ constant is named, keep its name (`ease(BASS_SMOOTHING)`).
 1. Every frame-tied spot in the scene's files converted or listed as left on
    purpose.
 2. `boolean rendersEveryFrame() { return true; }` added to the scene class.
-3. `scripts/docker.sh compile` passes.
+3. `scripts/docker.sh compile` passes, `scripts/docker.sh lint <file>` is
+   clean (or each finding marked `// fps-ok: reason`), and
+   `scripts/docker.sh speed <scene>` passes (see Checks below).
 4. A short note in your report: what was tricky, and anything to check by eye.
 
 `UnderwaterReefScene` (and the Canada reef) were the first converted, with
@@ -80,3 +82,54 @@ their own `ease()`/`fade()`/`beatThisTick()`; they keep them.
 `MV_FIXED_FPS=144` makes every draw exactly 1/144 s of pretend time, so runs
 at 60 and 144 can be compared frame by frame at the same moments
 (`scripts/test/speed-test.sh`).
+
+## Checks
+
+Three automated checks, all headless (no window on your screen).
+
+**Lint** - `scripts/docker.sh lint [--warn] [--all] [files]` (plain Python on
+the host, no Docker). For every scene file that opts in
+(`rendersEveryFrame()` returns true) it lists lines that still look
+frame-tied: `frameCount`, a chasing `lerp(x, target, 0.1)` without `ease()`,
+`+=`/`-=` of a constant without `stepAt60()`, `*= 0.9` without `decay()`,
+`random(1) <`, `analyzer.isBeat` / `.hit` / `isOnset()` without `newTick()`
+or `beatOnce()`, and `System.nanoTime()` (use `frameNanos()`). Code in
+`applyController()`, `onEnter()`, `onExit()`, key handlers and constructors
+is skipped. It reads text, so it has false alarms: end a line deliberately
+left as is with `// fps-ok: reason`. `--all` also checks scenes that have not
+opted in yet (handy before converting one). Exit 1 if anything is found.
+`UnderwaterReefScene.pde` (and the Canada reef in it) is skipped.
+
+**Speed test** - `scripts/docker.sh speed <scene>[,<scene>...]` (names or
+numbers, like `.devscene`). Renders the scene twice in test mode, at a pretend
+60 and a pretend 144 fps, saves the scene picture at 2, 4, 6 and 8 pretend
+seconds and compares each pair (`scripts/test/speed-compare.py`). The score
+is how much of what is on screen differs, in percent of the picture's
+brightness; PASS at 20% or less. About 1.5-2.5 minutes per scene. Pictures and
+logs land in `.docker-out/speed/<scene>/`; look at a FAIL pair side by side.
+
+In test mode (`MV_FIXED_FPS`) everything a scene can read follows pretend
+time, so two runs differ only by frame rate: logic ticks come from the draw
+number, `millis()` and the beat clock read pretend time, audio analysis hears a
+synthetic pulse indexed by tick (not the song), `random()`/`noise()` are
+seeded when the scene starts, and the param autopilot and frame-stall recovery
+are off (`src/core/SpeedTestMode.pde`). `System.nanoTime()` cannot be faked: a
+scene that times itself with it must use `frameNanos()` instead, or it fails.
+Options: `SPEED_CAPTURE_SECONDS=1,3,5`, `SPEED_RESOLUTION=960x540`,
+`SPEED_THRESHOLD=25`, and `MV_FORCE_EVERY_FRAME=1` to draw the scene on every
+frame even if it has not opted in (shows what converting it would need).
+
+Calibration (worst score of the four moments, 640x360):
+
+| Scene | Run | Score |
+|---|---|---|
+| WormScene (unconverted) | normal (draws on ticks) | 0.0%, PASS: runs are identical |
+| CoastGlobeScene (timed by `millis()`) | forced every frame | 2.3%, PASS |
+| ShaderTunnelScene (timed by `millis()`, audio smoothing still per frame) | forced every frame | 13.7%, PASS |
+| BeatDebugScene (history scrolls per frame) | forced every frame | 45%, FAIL |
+| WormScene (unconverted) | forced every frame | 53%, FAIL |
+| NZReefScene (timed by `System.nanoTime()`) | normal | 151%, FAIL until it uses `frameNanos()` |
+
+**Smoke subset** - `scripts/docker.sh smoke --scenes worm,CoastGlobe` runs the
+smoke test on only those scenes (about 20 s instead of the whole list). A name
+that matches no scene is a failure. Combine with `--full` for every input.

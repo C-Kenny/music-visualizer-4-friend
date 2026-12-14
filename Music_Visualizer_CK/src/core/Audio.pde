@@ -410,7 +410,12 @@ class Audio {
   // speeds, so bass, mid and high bands all keep moving without looking like
   // a loop. Driven by wall-clock time so the beat stays steady at any FPS.
   private void fillIdlePulse(float[] out, int sampleCount, float sampleRate) {
-    double bufferStartSeconds = System.nanoTime() / 1_000_000_000.0;
+    fillIdlePulseAt(out, sampleCount, sampleRate, System.nanoTime() / 1_000_000_000.0);
+  }
+
+  // Same pulse starting at a given time. The speed test (SpeedTestMode.pde)
+  // feeds it pretend time so every run hears exactly the same audio.
+  void fillIdlePulseAt(float[] out, int sampleCount, float sampleRate, double bufferStartSeconds) {
     for (int i = 0; i < out.length; i++) {
       if (i >= sampleCount) { out[i] = 0; continue; }
       double seconds          = bufferStartSeconds + i / (double) sampleRate;
