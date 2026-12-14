@@ -71,6 +71,7 @@ class CoastGlobeScene implements IScene {
 
   void drawScene(PGraphics pg) {
     if (shader == null) onEnter();
+    if (frameClock.isFixed()) waitForCoastMapsInTestMode();
 
     // FrameClock measures the frame in nanoseconds: whole milliseconds
     // would flip between 6 and 7 at 144 fps and make the spin stutter.
@@ -87,6 +88,24 @@ class CoastGlobeScene implements IScene {
     canvas.draw(pg, shader, shaderParams);
 
     if (showCaption) drawCaption(pg);
+  }
+
+  // Speed test only (MV_FIXED_FPS): the coast maps are built on a background
+  // thread by the wall clock, so without this the 60 fps run (fewer draws,
+  // less real time) shows plain ocean at 2 s while the 144 fps run already
+  // shows the coasts. Pretend time stands still while we wait, so both runs
+  // start with finished maps. Real runs never wait (see CoastAtlas.buildAtlas).
+  final int TEST_MODE_MAP_WAIT_LIMIT_MS = 60000;
+  final int TEST_MODE_MAP_POLL_MS = 50;
+  boolean coastMapsWaitedFor = false;
+
+  void waitForCoastMapsInTestMode() {
+    if (coastMapsWaitedFor || !atlasReady) return;
+    coastMapsWaitedFor = true;
+    long gaveUpAt = System.currentTimeMillis() + TEST_MODE_MAP_WAIT_LIMIT_MS;
+    while (atlas.finishedPixels == null && System.currentTimeMillis() < gaveUpAt) {
+      try { Thread.sleep(TEST_MODE_MAP_POLL_MS); } catch (InterruptedException stopped) { return; }
+    }
   }
 
   // Turn the globe: either ease toward a chosen coast, or spin freely.
