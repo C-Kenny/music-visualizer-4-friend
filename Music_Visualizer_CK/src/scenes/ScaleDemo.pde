@@ -186,6 +186,9 @@ class ScaleDemo {
       nextNoteMillis = millis() + round(noteSeconds * 1000);
       }
     }
+    // History gets one entry per 60 Hz logic tick (not per drawn frame), so
+    // the staircase still covers HISTORY_SECONDS at any frame rate.
+    if (!newTick()) return;
     PitchTracker pitch = analyzer.pitch;
     heardHistory[historyHead] = pitch.hasNote ? (float) pitch.midiNote : Float.NaN;
     playedHistory[historyHead] = paused ? Float.NaN : playedMidi;

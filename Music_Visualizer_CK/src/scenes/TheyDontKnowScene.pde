@@ -88,6 +88,7 @@ class TheyDontKnowScene implements IScene {
     dancerMove = 0;
   }
   void onExit() {}
+  boolean rendersEveryFrame() { return true; }
   void handleKey(char k) { handleParamKey(k); }
   void applyController(Controller c) { routeParamsToSticks(c, params); }
   SceneParam[] getParams() { return params; }
@@ -134,8 +135,8 @@ class TheyDontKnowScene implements IScene {
 
     float kick = analyzer != null ? analyzer.bass : 0;
     float mid  = analyzer != null ? analyzer.mid  : 0;
-    crowdEnergy = lerp(crowdEnergy, constrain(kick * pHype.value, 0, 1.5), 0.30);
-    crowdSway   = lerp(crowdSway,   constrain(mid  * pSway.value, 0, 1.5), 0.18);
+    crowdEnergy = lerp(crowdEnergy, constrain(kick * pHype.value, 0, 1.5), ease(0.30));
+    crowdSway   = lerp(crowdSway,   constrain(mid  * pSway.value, 0, 1.5), ease(0.18));
 
     // Paper background - meme is pure white sketch.
     pg.background(245, 243, 238);
@@ -182,10 +183,10 @@ class TheyDontKnowScene implements IScene {
     // Sway: slow sin wave, ±3% of figure height. Sip: timer-driven cycle
     // that lifts the cup hand to the mouth and back.
     lonelySway = sin(millis() * 0.0011) * 0.5 + 0.5;
-    sipCooldown -= 1.0 / max(frameRate, 1);
+    sipCooldown -= frameClock.frameSeconds;   // seconds this frame took
     if (sipCooldown <= 0 && sipPhase <= 0) sipPhase = 0.001;
     if (sipPhase > 0) {
-      sipPhase += 0.012;
+      sipPhase += stepAt60(0.012);
       if (sipPhase >= 1.0) {
         sipPhase = 0;
         sipCooldown = 5.0 + random(3.0);
@@ -205,7 +206,7 @@ class TheyDontKnowScene implements IScene {
     drawCrouchedDancer(pg, dancer);
 
     // ── Thought bubble ──
-    thoughtTimer += 1.0 / max(frameRate, 1);
+    thoughtTimer += frameClock.frameSeconds;
     if (thoughtTimer > pThink.value) { thoughtTimer = 0; thoughtIndex = (thoughtIndex + 1) % THOUGHTS.length; }
     String t = THOUGHTS[thoughtIndex];
     if (t.contains("[FPS]")) t = t.replace("[FPS]", nf(actualFps, 0, 0));
@@ -792,8 +793,8 @@ class Figure {
   }
 
   void update(float kick, float mid) {
-    legPhase += (0.04 + kick * 0.5 + mid * 0.2) * intensity;
-    bounceLerp = lerp(bounceLerp, kick * intensity, 0.30);
+    legPhase += stepAt60((0.04 + kick * 0.5 + mid * 0.2) * intensity);
+    bounceLerp = lerp(bounceLerp, kick * intensity, ease(0.30));
   }
 
   /** Vertical jump offset. Negative = up. */

@@ -37,6 +37,7 @@ class VisualizerExplainerScene implements IScene {
 
   void onEnter()  { page = 0; beatCount = 0; }
   void onExit()   {}
+  boolean rendersEveryFrame() { return true; }
 
   void applyController(Controller c) {
     if (c.dpadRightJustPressed) page = (page + 1) % PAGE_COUNT;
@@ -54,15 +55,18 @@ class VisualizerExplainerScene implements IScene {
   SceneParam[] getParams() { return params; }
 
   void drawScene(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, pSmooth.value);
-    sMid  = lerp(sMid,  analyzer.mid,  pSmooth.value);
-    sHigh = lerp(sHigh, analyzer.high, pSmooth.value);
-    if (audio.beat.isOnset()) { sBeat = 1.0; beatCount++; }
-    sBeat = lerp(sBeat, 0, 0.08);
+    sBass = lerp(sBass, analyzer.bass, ease(pSmooth.value));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(pSmooth.value));
+    sHigh = lerp(sHigh, analyzer.high, ease(pSmooth.value));
+    if (beatOnce()) { sBeat = 1.0; beatCount++; }
+    sBeat = lerp(sBeat, 0, ease(0.08));
 
-    // Store energy history
-    energyHistory[histHead] = analyzer.master;
-    histHead = (histHead + 1) % energyHistory.length;
+    // Store energy history once per 60 Hz logic tick, so the graph still
+    // covers the same seconds at any frame rate.
+    if (newTick()) {
+      energyHistory[histHead] = analyzer.master;
+      histHead = (histHead + 1) % energyHistory.length;
+    }
 
     pg.background(6, 8, 14);
 
@@ -349,7 +353,7 @@ class VisualizerExplainerScene implements IScene {
         pg.ellipse(cx, cy, baseR * 1.5, baseR * 1.5);
         pg.noFill();
         for (int i = 0; i < 6; i++) {
-          float a = TWO_PI * i / 6 + frameCount * 0.01;
+          float a = TWO_PI * i / 6 + animationFrames() * 0.01;
           float r = baseR * (0.85 + sMid * 0.3);
           pg.stroke((hue + i * 20) % 360, 60, 90, 60 + sMid * 30);
           pg.strokeWeight(1.5 * ts);
@@ -465,7 +469,7 @@ class VisualizerExplainerScene implements IScene {
     pg.text("rect(" + int(rx-ax) + ", " + int(ry-ay) + ", " + int(rw) + ", " + int(rh) + ")", rx + rw*0.5, ry - 2*ts);
 
     // ── Right panel: translated coordinate system ───────────────────────
-    demoAngle += (0.012 + sMid * 0.03) * pSpin.value;
+    demoAngle += stepAt60((0.012 + sMid * 0.03) * pSpin.value);
     float bx = pad + halfW + 4 * ts;
     float by = top + 30 * ts;
     float bw = halfW - 8 * ts;
@@ -535,11 +539,11 @@ class VisualizerExplainerScene implements IScene {
     float boxUnit = min(panelW, bottom - top) * 0.22;
 
     // Axis rotations accumulate each frame
-    rot3DX += (0.018 + sMid  * 0.04) * pSpin.value;
-    rot3DY += (0.022 + sBass * 0.06) * pSpin.value;
-    rot3DZ += (0.011 + sHigh * 0.03) * pSpin.value;
-    beatScale3D = lerp(beatScale3D, 1.0, 0.08);
-    if (audio.beat.isOnset()) beatScale3D = 1.5;
+    rot3DX += stepAt60((0.018 + sMid  * 0.04) * pSpin.value);
+    rot3DY += stepAt60((0.022 + sBass * 0.06) * pSpin.value);
+    rot3DZ += stepAt60((0.011 + sHigh * 0.03) * pSpin.value);
+    beatScale3D = lerp(beatScale3D, 1.0, ease(0.08));
+    if (beatOnce()) beatScale3D = 1.5;
 
     // Panel dividers
     pg.stroke(255, 255, 255, 20);

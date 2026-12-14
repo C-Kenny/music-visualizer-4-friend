@@ -12,7 +12,7 @@
 // Not in the show rotation: press / (or .devscene = BeatDebug).
 class BeatDebugScene implements IScene {
   final float TIMELINE_SECONDS = 4;
-  final int TICKS_PER_SECOND = 60;     // drawScene runs on the 60 Hz logic tick
+  final int TICKS_PER_SECOND = 60;     // history gets one slot per 60 Hz logic tick (newTick())
   final int HISTORY = (int) (TIMELINE_SECONDS * TICKS_PER_SECOND);
 
   final float LAMP_FADE = 0.15;
@@ -48,6 +48,7 @@ class BeatDebugScene implements IScene {
     java.util.Arrays.fill(classicBeats, false);
   }
   void onExit() {}
+  boolean rendersEveryFrame() { return true; }
   void applyController(Controller c) {}
   void handleKey(char k) {}
 
@@ -56,7 +57,10 @@ class BeatDebugScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
-    analyse();
+    // Analysis and history follow the 60 Hz logic tick, so the timeline
+    // still covers TIMELINE_SECONDS and each hit lands in exactly one slot.
+    if (newTick()) analyse();
+    fadeLamps();
     float ts = uiScale();
     float W = pg.width, H = pg.height;
     float pad = 24 * ts, labelWidth = 220 * ts, headerHeight = 100 * ts;
@@ -113,15 +117,19 @@ class BeatDebugScene implements IScene {
     clockBeats[head] = clockDetect != null ? clockDetect.isOnset() : audio.beat.isOnset();
     classicBeats[head] = classicDetector.isOnset();
     if (clockBeats[head]) beatLamp = 1;
-    beatLamp = lerp(beatLamp, 0, LAMP_FADE);
 
     for (int lane = 0; lane < LANES; lane++) {
       InstrumentLane instrument = analyzer.instruments[lane];
       loudness[lane][head] = instrument.level;
       hits[lane][head] = instrument.hit;
       if (instrument.hit) lamp[lane] = 1;
-      lamp[lane] = lerp(lamp[lane], 0, LAMP_FADE);
     }
+  }
+
+  // Lamps dim every drawn frame, at the same speed per second at any frame rate.
+  void fadeLamps() {
+    beatLamp = lerp(beatLamp, 0, ease(LAMP_FADE));
+    for (int lane = 0; lane < LANES; lane++) lamp[lane] = lerp(lamp[lane], 0, ease(LAMP_FADE));
   }
 
   // ── Drawing ──
