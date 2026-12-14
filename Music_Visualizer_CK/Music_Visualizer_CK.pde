@@ -1733,7 +1733,7 @@ void exitSceneSafely(int sceneId) {
   }
 }
 
-long lastLogicalFrame = 0;
+long lastLogicalFrame = 0;  // System.nanoTime() of the previous draw
 float accumulator = 0;
 
 // Everything a frame does lives in drawFrame(). This wrapper is the last
@@ -1835,9 +1835,11 @@ void drawFrame() {
     accumulator = 0;   // the tick count comes from the draw number, see FrameClock
     dtMs = frameClock.fixedModeMillisThisDraw();
   } else {
-    long now = millis();
+    // nanoTime, not millis(): scenes slide drawings ahead by how far into the
+    // next tick we are (tickProgress), and whole milliseconds made that wobble.
+    long now = System.nanoTime();
     if (lastLogicalFrame == 0) lastLogicalFrame = now;
-    dtMs = now - lastLogicalFrame;
+    dtMs = (now - lastLogicalFrame) / (float) NANOS_PER_MILLI;
     lastLogicalFrame = now;
     if (dtMs > 100) dtMs = 16.666667;
   }

@@ -25,7 +25,7 @@ class DeepSpaceScene implements IScene {
     }
 
     // One logic tick: speed is in pixels per 60 Hz tick.
-    // fps-tick: called only on tickToStep() in drawScene
+    // fps-tick: called only on newTick() in drawScene
     void stepTick(float speed) {
       z -= speed;
       wrappedThisTick = z < 1;
@@ -68,7 +68,6 @@ class DeepSpaceScene implements IScene {
   Star[] stars = new Star[800];
   float speed;
   float nebulaPhase = 0;
-  final float MAX_DRAW_AHEAD = 1.0;   // never slide a star further than one whole tick
 
   // Live knobs - driven by controller sticks, keyboard, web sliders, or the
   // idle autopilot via the ParamRouter spine.
@@ -91,21 +90,7 @@ class DeepSpaceScene implements IScene {
 
   boolean rendersEveryFrame() { return true; }
 
-  // How far the current moment is past the last logic tick, in ticks (0..1).
-  // TODO core: belongs in FrameClock as a shared helper (FFTWormScene has the same).
-  float tickProgress() {
-    if (frameClock.isFixed()) {
-      long sixtiethsDrawn = frameClock.pretendDraws * (long) TUNED_AT_FPS;
-      return (sixtiethsDrawn % frameClock.fixedFps) / (float) frameClock.fixedFps;
-    }
-    return constrain(accumulator / LOGIC_TICK_MS, 0, MAX_DRAW_AHEAD);
-  }
 
-  // True on the first frame of each logic tick, once a tick has run at all
-  // (newTick() is also true on the very first frame, before any tick).
-  boolean tickToStep() {
-    return newTick() && config.logicalFrameCount > 0;
-  }
 
   void drawScene(PGraphics pg) {
     pg.background(0);
@@ -124,7 +109,7 @@ class DeepSpaceScene implements IScene {
     drawNebula(pg);
 
     int visibleStars = (int) pStars.value;
-    boolean stepNow = tickToStep();
+    boolean stepNow = newTick();
     float ticksAhead = tickProgress();
     for (int i = 0; i < stars.length; i++) {
       if (stepNow) stars[i].stepTick(speed); // keep all moving so density changes pop in seamlessly

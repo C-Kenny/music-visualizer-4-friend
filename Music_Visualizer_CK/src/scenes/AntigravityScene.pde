@@ -67,27 +67,12 @@ class AntigravityScene implements IScene {
   // ripple are drawn slid ahead along their current step. The forces follow
   // the music, which changes every tick; moving by "force x frame length"
   // gave a tick 2 or 3 frames' worth at 144 fps and the particles drifted.
-  final float MAX_DRAW_AHEAD = 1.0;  // never slide further than one whole step
   final float RIPPLE_GROWTH_BASE = 25;     // ripple diameter growth per step
   final float RIPPLE_GROWTH_PER_HIGH = 20; // extra growth per step at full highs
   final float RIPPLE_FADE_PER_STEP = 0.02;
   float rippleDrawRadius = 0, rippleDrawIntensity = 0, rippleGrowth = 0;  // the ripple as this step shows it
 
-  // How far the current moment is past the last logic tick, in ticks (0..1).
-  // TODO core: belongs in FrameClock as a shared helper (DeepSpaceScene and FFTWormScene have the same).
-  float tickProgress() {
-    if (frameClock.isFixed()) {
-      long sixtiethsDrawn = frameClock.pretendDraws * (long) TUNED_AT_FPS;
-      return (sixtiethsDrawn % frameClock.fixedFps) / (float) frameClock.fixedFps;
-    }
-    return constrain(accumulator / LOGIC_TICK_MS, 0, MAX_DRAW_AHEAD);
-  }
 
-  // True on the first frame of each logic tick, once a tick has run at all
-  // (newTick() is also true on the very first frame, before any tick).
-  boolean tickToStep() {
-    return newTick() && config.logicalFrameCount > 0;
-  }
 
   void drawScene(PGraphics pg) {
     // Solid background prevents bleed from previous scenes
@@ -102,7 +87,7 @@ class AntigravityScene implements IScene {
     drawEnergyMeters(pg, basRaw, midRaw, higRaw);
 
     boolean beatNow = beatOnce();
-    if (tickToStep()) stepWorld(pg, basRaw, higRaw, beatNow);
+    if (newTick()) stepWorld(pg, basRaw, higRaw, beatNow);
     float ahead = tickProgress();
 
     // Switch to additive blending for glowing effect without ghosting
@@ -135,7 +120,7 @@ class AntigravityScene implements IScene {
 
   // One 60 Hz step of the world: runs on logic ticks only, so every number
   // here is the old "per 60 fps frame" one.
-  // fps-tick: called only on tickToStep() in drawScene
+  // fps-tick: called only on newTick() in drawScene
   void stepWorld(PGraphics pg, float basRaw, float higRaw, boolean beatNow) {
     // On beat, trigger a visual pulse effect spanning outward
     if (beatNow) {

@@ -64,6 +64,22 @@ constant is named, keep its name (`ease(BASS_SMOOTHING)`).
   push on `newTick()` so the history still covers the same seconds.
 - `pow`, `exp(-k)` per frame: `exp(-k)` per frame becomes `decay(exp(-k))`.
 
+## Simulate per tick, draw every frame
+
+Some motion cannot be scaled by frame length and stay exact: stiff springs,
+chaotic steering, anything driven by audio values (they only change on 60 Hz
+ticks, and at 144 fps a tick lasts 2 or 3 frames, so per-frame sums weight
+ticks unevenly). For those, keep the tuned 60 Hz step and slide the drawing:
+
+```java
+if (newTick()) stepSimulation();          // exact old numbers, 60 times a second
+float ahead = tickProgress();             // 0..1: how far into the next tick we are
+drawAt(x + stepX * ahead, y + stepY * ahead);   // smooth at any frame rate
+```
+
+Used by DeepSpace, FFTWorm, Antigravity, ParticleFountain, KartRace (race),
+GravityStrings and DotMandala (springs). Games keep their rules this way too.
+
 ## Done for a scene
 
 1. Every frame-tied spot in the scene's files converted or listed as left on

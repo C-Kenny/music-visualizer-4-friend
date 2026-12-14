@@ -60,30 +60,15 @@ class FFTWormScene implements IScene {
   final float RIPPLE_SPREAD    = 0.5;   // per step, how much of the ripple each segment takes from the one ahead
   final float RIPPLE_FADE      = 0.85;  // per step, how much ripple a segment keeps
   final float CIRCLE_PULL      = 0.08;  // per step, how far segments move toward their circle spot
-  final float MAX_DRAW_AHEAD   = 1.0;   // never slide further than one whole step
 
   // Moves by elapsed time, so it can draw on every screen refresh.
   boolean rendersEveryFrame() { return true; }
 
-  // How far the current moment is past the last logic tick, in ticks (0..1).
-  // TODO core: belongs in FrameClock as a shared helper (DeepSpaceScene has the same).
-  float tickProgress() {
-    if (frameClock.isFixed()) {
-      long sixtiethsDrawn = frameClock.pretendDraws * (long) TUNED_AT_FPS;
-      return (sixtiethsDrawn % frameClock.fixedFps) / (float) frameClock.fixedFps;
-    }
-    return constrain(accumulator / LOGIC_TICK_MS, 0, MAX_DRAW_AHEAD);
-  }
 
-  // True on the first frame of each logic tick, once a tick has run at all
-  // (newTick() is also true on the very first frame, before any tick).
-  boolean tickToStep() {
-    return newTick() && config.logicalFrameCount > 0;
-  }
 
   void drawScene(PGraphics pg) {
     boolean isBeat = beatOnce();
-    if (tickToStep()) stepWorm(pg, isBeat);
+    if (newTick()) stepWorm(pg, isBeat);
 
     float ahead = tickProgress();
     for (int i = 0; i < N; i++) {
@@ -195,7 +180,7 @@ class FFTWormScene implements IScene {
 
   // One 60 Hz step of the worm's body: runs on logic ticks only, so every
   // number here is the old "per 60 fps frame" one.
-  // fps-tick: called only from tickToStep() in drawScene
+  // fps-tick: called only from newTick() in drawScene
   void stepWorm(PGraphics pg, boolean isBeat) {
     // The spectrum only changes on ticks, so it is smoothed per tick too:
     // a new tick's sound counts in full on the frame it arrives.

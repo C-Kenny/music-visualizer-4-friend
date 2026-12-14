@@ -71,23 +71,8 @@ class ParticleFountainScene implements IScene {
   // heads are drawn on top, slid ahead along their current step.
   PGraphics trails;
   boolean clearTrails = true;
-  final float MAX_DRAW_AHEAD = 1.0;  // never slide a head further than one whole step
 
-  // How far the current moment is past the last logic tick, in ticks (0..1).
-  // TODO core: belongs in FrameClock as a shared helper (DeepSpaceScene, FFTWormScene and AntigravityScene have the same).
-  float tickProgress() {
-    if (frameClock.isFixed()) {
-      long sixtiethsDrawn = frameClock.pretendDraws * (long) TUNED_AT_FPS;
-      return (sixtiethsDrawn % frameClock.fixedFps) / (float) frameClock.fixedFps;
-    }
-    return constrain(accumulator / LOGIC_TICK_MS, 0, MAX_DRAW_AHEAD);
-  }
 
-  // True on the first frame of each logic tick, once a tick has run at all
-  // (newTick() is also true on the very first frame, before any tick).
-  boolean tickToStep() {
-    return newTick() && config.logicalFrameCount > 0;
-  }
 
   void drawScene(PGraphics pg) {
     if (trails == null || trails.width != pg.width || trails.height != pg.height) {
@@ -99,7 +84,7 @@ class ParticleFountainScene implements IScene {
       clearTrails = false;
     }
     boolean isBeat = beatOnce();
-    boolean stepped = tickToStep();
+    boolean stepped = newTick();
     if (stepped) {
       trails.beginDraw();
       stepFountain(trails, isBeat);
@@ -130,7 +115,7 @@ class ParticleFountainScene implements IScene {
 
   // One 60 Hz step, drawn into the trail picture: runs on logic ticks only,
   // so every number here is the old "per 60 fps frame" one.
-  // fps-tick: called only on tickToStep() in drawScene
+  // fps-tick: called only on newTick() in drawScene
   void stepFountain(PGraphics pg, boolean isBeat) {
     float bassLevel = analyzer.bass;
     float midLevel  = analyzer.mid;

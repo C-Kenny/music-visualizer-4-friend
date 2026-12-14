@@ -72,7 +72,8 @@ class FrameClock {
       lastFrameNanos = -1;
       if (isFixed()) seedRandomness();
     }
-    firstFrameOfTick = config.logicalFrameCount != lastTickSeen;
+    // No tick has run before the very first one: nothing new to act on yet.
+    firstFrameOfTick = config.logicalFrameCount != lastTickSeen && config.logicalFrameCount > 0;
     lastTickSeen = config.logicalFrameCount;
     if (isFixed()) {
       frameSeconds = 1f / fixedFps;
@@ -168,6 +169,19 @@ float sceneSeconds() {
 // Safe to call any number of times in one frame.
 boolean newTick() {
   return frameClock.firstFrameOfTick;
+}
+
+// How far the current moment is past the last logic tick, in ticks (0..1).
+// For scenes that simulate once per tick (if (newTick()) step();) but draw
+// every frame: draw things slid ahead along their last step by this much,
+// so motion stays smooth at 144 fps while the simulation stays exactly the
+// tuned 60 Hz one.
+float tickProgress() {
+  if (frameClock.isFixed()) {
+    long sixtiethsDrawn = frameClock.pretendDraws * (long) TUNED_AT_FPS;
+    return (sixtiethsDrawn % frameClock.fixedFps) / (float) frameClock.fixedFps;
+  }
+  return constrain(accumulator / LOGIC_TICK_MS, 0, 1);
 }
 
 // True once per beat, on the first drawn frame of the beat's tick.
