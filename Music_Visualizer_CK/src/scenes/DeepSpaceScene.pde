@@ -1,29 +1,52 @@
 class DeepSpaceScene implements IScene {
+  // Stars fly in fixed steps, one per 60 Hz logic tick, by the warp speed of
+  // that tick, and between ticks are drawn slid ahead along the current
+  // step. The warp speed jumps with the music every tick and perspective
+  // magnifies any depth error near the camera, so moving by "speed x frame
+  // length" drifted apart at 144 fps (a tick lasts 2 or 3 frames there).
+  // Stepping per tick flies exactly as far per tick at any frame rate.
   class Star {
-    float x, y, z;
-    float pz;
+    float x, y, z;         // z = depth after the last tick's step
+    boolean wrappedThisTick = false;
+    float drawZ, drawTailZ; // depth of the star and its streak tail this frame
+    // Each star draws its new spot from its own random numbers, so stars
+    // wrapping around in the same tick cannot take each other's numbers.
+    final java.util.Random ownRandom;
 
-    Star() {
+    Star(int index) {
+      ownRandom = new java.util.Random(index);
       x = random(-width, width);
       y = random(-height, height);
       z = random(width);
-      pz = z;
     }
 
-    // speed is in pixels per 60 fps frame. The streak tail (pz) stays one
-    // 60 fps frame behind, so streaks keep their length at any frame rate.
-    void update(float speed) {
-      z = z - stepAt60(speed);
-      pz = z + speed;
-      if (z < 1) {
-        z = width;
-        x = random(-width, width);
-        y = random(-height, height);
-        pz = z;
+    float ownRandomBetween(float low, float high) {
+      return low + ownRandom.nextFloat() * (high - low);
+    }
+
+    // One logic tick: speed is in pixels per 60 Hz tick.
+    // fps-tick: called only on tickToStep() in drawScene
+    void stepTick(float speed) {
+      z -= speed;
+      wrappedThisTick = z < 1;
+      if (wrappedThisTick) {
+        z += width;   // keep the overshoot so the star's timing stays exact
+        x = ownRandomBetween(-width, width);
+        y = ownRandomBetween(-height, height);
       }
     }
 
+    // ticksAhead: how far into the current tick this frame is (0..1). The
+    // streak tail stays one tick behind (none on the tick a star wraps).
+    // False when the star is about to wrap: nothing to draw this frame.
+    boolean placeForFrame(float speed, float ticksAhead) {
+      drawZ = z - speed * ticksAhead;
+      drawTailZ = wrappedThisTick ? z : drawZ + speed;
+      return drawZ >= 1;
+    }
+
     void show(PGraphics pg) {
+      float z = drawZ, pz = drawTailZ;
       pg.fill(255);
       pg.noStroke();
 
@@ -45,6 +68,7 @@ class DeepSpaceScene implements IScene {
   Star[] stars = new Star[800];
   float speed;
   float nebulaPhase = 0;
+  final float MAX_DRAW_AHEAD = 1.0;   // never slide a star further than one whole tick
 
   // Live knobs - driven by controller sticks, keyboard, web sliders, or the
   // idle autopilot via the ParamRouter spine.
@@ -56,7 +80,7 @@ class DeepSpaceScene implements IScene {
 
   DeepSpaceScene() {
     for (int i = 0; i < stars.length; i++) {
-      stars[i] = new Star();
+      stars[i] = new Star(i);
     }
   }
 
@@ -66,6 +90,22 @@ class DeepSpaceScene implements IScene {
   final float VANISH_REACH_Y = 0.07;
 
   boolean rendersEveryFrame() { return true; }
+
+  // How far the current moment is past the last logic tick, in ticks (0..1).
+  // TODO core: belongs in FrameClock as a shared helper (FFTWormScene has the same).
+  float tickProgress() {
+    if (frameClock.isFixed()) {
+      long sixtiethsDrawn = frameClock.pretendDraws * (long) TUNED_AT_FPS;
+      return (sixtiethsDrawn % frameClock.fixedFps) / (float) frameClock.fixedFps;
+    }
+    return constrain(accumulator / LOGIC_TICK_MS, 0, MAX_DRAW_AHEAD);
+  }
+
+  // True on the first frame of each logic tick, once a tick has run at all
+  // (newTick() is also true on the very first frame, before any tick).
+  boolean tickToStep() {
+    return newTick() && config.logicalFrameCount > 0;
+  }
 
   void drawScene(PGraphics pg) {
     pg.background(0);
@@ -84,9 +124,11 @@ class DeepSpaceScene implements IScene {
     drawNebula(pg);
 
     int visibleStars = (int) pStars.value;
+    boolean stepNow = tickToStep();
+    float ticksAhead = tickProgress();
     for (int i = 0; i < stars.length; i++) {
-      stars[i].update(speed); // keep all moving so density changes pop in seamlessly
-      if (i < visibleStars) stars[i].show(pg);
+      if (stepNow) stars[i].stepTick(speed); // keep all moving so density changes pop in seamlessly
+      if (i < visibleStars && stars[i].placeForFrame(speed, ticksAhead)) stars[i].show(pg);
     }
 
     // Draw central "core" pulse

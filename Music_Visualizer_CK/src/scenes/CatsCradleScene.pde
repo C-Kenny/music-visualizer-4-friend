@@ -16,6 +16,8 @@ class CatsCradleScene implements IScene {
   float  bassEnv      = 0;     // smoothed bass for breath + drop detection
   float  bassPrev     = 0;
   float  breathPhase  = 0;
+  final float BASS_ENVELOPE_SMOOTHING = 0.12;  // per logic tick, how far bassEnv moves toward the live bass
+  final float BASS_DROP_SMOOTHING     = 0.25;  // per logic tick, same for the drop detector's memory
   int    paletteIdx   = 0;
   boolean trailMode   = false; // trail fade vs hard clear (default: hard clear)
   boolean glowOn      = false; // opt-in - additive glow can saturate on bright frames
@@ -115,12 +117,16 @@ class CatsCradleScene implements IScene {
     phase    += stepAt60(0.04);
     rotation += stepAt60(rotationSpeed * rotDir);
 
-    // Bass envelope + drop-detection for auto flip
-    bassEnv = lerp(bassEnv, analyzer.bass, ease(0.12));
-    // Drop detected when bass was high and crashes: flip rotation direction.
-    // Checked once per logic tick so a drop can't flip twice in one tick.
-    if (newTick() && bassPrev > 0.65 && analyzer.bass < 0.25) rotDir = -rotDir;
-    bassPrev = lerp(bassPrev, analyzer.bass, ease(0.25));
+    // Bass envelope + drop-detection for auto flip. analyzer.bass only
+    // changes on 60 Hz logic ticks, so both are smoothed once per tick with
+    // their 60 fps numbers: exact at any frame rate, and a new tick's bass
+    // counts in full on the frame it arrives instead of a frame-length share.
+    if (newTick()) {
+      bassEnv = lerp(bassEnv, analyzer.bass, BASS_ENVELOPE_SMOOTHING);
+      // Drop detected when bass was high and crashes: flip rotation direction.
+      if (bassPrev > 0.65 && analyzer.bass < 0.25) rotDir = -rotDir;
+      bassPrev = lerp(bassPrev, analyzer.bass, BASS_DROP_SMOOTHING);
+    }
 
     // Breath: slow sine + bass envelope modulate ring radius
     breathPhase += stepAt60(0.012);

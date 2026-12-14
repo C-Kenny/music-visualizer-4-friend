@@ -9,6 +9,17 @@ class AntigravityScene implements IScene {
   
   ArrayList<AntigravParticle> particles;
 
+  // The world steps once per 60 Hz logic tick (see stepWorld), drawing its
+  // random numbers from these two streams instead of the shared random(), so
+  // nothing else drawn on screen can shift them. Fixed seeds: the same show
+  // each time the scene starts from the same state.
+  java.util.Random spawnRandom = new java.util.Random(1);
+  java.util.Random shakeRandom = new java.util.Random(2);
+
+  float randomBetween(java.util.Random source, float low, float high) {
+    return low + source.nextFloat() * (high - low);
+  }
+
   String[] paletteNames = {"Neon Vapor", "Cyber Punk", "Ethereal", "Crimson"};
   float[] paletteBaseHue = {200, 280, 160, 350};
 
@@ -51,6 +62,33 @@ class AntigravityScene implements IScene {
 
   boolean rendersEveryFrame() { return true; }
 
+  // The world moves in fixed steps, one per 60 Hz logic tick, with the
+  // numbers it was tuned with at 60 fps, and between ticks particles and the
+  // ripple are drawn slid ahead along their current step. The forces follow
+  // the music, which changes every tick; moving by "force x frame length"
+  // gave a tick 2 or 3 frames' worth at 144 fps and the particles drifted.
+  final float MAX_DRAW_AHEAD = 1.0;  // never slide further than one whole step
+  final float RIPPLE_GROWTH_BASE = 25;     // ripple diameter growth per step
+  final float RIPPLE_GROWTH_PER_HIGH = 20; // extra growth per step at full highs
+  final float RIPPLE_FADE_PER_STEP = 0.02;
+  float rippleDrawRadius = 0, rippleDrawIntensity = 0, rippleGrowth = 0;  // the ripple as this step shows it
+
+  // How far the current moment is past the last logic tick, in ticks (0..1).
+  // TODO core: belongs in FrameClock as a shared helper (DeepSpaceScene and FFTWormScene have the same).
+  float tickProgress() {
+    if (frameClock.isFixed()) {
+      long sixtiethsDrawn = frameClock.pretendDraws * (long) TUNED_AT_FPS;
+      return (sixtiethsDrawn % frameClock.fixedFps) / (float) frameClock.fixedFps;
+    }
+    return constrain(accumulator / LOGIC_TICK_MS, 0, MAX_DRAW_AHEAD);
+  }
+
+  // True on the first frame of each logic tick, once a tick has run at all
+  // (newTick() is also true on the very first frame, before any tick).
+  boolean tickToStep() {
+    return newTick() && config.logicalFrameCount > 0;
+  }
+
   void drawScene(PGraphics pg) {
     // Solid background prevents bleed from previous scenes
     pg.background(10, 12, 18);
@@ -63,43 +101,69 @@ class AntigravityScene implements IScene {
     // Draw the frequency meters on the side
     drawEnergyMeters(pg, basRaw, midRaw, higRaw);
 
+    boolean beatNow = beatOnce();
+    if (tickToStep()) stepWorld(pg, basRaw, higRaw, beatNow);
+    float ahead = tickProgress();
+
     // Switch to additive blending for glowing effect without ghosting
     pg.blendMode(ADD);
 
+    // Expanding pulse ripple effect
+    float rippleIntensity = rippleDrawIntensity - RIPPLE_FADE_PER_STEP * ahead;
+    if (rippleDrawIntensity > 0 && rippleIntensity > 0) {
+      pg.noFill();
+      pg.strokeWeight(map(rippleIntensity, 1, 0, 5, 0));
+      float hue = (paletteBaseHue[paletteIndex] + hueOffset + midRaw * 50) % 360;
+      pg.colorMode(HSB, 360, 255, 255);
+      pg.stroke(hue, 200, 255, rippleIntensity * 255);
+      float rippleRadius = rippleDrawRadius + rippleGrowth * ahead;
+      pg.ellipse(pg.width/2.0, pg.height/2.0, rippleRadius, rippleRadius);
+      pg.colorMode(RGB, 255);
+    }
+
+    pg.colorMode(HSB, 360, 255, 255);
+    for (int i = particles.size() - 1; i >= 0; i--) {
+      particles.get(i).display(pg, paletteBaseHue[paletteIndex], midRaw, ahead);
+    }
+    
+    pg.blendMode(BLEND); // Set back to normal for HUD
+    pg.colorMode(RGB, 255);
+
+    drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
+    drawHud(pg, basRaw, midRaw, higRaw);
+  }
+
+  // One 60 Hz step of the world: runs on logic ticks only, so every number
+  // here is the old "per 60 fps frame" one.
+  // fps-tick: called only on tickToStep() in drawScene
+  void stepWorld(PGraphics pg, float basRaw, float higRaw, boolean beatNow) {
     // On beat, trigger a visual pulse effect spanning outward
-    if (beatOnce()) {
+    if (beatNow) {
       triggerPulse();
       // Increase spawn rate slightly on beat for Bass
       for (int i=0; i<3; i++) spawnParticle(pg.width, pg.height, "BASS");
     }
 
-    // Expanding pulse ripple effect
+    // The ripple is drawn where it is now, then grows for the next step
+    rippleDrawRadius = pulseRippleRadius;
+    rippleDrawIntensity = pulseRippleIntensity;
+    rippleGrowth = RIPPLE_GROWTH_BASE + higRaw * RIPPLE_GROWTH_PER_HIGH;
     if (pulseRippleIntensity > 0) {
-      pg.noFill();
-      pg.strokeWeight(map(pulseRippleIntensity, 1, 0, 5, 0));
-      float hue = (paletteBaseHue[paletteIndex] + hueOffset + midRaw * 50) % 360;
-      pg.colorMode(HSB, 360, 255, 255);
-      pg.stroke(hue, 200, 255, pulseRippleIntensity * 255);
-      pg.ellipse(pg.width/2.0, pg.height/2.0, pulseRippleRadius, pulseRippleRadius);
-      pg.colorMode(RGB, 255);
-      
-      pulseRippleRadius += stepAt60(25 + higRaw * 20);
-      pulseRippleIntensity -= stepAt60(0.02);
+      pulseRippleRadius += rippleGrowth;
+      pulseRippleIntensity -= RIPPLE_FADE_PER_STEP;
     }
 
     // Spawn new particles continuously based on frequency spikes
-    if (basRaw > 0.6 && chance(0.3)) {
+    if (basRaw > 0.6 && spawnRandom.nextFloat() < 0.3) {
       spawnParticle(pg.width, pg.height, "BASS");
     }
-    if (midRaw > 0.4 && chance(0.4)) {
+    if (analyzer.mid > 0.4 && spawnRandom.nextFloat() < 0.4) {
       spawnParticle(pg.width, pg.height, "MID");
     }
-    if (higRaw > 0.3 && chance(0.6)) {
+    if (higRaw > 0.3 && spawnRandom.nextFloat() < 0.6) {
       spawnParticle(pg.width, pg.height, "HIGH");
     }
 
-    // Handle existing particles
-    pg.colorMode(HSB, 360, 255, 255);
     for (int i = particles.size() - 1; i >= 0; i--) {
       AntigravParticle p = particles.get(i);
       
@@ -110,9 +174,9 @@ class AntigravityScene implements IScene {
       
       // Jitter horizontally based on high hats for high-freq particles
       if (higRaw > 0.4 && p.type.equals("HIGH")) {
-        p.loc.x += jitterAt60(random(-higRaw*8, higRaw*8));
+        p.loc.x += randomBetween(shakeRandom, -higRaw*8, higRaw*8);
       } else if (higRaw > 0.5) {
-        p.loc.x += jitterAt60(random(-higRaw*2, higRaw*2));
+        p.loc.x += randomBetween(shakeRandom, -higRaw*2, higRaw*2);
       }
       
       // When a pulse hits the particle, give it an outward shove
@@ -127,18 +191,11 @@ class AntigravityScene implements IScene {
       }
 
       p.update();
-      p.display(pg, paletteBaseHue[paletteIndex], midRaw);
 
       if (p.isDead(pg.width, pg.height)) {
         particles.remove(i);
       }
     }
-    
-    pg.blendMode(BLEND); // Set back to normal for HUD
-    pg.colorMode(RGB, 255);
-
-    drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
-    drawHud(pg, basRaw, midRaw, higRaw);
   }
 
   void drawEnergyMeters(PGraphics pg, float basRaw, float midRaw, float higRaw) {
@@ -168,9 +225,9 @@ class AntigravityScene implements IScene {
   }
 
   void spawnParticle(float w, float h, String type) {
-    float x = random(w);
-    float y = h + random(50);
-    PVector vel = new PVector(random(-1, 1), random(-1, 0));
+    float x = randomBetween(spawnRandom, 0, w);
+    float y = h + randomBetween(spawnRandom, 0, 50);
+    PVector vel = new PVector(randomBetween(spawnRandom, -1, 1), randomBetween(spawnRandom, -1, 0));
     particles.add(new AntigravParticle(x, y, vel, type));
   }
 
@@ -211,18 +268,18 @@ class AntigravityScene implements IScene {
       type = pType;
       
       if (type.equals("BASS")) {
-        maxLifespan = random(300, 500);
-        size = random(20, 35);
+        maxLifespan = randomBetween(spawnRandom, 300, 500);
+        size = randomBetween(spawnRandom, 20, 35);
         hueShift = 0; // Pure palette color
         vel.mult(0.5); // Starts slower
       } else if (type.equals("MID")) {
-        maxLifespan = random(200, 350);
-        size = random(12, 20);
+        maxLifespan = randomBetween(spawnRandom, 200, 350);
+        size = randomBetween(spawnRandom, 12, 20);
         hueShift = 40; // Shifted hue 
         vel.mult(1.0);
       } else { // HIGH
-        maxLifespan = random(80, 150);
-        size = random(4, 10);
+        maxLifespan = randomBetween(spawnRandom, 80, 150);
+        size = randomBetween(spawnRandom, 4, 10);
         hueShift = -40;
         vel.mult(2.5); // Starts much faster
       }
@@ -237,21 +294,25 @@ class AntigravityScene implements IScene {
       acc.add(f);
     }
 
+    // One 60 Hz step (called from stepWorld only).
+    // fps-tick: called only from stepWorld
     void update() {
-      // Forces and velocities are "per 60 fps frame": scale both by this frame's length
-      float framesThisDraw = stepAt60(1);
-      vel.add(PVector.mult(acc, framesThisDraw));
+      vel.add(acc);
       if (type.equals("HIGH")) vel.limit(15);
       else vel.limit(8);
       
-      loc.add(PVector.mult(vel, framesThisDraw));
+      loc.add(vel);
       acc.mult(0); // Clear acceleration
-      lifespan -= stepAt60(1.0);
+      lifespan -= 1.0;
     }
 
-    void display(PGraphics pg, float baseHue, float midIntensity) {
+    // ahead: how far into the current step this frame is (0..1); the
+    // particle is drawn that far along its velocity.
+    void display(PGraphics pg, float baseHue, float midIntensity, float ahead) {
       pg.noStroke();
-      float lifeRatio = lifespan / maxLifespan;
+      float x = loc.x + vel.x * ahead;
+      float y = loc.y + vel.y * ahead;
+      float lifeRatio = max(0, lifespan - ahead) / maxLifespan;
       float alpha = lifeRatio * 200;
       
       float h = (baseHue + hueShift + (1.0 - lifeRatio) * 60 + midIntensity * 30) % 360;
@@ -260,17 +321,17 @@ class AntigravityScene implements IScene {
       // High frequency spark jitter visually brightens
       if (type.equals("HIGH")) {
         pg.fill(h, 100, 255, alpha);
-        pg.ellipse(loc.x, loc.y, size * 1.5, size * 1.5);
+        pg.ellipse(x, y, size * 1.5, size * 1.5);
       } 
       // Mid and Bass particles get halos
       else {
         // Draw glow
         pg.fill(h, 200, 255, alpha * 0.4);
-        pg.ellipse(loc.x, loc.y, size * 2.5 + midIntensity * 10, size * 2.5 + midIntensity * 10);
+        pg.ellipse(x, y, size * 2.5 + midIntensity * 10, size * 2.5 + midIntensity * 10);
         
         // Draw core
         pg.fill(h, 150, 255, alpha);
-        pg.ellipse(loc.x, loc.y, size, size);
+        pg.ellipse(x, y, size, size);
       }
     }
 
