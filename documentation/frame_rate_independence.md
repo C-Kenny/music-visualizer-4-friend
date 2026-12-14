@@ -29,6 +29,7 @@ If a helper method is called from both, look at what it does per call.
 | `vy += gravity` | `vy += stepAt60(gravity)` |
 | `speed *= 0.95` | `speed *= decay(0.95)` |
 | `life -= 2` / `alpha -= 5` | `life -= stepAt60(2)` |
+| `x += random(-2, 2)` (random shake each frame) | `x += jitterAt60(random(-2, 2))` (scales by the square root of time) |
 | `if (random(1) < 0.1) spawn()` | `if (chance(0.1)) spawn()` |
 | spawn 3 particles every frame | `spawnDebt += stepAt60(3); while (spawnDebt >= 1) { spawn(); spawnDebt--; }` |
 | `sin(frameCount * 0.05)` / `noise(frameCount * 0.01)` | `sin(animationFrames() * 0.05)` |

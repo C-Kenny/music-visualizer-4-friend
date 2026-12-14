@@ -110,9 +110,9 @@ class AntigravityScene implements IScene {
       
       // Jitter horizontally based on high hats for high-freq particles
       if (higRaw > 0.4 && p.type.equals("HIGH")) {
-        p.loc.x += stepAt60(random(-higRaw*8, higRaw*8));
+        p.loc.x += jitterAt60(random(-higRaw*8, higRaw*8));
       } else if (higRaw > 0.5) {
-        p.loc.x += stepAt60(random(-higRaw*2, higRaw*2));
+        p.loc.x += jitterAt60(random(-higRaw*2, higRaw*2));
       }
       
       // When a pulse hits the particle, give it an outward shove

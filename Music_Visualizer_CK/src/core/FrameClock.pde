@@ -11,6 +11,7 @@
  *   lerp(x, t, 0.1)            ->  lerp(x, t, ease(0.1))
  *   angle += 0.02              ->  angle += stepAt60(0.02)
  *   speed *= 0.95              ->  speed *= decay(0.95)
+ *   x += random(-a, a)         ->  x += jitterAt60(random(-a, a))
  *   if (random(1) < 0.1) ...   ->  if (chance(0.1)) ...
  *   frameCount * 0.01          ->  animationFrames() * 0.01
  *   if (frameCount % 30 == 0)  ->  Every halfSecond = new Every(0.5); if (halfSecond.ready()) ...
@@ -93,6 +94,14 @@ float decay(float perFrameAt60) {
 // x += stepAt60(s): move as far per second as x += s did per 60 fps frame.
 float stepAt60(float perFrameAt60) {
   return perFrameAt60 * frameClock.framesAt60();
+}
+
+// x += jitterAt60(random(-a, a)): a random shove each frame. Random shoves
+// add up like a random walk, whose spread grows with the square root of the
+// number of steps, so the shove scales by sqrt of the frame length (a plain
+// stepAt60 would make the shake look calmer at 144 fps).
+float jitterAt60(float perFrameAt60) {
+  return perFrameAt60 * sqrt(frameClock.framesAt60());
 }
 
 // chance(p): happens as often per second as random(1) < p did per 60 fps frame.
