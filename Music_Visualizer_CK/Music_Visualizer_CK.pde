@@ -1140,9 +1140,19 @@ void toggleAudioInputMode() {
   println("[Audio] Input mode: " + config.AUDIO_INPUT_MODE + " | Song: " + config.SONG_NAME);
 }
 
+// True only while a mouse click is passed on as a Space key press (below), so
+// scenes where Space means something else (the instrument lab: start/stop
+// the loop) can tell a click from a real Space press.
+boolean clickForwardedAsSpace = false;
+
 void mousePressed() {
   if (paramAutoPilot != null) paramAutoPilot.noteActivity();
-  scenes[config.STATE].handleKey(' '); // reuse handleKey for simple click-bursts if scene desires
+  clickForwardedAsSpace = true;
+  try {
+    scenes[config.STATE].handleKey(' '); // reuse handleKey for simple click-bursts if scene desires
+  } finally {
+    clickForwardedAsSpace = false;
+  }
   scenes[config.STATE].handleMousePressed(mouseButton, mouseX, mouseY);
 }
 

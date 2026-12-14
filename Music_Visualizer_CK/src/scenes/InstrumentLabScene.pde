@@ -25,6 +25,7 @@
 // output (audio.analysisOverride), so what you hear is exactly what is
 // analysed. A song pauses while the lab is open; live input is ignored.
 // Not in the show rotation: press ~ (Shift + backtick) to open it.
+// Scale demo (ScaleDemo.pde): d / controller Back walks a scale slowly.
 class InstrumentLabScene implements IScene {
   final int SAMPLE_RATE = 44100;
   final int VOICES_PER_PAD = 4;
@@ -92,11 +93,19 @@ class InstrumentLabScene implements IScene {
   // Buttons: the controls row, then the pitch row.
   final int PREVIOUS_SOUND = 0, NEXT_SOUND = 1, LOOP_TOGGLE = 2, SLOWER = 3, FASTER = 4, ALL_IN_LOOP = 5;
   final int NOTE_DOWN = 6, NOTE_UP = 7, OCTAVE_DOWN = 8, OCTAVE_UP = 9, NEXT_MELODY = 10, RESET_PITCH = 11;
-  final int BUTTONS_PER_ROW = 6;
-  final int CONTROL_BUTTONS = 12;
+  // Mouse wheel = octave up/down, at most one octave per this many ms, so a
+  // fast flick of the wheel cannot fling the note out of range.
+  final int WHEEL_OCTAVE_PAUSE_MS = 180;
   final float TRIGGER_PRESSED = 0.5;
 
   AudioOutput output;
+  // Every pad and the scale demo play into soundBus; volumeControl turns it
+  // to the listening volume (audio.volume: .devvolume, Up/Down keys), like
+  // the song player. analysisBuffer gives the analysis the full-level sound.
+  ddf.minim.ugens.Summer soundBus;
+  ddf.minim.ugens.Multiplier volumeControl;
+  ScaledAudioBuffer analysisBuffer;
+  final float QUIETEST_ANALYSED_VOLUME = 0.01;   // below this, scaling back up would only amplify noise
   ddf.minim.ugens.Sampler[][] voices = new ddf.minim.ugens.Sampler[INSTRUMENTS][];
   int[] nextVoice = new int[INSTRUMENTS];
   int[] pitchStep = new int[INSTRUMENTS];       // semitones up/down from the sound's own pitch
@@ -119,24 +128,48 @@ class InstrumentLabScene implements IScene {
   // Where things were drawn (buffer pixels), for mouse clicks: x, y, w, h.
   float[][] padRect = new float[INSTRUMENTS][4];
   float[][] loopBarRect = new float[INSTRUMENTS][4];
-  float[][] controlRect = new float[CONTROL_BUTTONS][4];
+  // Control panel widgets (LabControls, drawn by drawControlPanels).
+  float[] loopToggleRect = new float[4], allInLoopRect = new float[4], tempoTrackRect = new float[4];
+  float[] soundBackRect = new float[4], soundNextRect = new float[4];
+  float[] pitchTrackRect = new float[4], pitchResetRect = new float[4];
+  float[] melodyBackRect = new float[4], melodyNextRect = new float[4];
+  float[][] melodyDotRect = new float[MELODY_NAMES.length][4];
+  final int NOT_DRAGGING = 0, DRAGGING_TEMPO = 1, DRAGGING_PITCH = 2;
+  int dragging = NOT_DRAGGING;
+  int lastWheelMillis = -WHEEL_OCTAVE_PAUSE_MS;
   float bufferToWindow = 1;
+
+  ScaleDemo scaleDemo = new ScaleDemo(this);
+  boolean showingScaleDemo = false;
+
+  void toggleScaleDemo() {
+    showingScaleDemo = !showingScaleDemo;
+    looping = false;
+    if (showingScaleDemo) scaleDemo.start();
+  }
 
   void onEnter() {
     if (audio == null || audio.minim == null) return;
     int blockSize = audio.fft != null ? audio.fft.timeSize() : 1024;
     output = audio.minim.getLineOut(Minim.MONO, blockSize, SAMPLE_RATE);
     if (output == null) { println("[InstrumentLab] no audio output available"); return; }
+    soundBus = new ddf.minim.ugens.Summer();
+    volumeControl = new ddf.minim.ugens.Multiplier(audio.volume);
+    soundBus.patch(volumeControl).patch(output);
+    analysisBuffer = new ScaledAudioBuffer(output.mix);
+    followListeningVolume();
     for (int i = 0; i < INSTRUMENTS; i++) loadPad(i);
     songWasPlaying = !audio.isDeviceInput() && audio.player != null && audio.player.isPlaying();
     if (songWasPlaying) audio.player.pause();
     audio.analysisOverrideSampleRate = SAMPLE_RATE;
-    audio.analysisOverride = output.mix;
+    audio.analysisOverride = analysisBuffer;
     looping = false;
+    showingScaleDemo = false;
     solo(selected, false);
   }
 
   void onExit() {
+    scaleDemo.release();
     if (audio != null) audio.analysisOverride = null;
     if (output != null) { output.close(); output = null; }
     for (int i = 0; i < INSTRUMENTS; i++) voices[i] = null;
@@ -144,24 +177,34 @@ class InstrumentLabScene implements IScene {
     songWasPlaying = false;
   }
 
+  // Keep the lab at the same listening volume as the song (Up/Down still work
+  // while the lab is open), and the analysis at full level.
+  void followListeningVolume() {
+    if (volumeControl == null || analysisBuffer == null) return;
+    volumeControl.setValue(audio.volume);
+    analysisBuffer.gain = 1 / max(audio.volume, QUIETEST_ANALYSED_VOLUME);
+  }
+
   // (Re)build one pad's samplers with its chosen sound: VOICES_PER_PAD
   // single-voice samplers, so each ringing note keeps its own pitch.
   void loadPad(int instrument) {
     if (output == null) return;
-    if (voices[instrument] != null) for (ddf.minim.ugens.Sampler v : voices[instrument]) v.unpatch(output);
+    if (voices[instrument] != null) for (ddf.minim.ugens.Sampler v : voices[instrument]) v.unpatch(soundBus);
     float[] samples = makeSound(instrument, sound[instrument]);
     MultiChannelBuffer buffer = new MultiChannelBuffer(samples.length, 1);
     buffer.setChannel(0, samples);
     voices[instrument] = new ddf.minim.ugens.Sampler[VOICES_PER_PAD];
     for (int v = 0; v < VOICES_PER_PAD; v++) {
       voices[instrument][v] = new ddf.minim.ugens.Sampler(buffer, SAMPLE_RATE, 1);
-      voices[instrument][v].patch(output);
+      voices[instrument][v].patch(soundBus);
     }
   }
 
   // ── Input ──
 
   void applyController(Controller c) {
+    if (c.backJustPressed && !c.startButton) { toggleScaleDemo(); return; }   // Back + Start stays the kill switch
+    if (showingScaleDemo) { scaleDemo.applyController(c); return; }
     if (c.dpadLeftJustPressed) solo((selected + INSTRUMENTS - 1) % INSTRUMENTS, true);
     if (c.dpadRightJustPressed) solo((selected + 1) % INSTRUMENTS, true);
     if (c.aJustPressed) solo(selected, true);
@@ -181,10 +224,13 @@ class InstrumentLabScene implements IScene {
   boolean claimsKey(char k) {
     for (int i = 0; i < INSTRUMENTS; i++) if (k == PAD_KEYS[i] || k == MIX_KEYS[i]) return true;
     return k == ' ' || k == '[' || k == ']' || k == ',' || k == '.' || k == 'a' || k == 'A'
-        || k == 'z' || k == 'x' || k == 'Z' || k == 'X' || k == 'm' || k == 'M' || k == 'r' || k == 'R';
+        || k == 'd' || k == 'D' || k == 'z' || k == 'x' || k == 'Z' || k == 'X' || k == 'm' || k == 'M' || k == 'r' || k == 'R';
   }
 
   void handleKey(char k) {
+    if (k == ' ' && clickForwardedAsSpace) return;   // a mouse click, not the Space key
+    if (k == 'd' || k == 'D') { toggleScaleDemo(); return; }
+    if (showingScaleDemo) { scaleDemo.handleKey(k); return; }
     for (int i = 0; i < INSTRUMENTS; i++) {
       if (k == PAD_KEYS[i]) solo(i, true);
       if (k == MIX_KEYS[i]) toggleInMix(i);
@@ -205,6 +251,7 @@ class InstrumentLabScene implements IScene {
 
   void handleMousePressed(int button, float x, float y) {
     float bx = x * bufferToWindow, by = y * bufferToWindow;
+    if (showingScaleDemo) { scaleDemo.click(bx, by); return; }
     for (int i = 0; i < INSTRUMENTS; i++) {
       if (inside(loopBarRect[i], bx, by)) { toggleInMix(i); return; }
       if (inside(padRect[i], bx, by)) {
@@ -213,7 +260,55 @@ class InstrumentLabScene implements IScene {
         return;
       }
     }
-    for (int b = 0; b < CONTROL_BUTTONS; b++) if (inside(controlRect[b], bx, by)) pressControl(b);
+    if (inside(loopToggleRect, bx, by)) pressControl(LOOP_TOGGLE);
+    if (inside(allInLoopRect, bx, by)) pressControl(ALL_IN_LOOP);
+    if (inside(soundBackRect, bx, by)) pressControl(PREVIOUS_SOUND);
+    if (inside(soundNextRect, bx, by)) pressControl(NEXT_SOUND);
+    if (inside(pitchResetRect, bx, by)) pressControl(RESET_PITCH);
+    if (inside(melodyBackRect, bx, by)) chooseMelody(melody - 1);
+    if (inside(melodyNextRect, bx, by)) chooseMelody(melody + 1);
+    for (int m = 0; m < MELODY_NAMES.length; m++) if (inside(melodyDotRect[m], bx, by)) chooseMelody(m);
+    if (inside(tempoTrackRect, bx, by)) { dragging = DRAGGING_TEMPO; dragTo(bx); }
+    if (inside(pitchTrackRect, bx, by)) { dragging = DRAGGING_PITCH; dragTo(bx); }
+  }
+
+  void handleMouseDragged(int button, float x, float y) {
+    if (dragging != NOT_DRAGGING) dragTo(x * bufferToWindow);
+  }
+
+  void handleMouseReleased(int button) {
+    dragging = NOT_DRAGGING;
+  }
+
+  // Slider drags: tempo in whole BPM, pitch in whole semitones (a note plays
+  // each time the pitch lands on a new semitone, so you hear where you are).
+  void dragTo(float bx) {
+    if (dragging == DRAGGING_TEMPO) {
+      float share = constrain((bx - tempoTrackRect[0]) / tempoTrackRect[2], 0, 1);
+      loopBpm = round(lerp(LOOP_SLOWEST_BPM, LOOP_FASTEST_BPM, share));
+    }
+    if (dragging == DRAGGING_PITCH) {
+      float share = constrain((bx - pitchTrackRect[0]) / pitchTrackRect[2], 0, 1);
+      int step = round(lerp(LOWEST_PITCH_STEP, HIGHEST_PITCH_STEP, share));
+      if (step != pitchStep[selected]) {
+        pitchStep[selected] = step;
+        play(selected);
+      }
+    }
+  }
+
+  // Wheel up = octave up. Clicks closer together than WHEEL_OCTAVE_PAUSE_MS
+  // are ignored, so one flick moves one octave at a time.
+  void handleMouseWheel(int delta) {
+    if (showingScaleDemo || delta == 0) return;
+    if (millis() - lastWheelMillis < WHEEL_OCTAVE_PAUSE_MS) return;
+    lastWheelMillis = millis();
+    pressControl(delta < 0 ? OCTAVE_UP : OCTAVE_DOWN);
+  }
+
+  void chooseMelody(int index) {
+    melody = (index + MELODIES.length) % MELODIES.length;
+    for (int i = 0; i < INSTRUMENTS; i++) melodyPosition[i] = 0;
   }
 
   boolean inside(float[] r, float x, float y) {
@@ -231,7 +326,7 @@ class InstrumentLabScene implements IScene {
     if (button == NOTE_UP) shiftPitch(1);
     if (button == OCTAVE_DOWN) shiftPitch(-SEMITONES_PER_OCTAVE);
     if (button == OCTAVE_UP) shiftPitch(SEMITONES_PER_OCTAVE);
-    if (button == NEXT_MELODY) { melody = (melody + 1) % MELODIES.length; for (int i = 0; i < INSTRUMENTS; i++) melodyPosition[i] = 0; }
+    if (button == NEXT_MELODY) chooseMelody(melody + 1);
     if (button == RESET_PITCH) { pitchStep[selected] = 0; play(selected); }
   }
 
@@ -322,6 +417,13 @@ class InstrumentLabScene implements IScene {
   // ── Drawing ──
 
   void drawScene(PGraphics pg) {
+    followListeningVolume();
+    if (showingScaleDemo) {
+      for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, PAD_FADE);
+      bufferToWindow = pg.width / (float) width;
+      scaleDemo.draw(pg, uiScale());
+      return;
+    }
     runLoop();
     for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, PAD_FADE);
     if (analyzer.isBeat) beatFlash = 1;
@@ -340,7 +442,7 @@ class InstrumentLabScene implements IScene {
     pg.text("Instrument lab", margin, margin);
     pg.fill(130);
     pg.textSize(14 * ts);
-    pg.text("Click a pad (or press its key) to hear it alone.  The bar on each pad adds it to the loop.  Shapes at the bottom = what the visualizer hears.", margin, margin + 36 * ts);
+    pg.text("Click a pad (or press its key) to hear it alone.  The bar on each pad adds it to the loop.  Shapes at the bottom = what the visualizer hears.  d (pad Back) = scale demo.  Scroll wheel = octave.", margin, margin + 36 * ts);
     if (output == null) { pg.fill(255, 120, 120); pg.text("No audio output: the lab cannot play sounds here.", margin, margin + 56 * ts); }
 
     // Keep the top rows clear of the system HUD panel in the top-right corner.
@@ -348,9 +450,9 @@ class InstrumentLabScene implements IScene {
     float y = margin + 80 * ts;
     drawBeatRow(pg, margin, y, ts);
     y += 50 * ts;
-    float buttonHeight = 50 * ts;
-    drawControls(pg, margin, y, topRowsWidth, buttonHeight, gap * 0.6, ts);
-    y = max(y + 2 * buttonHeight + gap * 0.6 + 2 * gap, H * 0.27);
+    float panelHeight = 112 * ts;
+    drawControlPanels(pg, margin, y, topRowsWidth, panelHeight, ts);
+    y = max(y + panelHeight + 2 * gap, H * 0.27);
 
     float padWidth = (W - 2 * margin - (PADS_PER_ROW - 1) * gap) / PADS_PER_ROW;
     float padHeight = H * 0.14;
@@ -383,35 +485,160 @@ class InstrumentLabScene implements IScene {
     pg.text("BEAT    " + heard + "      " + loop, x + lamp + 14 * ts, y + lamp / 2);
   }
 
-  void drawControls(PGraphics pg, float x, float y, float totalWidth, float h, float rowGap, float ts) {
-    String[] labels = {
-      "< previous sound", "next sound >", looping ? "Stop loop" : "Start loop",
-      "Slower  (-" + nf(LOOP_BPM_STEP, 0, 0) + " BPM)", "Faster  (+" + nf(LOOP_BPM_STEP, 0, 0) + " BPM)", "All in loop",
-      PAD_NAMES[selected] + ": note down", PAD_NAMES[selected] + ": note up", "Octave down", "Octave up", "Melody: " + MELODY_NAMES[melody], "Reset pitch",
-    };
-    String[] keys = {
-      "key ,   pad D-pad down", "key .   pad D-pad up", "key SPACE   pad Start", "key [", "key ]", "key A   pad X",
-      "key z   pad LT", "key x   pad RT", "key Shift+Z", "key Shift+X", "key m   pad B", "key r",
-    };
-    float gap = 10 * ts;
-    float w = (totalWidth - (BUTTONS_PER_ROW - 1) * gap) / BUTTONS_PER_ROW;
-    for (int b = 0; b < CONTROL_BUTTONS; b++) {
-      float bx = x + (b % BUTTONS_PER_ROW) * (w + gap);
-      float by = y + (b / BUTTONS_PER_ROW) * (h + rowGap);
-      controlRect[b] = new float[] { bx, by, w, h };
-      boolean lit = (b == LOOP_TOGGLE && looping) || (b == NEXT_MELODY && melody > 0);
-      pg.stroke(lit ? color(120, 220, 120) : color(110));
+  // ── Control panels: Loop | Sound | Pitch | Melody ──
+  // Four labelled groups instead of a wall of buttons. Sliders drag, arrows
+  // step, and each group's keys and controller buttons are listed under it.
+
+  void drawControlPanels(PGraphics pg, float x, float y, float totalWidth, float h, float ts) {
+    float gap = 12 * ts;
+    float[] shares = { 0.28, 0.18, 0.34, 0.20 };
+    float usable = totalWidth - 3 * gap;
+    float px = x;
+    drawLoopPanel(pg, px, y, usable * shares[0], h, ts);      px += usable * shares[0] + gap;
+    drawSoundPanel(pg, px, y, usable * shares[1], h, ts);     px += usable * shares[1] + gap;
+    drawPitchPanel(pg, px, y, usable * shares[2], h, ts);     px += usable * shares[2] + gap;
+    drawMelodyPanel(pg, px, y, usable * shares[3], h, ts);
+  }
+
+  // Frame, title (top-left) and key hints (bottom). Returns the inner area's
+  // top and bottom as { top, bottom }.
+  float[] drawPanel(PGraphics pg, float x, float y, float w, float h, String title, String keys, float ts) {
+    pg.stroke(70);
+    pg.strokeWeight(1.2 * ts);
+    pg.fill(16);
+    pg.rect(x, y, w, h, 10 * ts);
+    pg.noStroke();
+    pg.textAlign(LEFT, TOP);
+    pg.textSize(13 * ts);
+    pg.fill(170);
+    pg.text(title, x + 12 * ts, y + 9 * ts);
+    pg.textAlign(LEFT, BOTTOM);
+    pg.textSize(11 * ts);
+    pg.fill(105);
+    pg.text(keys, x + 12 * ts, y + h - 8 * ts);
+    return new float[] { y + 32 * ts, y + h - 26 * ts };
+  }
+
+  void drawSmallButton(PGraphics pg, float[] rect, String label, boolean lit, float ts) {
+    pg.stroke(lit ? color(120, 220, 120) : color(105));
+    pg.strokeWeight(1.3 * ts);
+    pg.fill(lit ? color(30, 70, 30) : color(30));
+    pg.rect(rect[0], rect[1], rect[2], rect[3], 7 * ts);
+    pg.noStroke();
+    pg.fill(235);
+    pg.textAlign(CENTER, CENTER);
+    pg.textSize(14 * ts);
+    pg.text(label, rect[0] + rect[2] / 2, rect[1] + rect[3] / 2 - 1 * ts);
+  }
+
+  // A slider: track, filled part up to `share` (0..1), round knob, and
+  // optional tick marks at the given shares.
+  void drawSlider(PGraphics pg, float[] track, float share, float[] ticks, color c, float ts) {
+    float cy = track[1] + track[3] / 2;
+    float knobX = track[0] + share * track[2];
+    pg.stroke(60);
+    pg.strokeWeight(6 * ts);
+    pg.line(track[0], cy, track[0] + track[2], cy);
+    pg.stroke(c);
+    pg.line(track[0], cy, knobX, cy);
+    if (ticks != null) {
+      pg.stroke(120);
       pg.strokeWeight(1.5 * ts);
-      pg.fill(lit ? color(30, 70, 30) : color(28));
-      pg.rect(bx, by, w, h, 8 * ts);
+      for (float t : ticks) {
+        float tx = track[0] + t * track[2];
+        pg.line(tx, cy - 9 * ts, tx, cy + 9 * ts);
+      }
+    }
+    pg.noStroke();
+    pg.fill(235);
+    pg.ellipse(knobX, cy, 18 * ts, 18 * ts);
+    pg.fill(c);
+    pg.ellipse(knobX, cy, 9 * ts, 9 * ts);
+  }
+
+  void drawLoopPanel(PGraphics pg, float x, float y, float w, float h, float ts) {
+    float[] inner = drawPanel(pg, x, y, w, h, "Loop", "SPACE play/stop   [ ] tempo   A all   (pad Start, X)", ts);
+    float rowHeight = inner[1] - inner[0];
+    float buttonWidth = 86 * ts, pad = 12 * ts;
+    loopToggleRect = new float[] { x + pad, inner[0], buttonWidth, rowHeight };
+    drawSmallButton(pg, loopToggleRect, looping ? "Stop" : "Play", looping, ts);
+    allInLoopRect = new float[] { x + w - pad - buttonWidth, inner[0], buttonWidth, rowHeight };
+    drawSmallButton(pg, allInLoopRect, "All in", false, ts);
+
+    float sliderLeft = x + pad * 2 + buttonWidth, sliderRight = x + w - pad * 2 - buttonWidth;
+    pg.fill(220);
+    pg.textAlign(CENTER, TOP);
+    pg.textSize(14 * ts);
+    pg.text(nf(loopBpm, 0, 0) + " BPM", (sliderLeft + sliderRight) / 2, inner[0] - 2 * ts);
+    tempoTrackRect = new float[] { sliderLeft, inner[0] + rowHeight * 0.35, sliderRight - sliderLeft, rowHeight * 0.65 };
+    drawSlider(pg, tempoTrackRect, (loopBpm - LOOP_SLOWEST_BPM) / (LOOP_FASTEST_BPM - LOOP_SLOWEST_BPM), null, color(120, 220, 120), ts);
+  }
+
+  void drawSoundPanel(PGraphics pg, float x, float y, float w, float h, float ts) {
+    float[] inner = drawPanel(pg, x, y, w, h, "Sound: " + PAD_NAMES[selected], ", .   (pad D-pad down/up)", ts);
+    float rowHeight = inner[1] - inner[0], arrowWidth = 40 * ts, pad = 12 * ts;
+    soundBackRect = new float[] { x + pad, inner[0], arrowWidth, rowHeight };
+    soundNextRect = new float[] { x + w - pad - arrowWidth, inner[0], arrowWidth, rowHeight };
+    drawSmallButton(pg, soundBackRect, "<", false, ts);
+    drawSmallButton(pg, soundNextRect, ">", false, ts);
+    int count = SOUND_NAMES[selected].length;
+    pg.fill(235);
+    pg.textAlign(CENTER, CENTER);
+    pg.textSize(15 * ts);
+    pg.text(SOUND_NAMES[selected][sound[selected]], x + w / 2, inner[0] + rowHeight * 0.38);
+    pg.fill(120);
+    pg.textSize(11 * ts);
+    pg.text((sound[selected] + 1) + " of " + count, x + w / 2, inner[0] + rowHeight * 0.8);
+  }
+
+  void drawPitchPanel(PGraphics pg, float x, float y, float w, float h, float ts) {
+    int step = pitchStep[selected];
+    String shift = step == 0 ? "own pitch" : (step > 0 ? "+" : "") + step + " semitones";
+    float[] inner = drawPanel(pg, x, y, w, h, "Pitch: " + PAD_NAMES[selected] + "   " + noteLabel(selected) + "   (" + shift + ")",
+      "drag   wheel = octave   z x semitone   Shift+Z/X octave   r reset", ts);
+    float rowHeight = inner[1] - inner[0], pad = 12 * ts, resetWidth = 70 * ts;
+    pitchResetRect = new float[] { x + w - pad - resetWidth, inner[0], resetWidth, rowHeight };
+    drawSmallButton(pg, pitchResetRect, "Reset", false, ts);
+
+    float left = x + pad + 8 * ts, right = x + w - pad * 2 - resetWidth - 8 * ts;
+    pitchTrackRect = new float[] { left, inner[0] + rowHeight * 0.1, right - left, rowHeight * 0.6 };
+    float range = HIGHEST_PITCH_STEP - LOWEST_PITCH_STEP;
+    int octaves = round(range / SEMITONES_PER_OCTAVE);
+    float[] ticks = new float[octaves + 1];
+    for (int o = 0; o <= octaves; o++) ticks[o] = o * SEMITONES_PER_OCTAVE / range;
+    drawSlider(pg, pitchTrackRect, (step - LOWEST_PITCH_STEP) / range, ticks, LANE_COLOURS[EXPECTED_LANE[selected]], ts);
+    // Octave labels under the ticks.
+    pg.fill(115);
+    pg.textAlign(CENTER, TOP);
+    pg.textSize(10 * ts);
+    for (int o = 0; o <= octaves; o++) {
+      int octaveShift = (LOWEST_PITCH_STEP + o * SEMITONES_PER_OCTAVE) / SEMITONES_PER_OCTAVE;
+      String label = octaveShift == 0 ? "0" : (octaveShift > 0 ? "+" : "") + octaveShift;
+      pg.text(label, pitchTrackRect[0] + ticks[o] * pitchTrackRect[2], pitchTrackRect[1] + pitchTrackRect[3] + 1 * ts);
+    }
+  }
+
+  void drawMelodyPanel(PGraphics pg, float x, float y, float w, float h, float ts) {
+    float[] inner = drawPanel(pg, x, y, w, h, "Melody (the loop walks it)", "m   (pad B)", ts);
+    float rowHeight = inner[1] - inner[0], arrowWidth = 34 * ts, pad = 12 * ts;
+    melodyBackRect = new float[] { x + pad, inner[0], arrowWidth, rowHeight };
+    melodyNextRect = new float[] { x + w - pad - arrowWidth, inner[0], arrowWidth, rowHeight };
+    drawSmallButton(pg, melodyBackRect, "<", false, ts);
+    drawSmallButton(pg, melodyNextRect, ">", false, ts);
+    pg.fill(melody > 0 ? color(150, 230, 150) : color(235));
+    pg.textAlign(CENTER, CENTER);
+    pg.textSize(14 * ts);
+    pg.text(MELODY_NAMES[melody], x + w / 2, inner[0] + rowHeight * 0.35);
+    // One clickable dot per melody, the current one filled.
+    float dot = 9 * ts, spacing = 20 * ts;
+    float firstX = x + w / 2 - spacing * (MELODY_NAMES.length - 1) / 2;
+    float dotY = inner[0] + rowHeight * 0.78;
+    for (int m = 0; m < MELODY_NAMES.length; m++) {
+      float dx = firstX + m * spacing;
+      melodyDotRect[m] = new float[] { dx - spacing / 2, dotY - spacing / 2, spacing, spacing };
       pg.noStroke();
-      pg.textAlign(CENTER, CENTER);
-      pg.fill(235);
-      pg.textSize(15 * ts);
-      pg.text(labels[b], bx + w / 2, by + h * 0.36);
-      pg.fill(130);
-      pg.textSize(11 * ts);
-      pg.text(keys[b], bx + w / 2, by + h * 0.74);
+      pg.fill(m == melody ? color(235) : color(80));
+      pg.ellipse(dx, dotY, dot, dot);
     }
   }
 
@@ -446,6 +673,10 @@ class InstrumentLabScene implements IScene {
     }
 
     float bodyHeight = h - loopBarHeight;
+    // Instrument icon on the left (InstrumentIcons.pde: pad i = icon i).
+    float iconSize = min(bodyHeight * 0.5, w * 0.16);
+    drawInstrumentIcon(pg, i, x + 14 * ts + iconSize / 2, y + bodyHeight * 0.58, iconSize, c);
+
     pg.textAlign(CENTER, CENTER);
     pg.fill(255);
     pg.textSize(22 * ts);
@@ -533,6 +764,21 @@ class InstrumentLabScene implements IScene {
       default:      // synth: notes
         if (variant == 1) return synthNotes(new float[] { 220, 261.6, 329.6 });
         return synthNotes(new float[] { 220 });
+    }
+  }
+
+  // One note of an instrument at an exact pitch, at full length (the scale
+  // demo uses this instead of speeding a sample up, which would also shorten
+  // it). Pure maths: safe to call from a background thread.
+  float[] makeNote(int instrument, float hz) {
+    switch (instrument) {
+      case BASS:   return bassSound(hz, 12, 1.5, 0.6);
+      case VOCAL:  return vocalSound(hz, new float[] { 800, 1150, 2900 });
+      case GUITAR: return pluckedStrings(new float[] { hz }, 0, 0.996);
+      case VIOLIN: return bowedString(hz);
+      case FLUTE:  return fluteNote(hz);
+      case SYNTH:  return synthNotes(new float[] { hz });
+      default:     return pianoNotes(new float[] { hz });
     }
   }
 
@@ -778,6 +1024,7 @@ class InstrumentLabScene implements IScene {
   }
 
   ControllerLayout[] getControllerLayout() {
+    if (showingScaleDemo) return scaleDemo.controllerLayout();
     return new ControllerLayout[] {
       new ControllerLayout("D-pad left/right", "Pick a pad"),
       new ControllerLayout("A", "Play it (solo)"),
@@ -787,6 +1034,7 @@ class InstrumentLabScene implements IScene {
       new ControllerLayout("Start", "Loop on/off"),
       new ControllerLayout("LT / RT", "Note down / up"),
       new ControllerLayout("B", "Next melody"),
+      new ControllerLayout("Back", "Scale demo"),
     };
   }
 }
