@@ -48,6 +48,7 @@ class PsychedelicEyeScene implements IScene {
   // ── IScene lifecycle ──────────────────────────────────────────────────────
   void onEnter() {}
   void onExit()  {}
+  boolean rendersEveryFrame() { return true; }
 
   void applyController(Controller c) {
     float ly = 1.0 - (c.ly / (float) height);
@@ -73,18 +74,18 @@ class PsychedelicEyeScene implements IScene {
 
   // ── Draw ──────────────────────────────────────────────────────────────────
   void drawScene(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.10);
-    sMid  = lerp(sMid,  analyzer.mid,  0.10);
-    sHigh = lerp(sHigh, analyzer.high, 0.10);
-    if (audio.beat.isOnset()) { sBeat = 1.0; beatFlash = config.calmFactor(); }
-    sBeat     = lerp(sBeat, 0, 0.06);
-    beatFlash = lerp(beatFlash, 0, 0.04);
+    sBass = lerp(sBass, analyzer.bass, ease(0.10));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.10));
+    if (audio.beat.isOnset() && newTick()) { sBeat = 1.0; beatFlash = config.calmFactor(); }
+    sBeat     = lerp(sBeat, 0, ease(0.06));
+    beatFlash = lerp(beatFlash, 0, ease(0.04));
 
-    hueShift    = lerpAngle(hueShift, targetHue, 0.03);
-    detailLevel = lerp(detailLevel, targetDetail, 0.04);
+    hueShift    = lerpAngle(hueShift, targetHue, ease(0.03));
+    detailLevel = lerp(detailLevel, targetDetail, ease(0.04));
 
-    phase      += 0.006 + sMid * 0.015;
-    pulsePhase += 0.02 + sBass * 0.04;
+    phase      += stepAt60(0.006 + sMid * 0.015);
+    pulsePhase += stepAt60(0.02 + sBass * 0.04);
 
     float ts = uiScale();
     float cx = pg.width * 0.5;
