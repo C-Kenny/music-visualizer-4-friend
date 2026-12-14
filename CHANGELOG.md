@@ -17,6 +17,10 @@ A tidier download and visuals that react the same at any volume.
   each instrument pad, and the mouse wheel changes the octave.
 - New scale demo in the instrument lab (press D): plays a scale note by note
   and shows how the shapes change with each step.
+
+  ![Instrument lab with sliders and instrument icons](documentation/changelog/3.0.0/instrument-lab.jpg)
+
+  ![Scale demo: the heard pitch climbs and falls as the scale is played](documentation/changelog/3.0.0/scale-demo.jpg)
 - Scenes can now read which musical note is playing.
 - For developers: the window title shows the git branch and version when
   started with `./run.sh`, and Docker checks show progress and time estimates.
@@ -24,6 +28,8 @@ A tidier download and visuals that react the same at any volume.
 **Fixed**
 - Skyboxes no longer show the edges of a box (for example the magenta box in
   the Hourglass scene).
+
+  ![Hourglass scene with a seamless horizon sky](documentation/changelog/3.0.0/hourglass-horizon.jpg)
 - Clicking in the instrument lab no longer starts or stops the loop.
 - The instrument lab plays at the same volume as your music.
 
