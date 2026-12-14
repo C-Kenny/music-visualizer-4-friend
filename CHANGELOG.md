@@ -3,7 +3,7 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
-## 3.0.0 - unreleased
+## 3.0.0 - 2026-12-14
 
 A tidier download and visuals that react the same at any volume.
 
@@ -11,16 +11,25 @@ A tidier download and visuals that react the same at any volume.
 - Scenes react to the music the same way at any volume. Turning the
   visualizer down used to make many scenes go quiet.
 - The download is easier to find your way around: helper scripts now live in
-  `scripts/` and Docker files in `docker/`. The README has a map of the folders.
+  `scripts/`, Docker files in `docker/` and the phone pages in `web/remote/`.
+  The README has a map of the folders.
 - Instrument lab: sliders and arrows instead of a wall of buttons, an icon on
   each instrument pad, and the mouse wheel changes the octave.
 - New scale demo in the instrument lab (press D): plays a scale note by note
   and shows how the shapes change with each step.
+
+  ![Instrument lab with sliders and instrument icons](documentation/changelog/3.0.0/instrument-lab.jpg)
+
+  ![Scale demo: the heard pitch climbs and falls as the scale is played](documentation/changelog/3.0.0/scale-demo.jpg)
 - Scenes can now read which musical note is playing.
+- For developers: the window title shows the git branch and version when
+  started with `./run.sh`, and Docker checks show progress and time estimates.
 
 **Fixed**
 - Skyboxes no longer show the edges of a box (for example the magenta box in
   the Hourglass scene).
+
+  ![Hourglass scene with a seamless horizon sky](documentation/changelog/3.0.0/hourglass-horizon.jpg)
 - Clicking in the instrument lab no longer starts or stops the loop.
 - The instrument lab plays at the same volume as your music.
 
