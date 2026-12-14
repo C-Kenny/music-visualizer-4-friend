@@ -1825,11 +1825,19 @@ void drawFrame() {
   }
 
   // Calculate Delta Time for Fixed Update Loop
-  long now = millis();
-  if (lastLogicalFrame == 0) lastLogicalFrame = now;
-  float dtMs = now - lastLogicalFrame;
-  lastLogicalFrame = now;
-  if (dtMs > 100) dtMs = 16.666667; 
+  // Test mode (MV_FIXED_FPS, see FrameClock): every draw is exactly one
+  // pretend frame long, so logic ticks land at the same pretend moments in
+  // every run whatever the machine manages.
+  float dtMs;
+  if (frameClock.isFixed()) {
+    dtMs = frameClock.fixedMillisPerDraw();
+  } else {
+    long now = millis();
+    if (lastLogicalFrame == 0) lastLogicalFrame = now;
+    dtMs = now - lastLogicalFrame;
+    lastLogicalFrame = now;
+    if (dtMs > 100) dtMs = 16.666667;
+  }
   accumulator += dtMs;
   
   boolean didRenderScene = false;
@@ -1937,6 +1945,7 @@ void drawFrame() {
           skipTarget = nextNonBlacklistedScene(config.STATE);
         } else {
           if (frameBudget != null) frameBudget.begin(FrameBudget.P_SCENE);
+          frameClock.beginSceneFrame(config.STATE);
           scenes[config.STATE].drawScene(sceneBuffer);
           if (frameBudget != null) { frameBudget.end(); frameBudget.markRendered(); }
         }
