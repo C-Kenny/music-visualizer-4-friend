@@ -15,6 +15,9 @@ scripts/docker.sh build          # build the image (once, or when Processing, li
 scripts/docker.sh compile        # headless Processing --build; exit 0 = compiles
 scripts/docker.sh smoke          # QUICK smoke test, same as CI; exit 0 = PASS
 scripts/docker.sh smoke --full   # full input matrix, like the pre-push hook
+scripts/docker.sh smoke --scenes worm,reef   # smoke test on only these scenes (names or numbers)
+scripts/docker.sh speed worm,CoastGlobe      # same scene at pretend 60 and 144 fps, pictures compared; exit 0 = PASS
+scripts/docker.sh lint [--warn] [files]      # frame-lint of scenes that draw every frame (host Python, no Docker)
 scripts/docker.sh export         # Linux release build from HEAD: tar.gz + .deb, like the Release Build
 scripts/docker.sh shell          # bash in the toolchain, repo at /src (read-only)
 ```
@@ -30,6 +33,7 @@ Output goes to `.docker-out/` (gitignored):
 | `smoketest.log` | full sketch output of the last smoke run |
 | `smoketest_result` | the sketch's result file (`PASS`/`FAIL`, `scenes=`, `checks=`, `perf=`) |
 | `smoketest_thread_dump.txt` | only after a timeout: `jcmd Thread.print` of the sketch JVM |
+| `speed/<scene>/fps60/`, `fps144/`, `*.log` | speed-test pictures (`02s.png` ...) and sketch logs; see `documentation/frame_rate_independence.md` |
 | `export.log` | release export + `.deb` build output |
 | `MusicVisualizer-linux-amd64.tar.gz`, `music-visualizer_<version>_amd64.deb` | the release files from `export` |
 
@@ -92,4 +96,5 @@ tested since this rework (it opens a real window).
 - Rendering is software OpenGL (Mesa llvmpipe), so `perf=` numbers in the
   result are much slower than a real GPU and are not comparable with
   `perf_baseline.json`.
+- The image includes `python3-pil` for the speed test's picture comparison.
 - Image size is about 1.3 GB (Processing with its JDK is most of it).
