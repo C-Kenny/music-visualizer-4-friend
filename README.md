@@ -15,7 +15,7 @@ A friend of mine passed away - we used to play a lot of Halo together. This visu
 
 ### Preview
 
-Sample scenes (synthetic controller input + auto-played track - see `capture.sh`):
+Sample scenes (synthetic controller input + auto-played track - see `scripts/dev/capture.sh`):
 
 | | | |
 |---|---|---|
@@ -230,7 +230,7 @@ All gitignored, all live in `Music_Visualizer_CK/`:
 | `.devvolume` | Start playback at a given listening volume, 0-100% (e.g. `echo 5 > .devvolume` for 5%) - handy for running locally at low volume |
 | `.devdemo` | Run with synthetic controller input (Lissajous sweep + beat-driven button taps) - same as `MV_DEMO_MODE=1` |
 | `.devpreview` | Save a frame to `/tmp/vis_preview.png` every 5s. **Do not leave on** - `saveFrame()` blocks the render thread |
-| `.smoketest` | Headless pass through every scene (exceptions + per-scene frame-time), write `.smoketest_result`, exit - same harness `smoketest.sh` runs |
+| `.smoketest` | Headless pass through every scene (exceptions + per-scene frame-time), write `.smoketest_result`, exit - same harness `scripts/test/smoketest.sh` runs |
 | `.display` | Persisted display index + fullscreen flag (managed by `F11` / `Ctrl+1..9`) |
 | `featureflags.json` | Per-machine flag overrides (HEADACHE_FREE_MODE, BLOOM_ENABLED, AUTO_SWITCH_MODE, etc.) |
 

@@ -31,7 +31,18 @@ info() { echo -e "${YELLOW}▸ $1${NC}"; }
 
 # ── 1. Compile smoke test via processing CLI ──────────────────────────────────
 info "Compile check: processing cli --build ..."
-if run_processing --sketch="$SKETCH_DIR" --build 2>&1 | grep -qi "error"; then
+# Processing only compiles .pde files sitting directly in the sketch folder, so
+# build a flat copy (same as run.sh) instead of the src/ tree.
+COMPILE_ROOT="$(mktemp -d)"
+trap 'rm -rf "$COMPILE_ROOT"' EXIT
+FLAT_SKETCH="$COMPILE_ROOT/Music_Visualizer_CK"
+bash "$REPO_ROOT/scripts/build/flatten-sketch.sh" "$SKETCH_DIR" "$FLAT_SKETCH" || fail "Could not flatten the sketch"
+for linked in data libraries code; do
+  [[ -d "$SKETCH_DIR/$linked" ]] && ln -s "$SKETCH_DIR/$linked" "$FLAT_SKETCH/$linked"
+done
+if ! COMPILE_LOG="$(run_processing --sketch="$FLAT_SKETCH" --output="$COMPILE_ROOT/out" --force --build 2>&1)" \
+   || grep -qi "error" <<<"$COMPILE_LOG"; then
+  echo "$COMPILE_LOG"
   fail "Sketch failed to compile - fix errors before running tests"
 fi
 pass "Sketch compiles cleanly"

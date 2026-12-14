@@ -19,7 +19,7 @@ things in" version.
   playing." Arrow keys / `j`/`k` to move, Enter to select. If your mixer
   shows up as a real input (not a monitor) instead, it'll be listed under
   `[INPUT]`.
-- This picker is the easy path - you generally don't need `loopback.sh`
+- This picker is the easy path - you generally don't need `scripts/audio/loopback.sh`
   manually anymore, that's the advanced/scripted fallback if the picker
   doesn't see your source for some reason (see `documentation/audio_capture_strategy.md`).
 - **Start audio before the visualizer.** Make sure the sound server is up

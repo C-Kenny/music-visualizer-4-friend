@@ -11,7 +11,7 @@ PulseAudio with a dummy sink. Your source is NOT baked in.
 Run from anywhere in the repo:
 
 ```bash
-scripts/docker.sh build          # build the image (once, or when Processing/libs/Dockerfile change)
+scripts/docker.sh build          # build the image (once, or when Processing, libs or docker/Dockerfile change)
 scripts/docker.sh compile        # headless Processing --build; exit 0 = compiles
 scripts/docker.sh smoke          # QUICK smoke test, same as CI; exit 0 = PASS
 scripts/docker.sh smoke --full   # full input matrix, like the pre-push hook
@@ -52,7 +52,7 @@ Output goes to `.docker-out/` (gitignored):
 - The entrypoint has a watchdog (`SMOKE_TIMEOUT_SECONDS`, default 900). On a
   hang it saves a thread dump with the image's `jcmd` before stopping the
   sketch. `scripts/docker.sh` adds an outer `timeout` on every container run.
-- `scripts/docker.sh` runs `docker-entrypoint.sh` from the mount, so edits to
+- `scripts/docker.sh` runs `docker/docker-entrypoint.sh` from the mount, so edits to
   it also need no rebuild. The image keeps a copy for `docker compose`; rebuild
   after changing it if you use compose.
 

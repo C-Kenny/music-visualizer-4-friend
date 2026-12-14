@@ -15,12 +15,15 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOOPBACK="$SCRIPT_DIR/loopback.sh"
-RUN="$SCRIPT_DIR/../../run.sh"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+RUN="$REPO_ROOT/run.sh"
 
 if [[ ! -x "$LOOPBACK" || ! -x "$RUN" ]]; then
-  echo "loopback.sh or run.sh missing/not executable in $SCRIPT_DIR" >&2
+  echo "loopback.sh or run.sh missing/not executable ($LOOPBACK, $RUN)" >&2
   exit 1
 fi
+# run.sh stages .build/ relative to the current folder, so start it from the repo root.
+cd "$REPO_ROOT"
 
 # Refuse if loopback is already active - don't trample state another shell owns.
 if [[ -f "${XDG_CACHE_HOME:-$HOME/.cache}/music-visualizer/loopback_prev" ]]; then

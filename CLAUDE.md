@@ -23,7 +23,7 @@ scripts/dev/watch.sh
 ./preflight.sh [device]   # read-only venue checks
 
 # Docker toolchain (any OS, headless, no window): Processing 4.5.2 like CI
-scripts/docker.sh build     # once, or when Processing/libs/docker/Dockerfile change
+scripts/docker.sh build     # once, or when Processing, libs or docker/Dockerfile change
 scripts/docker.sh compile   # compile check, exit 0 = OK
 scripts/docker.sh smoke     # CI-style smoke test (--full for the whole matrix), exit 0 = PASS
 scripts/docker.sh export    # CI's Linux release build (tar.gz + .deb) from HEAD into .docker-out/

@@ -32,7 +32,7 @@ Music_Visualizer_CK/.devdemo
 Music_Visualizer_CK/crash_log.txt
 Music_Visualizer_CK/hs_err_pid*.log
 
-# Captured preview videos (regenerate via capture.sh; gifs tracked)
+# Captured preview videos (regenerate via scripts/dev/capture.sh; gifs tracked)
 media/previews/*.mp4
 
 # Smoke test (trigger + result are transient)
