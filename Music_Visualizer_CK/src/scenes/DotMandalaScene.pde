@@ -74,6 +74,10 @@ class DotMandalaScene implements IScene, IForeground {
   // Per-ring smoothed audio levels
   float[] ringLevels = new float[10];
 
+  static final float STEP_ROUNDING_SLACK = 0.001;  // float sums of 1/144 s land a hair under whole steps
+  static final int MAX_SPRING_CATCH_UP_TICKS = 4;  // after a long hitch, do not replay more than this
+  int fixedStepsDone = 0;                         // 60 Hz dot springs steps run since the scene started
+
   // ── IScene lifecycle ───────────────────────────────────────────────────────
   void onEnter()  {
     rotation = 0;
@@ -165,16 +169,19 @@ class DotMandalaScene implements IScene, IForeground {
     rotation += stepAt60(rotSpeed);
     userScale = lerp(userScale, targetScale, ease(0.05));
 
-    // Spring step sizes for this frame (tuned per 60 fps frame)
-    float springDamping = decay(0.70);
-    float framesAt60    = stepAt60(1);
+    float S  = min(pg.width, pg.height) * 0.44 * userScale;
+    float ts = uiScale();
+
+    // Dot springs: one fixed 60 Hz step per 1/60 s of scene time (steps missed in a
+    // slow frame are caught up). The spring is heavily damped and clamped,
+    // so scaling its step by frame length settled the dots somewhere else at
+    // 144 fps than the tuned 60 fps steps did.
+    int stepsDue = fixedStepsDue();
+    for (int step = 0; step < stepsDue; step++) stepDotSprings(S);
 
     pg.noStroke();
     pg.pushMatrix();
     pg.translate(pg.width * 0.5, pg.height * 0.5);
-
-    float S  = min(pg.width, pg.height) * 0.44 * userScale;
-    float ts = uiScale();
 
     // ── Polar waveform ring ────────────────────────────────────────────────
     if (showWave && audio.player != null) {
@@ -184,19 +191,13 @@ class DotMandalaScene implements IScene, IForeground {
     // ── Rings of dots ─────────────────────────────────────────────────────
     for (int ri = 0; ri < RINGS.length; ri++) {
       int[] ring  = RINGS[ri];
-      float r     = S * ring[0] / 10.0;
       int   nDots = ring[1];
       float baseD = S * ring[2] / 100.0;
 
       float av = ringLevels[ri];
-
-      // Bloom wave: pulse when the shockwave radius passes this ring
-      float ringFrac = ring[0] / 10.0; // 0.1 to 1.0
-      float waveDist  = abs(ringFrac - (1.0 - wavePhase)); // distance to wave front
-      float wavePulse = waveAlpha * max(0, 1.0 - waveDist / 0.18);
-
+      float wavePulse = ringWavePulse(ri);
       float d     = baseD * (1.0 + av * 0.7 + wavePulse * 0.6);
-      float rPulse = r * (1.0 + av * 0.03 + wavePulse * 0.04);
+      float rPulse = pulsedRingRadius(S, ri, wavePulse);
 
       // Alternating direction; inner rings run faster
       float dir     = (ri % 2 == 0) ? 1.0 : -0.7;
@@ -204,19 +205,7 @@ class DotMandalaScene implements IScene, IForeground {
       float ringRot = rotation * dir * speed;
 
       for (int i = 0; i < nDots; i++) {
-        // Per-dot spectrum variation: map dot position to sub-band within ring's range
-        int   lo    = ring[3], hi = ring[4];
-        int   bin   = lo + (int)((float)i / nDots * (hi - lo));
-        float dotAv = (bin < analyzer.spectrum.length) ? analyzer.spectrum[bin] : av;
-        dotAv = lerp(av, dotAv, 0.5); // blend global ring level with per-dot bin
-
-        // ── Elastic spring physics ──────────────────────────────────────────
-        // Audio pushes dots outward; spring pulls them back to rest (offset=0)
-        float audioForce = dotAv * 6.0 + wavePulse * 10.0;
-        float springF    = -dotRadOff[ri][i] * 0.085;   // restoring force
-        dotRadVel[ri][i] = dotRadVel[ri][i] * springDamping + (audioForce + springF) * framesAt60;
-        dotRadOff[ri][i] += dotRadVel[ri][i] * framesAt60;
-        dotRadOff[ri][i]  = constrain(dotRadOff[ri][i], -rPulse * 0.35, rPulse * 0.65);
+        float dotAv = dotLevel(ri, i);
 
         float angle  = TWO_PI * i / nDots + ringRot;
         float dotR   = rPulse + dotRadOff[ri][i];   // elastic radius
@@ -241,6 +230,57 @@ class DotMandalaScene implements IScene, IForeground {
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
+
+  // Bloom wave: pulse when the shockwave radius passes this ring.
+  float ringWavePulse(int ri) {
+    float ringFrac = RINGS[ri][0] / 10.0; // 0.1 to 1.0
+    float waveDist = abs(ringFrac - (1.0 - wavePhase)); // distance to wave front
+    return waveAlpha * max(0, 1.0 - waveDist / 0.18);
+  }
+
+  // A ring's rest radius, swelled a little by its audio and the bloom wave.
+  float pulsedRingRadius(float S, int ri, float wavePulse) {
+    float r = S * RINGS[ri][0] / 10.0;
+    return r * (1.0 + ringLevels[ri] * 0.03 + wavePulse * 0.04);
+  }
+
+  // Per-dot spectrum variation: map dot position to a sub-band within the
+  // ring's range, blended with the ring's overall level.
+  float dotLevel(int ri, int i) {
+    int[] ring = RINGS[ri];
+    float av = ringLevels[ri];
+    int   lo  = ring[3], hi = ring[4];
+    int   bin = lo + (int)((float)i / ring[1] * (hi - lo));
+    float dotAv = (bin < analyzer.spectrum.length) ? analyzer.spectrum[bin] : av;
+    return lerp(av, dotAv, 0.5);
+  }
+
+  // How many fixed 60 Hz steps are due this frame: one per 1/60 s of scene
+  // time, counted from the scene start, so runs at any frame rate step at the
+  // same moments. A restarted scene clock starts the count again.
+  int fixedStepsDue() {
+    int stepsByNow = floor(sceneSeconds() * TUNED_AT_FPS + STEP_ROUNDING_SLACK);
+    if (stepsByNow < fixedStepsDone) fixedStepsDone = 0;
+    int due = min(stepsByNow - fixedStepsDone, MAX_SPRING_CATCH_UP_TICKS);
+    fixedStepsDone = stepsByNow;
+    return due;
+  }
+
+  // One 60 Hz tick of the elastic dot springs, with the numbers they were
+  // tuned at. Audio pushes dots outward; the spring pulls them back to rest.
+  void stepDotSprings(float S) {
+    for (int ri = 0; ri < RINGS.length; ri++) {
+      float wavePulse = ringWavePulse(ri);
+      float rPulse = pulsedRingRadius(S, ri, wavePulse);
+      for (int i = 0; i < RINGS[ri][1]; i++) {
+        float audioForce = dotLevel(ri, i) * 6.0 + wavePulse * 10.0;
+        float springF    = -dotRadOff[ri][i] * 0.085;   // restoring force
+        dotRadVel[ri][i] = dotRadVel[ri][i] * 0.70 + audioForce + springF;
+        dotRadOff[ri][i] += dotRadVel[ri][i];
+        dotRadOff[ri][i]  = constrain(dotRadOff[ri][i], -rPulse * 0.35, rPulse * 0.65);
+      }
+    }
+  }
 
   void fireBoom() {
     wavePhase = 0.0;

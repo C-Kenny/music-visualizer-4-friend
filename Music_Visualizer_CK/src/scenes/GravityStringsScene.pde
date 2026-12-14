@@ -18,6 +18,9 @@ class GravityStringsScene implements IScene {
   static final float SPRING_K  = 0.03;
   static final float DAMPING   = 0.93;
   static final float SAG_SCALE = 0.14;
+  static final float STEP_ROUNDING_SLACK = 0.001;  // float sums of 1/144 s land a hair under whole steps
+  static final int MAX_SAG_CATCH_UP_TICKS = 4;  // after a long hitch, do not replay more than this
+  int fixedStepsDone = 0;                         // 60 Hz sag physics steps run since the scene started
 
   // Feature toggles
   int     shapeIdx       = 0;        // 0=ring,1=tetra,2=cube,3=octa,4=dodeca,5=icosa
@@ -154,15 +157,13 @@ class GravityStringsScene implements IScene {
       wellPolarity = -wellPolarity;
     }
 
-    // Sag physics
+    // Sag physics: one fixed 60 Hz step per 1/60 s of scene time, not scaled steps per
+    // drawn frame. The spring is stiff and clamped, so scaled small steps
+    // settle somewhere else than the tuned 60 fps steps did (strings looked
+    // flat at 144 fps). Steps missed during a slow frame are caught up.
     int maxSkip = numAnchors / 2;
-    for (int si = 0; si < maxSkip; si++) {
-      sagVel[si] += stepAt60(gravity * 0.02);
-      sagVel[si] -= stepAt60(sag[si] * SPRING_K);
-      sagVel[si] *= decay(DAMPING);
-      sag[si] += stepAt60(sagVel[si]);
-      sag[si] = constrain(sag[si], -4.0, 4.0);
-    }
+    int stepsDue = fixedStepsDue();
+    for (int step = 0; step < stepsDue; step++) stepSagPhysics(maxSkip);
 
     pulse    *= decay(0.88);
     phase    += stepAt60(0.04);
@@ -280,6 +281,28 @@ class GravityStringsScene implements IScene {
       shapeNames[shapeIdx] + " | wells " + wellCount + " | mag " + (magneticMode?"on":"off") + " | tether " + (tetheredSolids?"on":"off"),
       "g " + nf(gravity,1,2) + " | anchors " + numAnchors + " | sky " + (skyboxOn ? SKYBOXES[skyboxIdx] : "off")
     });
+  }
+
+  // How many fixed 60 Hz steps are due this frame: one per 1/60 s of scene
+  // time, counted from the scene start, so runs at any frame rate step at the
+  // same moments. A restarted scene clock starts the count again.
+  int fixedStepsDue() {
+    int stepsByNow = floor(sceneSeconds() * TUNED_AT_FPS + STEP_ROUNDING_SLACK);
+    if (stepsByNow < fixedStepsDone) fixedStepsDone = 0;
+    int due = min(stepsByNow - fixedStepsDone, MAX_SAG_CATCH_UP_TICKS);
+    fixedStepsDone = stepsByNow;
+    return due;
+  }
+
+  // One 60 Hz tick of the sag spring, with the numbers it was tuned at.
+  void stepSagPhysics(int maxSkip) {
+    for (int si = 0; si < maxSkip; si++) {
+      sagVel[si] += gravity * 0.02;
+      sagVel[si] -= sag[si] * SPRING_K;
+      sagVel[si] *= DAMPING;  // fps-ok: fixed 60 Hz tick step
+      sag[si] += sagVel[si];
+      sag[si] = constrain(sag[si], -4.0, 4.0);
+    }
   }
 
   void layoutAnchors(PGraphics pg, float[] ax, float[] ay, float r) {
