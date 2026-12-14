@@ -32,6 +32,9 @@ final int ST_PHASE_EXIT          = 4;
 // QUICK mode (env SMOKETEST_QUICK=1) trims aggressively for CI runtime - full
 // matrix runs locally for thorough coverage; CI just needs build/boot proof.
 final boolean ST_QUICK = "1".equals(System.getenv("SMOKETEST_QUICK"));
+// SMOKETEST_SCENES=worm,reef,54 tests only those scenes (names or numbers, as
+// in .devscene; scripts/docker.sh smoke --scenes). Unset = every scene.
+final String SMOKETEST_SCENES_ENV = "SMOKETEST_SCENES";
 final int ST_CTRL_INPUT_COUNT = ST_QUICK ? 2 : 32;
 
 boolean isSmokeTestMode() {
@@ -57,6 +60,22 @@ class SmokeTestRunner {
 
   int passCount = 0;
   ArrayList<String> failures = new ArrayList<String>();
+  final int[] sceneOrder = chooseScenesToTest();
+
+  // Every scene in SCENE_ORDER, or only the ones SMOKETEST_SCENES names.
+  // A name that matches no scene is a failure, so a typo cannot pass quietly.
+  int[] chooseScenesToTest() {
+    String wanted = System.getenv(SMOKETEST_SCENES_ENV);
+    if (wanted == null || wanted.trim().isEmpty()) return SCENE_ORDER;
+    IntList chosen = new IntList();
+    for (String name : splitTokens(wanted, ", ")) {
+      int sceneIndex = resolveDevScene(name);
+      if (sceneIndex >= 0 && sceneIndex < scenes.length && scenes[sceneIndex] != null) chosen.append(sceneIndex);
+      else failures.add("[FAIL] " + SMOKETEST_SCENES_ENV + ": no scene matches \"" + name + "\"");
+    }
+    println("[SMOKE] testing " + chosen.size() + " chosen scene(s) from " + SMOKETEST_SCENES_ENV);
+    return chosen.array();
+  }
   
   long[] sceneTimeTotalNs = new long[100]; // safe padding
   int[] sceneFrameCount = new int[100];
@@ -85,13 +104,13 @@ class SmokeTestRunner {
 
   // ── Main tick - called once per draw() frame ──────────────────────────────
   void tick(PGraphics pg) {
-    if (currentScene >= SCENE_ORDER.length) {
+    if (currentScene >= sceneOrder.length) {
       printReport();
       exit();     // terminate the sketch so smoketest.sh can read the result file
       return;
     }
 
-    int sceneIdx  = SCENE_ORDER[currentScene];
+    int sceneIdx  = sceneOrder[currentScene];
     IScene scene  = scenes[sceneIdx];
     String sName  = scene.getClass().getSimpleName();
     char k = 0; // declared outside switch to satisfy Processing's preprocessor
@@ -190,8 +209,8 @@ class SmokeTestRunner {
       scene.drawScene(pg);
       long endNs = System.nanoTime();
       
-      if (currentScene < SCENE_ORDER.length) {
-        int sceneIdx = SCENE_ORDER[currentScene];
+      if (currentScene < sceneOrder.length) {
+        int sceneIdx = sceneOrder[currentScene];
         sceneTimeTotalNs[sceneIdx] += (endNs - startNs);
         sceneFrameCount[sceneIdx]++;
       }
@@ -321,8 +340,8 @@ class SmokeTestRunner {
     // result file (machine-readable, for scripts/check_perf_regression.py)
     // and printed to console below.
     ArrayList<int[]> perfData = new ArrayList<int[]>();
-    for (int i = 0; i < SCENE_ORDER.length; i++) {
-        int sceneIdx = SCENE_ORDER[i];
+    for (int i = 0; i < sceneOrder.length; i++) {
+        int sceneIdx = sceneOrder[i];
         if (sceneFrameCount[sceneIdx] > 0) {
             float avgMs = (sceneTimeTotalNs[sceneIdx] / (float)sceneFrameCount[sceneIdx]) / 1000000.0f;
             perfData.add(new int[]{ sceneIdx, Float.floatToIntBits(avgMs) });
@@ -336,7 +355,7 @@ class SmokeTestRunner {
     try {
       java.io.PrintWriter pw = new java.io.PrintWriter(resultPath);
       pw.println(passed ? "PASS" : "FAIL");
-      pw.println("scenes="   + SCENE_ORDER.length);
+      pw.println("scenes="   + sceneOrder.length);
       pw.println("checks="   + passCount);
       pw.println("failures=" + failures.size());
       for (String f : failures) pw.println(f);
@@ -357,7 +376,7 @@ class SmokeTestRunner {
     println("╔══════════════════════════════════════════════════╗");
     println("║            SMOKE TEST COMPLETE                   ║");
     println("╠══════════════════════════════════════════════════╣");
-    println("║  Scenes tested  : " + nf(SCENE_ORDER.length, 3) + "                            ║");
+    println("║  Scenes tested  : " + nf(sceneOrder.length, 3) + "                            ║");
     println("║  Checks passed  : " + nf(passCount, 3) + "                            ║");
     println("║  Failures found : " + nf(failures.size(), 3) + "                            ║");
     println("╠══════════════════════════════════════════════════╣");
