@@ -138,7 +138,7 @@ run_export() {
   tar -C "$WORK_DIR/.export" -czf "$OUT_DIR/MusicVisualizer-linux-amd64.tar.gz" "$SKETCH_NAME"
   # build-deb.sh reads media/icon.png relative to where it runs.
   ( cd "$WORK_DIR" && ln -sfn "$SOURCE_DIR/media" media 2>/dev/null; \
-    bash "$SOURCE_DIR/scripts/build-deb.sh" "$export_dir" "$version" ) 2>&1 | tee -a "$OUT_DIR/export.log"
+    bash "$SOURCE_DIR/scripts/build/build-deb.sh" "$export_dir" "$version" ) 2>&1 | tee -a "$OUT_DIR/export.log"
   local deb_status=${PIPESTATUS[0]}
   cp "$WORK_DIR"/dist/*.deb "$OUT_DIR/" 2>/dev/null || deb_status=1
   hand_output_to_host_user
