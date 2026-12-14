@@ -14,6 +14,7 @@
 #   compile  headless Processing --build of the flattened sketch; exit 0 = compiles
 #   export   Linux release build like CI (tar.gz + .deb) into /out; exit 0 = built
 #   smoke    Xvfb + dummy audio sink, full smoke test; exit 0 only if result is PASS
+#   speed    Xvfb + dummy audio sink, scripts/test/speed-test.sh <scenes>; exit 0 = all PASS
 #   vnc      Xvfb + x11vnc on :5900, runs the visualizer for viewing over VNC
 #   host     uses the host X server ($DISPLAY + mounted socket), no Xvfb
 set -euo pipefail
@@ -270,6 +271,18 @@ run_smoke() {
   return 1
 }
 
+# ── speed: same scene at pretend 60 and 144 fps, pictures compared ─────────
+run_speed() {
+  stage_work_tree
+  start_dummy_audio
+  start_virtual_screen
+  cd "$WORK_DIR"
+  local speed_status=0
+  SPEED_OUT="$OUT_DIR/speed" bash scripts/test/speed-test.sh "$@" || speed_status=$?
+  hand_output_to_host_user
+  return "$speed_status"
+}
+
 # ── interactive runs (vnc / host) ────────────────────────────────────────────
 run_visualizer() {
   stage_work_tree
@@ -290,7 +303,8 @@ case "$MODE" in
   compile) run_compile ;;
   export)  run_export ;;
   smoke)   run_smoke ;;
+  speed)   run_speed "$@" ;;
   vnc|host) run_visualizer "$@" ;;
   shell)   exec bash "$@" ;;
-  *) echo "usage: mv-entrypoint compile|export|smoke|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
+  *) echo "usage: mv-entrypoint compile|export|smoke|speed|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
 esac

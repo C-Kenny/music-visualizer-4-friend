@@ -4,7 +4,10 @@
 #   scripts/docker.sh build              build the toolchain image (Processing 4.5.2 + libs)
 #   scripts/docker.sh compile            headless compile check of the current tree
 #   scripts/docker.sh export             Linux release build like CI: tar.gz + .deb into .docker-out/
-#   scripts/docker.sh smoke [--full]     headless smoke test (default QUICK, like CI)
+#   scripts/docker.sh smoke [--full] [--scenes a,b]   headless smoke test (default QUICK, like CI;
+#                                        --scenes: only those scenes, names or numbers)
+#   scripts/docker.sh speed <scene>[,<scene>...]       same scene at pretend 60 and 144 fps, compared
+#   scripts/docker.sh lint [--warn] [files]            frame-lint: frame-tied code in opted-in scenes (no Docker)
 #   scripts/docker.sh shell              bash inside the toolchain, tree at /src (read-only)
 #
 # The working tree is mounted read-only at /src, so source edits need no
@@ -27,6 +30,7 @@ COMPILE_TIMEOUT_SECONDS=600
 EXPORT_TIMEOUT_SECONDS=1200
 SMOKE_INNER_TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-900}"
 SMOKE_OUTER_MARGIN_SECONDS=120
+SPEED_TIMEOUT_SECONDS_PER_SCENE=1200   # two runs of up to 600 s each, see speed-test.sh
 SHELL_TIMEOUT_SECONDS=14400
 EXIT_USAGE=64
 
@@ -34,7 +38,7 @@ EXIT_USAGE=64
 export MSYS_NO_PATHCONV=1
 
 usage() {
-  sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 require_image() {
@@ -109,11 +113,36 @@ case "$command_name" in
   smoke)
     require_image
     quick_mode=1
-    [[ "${1:-}" == "--full" ]] && quick_mode=0
+    chosen_scenes=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --full) quick_mode=0 ;;
+        --scenes) chosen_scenes="${2:?--scenes needs a list, e.g. --scenes worm,reef}"; shift ;;
+        --scenes=*) chosen_scenes="${1#--scenes=}" ;;
+        *) usage >&2; exit "$EXIT_USAGE" ;;
+      esac
+      shift
+    done
     smoke_step=smoke; (( quick_mode == 0 )) && smoke_step=smoke-full
+    # A subset is timed apart, or its short run would spoil the full run's estimate.
+    [[ -n "$chosen_scenes" ]] && smoke_step="$smoke_step-subset"
     run_with_progress "$smoke_step" run_in_container "$((SMOKE_INNER_TIMEOUT_SECONDS + SMOKE_OUTER_MARGIN_SECONDS))" \
       -e SMOKETEST_QUICK="$quick_mode" -e SMOKE_TIMEOUT_SECONDS="$SMOKE_INNER_TIMEOUT_SECONDS" \
+      -e SMOKETEST_SCENES="$chosen_scenes" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" smoke
+    ;;
+  speed)
+    require_image
+    [[ $# -ge 1 ]] || { echo "usage: scripts/docker.sh speed <scene>[,<scene>...]" >&2; exit "$EXIT_USAGE"; }
+    scene_count=$(echo "$*" | tr ',' '\n' | grep -c .)
+    run_with_progress speed run_in_container "$((scene_count * SPEED_TIMEOUT_SECONDS_PER_SCENE))" \
+      -e SPEED_CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-}" -e SPEED_RESOLUTION="${SPEED_RESOLUTION:-}" \
+      -e SPEED_THRESHOLD="${SPEED_THRESHOLD:-}" -e MV_FORCE_EVERY_FRAME="${MV_FORCE_EVERY_FRAME:-}" \
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" speed "$@"
+    ;;
+  lint)
+    # Plain Python on the host: no image needed.
+    python3 "$REPO_ROOT/scripts/test/frame-lint.py" "$@"
     ;;
   shell)
     require_image

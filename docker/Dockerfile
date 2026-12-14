@@ -46,6 +46,11 @@ COPY Music_Visualizer_CK/libraries /opt/mv-toolchain/Music_Visualizer_CK/librari
 COPY scripts/build/ci-install-libs.sh /opt/mv-toolchain/scripts/build/ci-install-libs.sh
 RUN bash /opt/mv-toolchain/scripts/build/ci-install-libs.sh
 
+# Picture comparison for the speed test (scripts/test/speed-compare.py).
+# Its own layer at the end so adding it reused every layer above.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pil \
+    && rm -rf /var/lib/apt/lists/*
+
 # Default entrypoint for docker compose. scripts/docker.sh uses the copy in the
 # mounted tree instead, so edits to the entrypoint also need no rebuild.
 COPY docker/docker-entrypoint.sh /usr/local/bin/mv-entrypoint

@@ -1799,7 +1799,9 @@ void drawFrame() {
   // Watchdog flagged a >2s render gap. Charge the failure to the scene that
   // was on screen when the stall began; SceneGuard will blacklist it after
   // repeated offenses. Force-switch to a non-blacklisted scene now.
-  if (frameWatchdog != null && frameWatchdog.consumeStall()) {
+  // Not in test mode (MV_FIXED_FPS): there the clock is pretend and a slow
+  // software-rendered frame is no stall.
+  if (frameWatchdog != null && !frameClock.isFixed() && frameWatchdog.consumeStall()) {
     int suspect = frameWatchdog.stallSceneId;
     if (suspect >= 0 && suspect < SCENE_COUNT) {
       sceneGuard.recordFailure(suspect,
@@ -1830,7 +1832,8 @@ void drawFrame() {
   // every run whatever the machine manages.
   float dtMs;
   if (frameClock.isFixed()) {
-    dtMs = frameClock.fixedMillisPerDraw();
+    accumulator = 0;   // the tick count comes from the draw number, see FrameClock
+    dtMs = frameClock.fixedModeMillisThisDraw();
   } else {
     long now = millis();
     if (lastLogicalFrame == 0) lastLogicalFrame = now;
@@ -1879,6 +1882,7 @@ void drawFrame() {
     retryMissingCaptureDevice();
     nowPlaying.applyToSongName();  // live mode only: "Artist - Title" from the music player
     playerCapture.setWanted(audio.isDeviceInput() && chosenCaptureSource != null && chosenCaptureSource.endsWith(".monitor"));
+    speedTest.feedTestSignal(audio);   // test mode only (SpeedTestMode.pde)
     audio.forward();
     audio.detectBeat();
     analyzer.update(audio);
@@ -1907,7 +1911,8 @@ void drawFrame() {
   // can animate by elapsed time (IScene.rendersEveryFrame). didRenderScene still
   // means "a logic tick ran" for the beat-timed switch and crossfade below.
   boolean renderEveryFrame = config.STATE >= 0 && config.STATE < SCENE_COUNT
-                             && scenes[config.STATE] != null && scenes[config.STATE].rendersEveryFrame();
+                             && scenes[config.STATE] != null
+                             && (scenes[config.STATE].rendersEveryFrame() || speedTest.forcesEveryFrame());
   if ((didRenderScene || renderEveryFrame) && config.STATE >= 0 && config.STATE < SCENE_COUNT) {
     int targetW = sceneBufferRenderWidth();
     int targetH = sceneBufferRenderHeight();
@@ -1969,6 +1974,8 @@ void drawFrame() {
       switchSceneDirect(skipTarget);
     }
   }
+
+  speedTest.afterDraw(sceneBuffer);   // test mode only: capture at pretend moments
 
   // ── Beat-timed pending scene commit ─────────────────────────────────────
   // Fires once per rendered frame so pendingFrameCount tracks logical frames.

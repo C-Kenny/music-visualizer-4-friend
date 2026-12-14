@@ -50,6 +50,8 @@ class BeatClockDetect extends BeatDetect {
   double beatsPerMinute() { return clock.beatsPerMinute(); }
 
   double secondsSinceStart() {
+    // Test mode (MV_FIXED_FPS): pretend tick time, so beats land identically in every run.
+    if (frameClock.isFixed()) return frameClock.pretendTickSeconds();
     return (System.nanoTime() - startNanos) / (double) NANOSECONDS_PER_SECOND;
   }
 
