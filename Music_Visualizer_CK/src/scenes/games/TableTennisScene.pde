@@ -108,9 +108,21 @@ class TableTennisScene implements IScene {
   float beatGlow    = 0;   // 1.0 on beat, decays - drives paddle aura
   float bassSmooth  = 0;   // smoothed bass level - drives paddle height breathing
   boolean powerReady = false; // true while beatGlow is hot enough for a power shot
+  final float BEAT_GLOW_FADE_PER_TICK = 0.93;  // charge left after each 60 Hz tick
+  final float POWER_READY_GLOW = 0.4;          // charge needed for a power shot
   float powerFlash  = 0;   // extra burst when power shot lands
   ArrayList<PVector> trail = new ArrayList<PVector>();
   final int MAX_TRAIL = 45;
+
+  // Game dice: every random choice the game rules make (serves, misses, shot
+  // power, spin, player styles) comes from here, not from Processing's shared
+  // gameRandom(). Visual effects such as camera shake draw random numbers every
+  // frame, 2.4 times as many per second at 144 fps; sharing one source let
+  // them change which rally the game played. Repeatable in the speed test.
+  final long TEST_MODE_GAME_SEED = 1234;
+  java.util.Random gameDice = new java.util.Random();
+  float gameRandom(float highest) { return gameRandom(0, highest); }
+  float gameRandom(float lowest, float highest) { return lowest + gameDice.nextFloat() * (highest - lowest); }
 
   // ── constructor ───────────────────────────────────────────────────────────
 
@@ -158,16 +170,16 @@ class TableTennisScene implements IScene {
     // lean toward the net (ballVX up to ~1.2 over ~80 frames ≈ 100px of drift).
     float minX = sideSign < 0 ? leftHomeX - 60 : netX + 180;
     float maxX = sideSign < 0 ? netX - 180     : rightHomeX + 60;
-    float paddleX = random(minX, maxX);
+    float paddleX = gameRandom(minX, maxX);
     if (leftServes) { leftPaddleX  = paddleX; leftTargetX  = paddleX; }
     else            { rightPaddleX = paddleX; rightTargetX = paddleX; }
     ballX  = paddleX;
-    ballY  = tableY - 140 + random(-15, 15);   // toss starts a bit higher/lower
+    ballY  = tableY - 140 + gameRandom(-15, 15);   // toss starts a bit higher/lower
     // Toss leans slightly TOWARD the net so the bounce-then-arc actually reaches
     // the opponent's side. -sideSign points net-ward (left server → +X drift).
-    ballVX = -sideSign * random(0.3, 1.2);
-    ballVY = random(-14, -8);  // toss height varies → apex 130..280px
-    spin   = random(-0.12, 0.12);
+    ballVX = -sideSign * gameRandom(0.3, 1.2);
+    ballVY = gameRandom(-14, -8);  // toss height varies → apex 130..280px
+    spin   = gameRandom(-0.12, 0.12);
     trail.clear();
     impactFlash  = 0;
     inServeDrop  = true;
@@ -203,13 +215,18 @@ class TableTennisScene implements IScene {
     // Glows and flashes fade by elapsed time.
     impactFlash *= decay(0.82);
     pointFlash  *= decay(0.88);
-    beatGlow    *= decay(0.93);
     powerFlash  *= decay(0.85);
     bassSmooth   = lerp(bassSmooth, bass, ease(0.15));
-    powerReady   = beatGlow > 0.4;
 
     drawTable(pg);
-    if (newTick()) stepGame();
+    // The beat glow is the power-shot charge: game state, so it fades on the
+    // tick with its tuned number. Fading it per frame let a shot be a power
+    // shot at one frame rate and not the other.
+    if (newTick()) {
+      beatGlow  *= BEAT_GLOW_FADE_PER_TICK;
+      powerReady = beatGlow > POWER_READY_GLOW;
+      stepGame();
+    }
     drawTrail(pg);
     drawPaddles(pg);
     drawBall(pg);
@@ -264,14 +281,14 @@ class TableTennisScene implements IScene {
     if (dirSign != lastDirSign) {
       if (dirSign > 0) {
         // Ball heading toward right paddle
-        rightMissOffset = random(1) < MISS_CHANCE
-          ? random(-1, 1) * PADDLE_H * 1.5
-          : random(-PADDLE_H * 0.15, PADDLE_H * 0.15);
+        rightMissOffset = gameRandom(1) < MISS_CHANCE
+          ? gameRandom(-1, 1) * PADDLE_H * 1.5
+          : gameRandom(-PADDLE_H * 0.15, PADDLE_H * 0.15);
       } else {
         // Ball heading toward left paddle
-        leftMissOffset = random(1) < MISS_CHANCE
-          ? random(-1, 1) * PADDLE_H * 1.5
-          : random(-PADDLE_H * 0.15, PADDLE_H * 0.15);
+        leftMissOffset = gameRandom(1) < MISS_CHANCE
+          ? gameRandom(-1, 1) * PADDLE_H * 1.5
+          : gameRandom(-PADDLE_H * 0.15, PADDLE_H * 0.15);
       }
       lastDirSign = dirSign;
     }
@@ -559,28 +576,28 @@ class TableTennisScene implements IScene {
     float hitPos = constrain((ballY - paddleY) / (PADDLE_H / 2), -1, 1);
 
     boolean isPowerShot = powerReady;
-    float power    = isPowerShot ? random(14, 20) : random(6, 13);
-    float speedMod = isPowerShot ? random(1.1, 1.35) : random(0.88, 1.14);
+    float power    = isPowerShot ? gameRandom(14, 20) : gameRandom(6, 13);
+    float speedMod = isPowerShot ? gameRandom(1.1, 1.35) : gameRandom(0.88, 1.14);
     float cap      = (isPowerShot ? 30 : 22) * speedMult;
     float newSpeed = constrain((abs(ballVX) * speedMod + power * 0.3) * speedMult, 6 * speedMult, cap);
     ballVX = isLeft ? newSpeed : -newSpeed;
     float styleLaunch = isLeft ? paddleLaunchL : paddleLaunchR;   // per-paddle style
     float styleBrush  = isLeft ? paddleBrushL  : paddleBrushR;
-    ballVY = constrain(hitPos * 2 + random(-14, -1), -styleLaunch, -2);   // cap upward launch - keeps lobs on-screen
+    ballVY = constrain(hitPos * 2 + gameRandom(-14, -1), -styleLaunch, -2);   // cap upward launch - keeps lobs on-screen
     // Spin physics: imparted by WHERE on the paddle the ball hits (hitPos) and
     // by the paddle's vertical brush at contact. Paddle moving UP (Y decreasing,
     // so paddleVY < 0) brushes topspin (positive spin → ball dips via Magnus);
     // moving down brushes backspin (ball floats). Power shots add extra bite.
     float paddleVY = isLeft ? leftPaddleVY : rightPaddleVY;
     float biteScale = isPowerShot ? 1.6 : 1.0;
-    spin = constrain((hitPos * 0.10 - paddleVY * styleBrush) * biteScale + random(-0.04, 0.04),
+    spin = constrain((hitPos * 0.10 - paddleVY * styleBrush) * biteScale + gameRandom(-0.04, 0.04),
                      -0.4, 0.4);   // per-paddle brush coeff (evolved); AI lunges no longer max out backspin
 
     rallyCount++;
     impactFlash        = isPowerShot ? 1.5 : 1.0;
     powerFlash         = isPowerShot ? 1.0 : 0;
     beatGlow           = isPowerShot ? 0 : beatGlow;   // consume the charge
-    ballHue            = (ballHue + (isPowerShot ? random(120, 180) : random(50, 100))) % 360;
+    ballHue            = (ballHue + (isPowerShot ? gameRandom(120, 180) : gameRandom(50, 100))) % 360;
     lastHitSide        = isLeft ? -1 : 1;
     lastBounceSide     = 0;
     consecutiveBounces = 0;
@@ -908,7 +925,7 @@ class TableTennisScene implements IScene {
     if (abs(ly) > 0.2) adjustMagnus(-ly * 0.001);
 
     // A button → inject a serve-speed burst (ball speed floor up briefly)
-    if (c.aJustPressed) spin = constrain(spin + random(-0.15, 0.15), -0.25, 0.25);
+    if (c.aJustPressed) spin = constrain(spin + gameRandom(-0.15, 0.15), -0.25, 0.25);
 
     // X / Y buttons → speed down / up
     if (c.xJustPressed) adjustSpeed(-0.1);
@@ -935,6 +952,7 @@ class TableTennisScene implements IScene {
   }
 
   void onEnter() {
+    if (frameClock.isFixed()) gameDice.setSeed(TEST_MODE_GAME_SEED);
     background(15, 35, 15);
     loadGenomeFile();   // pick up the Sim Lab's latest evolved values, if any
     assignStyles();
@@ -982,8 +1000,8 @@ class TableTennisScene implements IScene {
       paddleSpeedL  = paddleSpeedR  = PADDLE_SPEED;
       return;
     }
-    float[] a = styleRoster[(int) random(styleRoster.length)];
-    float[] b = styleRoster[(int) random(styleRoster.length)];
+    float[] a = styleRoster[(int) gameRandom(styleRoster.length)];
+    float[] b = styleRoster[(int) gameRandom(styleRoster.length)];
     paddleLaunchL = a[0]; paddleBrushL = a[1]; paddleSpeedL = a[2];
     paddleLaunchR = b[0]; paddleBrushR = b[1]; paddleSpeedR = b[2];
   }
