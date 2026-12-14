@@ -36,12 +36,8 @@ BUILD_DIR="$BUILD_ROOT/$SKETCH_NAME"
 rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_DIR"
 
-# Copy all .pde files into the flat build directory
-cp Music_Visualizer_CK/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/core/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/scenes/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/scenes/games/*.pde "$BUILD_DIR/" 2>/dev/null || true
-cp Music_Visualizer_CK/src/fractals/*.pde "$BUILD_DIR/" 2>/dev/null || true
+# Copy all .pde files into the flat build directory (Processing needs them in one folder)
+bash scripts/build/flatten-sketch.sh Music_Visualizer_CK "$BUILD_DIR" || exit 1
 
 # Symlink resources and libraries from the original repo
 # We use absolute paths or relative paths from the BUILD_DIR to the original repo
@@ -133,6 +129,23 @@ if [[ -n "${MV_JFR:-}" ]]; then
   export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:StartFlightRecording=filename=$JFR_FILE,settings=profile,dumponexit=true"
   echo "[run.sh] Java Flight Recorder on: $JFR_FILE (written when the sketch quits)"
 fi
+
+# Tell the app which branch / tag / worktree it was started from, so the window
+# title says which copy is which (BuildInfo.pde). Only
+# run.sh sets this; installed builds and show.sh never show it.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  git_branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
+  git_version="$(git describe --tags --always --dirty 2>/dev/null || echo '?')"
+  git_top="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  git_info="$git_branch | $git_version"
+  [[ "$git_top" == */.worktrees/* || "$git_top" == */worktrees/* ]] && git_info="$git_info | worktree: $(basename "$git_top")"
+  export MV_GIT_INFO="$git_info"
+  echo "[run.sh] $MV_GIT_INFO"
+fi
+
+# A JVM crash writes hs_err_pid<n>.log into the current folder (the repo root)
+# by default; keep it beside crash_log.txt in the sketch folder instead.
+export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:ErrorFile=$ORIGIN_DIR/hs_err_pid%p.log"
 
 # Run using processing cli. --run must come last: everything after it goes to the
 # sketch as its own arguments (e.g. --resolution=WxH), not to Java. The CLI has no

@@ -55,9 +55,9 @@ String userDataDir() {
 //
 // Layouts we need to support:
 //   dev (./run.sh):  sketchPath() = .../music-visualizer-4-friend/.build/Music_Visualizer_CK/
-//                    media/ + featureflags-ui/ live two levels up at repo root
+//                    media/ + web/remote/ live two levels up at repo root
 //   exported app:    sketchPath() = /opt/music-visualizer/  (or %APP%/Music_Visualizer_CK/)
-//                    media/ + featureflags-ui/ are copied into data/<name>/ by release.yml
+//                    media/ + web/remote/ are copied into data/<name>/ by release.yml
 //
 // Try a list of candidate locations and return the first that exists. Falls
 // back to the last candidate so callers see a consistent (broken) path in

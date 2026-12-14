@@ -67,7 +67,7 @@ stage_work_tree() {
     "$SOURCE_DIR/$SKETCH_NAME/" "$WORK_DIR/$SKETCH_NAME/"
   cp "$SOURCE_DIR/run.sh" "$WORK_DIR/run.sh"
   rsync -a --delete "$SOURCE_DIR/scripts/" "$WORK_DIR/scripts/"
-  [[ -d "$SOURCE_DIR/featureflags-ui" ]] && rsync -a --delete "$SOURCE_DIR/featureflags-ui/" "$WORK_DIR/featureflags-ui/"
+  [[ -d "$SOURCE_DIR/web/remote" ]] && mkdir -p "$WORK_DIR/web" && rsync -a --delete "$SOURCE_DIR/web/remote/" "$WORK_DIR/web/remote/"
   # media/ (songs, skyboxes) is never copied. A symlink into the read-only
   # mount lets skybox scenes read it; without it they use generated skyboxes.
   rm -rf "$WORK_DIR/media"
@@ -84,10 +84,7 @@ run_compile() {
   rm -rf "$WORK_DIR/.build"
   mkdir -p "$build_dir"
   # Same flattening as run.sh: Processing wants every .pde in one folder.
-  local source_folder
-  for source_folder in "" src/core src/scenes src/scenes/games src/fractals; do
-    cp "$SKETCH_NAME/$source_folder"/*.pde "$build_dir/" 2>/dev/null || true
-  done
+  bash scripts/build/flatten-sketch.sh "$SKETCH_NAME" "$build_dir"
   ln -s "$WORK_DIR/$SKETCH_NAME/data" "$build_dir/data"
   ln -s "$WORK_DIR/$SKETCH_NAME/libraries" "$build_dir/libraries"
   [[ -d "$SKETCH_NAME/code" ]] && ln -s "$WORK_DIR/$SKETCH_NAME/code" "$build_dir/code"
@@ -112,7 +109,7 @@ run_compile() {
 }
 
 # ── export: the same Linux release build CI makes (tar.gz + .deb) ─────────────
-# Staging rules come from scripts/stage-release.sh, shared with release.yml,
+# Staging rules come from scripts/build/stage-release.sh, shared with release.yml,
 # so this is what the Release Build workflow would ship. Version: $MV_VERSION
 # (scripts/docker.sh passes the tag or a date+sha fallback, like CI).
 run_export() {
@@ -122,7 +119,7 @@ run_export() {
   mkdir -p "$WORK_DIR" "$OUT_DIR"
   rm -rf "$WORK_DIR/.export" "$WORK_DIR/dist"
   rm -f "$OUT_DIR/export.log" "$OUT_DIR"/MusicVisualizer-linux-amd64.tar.gz "$OUT_DIR"/music-visualizer_*.deb
-  bash "$SOURCE_DIR/scripts/stage-release.sh" "$SOURCE_DIR" "$build_dir"
+  bash "$SOURCE_DIR/scripts/build/stage-release.sh" "$SOURCE_DIR" "$build_dir"
 
   log "exporting linux-amd64 (version $version)"
   local export_status=0
@@ -141,7 +138,7 @@ run_export() {
   tar -C "$WORK_DIR/.export" -czf "$OUT_DIR/MusicVisualizer-linux-amd64.tar.gz" "$SKETCH_NAME"
   # build-deb.sh reads media/icon.png relative to where it runs.
   ( cd "$WORK_DIR" && ln -sfn "$SOURCE_DIR/media" media 2>/dev/null; \
-    bash "$SOURCE_DIR/scripts/build-deb.sh" "$export_dir" "$version" ) 2>&1 | tee -a "$OUT_DIR/export.log"
+    bash "$SOURCE_DIR/scripts/build/build-deb.sh" "$export_dir" "$version" ) 2>&1 | tee -a "$OUT_DIR/export.log"
   local deb_status=${PIPESTATUS[0]}
   cp "$WORK_DIR"/dist/*.deb "$OUT_DIR/" 2>/dev/null || deb_status=1
   hand_output_to_host_user

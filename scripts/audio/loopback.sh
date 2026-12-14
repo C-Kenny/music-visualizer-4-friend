@@ -4,10 +4,10 @@
 # `./run.sh` then press F10 in sketch and pick `[default]`.
 #
 # Usage:
-#   ./loopback.sh on      # set default source = current sink monitor
-#   ./loopback.sh off     # restore previous default source
-#   ./loopback.sh status  # show whether loopback is active + restore target
-#   ./loopback.sh show    # print current default source/sink (no state)
+#   scripts/audio/loopback.sh on      # set default source = current sink monitor
+#   scripts/audio/loopback.sh off     # restore previous default source
+#   scripts/audio/loopback.sh status  # show whether loopback is active + restore target
+#   scripts/audio/loopback.sh show    # print current default source/sink (no state)
 #
 # State stored in ~/.cache/music-visualizer/loopback_prev so `off` survives a
 # reboot. WirePlumber persists set-default-source to ~/.local/state, so a crash

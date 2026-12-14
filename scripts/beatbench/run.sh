@@ -4,6 +4,7 @@
 #   scripts/beatbench/run.sh build     build the analysis images (once)
 #   scripts/beatbench/run.sh prepare   cut excerpts (+ quick librosa beats) from .beatbench/songs.tsv
 #   scripts/beatbench/run.sh reference answer key from Beat This! (run after prepare)
+#   scripts/beatbench/run.sh stems [ids]  split excerpts into instrument stems (Demucs) in .beatbench/stems/
 #   scripts/beatbench/run.sh minim     run the old detector (Minim BeatDetect)
 #   scripts/beatbench/run.sh clock [name] [-Dbeat.x=..]   run BeatClock.pde (default name: clock)
 #   scripts/beatbench/run.sh score <detector>   report F / F-any per song and genre
@@ -16,9 +17,11 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DATA_DIR="$REPO_ROOT/.beatbench"
+# BEATBENCH_DATA: use another checkout's data (e.g. from a git worktree).
+DATA_DIR="${BEATBENCH_DATA:-$REPO_ROOT/.beatbench}"
 BENCH_IMAGE="music-visualizer-beatbench:1"
 REFERENCE_IMAGE="music-visualizer-beatbench-reference:1"
+STEMS_IMAGE="music-visualizer-beatbench-stems:1"
 TOOLCHAIN_IMAGE="${MV_DOCKER_IMAGE:-music-visualizer-toolchain:4.5.2}"
 # The song folder comes only from the local, gitignored settings file.
 [[ -f "$DATA_DIR/local.env" ]] && source "$DATA_DIR/local.env"
@@ -37,6 +40,14 @@ case "${1:-help}" in
   build)
     docker build -t "$BENCH_IMAGE" "$REPO_ROOT/scripts/beatbench"
     docker build -t "$REFERENCE_IMAGE" -f "$REPO_ROOT/scripts/beatbench/Dockerfile.reference" "$REPO_ROOT/scripts/beatbench"
+    docker build -t "$STEMS_IMAGE" -f "$REPO_ROOT/scripts/beatbench/Dockerfile.stems" "$REPO_ROOT/scripts/beatbench"
+    ;;
+  stems)
+    # CPU only and slow (about a minute per excerpt); already split ones are skipped.
+    shift
+    # Root inside (the model weights live under /root), then hand files back.
+    docker run --rm -v "$DATA_DIR:/data" -v "$REPO_ROOT/scripts/beatbench:/bench:ro" "$STEMS_IMAGE" \
+      sh -c "python /bench/stems.py $* ; chown -R $(id -u):$(id -g) /data/stems"
     ;;
   reference)
     # Root inside (the model weights live under /root), then hand files back.

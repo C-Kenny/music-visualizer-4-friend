@@ -15,7 +15,7 @@
 # rect. Audio still goes through pactl monitor source.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"  # repo root (this file lives in scripts/dev/)
 SKETCH_DIR="$ROOT/Music_Visualizer_CK"
 OUT_DIR="$ROOT/media/previews"
 mkdir -p "$OUT_DIR"

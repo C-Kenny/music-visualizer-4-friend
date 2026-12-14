@@ -5,5 +5,5 @@
 # .claude/ never enter the build context or an image layer.
 *
 !Music_Visualizer_CK/libraries/*.zip
-!scripts/ci-install-libs.sh
-!docker-entrypoint.sh
+!scripts/build/ci-install-libs.sh
+!docker/docker-entrypoint.sh

@@ -16,14 +16,14 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 ./run.sh live
 
 # Hot-reload dev mode (restarts on .pde file changes)
-./watch.sh
+scripts/dev/watch.sh
 
 # Live show: exported build (no debugger), relaunched on crash/hang, resumes session
 ./show.sh [device] [--no-build]
 ./preflight.sh [device]   # read-only venue checks
 
 # Docker toolchain (any OS, headless, no window): Processing 4.5.2 like CI
-scripts/docker.sh build     # once, or when Processing/libs/Dockerfile change
+scripts/docker.sh build     # once, or when Processing, libs or docker/Dockerfile change
 scripts/docker.sh compile   # compile check, exit 0 = OK
 scripts/docker.sh smoke     # CI-style smoke test (--full for the whole matrix), exit 0 = PASS
 scripts/docker.sh export    # CI's Linux release build (tar.gz + .deb) from HEAD into .docker-out/
@@ -66,7 +66,7 @@ Scene cycling order defined in `SCENE_ORDER[]`. LB/RB bumpers step through it; n
 
 ### Adding a New Scene
 
-1. Create `Music_Visualizer_CK/MyScene.pde` with class implementing:
+1. Create `Music_Visualizer_CK/src/scenes/MyScene.pde` (any folder under `src/` works: `scripts/build/flatten-sketch.sh` flattens it for Processing; `.pde` names must be unique) with class implementing:
    - `void drawScene()` - required
    - `void applyController(Controller c)` - optional
    - `String[] getCodeLines()` - optional, for `` ` `` code overlay
@@ -136,7 +136,7 @@ Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, compos
 Versions are bare `X.Y.Z` tags; the tag is the only version source. Pushing a tag runs `release.yml` (Linux + Windows builds, then GitLab/Codeberg mirrors).
 
 1. `git flow release start X.Y.Z` (or `hotfix start` from master).
-2. `python3 scripts/gen_changelog.py --next X.Y.Z`, commit `CHANGELOG.md`.
+2. Write the `CHANGELOG.md` entry by hand for people downloading the app: a short headline and a few plain-words bullets (Improved / Fixed / Moved), no scopes, file names or jargon. `python3 scripts/gen_changelog.py` prints the commits since the last tag as raw notes; it never edits the file. Commit `CHANGELOG.md`.
 3. `scripts/docker.sh smoke` and `scripts/docker.sh export` (the pre-push hook runs both on a tag push), plus a visual check with `./run.sh`.
 4. `git flow release finish -m "X.Y.Z - summary" X.Y.Z`, then one push: `git push origin master develop X.Y.Z`.
 5. Watch the Release Build; every job (both builds, both mirrors) should be green.

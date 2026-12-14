@@ -53,10 +53,14 @@ class InstrumentLanes {
   ddf.minim.analysis.FFT spectrum;
   int spectrumSize = 0;
   float previousFingerprint = Float.NaN;
+  // The block analysed on this tick, for other analysers that also want each
+  // block once (PitchTracker). Null when no new block arrived.
+  float[] newSamples = null;
 
   void update(Audio audio) {
     float[] samples = audio.analysisSamples();
     boolean newBlock = false;
+    newSamples = null;
     if (samples != null && samples.length >= 64) {
       if (samples.length != spectrumSize) {
         spectrumSize = samples.length;
@@ -67,7 +71,7 @@ class InstrumentLanes {
       float fingerprint = samples[0] + samples[spectrumSize / 3] * 3 + samples[spectrumSize / 2] * 5 + samples[spectrumSize - 1] * 7;
       newBlock = fingerprint != previousFingerprint;
       previousFingerprint = fingerprint;
-      if (newBlock) spectrum.forward(samples);
+      if (newBlock) { spectrum.forward(samples); newSamples = samples; }
     }
     float binHz = spectrumSize > 0 ? audio.analysisSampleRate() / spectrumSize : 0;
     for (InstrumentLane lane : all) {

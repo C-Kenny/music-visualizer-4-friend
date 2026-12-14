@@ -2,15 +2,21 @@
 # For compile checks and the smoke test prefer scripts/docker.sh (documentation/docker.md).
 #
 # Pick one:
-#   docker compose --profile vnc  up                  # view over VNC at localhost:5900
-#   docker compose --profile host up                  # native window on the host X server (Linux)
-#   docker compose --profile smoke run --rm vis-smoke # one-shot smoke test, exit status = result
+#   docker compose -f docker/docker-compose.yml --profile vnc  up                  # view over VNC at localhost:5900
+#   docker compose -f docker/docker-compose.yml --profile host up                  # native window on the host X server (Linux)
+#   docker compose -f docker/docker-compose.yml --profile smoke run --rm vis-smoke # one-shot smoke test, exit status = result
 #
 # Every profile mounts the repo READ-ONLY at /src; the entrypoint runs a
 # throwaway copy in /work and writes results to ./.docker-out only.
 
+# Fixed project name: without it Compose names containers after this folder
+# ("docker"), which clashes with any other project kept in a docker/ folder.
+name: music-visualizer
+
 x-toolchain: &toolchain
-  build: .
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
   image: music-visualizer-toolchain:4.5.2
   platform: linux/amd64
   init: true
@@ -32,8 +38,8 @@ services:
       - "${MV_HTTP_PORT:-8080}:8080"   # feature flag / phone controller HTTP
       - "${MV_WS_PORT:-8081}:8081"     # WebSocket
     volumes:
-      - .:/src:ro
-      - ./.docker-out:/out
+      - ..:/src:ro
+      - ../.docker-out:/out
 
   vis-host:
     <<: *toolchain
@@ -46,8 +52,8 @@ services:
       # loaded or changed on the host. Set HOST_UID if yours is not 1000.
       PULSE_SERVER: unix:/run/user/${HOST_UID:-1000}/pulse/native
     volumes:
-      - .:/src:ro
-      - ./.docker-out:/out
+      - ..:/src:ro
+      - ../.docker-out:/out
       - /tmp/.X11-unix:/tmp/.X11-unix
       - ${XAUTHORITY:-${HOME}/.Xauthority}:/root/.Xauthority:ro
       - /run/user/${HOST_UID:-1000}/pulse:/run/user/${HOST_UID:-1000}/pulse
@@ -64,5 +70,5 @@ services:
       <<: *toolchain-env
       SMOKETEST_QUICK: "1"
     volumes:
-      - .:/src:ro
-      - ./.docker-out:/out
+      - ..:/src:ro
+      - ../.docker-out:/out

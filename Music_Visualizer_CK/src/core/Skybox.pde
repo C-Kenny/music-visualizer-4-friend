@@ -50,6 +50,19 @@ class Skybox {
     // Render before scene geometry; depth-test off so skybox is always behind everything
     canvas.hint(DISABLE_DEPTH_TEST);
 
+    // Centre the cube on the camera. A skybox only looks like an endless sky
+    // from the exact middle of the cube: scenes call this after
+    // translate(width/2, height/2), but Processing's camera sits about a
+    // screen height in front of that point, so the cube's floor and corners
+    // showed as a box around the scene. Undo the current transform to find
+    // where the eye is in these coordinates, and draw the cube around it.
+    canvas.pushMatrix();
+    PMatrix eyeToHere = canvas.getMatrix();
+    if (eyeToHere instanceof PMatrix3D && ((PMatrix3D) eyeToHere).invert()) {
+      float[] eye = ((PMatrix3D) eyeToHere).mult(new float[] { 0, 0, 0 }, null);
+      canvas.translate(eye[0], eye[1], eye[2]);
+    }
+
     // Face file convention for this skybox pack: PX=FRONT, NX=BACK, PZ=RIGHT, NZ=LEFT, PY=UP, NY=DOWN
     // Processing default camera looks in -Z direction, so:
     //   -Z cube face = FRONT = px  |  +Z cube face = BACK  = nx
@@ -71,6 +84,7 @@ class Skybox {
     _face(canvas, faces[1],  s,-s, s,  -s,-s, s,  -s, s, s,   s, s, s);  // +Z back   → nx (BACK)
     _face(canvas, faces[0], -s,-s,-s,   s,-s,-s,   s, s,-s,  -s, s,-s);  // -Z front  → px (FRONT)
 
+    canvas.popMatrix();
     canvas.hint(ENABLE_DEPTH_TEST);
     canvas.popStyle();
   }

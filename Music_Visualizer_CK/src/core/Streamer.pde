@@ -17,7 +17,7 @@
  * actually plays, regardless of FILE/DEVICE visualizer mode.
  *
  * Bootstrap: requires MediaMTX binary in user data dir or on PATH. Run
- * `./install-stream.sh` once to fetch it.
+ * `scripts/stream/install-stream.sh` once to fetch it.
  *
  * Hotkey:
  *   F6  start / stop streaming
@@ -89,7 +89,7 @@ class Streamer {
 
     mediamtxPath = locateMediaMTX();
     if (mediamtxPath == null) {
-      lastError = "MediaMTX not found - run ./install-stream.sh";
+      lastError = "MediaMTX not found - run scripts/stream/install-stream.sh";
       println("[STREAM] " + lastError);
       return;
     }

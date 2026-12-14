@@ -194,8 +194,8 @@ reasons (latency, multi-channel, stems). Not on the table today.
 
 ## Related files
 
-- `loopback.sh` - current global-default-flip implementation.
-- `run-with-loopback.sh` - wrapper with trap guarantees.
-- `audio-probe.sh` - diagnostics; what sources/monitors exist + what JVM sees.
+- `scripts/audio/loopback.sh` - current global-default-flip implementation.
+- `scripts/audio/run-with-loopback.sh` - wrapper with trap guarantees.
+- `scripts/audio/audio-probe.sh` - diagnostics; what sources/monitors exist + what JVM sees.
 - `Music_Visualizer_CK/src/core/Audio.pde` - Minim init + device selection.
 - `feature_audio_device_input.md` (memory) - the F10 device picker history.
