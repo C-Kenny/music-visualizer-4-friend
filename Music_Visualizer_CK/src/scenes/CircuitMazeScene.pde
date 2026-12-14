@@ -32,6 +32,7 @@ class CircuitMazeScene implements IScene {
   boolean debugOverrideOpen = false;
 
   float openBias = 0.72;
+  Every oneSecond = new Every(1.0);   // a random gate may flip once a second
 
   // A/X/Y already have jobs (regen/pulse/debug), so sticks map by hand in
   // applyController rather than via routeParamsToSticks' default A-reset.
@@ -203,16 +204,16 @@ boolean isLetterGate(CircuitGate g) {
   void updateVisualState() {
     for (int x = 0; x < cols - 1; x++) for (int y = 0; y < rows; y++) {
       CircuitGate g = rightGates[x][y];
-      g.openVis = lerp(g.openVis, g.isOpen ? 1.0 : 0.0, 0.2);
-      g.glow = lerp(g.glow, gateTargetGlow(g), 0.2);
+      g.openVis = lerp(g.openVis, g.isOpen ? 1.0 : 0.0, ease(0.2));
+      g.glow = lerp(g.glow, gateTargetGlow(g), ease(0.2));
     }
     for (int x = 0; x < cols; x++) for (int y = 0; y < rows - 1; y++) {
       CircuitGate g = downGates[x][y];
-      g.openVis = lerp(g.openVis, g.isOpen ? 1.0 : 0.0, 0.2);
-      g.glow = lerp(g.glow, gateTargetGlow(g), 0.2);
+      g.openVis = lerp(g.openVis, g.isOpen ? 1.0 : 0.0, ease(0.2));
+      g.glow = lerp(g.glow, gateTargetGlow(g), ease(0.2));
     }
-    lampGlow = hasCompletePath ? min(1.0, lampGlow + 0.08) : lampGlow * 0.93;
-    beatFlash *= 0.84;
+    lampGlow = hasCompletePath ? min(1.0, lampGlow + stepAt60(0.08)) : lampGlow * decay(0.93);
+    beatFlash *= decay(0.84);
   }
 
 void drawGridNodes(PGraphics pg, float originX, float originY, float stepX, float stepY) {
@@ -272,7 +273,7 @@ void drawGridNodes(PGraphics pg, float originX, float originY, float stepX, floa
     if (abs(x2 - x1) > abs(y2 - y1)) {
       pg.line(x1, y1, cx - gap, cy); pg.line(cx + gap, cy, x2, y2);
       if (g.glow > 0.2) {
-        float base = frameCount * 0.12 * pPulseSpeed.value;
+        float base = animationFrames() * 0.12 * pPulseSpeed.value;
         int n = 3;
         for (int s = 0; s < n; s++) {
           float p = (base + s / (float)n) % 1.0;
@@ -292,7 +293,7 @@ void drawGridNodes(PGraphics pg, float originX, float originY, float stepX, floa
     } else {
       pg.line(x1, y1, cx, cy - gap); pg.line(cx, cy + gap, x2, y2);
       if (g.glow > 0.2) {
-        float base = frameCount * 0.12 * pPulseSpeed.value;
+        float base = animationFrames() * 0.12 * pPulseSpeed.value;
         int n = 3;
         for (int s = 0; s < n; s++) {
           float p = (base + s / (float)n) % 1.0;
@@ -311,8 +312,8 @@ void drawGridNodes(PGraphics pg, float originX, float originY, float stepX, floa
   }
 
   void drawScene(PGraphics pg) {
-    if (analyzer.isBeat) triggerBeatPulse(analyzer.bass, analyzer.high);
-    if (config.logicalFrameCount % 60 == 0 && random(1) < 0.8) toggleRandomGate();
+    if (beatOnce()) triggerBeatPulse(analyzer.bass, analyzer.high);
+    if (oneSecond.ready() && random(1) < 0.8) toggleRandomGate();
     refreshFlowState(); updateVisualState();
     pg.background(4, 10, 16);
     pg.colorMode(HSB, 255);
@@ -335,6 +336,7 @@ void drawGridNodes(PGraphics pg, float originX, float originY, float stepX, floa
 
   void onEnter() { buildCircuit(); }
   void onExit() {}
+  boolean rendersEveryFrame() { return true; }
   void applyController(Controller c) {
     if (c.aJustPressed) buildCircuit();
     if (c.xJustPressed) triggerBeatPulse(analyzer.bass, analyzer.high);

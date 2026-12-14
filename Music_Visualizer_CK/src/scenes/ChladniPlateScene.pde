@@ -91,7 +91,7 @@ class ChladniPlateScene implements IScene {
 
   // ── Audio smoothing ───────────────────────────────────────────────────────
   float sBass = 0, sMid = 0, sHigh = 0, sBeat = 0;
-  int beatCooldown = 0;
+  float beatCooldown = 0;   // counted in 60 fps frames
 
   // ── Camera (at origin, looking out) ───────────────────────────────────────
   float camAzim = 0, camPitch = 0;
@@ -112,7 +112,7 @@ class ChladniPlateScene implements IScene {
   int   renderMode   = 0;
   final String[] renderModeNames = { "wire", "fill", "both" };
   float   u_time     = 0;
-  int     explodeFrames = 0;
+  float   explodeFrames = 0;   // counted in 60 fps frames
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -135,6 +135,8 @@ class ChladniPlateScene implements IScene {
     resetGrains();
   }
   void onExit() {}
+
+  boolean rendersEveryFrame() { return true; }
 
   void resetGrains() {
     for (int f = 0; f < N_FACES; f++) {
@@ -202,26 +204,26 @@ class ChladniPlateScene implements IScene {
   // ── Draw ──────────────────────────────────────────────────────────────────
 
   void drawScene(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.10);
-    sMid  = lerp(sMid,  analyzer.mid,  0.10);
-    sHigh = lerp(sHigh, analyzer.high, 0.10);
-    if (audio.beat.isOnset()) { sBeat = 1.0; if (beatCooldown <= 0) { rotateOneMode(); beatCooldown = 24; } }
-    sBeat = lerp(sBeat, 0, 0.10);
-    if (beatCooldown > 0) beatCooldown--;
+    sBass = lerp(sBass, analyzer.bass, ease(0.10));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.10));
+    if (beatOnce()) { sBeat = 1.0; if (beatCooldown <= 0) { rotateOneMode(); beatCooldown = 24; } }
+    sBeat = lerp(sBeat, 0, ease(0.10));
+    if (beatCooldown > 0) beatCooldown -= stepAt60(1);
 
-    camAzim   = lerp(camAzim,   targetAzim,   0.08);
-    camPitch  = lerp(camPitch,  targetPitch,  0.08);
-    plateAmp  = lerp(plateAmp,  targetAmp,    0.06);
-    jitterGain= lerp(jitterGain,targetJit,    0.06);
-    timeScale = lerp(timeScale, targetTime,   0.08);
+    camAzim   = lerp(camAzim,   targetAzim,   ease(0.08));
+    camPitch  = lerp(camPitch,  targetPitch,  ease(0.08));
+    plateAmp  = lerp(plateAmp,  targetAmp,    ease(0.06));
+    jitterGain= lerp(jitterGain,targetJit,    ease(0.06));
+    timeScale = lerp(timeScale, targetTime,   ease(0.08));
 
     float[] bandE = { sBass, sMid, sHigh, (sBass + sMid) * 0.5f };
     for (int i = 0; i < ACTIVE_MODES; i++) {
       modeTgt[i] = 0.2 + bandE[i] * 1.4;
-      modeAmp[i] = lerp(modeAmp[i], modeTgt[i], 0.08);
+      modeAmp[i] = lerp(modeAmp[i], modeTgt[i], ease(0.08));
     }
 
-    u_time += 0.012 * timeScale + sBass * 0.01;
+    u_time += stepAt60(0.012 * timeScale + sBass * 0.01);
     float envelope = 0.65 + 0.35 * sin(u_time * 2.0);
 
     refreshCosineTables();
@@ -392,10 +394,15 @@ class ChladniPlateScene implements IScene {
 
   void updateAllGrains(float envelope) {
     float kick = 0.0025 * jitterGain * (1.0 + sBass * 1.2 + sBeat * 0.8);
-    if (explodeFrames > 0) { kick *= 25.0; explodeFrames--; }
+    if (explodeFrames > 0) { kick *= 25.0; explodeFrames -= stepAt60(1); }
     float drift = 0.0006;
-    float damp  = 0.88;
+    float damp  = decay(0.88);
     float eps   = 0.005;
+    // Random shoves add up like a random walk: their spread grows with the
+    // square root of the number of shoves, so a shorter frame gets a
+    // sqrt-sized shove and the grains jitter equally per second.
+    float shoveScale = sqrt(stepAt60(1));
+    float stepScale  = stepAt60(1);
 
     for (int f = 0; f < N_FACES; f++) {
       float[] gx = gX [f];
@@ -406,8 +413,8 @@ class ChladniPlateScene implements IScene {
         float u = uAtNorm(gx[i], gy[i], f) * envelope;
         float mag = abs(u);
 
-        gvx[i] += random(-1, 1) * mag * kick;
-        gvy[i] += random(-1, 1) * mag * kick;
+        gvx[i] += random(-1, 1) * mag * kick * shoveScale;
+        gvy[i] += random(-1, 1) * mag * kick * shoveScale;
 
         float uxp = uAtNorm(gx[i] + eps, gy[i],       f) * envelope;
         float uxm = uAtNorm(gx[i] - eps, gy[i],       f) * envelope;
@@ -415,13 +422,13 @@ class ChladniPlateScene implements IScene {
         float uym = uAtNorm(gx[i],       gy[i] - eps, f) * envelope;
         float gxg = (uxp * uxp - uxm * uxm) / (2 * eps);
         float gyg = (uyp * uyp - uym * uym) / (2 * eps);
-        gvx[i] -= gxg * drift;
-        gvy[i] -= gyg * drift;
+        gvx[i] -= gxg * drift * stepScale;
+        gvy[i] -= gyg * drift * stepScale;
 
         gvx[i] *= damp;
         gvy[i] *= damp;
-        gx[i] += gvx[i];
-        gy[i] += gvy[i];
+        gx[i] += gvx[i] * stepScale;
+        gy[i] += gvy[i] * stepScale;
 
         if (gx[i] < 0) { gx[i] = -gx[i];     gvx[i] = -gvx[i] * 0.5; }
         if (gx[i] > 1) { gx[i] = 2 - gx[i];  gvx[i] = -gvx[i] * 0.5; }
