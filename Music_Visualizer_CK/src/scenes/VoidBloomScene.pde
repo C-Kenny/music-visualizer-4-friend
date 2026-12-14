@@ -69,6 +69,9 @@ class VoidBloomScene implements IScene {
   float[] pSz = new float[MAX_PARTICLES];
   float[] pH  = new float[MAX_PARTICLES];
   int particleHead = 0;
+  Every petalEmitTimer = new Every(2 / TUNED_AT_FPS); // one tip particle every other 60 fps frame
+
+  boolean rendersEveryFrame() { return true; }
 
   // ────────────────────────────────────────────────────────────────────────────
   VoidBloomScene() {
@@ -96,27 +99,27 @@ class VoidBloomScene implements IScene {
   void drawScene(PGraphics pg) {
 
     // Smooth audio inputs
-    bassSmooth = lerp(bassSmooth, analyzer.bass,  0.15);
-    midSmooth  = lerp(midSmooth,  analyzer.mid,   0.12);
-    highSmooth = lerp(highSmooth, analyzer.high,  0.10);
+    bassSmooth = lerp(bassSmooth, analyzer.bass,  ease(0.15));
+    midSmooth  = lerp(midSmooth,  analyzer.mid,   ease(0.12));
+    highSmooth = lerp(highSmooth, analyzer.high,  ease(0.10));
 
     // Beat response
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       beatFlash    = 0.55;
       hueShift     = (hueShift + 35) % 360;
       rippleRadius = 0;
       rippleAlpha  = 1.0;
       spawnBurst(pg.width / 2.0 + panX, pg.height / 2.0 + panY, 25 + (int)(bassSmooth * 20));
     }
-    beatFlash    *= 0.86;
-    rippleRadius += 10 + bassSmooth * 18;
-    rippleAlpha  *= 0.93;
+    beatFlash    *= decay(0.86);
+    rippleRadius += stepAt60(10 + bassSmooth * 18);
+    rippleAlpha  *= decay(0.93);
 
     // Rotation driven by mid
-    globalRotation += 0.004 * (1.0 + midSmooth * 1.8);
+    globalRotation += stepAt60(0.004 * (1.0 + midSmooth * 1.8));
 
     // Continuous slow particle emission from a random petal tip
-    if (config.logicalFrameCount % 2 == 0) {
+    if (petalEmitTimer.ready()) {
       float base2  = min(pg.width, pg.height) * 0.30 * zoom;
       int   pIdx   = (int) random(numPetals);
       float pAngle = pIdx * TWO_PI / numPetals + globalRotation;
@@ -193,7 +196,7 @@ class VoidBloomScene implements IScene {
   void drawStars(PGraphics pg) {
     pg.noStroke();
     for (int i = 0; i < NUM_STARS; i++) {
-      float twinkle = 0.6 + 0.4 * sin(config.logicalFrameCount * 0.025 + i * 1.37);
+      float twinkle = 0.6 + 0.4 * sin(animationFrames() * 0.025 + i * 1.37);
       float bri     = sBri[i] * twinkle * (0.5 + highSmooth * 0.6);
       pg.fill(210, 15, bri, 88);
       pg.ellipse(sx[i], sy[i], sSize[i], sSize[i]);
@@ -258,7 +261,7 @@ class VoidBloomScene implements IScene {
   // ── Central glow ─────────────────────────────────────────────────────────────
   void drawCore(PGraphics pg, float cx, float cy, float base) {
     float cR = base * 0.08 * (1 + bassSmooth * 1.1);
-    float h  = getHue(0.5 + 0.1 * sin(config.logicalFrameCount * 0.02));
+    float h  = getHue(0.5 + 0.1 * sin(animationFrames() * 0.02));
     pg.noStroke();
     for (int g = 6; g >= 1; g--) {
       float r     = cR * (1 + g * 0.85);
@@ -294,12 +297,12 @@ class VoidBloomScene implements IScene {
     pg.noStroke();
     for (int i = 0; i < MAX_PARTICLES; i++) {
       if (pa[i] < 0.5) continue;
-      px[i]  += pvx[i];
-      py[i]  += pvy[i];
-      pvy[i] += 0.04;
-      pvx[i] *= 0.982;
-      pvy[i] *= 0.982;
-      pa[i]  *= 0.955;
+      px[i]  += stepAt60(pvx[i]);
+      py[i]  += stepAt60(pvy[i]);
+      pvy[i] += stepAt60(0.04);
+      pvx[i] *= decay(0.982);
+      pvy[i] *= decay(0.982);
+      pa[i]  *= decay(0.955);
       pg.fill(pH[i], 65, 100, pa[i]);
       pg.ellipse(px[i], py[i], pSz[i], pSz[i]);
     }
