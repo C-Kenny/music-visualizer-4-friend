@@ -169,7 +169,7 @@ class OriginalScene implements IScene {
   // Draws on every screen refresh except while the Plasma background is on:
   // Plasma advances its own clock by a fixed step per draw call (Plasma.pde),
   // so drawn at 144 fps it would flow 2.4 times too fast.
-  boolean rendersEveryFrame() { return !config.DRAW_PLASMA; }
+  boolean rendersEveryFrame() { return true; }
 
   void drawScene(PGraphics pg) {
     // Belt-and-suspenders: force CORNER modes in case a prior scene left

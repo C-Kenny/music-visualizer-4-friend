@@ -37,6 +37,7 @@ class OscilloscopeScene implements IScene {
   final int FADE_OUT_FRAMES = 50;   // ~0.8 s fade before reset (frames at 60 fps)
   int  cycleStartMs  = 0;
   boolean fadingOut  = false;
+  final float MIN_FADE_ALPHA = 4;  // smallest per-frame fade that still clears the screen fully
   float fadeOutFrame = 0;           // counts 60 fps frames of time, not drawn frames
   final float VIGNETTE_FADE_PER_FRAME_AT_60 = 160 / 255.0;
 
@@ -131,7 +132,10 @@ class OscilloscopeScene implements IScene {
     pg.colorMode(RGB, 255);
     pg.noStroke();
     // Fade per frame shrinks at high fps so the trail lasts the same time.
-    pg.fill(0, 0, 0, 255 * ease(constrain(dynamicFade, 5, 255) / 255.0));
+    // Alpha is 8 bits: below MIN_FADE_ALPHA a dim ghost of the trace never
+    // fades to black, so the longest trail is a little shorter at 144 fps.
+    float fadeAlpha = 255 * ease(constrain(dynamicFade, 5, 255) / 255.0);
+    pg.fill(0, 0, 0, max(fadeAlpha, MIN_FADE_ALPHA));
     pg.rect(0, 0, pg.width, pg.height);
 
     // --- handle fade-out completion --------------------------------

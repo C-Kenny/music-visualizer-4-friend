@@ -28,6 +28,9 @@ class TunnelYantraScene implements IScene {
   SceneParam pBg, pFg, pBlend;
   SceneParam[] params;
 
+  // Every background and foreground layer moves by elapsed time.
+  boolean rendersEveryFrame() { return true; }
+
   TunnelYantraScene() {
     String[] skyboxDirs = discoverSkyboxNames();
     backgrounds = new IBackground[2 + skyboxDirs.length];
