@@ -151,6 +151,45 @@ Example board handoff (substitute real values):
     ready | branch@SHA | base SHA | depends on SHA or none | claims released
     changed paths | checks and results | untested hardware | rollback unit
 
+## Processes: who owns what is running
+
+Every visualizer launch is recorded with its owner, so nobody has to ask whose
+a process is. Set your board name on **every** command that runs the sketch:
+
+```bash
+export MV_AGENT=<your-name>          # once per shell; unset means "user"
+MV_PURPOSE="preview Astra for the user" ./run.sh
+scripts/docker.sh smoke              # containers are labelled with MV_AGENT too
+scripts/dev/procs.py                 # list everything running, with owner and purpose
+```
+
+`procs.py` lists desktop runs (`run.sh`), live shows (`show.sh`) and Docker
+containers, each with OWNER, NEEDED and PURPOSE:
+
+| NEEDED | Meaning | Who may stop it |
+|---|---|---|
+| until its owner closes it | a desktop preview (`run.sh`) | its owner; anyone else with `--force` |
+| YES - live show, never stop | `show.sh` on stage | its owner only |
+| no - exits by itself | a Docker check, removed when it ends | its owner; anyone else with `--force` |
+
+Rules:
+
+- **Stop only your own**: `scripts/dev/procs.py stop <PID|container>`. For someone
+  else's it refuses; `--force` stops it and tells the owner on the board. Use
+  that only when it is in your way and the owner has not answered.
+- **One desktop visualizer at a time** (they fight over the audio device and the
+  controller). `run.sh` replaces only its owner's earlier run. If another
+  owner's is running it stops and names them. Use the headless Docker checks
+  instead, or `MV_REPLACE=1 ./run.sh` (the owner is told).
+- **Never `pkill`/`kill` a visualizer by pattern.** Patterns match other agents'
+  and the user's runs. Use `procs.py stop` with the exact PID or container.
+- "unregistered (probably the user)" means it was started outside these
+  scripts: treat it as the user's.
+- Docker checks run side by side without clashing, so they need no claim.
+
+The registry lives in `~/.local/state/music-visualizer/procs/` (shared by all
+worktrees; dead entries are cleaned up on every call).
+
 ## Commits
 
 - Conventional prefix and scope: `fix(worm): ...`, `feat(astra): ...`, `perf(hud): ...`.
