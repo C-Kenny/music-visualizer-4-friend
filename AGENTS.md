@@ -305,6 +305,9 @@ next step within ten minutes, without repeating a dead end?
   `handoff.py`, fill it in, commit, post `--state done --task "handing over:
   <branch> @ <sha>, see HANDOFF.md"`.
 
+The lead's own state (what waits on the user, what to merge next) is in
+`documentation/handoff/lead.md`; the lead updates it before stopping.
+
 ### Taking over someone else's branch
 
 1. **Check it is really stopped**: its last post says so, or it has been
