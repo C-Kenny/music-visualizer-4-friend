@@ -10,6 +10,8 @@
 #   scripts/docker.sh alloc <scene>[,...]|all          memory allocated per drawn frame, per scene (JFR)
 #   scripts/docker.sh soak [--minutes N] [--cycles N] [--dwell S] [--scenes a,b]
 #                                        long run through every scene: memory / thread / file leaks
+#   scripts/docker.sh capture <scene>[,<scene>...] [--song FILE] [--start S]
+#                                        pictures + contact sheet of a scene reacting to a song
 #   scripts/docker.sh lint [--warn] [files]            frame-lint: frame-tied code in opted-in scenes (no Docker)
 #   scripts/docker.sh shell              bash inside the toolchain, tree at /src (read-only)
 #
@@ -34,6 +36,7 @@ EXPORT_TIMEOUT_SECONDS=1200
 SMOKE_INNER_TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-900}"
 SMOKE_OUTER_MARGIN_SECONDS=120
 SPEED_TIMEOUT_SECONDS_PER_SCENE=1200   # two runs of up to 600 s each, see speed-test.sh
+CAPTURE_TIMEOUT_SECONDS_PER_SCENE=1000 # one run of up to 900 s, see capture-scene.sh
 ALLOC_TIMEOUT_SECONDS_PER_SCENE=600    # one run, see alloc-profile.sh
 ALLOC_SETUP_TIMEOUT_SECONDS=300        # the one plain build for line numbers
 SHELL_TIMEOUT_SECONDS=14400
@@ -45,7 +48,7 @@ EXIT_USAGE=64
 export MSYS_NO_PATHCONV=1
 
 usage() {
-  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 require_image() {
@@ -180,6 +183,31 @@ case "$command_name" in
       -e SOAK_SCENES="$soak_scenes" -e SOAK_RESOLUTION="${SOAK_RESOLUTION:-}" \
       -e SOAK_REPORT_ARGS="${SOAK_REPORT_ARGS:-}" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" soak
+    ;;
+  capture)
+    require_image
+    capture_scenes="" song_file="" song_start=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --song)  song_file="${2:-}"; shift 2 ;;
+        --start) song_start="${2:-}"; shift 2 ;;
+        *)       capture_scenes="${capture_scenes:+$capture_scenes,}$1"; shift ;;
+      esac
+    done
+    [[ -n "$capture_scenes" ]] || { echo "usage: scripts/docker.sh capture <scene>[,<scene>...] [--song FILE] [--start SECONDS]" >&2; exit "$EXIT_USAGE"; }
+    # The song's folder is mounted read-only on its own, so a song anywhere on
+    # the host works without exposing the rest of the disk.
+    song_flags=()
+    if [[ -n "$song_file" ]]; then
+      [[ -r "$song_file" ]] || { echo "[docker] song not readable: $song_file" >&2; exit "$EXIT_USAGE"; }
+      song_folder="$(cd "$(dirname "$song_file")" && pwd)"
+      song_flags=(-v "$song_folder:/song:ro" -e MV_CAPTURE_SONG="/song/$(basename "$song_file")")
+    fi
+    scene_count=$(echo "$capture_scenes" | tr ',' '\n' | grep -c .)
+    run_with_progress capture run_in_container "$((scene_count * CAPTURE_TIMEOUT_SECONDS_PER_SCENE))" \
+      ${song_flags[@]+"${song_flags[@]}"} -e MV_CAPTURE_SONG_START="$song_start" \
+      -e CAPTURE_SECONDS="${CAPTURE_SECONDS:-}" -e CAPTURE_RESOLUTION="${CAPTURE_RESOLUTION:-}" \
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" capture "$capture_scenes"
     ;;
   lint)
     # Plain Python on the host: no image needed.

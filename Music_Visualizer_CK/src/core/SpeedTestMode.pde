@@ -25,12 +25,15 @@
  *   MV_SPEED_CAPTURE_SECONDS  pretend seconds to capture at, e.g. "2.25,4.25"
  *   MV_FORCE_EVERY_FRAME=1    draw the scene on every frame even if it has not
  *                             opted in (shows what an unconverted scene would do)
+ *   MV_CAPTURE_HIDE_HUD=1     no scene HUD panel or song name in the picture
+ *                             (set by capture-scene.sh; see CaptureSong.pde)
  * After the last capture the sketch quits.
  */
 
 final String SPEED_CAPTURE_DIR_ENV     = "MV_SPEED_CAPTURE_DIR";
 final String SPEED_CAPTURE_SECONDS_ENV = "MV_SPEED_CAPTURE_SECONDS";
 final String FORCE_EVERY_FRAME_ENV     = "MV_FORCE_EVERY_FRAME";
+final String CAPTURE_HIDE_HUD_ENV      = "MV_CAPTURE_HIDE_HUD";
 // Midway between beats of the 120 BPM test pulse (a beat every 0.5 s). A
 // capture on a beat tick magnifies a harmless one-tick offset: the 60 fps run
 // has already drawn 1/60 s past the beat, the 144 fps run only 1/144 s.
@@ -41,6 +44,7 @@ final String SPEED_DEFAULT_CAPTURE_SECONDS = "2.25,4.25,6.25,8.25";
 // in does not matter.
 class SpeedTestMode {
   final boolean forceEveryFrameWanted = "1".equals(System.getenv(FORCE_EVERY_FRAME_ENV));
+  final boolean hideHudWanted = "1".equals(System.getenv(CAPTURE_HIDE_HUD_ENV));
   final String captureDir = System.getenv(SPEED_CAPTURE_DIR_ENV);
   float[] captureSeconds = new float[0];
   int nextCapture = 0;
@@ -61,6 +65,10 @@ class SpeedTestMode {
 
   boolean forcesEveryFrame() { return forceEveryFrameWanted && active(); }
 
+  // sceneHUD() and drawSongNameOnScreen() skip drawing: a critic judging the
+  // picture sees the scene, not its readout or the song's name.
+  boolean hidesHud() { return hideHudWanted && active(); }
+
   // Once per logic tick, right before audio.forward(): all analysis listens to
   // the test signal at this tick's pretend time instead of the song.
   void feedTestSignal(Audio audio) {
@@ -72,7 +80,13 @@ class SpeedTestMode {
     int sampleCount = audio.fft.timeSize();
     float sampleRate = audio.fft.getBandWidth() * sampleCount;  // FFT band width = rate / size
     if (testSignal == null || testSignal.samples.length != sampleCount) testSignal = new PretendTimeAudioBuffer(sampleCount);
-    audio.fillIdlePulseAt(testSignal.samples, sampleCount, sampleRate, frameClock.pretendTickSeconds());
+    // capture-scene.sh can swap the pulse for a real song (CaptureSong.pde).
+    if (captureSong.wanted()) {
+      if (!captureSong.ensureLoaded(audio.minim)) return;
+      captureSong.fillAt(testSignal.samples, sampleCount, sampleRate, frameClock.pretendTickSeconds());
+    } else {
+      audio.fillIdlePulseAt(testSignal.samples, sampleCount, sampleRate, frameClock.pretendTickSeconds());
+    }
     // A scene that brings its own analysis audio (InstrumentLabScene) keeps it.
     if (audio.analysisOverride == null || audio.analysisOverride == testSignal) {
       audio.analysisOverride = testSignal;

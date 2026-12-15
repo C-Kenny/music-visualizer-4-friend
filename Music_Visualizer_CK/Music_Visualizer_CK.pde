@@ -2317,6 +2317,7 @@ void drawMetadataOverlay() {
 // lines : info/control rows (dim green)
 void sceneHUD(PGraphics pg, String title, String[] lines) {
   if (isProjecting) return;
+  if (speedTest.hidesHud()) return;   // capture-scene.sh: scene picture only
   if (demoInput != null && demoInput.isActive()) return;
   // Unified terminal style - matches SYSTEM METADATA / WEB CONTROL / AUDIO HUDs.
   // Title is "=== TITLE ===" centered as the first row of the lines block.
@@ -3030,6 +3031,7 @@ float pulseValBetweenRange(float currentVal, float minVal, float maxVal) {
 
 void drawSongNameOnScreen(PGraphics pg, String song_name, float nameLocationX, float nameLocationY) {
   if (isProjecting) return;
+  if (speedTest.hidesHud()) return;   // capture-scene.sh: scene picture only
   if (demoInput != null && demoInput.isActive()) return;
   pg.pushStyle();
   pg.textSize(24 * uiScale());
