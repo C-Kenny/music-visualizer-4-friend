@@ -569,13 +569,19 @@ class TableTennisScene implements IScene {
     }
   }
 
+  // Is the ball touching the paddle's hitting surface? The flat game's paddle
+  // is a box with a little grace; TableTennis3DScene uses a round bat face.
+  boolean paddleTouchesBall(boolean isLeft, float paddleX, float paddleY) {
+    boolean inX = abs(ballX - paddleX) <= PADDLE_W / 2 + BALL_RADIUS + 6;
+    boolean inY = abs(ballY - paddleY) <= PADDLE_H / 2 + BALL_RADIUS + 4;
+    return inX && inY;
+  }
+
   void checkPaddleCollision(boolean isLeft, float paddleX, float paddleY) {
     if (isLeft  && ballVX >= 0) return;
     if (!isLeft && ballVX <= 0) return;
 
-    boolean inX = abs(ballX - paddleX) <= PADDLE_W / 2 + BALL_RADIUS + 6;
-    boolean inY = abs(ballY - paddleY) <= PADDLE_H / 2 + BALL_RADIUS + 4;
-    if (!inX || !inY) return;
+    if (!paddleTouchesBall(isLeft, paddleX, paddleY)) return;
 
     // No volleying during a rally - ball must bounce on this player's side first
     if (rallyStarted) {
