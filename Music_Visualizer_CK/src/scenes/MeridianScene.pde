@@ -17,6 +17,8 @@ class MeridianScene implements IScene {
     m.disableStyle();
     return m;
   }
+  // Advance by one display delta per refresh, consuming each logic event once.
+  boolean rendersEveryFrame(){return true;}
   boolean needsWarmUp(){return true;}
   void warmUp(PGraphics pg){
     onEnter();
@@ -56,7 +58,7 @@ class MeridianScene implements IScene {
     mid=lerp(mid,max(analyzer.mid,analyzer.vocals.level),attack);
     treble=lerp(treble,max(analyzer.high,analyzer.hats.level),attack);
     kick*=exp(-dt*6);
-    if(dt>0 && (analyzer.kick.hit || analyzer.isBeat)){
+    if(newTick() && (analyzer.kick.hit || analyzer.isBeat)){
       kick=1;
       if(pulseAge>.38) pulseAge=0;
     }
@@ -83,7 +85,7 @@ class MeridianScene implements IScene {
             break;
           }
         }
-      } else if(analyzer.kick.hit && bass>max(.45,baseline*1.5)) drop();
+      } else if(newTick() && analyzer.kick.hit && bass>max(.45,baseline*1.5)) drop();
       baseline=lerp(baseline,bass,1-exp(-dt*1.5));
     }
     render(pg);
