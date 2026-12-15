@@ -16,8 +16,9 @@ New scenes, and smooth motion on fast screens.
 - Glass Choir: three glowing ribbons weave around the beat.
 
 **Improved**
-- Smooth on 144 Hz screens and projectors: every scene now moves at the same
-  speed whatever the refresh rate, instead of running fast or stuttering.
+- Smooth on 144 Hz screens and projectors: scenes now move by the time that
+  has passed, so they run at the same speed at 60 Hz and 144 Hz instead of
+  running fast or stuttering. Very low frame rates can still look different.
 - Scene changes no longer pause for a moment while the old picture is saved.
 - Fewer small hitches during long shows: several scenes create much less
   memory garbage, so the Java cleanup pauses that dropped frames are rarer.
