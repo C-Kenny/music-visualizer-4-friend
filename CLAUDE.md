@@ -154,7 +154,7 @@ CI uses Processing **4.5.2**, newer local installs differ: `scripts/check_reserv
 
 ## Library Dependencies
 
-Install via Processing's Contribution Manager:
+Bundled as zips in `Music_Visualizer_CK/libraries/` (upstream download links rotted). Install into the sketchbook with `bash scripts/build/ci-install-libs.sh`; the Docker image already has them. Attribution: `Music_Visualizer_CK/libraries/THIRD_PARTY_LICENSES.md`.
 - **Minim** - audio analysis (FFT, beat detection, playback)
 - **Game Control Plus v1.2.2** - Xbox 360 controller
 - **Handy** - hand-drawn line aesthetic
