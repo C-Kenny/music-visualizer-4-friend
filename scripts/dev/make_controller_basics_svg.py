@@ -44,6 +44,13 @@ DIM="#8b949e"
 def note(x,y,text,anchor):
     return f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="{anchor}" {F} font-size="17" font-style="italic" fill="{DIM}">{text}</text>'
 o=[]
+# Face button letters, drawn in the source drawing's units (inside its rings).
+FACE_LETTERS = [("Y", 438, 174, "#f5c542"), ("B", 479, 212, "#f0524d"),
+                ("A", 438, 252, "#5cc96b"), ("X", 400, 212, "#4a90e2")]
+LETTER_SIZE = 25
+BUTTON_FACE_RADIUS = 16   # dark button face inside the drawing's 18.8-unit ring
+letters = "".join(f'<circle cx="{x}" cy="{y}" r="{BUTTON_FACE_RADIUS}" fill="#1b1f24"/><text x="{x}" y="{y + LETTER_SIZE * 0.36:.1f}" text-anchor="middle" {F} font-size="{LETTER_SIZE}" font-weight="800" fill="{c}">{t}</text>'
+                  for t, x, y, c in FACE_LETTERS)
 # Triggers sit on the back: dashed lines, and a "behind" note instead of an action.
 o+= [line([lt,(lt[0]-30,128),(225,128)], hidden=True), label(215,122,"LT","left trigger","end")]
 o+= [line([rt,(rt[0]+30,128),(775,128)], hidden=True), label(785,122,"RT","right trigger","start")]
@@ -57,7 +64,7 @@ o+= [line([dpad,(225,dpad[1])]), label(215,dpad[1]-4,"D-pad","background, skybox
 FACE_RING = 70 * K   # button offset 41 + radius 19 + gap 10, in drawing units
 o.append(f'<circle cx="{face[0]:.0f}" cy="{face[1]:.0f}" r="{FACE_RING:.0f}" fill="none" stroke="{BG}" stroke-width="6"/>'
          f'<circle cx="{face[0]:.0f}" cy="{face[1]:.0f}" r="{FACE_RING:.0f}" fill="none" stroke="{ACC}" stroke-width="2"/>')
-o+= [line([(face[0]+FACE_RING,face[1]),(775,face[1])]), label(785,face[1]-4,"A B X Y","shape the scene","start")]
+o+= [line([(face[0]+FACE_RING,face[1]),(775,face[1])]), label(785,face[1]-4,"A B X Y","effects, per scene","start")]
 o+= [line([rs,(775,rs[1])]), label(785,rs[1]-4,"Right stick","camera, look around","start")]
 o.append(f'<text x="{W/2:.0f}" y="{H-28}" text-anchor="middle" {F} font-size="19" fill="{DIM}">Every scene plays differently. Press <tspan font-weight="700" fill="{ACC}">i</tspan> to see this scene\'s controls.</text>')
 # Ghosted triggers, drawn before the controller so its shoulders cover their lower half.
@@ -65,7 +72,7 @@ TRIGGERS=('<g fill="#c9d1d9" fill-opacity="0.35" stroke="#c9d1d9" stroke-width="
           '<rect x="92" y="52" width="88" height="70" rx="22"/><rect x="400" y="52" width="88" height="70" rx="22"/></g>')
 svg=f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Controller basics: LB and RB change scene, Back and Start stop and play the song, click both sticks for fullscreen; D-pad changes the background, right stick moves the camera, A B X Y and the triggers shape the scene. Press i for the current scene's controls.">
 <rect width="{W}" height="{H}" rx="18" fill="{BG}"/>
-<g transform="translate({OX},{OY}) scale({K})">{TRIGGERS}<g fill="#c9d1d9">{inner}</g></g>
+<g transform="translate({OX},{OY}) scale({K})">{TRIGGERS}<g fill="#c9d1d9">{inner}</g>{letters}</g>
 {"".join(o)}
 </svg>
 '''
