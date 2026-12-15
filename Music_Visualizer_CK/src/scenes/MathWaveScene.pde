@@ -41,6 +41,7 @@ class MathWaveScene implements IScene {
   float currentAmp  = 0.5;
 
   float            prevGain          = 0;
+  boolean          songMutedByUs     = false;  // prevGain holds the song's real gain until onExit()
   boolean          needsAudioInit    = false;
   volatile boolean audioInitRunning  = false;  // background thread guard
 
@@ -63,7 +64,13 @@ class MathWaveScene implements IScene {
   // ── onEnter / onExit ─────────────────────────────────────────────────────────
 
   void onEnter() {
-    prevGain = audio.getGain();
+    // onEnter() can run twice without an onExit() in between (a direct scene
+    // switch). Saving the gain again would save the muted -80 and onExit()
+    // would then leave the song muted for the rest of the show.
+    if (!songMutedByUs) {
+      prevGain = audio.getGain();
+      songMutedByUs = true;
+    }
     audio.setGain(-80);      // mute song - safer than pause(), no stream lifecycle change
 
     needsAudioInit = true;  // always re-init on entry - out is closed in onExit()
@@ -101,7 +108,8 @@ class MathWaveScene implements IScene {
     if (wave != null && out != null) wave.unpatch(out);
     if (out  != null) { out.close(); out = null; }  // close - no background thread while idle
     wave = null;
-    audio.setGain(prevGain);
+    if (songMutedByUs) audio.setGain(prevGain);
+    songMutedByUs = false;
   }
 
   // ── Switch wave type ──────────────────────────────────────────────────────────

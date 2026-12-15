@@ -60,12 +60,15 @@ float silDistToSeg(float px, float py, float x1, float y1, float x2, float y2) {
 
 // Closest point on segment (x1,y1)-(x2,y2) to (px,py), plus the distance - 
 // used by the foreground spark to find a nearby crack to ground onto.
-float[] closestPointOnSegment(float px, float py, float x1, float y1, float x2, float y2) {
+// Written into `result` ({x, y, distance}) so the per-frame search over every
+// crack segment makes no garbage.
+float[] closestPointOnSegment(float px, float py, float x1, float y1, float x2, float y2, float[] result) {
   float dx = x2 - x1, dy = y2 - y1;
   float lenSq = dx * dx + dy * dy;
   float t = (lenSq > 0) ? constrain(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1) : 0;
   float cx = x1 + t * dx, cy = y1 + t * dy;
-  return new float[]{cx, cy, dist(px, py, cx, cy)};
+  result[0] = cx; result[1] = cy; result[2] = dist(px, py, cx, cy);
+  return result;
 }
 
 boolean inCrimeSceneSilhouette(float x, float y, float pgW, float pgH) {
@@ -174,6 +177,13 @@ class ParalyzedScene implements IScene {
   float[] sparkTrailY = new float[SPARK_TRAIL_LEN];
   int   sparkTrailIdx = 0, sparkTrailFilled = 0;
   ArrayList<float[]> teslaBolt = new ArrayList<float[]>(); // rebuilt each frame: x1,y1,x2,y2
+  // The bolt is rebuilt every frame from these preallocated pieces (one
+  // segment and at most one branch per step), so rebuilding makes no garbage.
+  // A branch has a fifth element: render() tells them apart by length.
+  static final int TESLA_BOLT_STEPS = 7;
+  final float[][] boltSegmentPool = new float[TESLA_BOLT_STEPS][4];
+  final float[][] boltBranchPool  = new float[TESLA_BOLT_STEPS][5];
+  final float[] closestPointResult = new float[3];
   Every rechargeTimer = new Every(25 / TUNED_AT_FPS); // was every 25th frame at 60 fps
   // The bolt is rebuilt with fresh jitter on every drawn frame, so it draws
   // more random numbers per second at 144 fps than at 60. Its own generator
@@ -322,7 +332,7 @@ class ParalyzedScene implements IScene {
     float nearestX = 0, nearestY = 0, nearestDist = Float.MAX_VALUE;
     for (GlassCrack cr : cracks) {
       for (float[] seg : cr.segments) {
-        float[] cp = closestPointOnSegment(sparkX, sparkY, seg[0], seg[1], seg[2], seg[3]);
+        float[] cp = closestPointOnSegment(sparkX, sparkY, seg[0], seg[1], seg[2], seg[3], closestPointResult);
         if (cp[2] < nearestDist) { nearestDist = cp[2]; nearestX = cp[0]; nearestY = cp[1]; nearestCrack = cr; }
       }
     }
@@ -362,7 +372,7 @@ class ParalyzedScene implements IScene {
   // side-branches near the live end - a Tesla coil discharge, not a wire.
   void buildTeslaBolt(float x1, float y1, float x2, float y2) {
     teslaBolt.clear();
-    int segs = 7;
+    int segs = TESLA_BOLT_STEPS;
     float jitter = min(width, height) * 0.018 * (0.4 + tension);
     float px = x1, py = y1;
     for (int i = 1; i <= segs; i++) {
@@ -370,12 +380,17 @@ class ParalyzedScene implements IScene {
       float bx = lerp(x1, x2, t) + boltRandomBetween(-jitter, jitter);
       float by = lerp(y1, y2, t) + boltRandomBetween(-jitter, jitter);
       if (i == segs) { bx = x2; by = y2; } // always land exactly on the spark
-      teslaBolt.add(new float[]{px, py, bx, by});
+      float[] segment = boltSegmentPool[i - 1];
+      segment[0] = px; segment[1] = py; segment[2] = bx; segment[3] = by;
+      teslaBolt.add(segment);
       // occasional short branch fork, more likely near the live (spark) end
       if (i > 2 && boltRandomBetween(0, 1) < 0.16 + 0.25 * ((float) i / segs)) {  // fps-ok: bolt shape, rebuilt each frame, not a per-frame event
         float fa = boltRandomBetween(0, TWO_PI);
         float flen = jitter * boltRandomBetween(1.5, 3.5);
-        teslaBolt.add(new float[]{bx, by, bx + cos(fa) * flen, by + sin(fa) * flen, 1}); // flagged as a branch via extra element
+        float[] branch = boltBranchPool[i - 1];
+        branch[0] = bx; branch[1] = by; branch[2] = bx + cos(fa) * flen; branch[3] = by + sin(fa) * flen;
+        branch[4] = 1; // flagged as a branch via extra element
+        teslaBolt.add(branch);
       }
       px = bx; py = by;
     }

@@ -80,6 +80,11 @@ class GravityStringsScene implements IScene {
     float[] pts;      // interleaved x,y, (subdivisions+1) vertices
     float   tetherX, tetherY;
   }
+  // One path, refilled for each pair: a pair's path is drawn before the next
+  // pair is built, so nothing needs its own copy (was 20 KB of garbage a frame).
+  StringPath reusedPath = new StringPath();
+  float[] anchorX = new float[0], anchorY = new float[0];
+  float[] wellX = new float[0], wellY = new float[0];
 
   void applyController(Controller c) {
     float ly = map(c.ly, 0, height, -1, 1);
@@ -181,12 +186,16 @@ class GravityStringsScene implements IScene {
     // Anchor positions
     float baseRadius = min(pg.width, pg.height) * 0.38;
     float r = baseRadius * (1.0 + pulse * 0.08);
-    float[] ax = new float[numAnchors];
-    float[] ay = new float[numAnchors];
+    // Exact-size buffers kept between frames (code below reads .length), new
+    // only when the anchor or well count changes: no garbage per frame.
+    if (anchorX.length != numAnchors) { anchorX = new float[numAnchors]; anchorY = new float[numAnchors]; }
+    if (wellX.length != wellCount)    { wellX = new float[wellCount];    wellY = new float[wellCount]; }
+    float[] ax = anchorX;
+    float[] ay = anchorY;
     layoutAnchors(pg, ax, ay, r);
 
     // Wells
-    float[] wx = new float[wellCount], wy = new float[wellCount];
+    float[] wx = wellX, wy = wellY;
     for (int w = 0; w < wellCount; w++) {
       float a = wellPhase + TWO_PI * w / max(1, wellCount);
       float wr = baseRadius * 0.45;
@@ -429,8 +438,9 @@ class GravityStringsScene implements IScene {
 
     float phaseOff = phase * (1 + skip * 0.3) + index * 0.5;
 
-    StringPath path = new StringPath();
-    path.pts = new float[(subdivisions + 1) * 2];
+    StringPath path = reusedPath;
+    int coordinateCount = (subdivisions + 1) * 2;
+    if (path.pts == null || path.pts.length != coordinateCount) path.pts = new float[coordinateCount];
     for (int s = 0; s <= subdivisions; s++) {
       float t  = (float)s / subdivisions;
       float bx = lerp(x1, x2, t);

@@ -16,6 +16,10 @@ class Halo2LogoScene implements IScene {
   PImage logo;          // original logo image
   PImage maskImg;       // white-where-logo-is mask
   PGraphics canvas;     // off-screen buffer that gets masked each frame
+  // The masked copy of canvas, reused every frame. A fresh canvas.get() each
+  // frame made a new image, so the GPU uploaded a brand-new texture per frame
+  // (the soak test saw hundreds of GL objects pile up per visit).
+  PImage maskedFrame;
 
   // Render at reduced resolution then scale up - avoids per-pixel Java loop bottleneck.
   // RENDER_SCALE = 4 means 1/16th the pixels (e.g. 640×360 instead of 2560×1440).
@@ -184,8 +188,15 @@ class Halo2LogoScene implements IScene {
     canvas.endDraw();
 
     // Apply logo mask to canvas
-    PImage frame = canvas.get();
-    frame.mask(maskImg);
+    if (maskedFrame == null || maskedFrame.width != canvas.width || maskedFrame.height != canvas.height) {
+      maskedFrame = createImage(canvas.width, canvas.height, ARGB);
+    }
+    canvas.loadPixels();
+    maskedFrame.loadPixels();
+    System.arraycopy(canvas.pixels, 0, maskedFrame.pixels, 0, canvas.pixels.length);
+    maskedFrame.updatePixels();
+    maskedFrame.mask(maskImg);   // sets alpha from the logo, marks the texture for update
+    PImage frame = maskedFrame;
 
     // --- composite onto black screen -------------------------------------
     pg.background(0);

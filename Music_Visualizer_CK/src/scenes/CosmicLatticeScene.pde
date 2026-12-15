@@ -116,6 +116,21 @@ class CosmicLatticeScene implements IScene {
     float falloff;     // radial fade (1 at center → 0 at edge)
   }
 
+  // Node records reused between layers and frames (each layer fills every
+  // cell it reads before reading it); grows only when the window grows. Was
+  // a new grid of new Nodes per layer, three layers every frame.
+  Node[][] nodeGrid = new Node[0][0];
+
+  Node[][] nodeGridAtLeast(int rows, int cols) {
+    int haveCols = nodeGrid.length > 0 ? nodeGrid[0].length : 0;
+    if (nodeGrid.length >= rows && haveCols >= cols) return nodeGrid;
+    int newRows = max(rows, nodeGrid.length), newCols = max(cols, haveCols);
+    nodeGrid = new Node[newRows][newCols];
+    for (int row = 0; row < newRows; row++)
+      for (int col = 0; col < newCols; col++) nodeGrid[row][col] = new Node();
+    return nodeGrid;
+  }
+
   void drawScene(PGraphics pg) {
     sBass = lerp(sBass, analyzer.bass, ease(0.10));
     sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
@@ -231,7 +246,7 @@ class CosmicLatticeScene implements IScene {
   }
 
   // ── Project a (col,row) world point into a Node ───────────────────────────
-  Node projectNode(int col, int row, float offX, float offY, float gs, float breathe,
+  Node projectNode(Node n, int col, int row, float offX, float offY, float gs, float breathe,
                    float centerX, float centerY) {
     float wx = offX + col * gs + breathe * sin(phase + row * 0.5);
     float wy = offY + row * gs + breathe * cos(phase + col * 0.5);
@@ -267,7 +282,6 @@ class CosmicLatticeScene implements IScene {
     float sx = centerX + dxC * scale;
     float sy = centerY + dyC * scale;
 
-    Node n = new Node();
     n.sx = sx; n.sy = sy; n.scale = scale;
     n.wx = wx; n.wy = wy; n.z = z;
     n.flash = flash; n.falloff = falloff;
@@ -284,10 +298,10 @@ class CosmicLatticeScene implements IScene {
     float breathe = sin(phase * 2) * gs * (0.015 + sBass * 0.055);
 
     // Build projected nodes once per layer.
-    Node[][] nodes = new Node[rows][cols];
+    Node[][] nodes = nodeGridAtLeast(rows, cols);
     for (int row = 0; row < rows; row++) {
       for (int col = 0; col < cols; col++) {
-        nodes[row][col] = projectNode(col, row, offX, offY, gs, breathe, centerX, centerY);
+        projectNode(nodes[row][col], col, row, offX, offY, gs, breathe, centerX, centerY);
       }
     }
 

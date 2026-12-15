@@ -10,6 +10,12 @@
  * A, B, and C are derived from bass, mid, and high intensities.
  */
 class LissajousKnotScene implements IScene {
+  // Points along each curve per frame; the point buffers below are made once
+  // (they were 6 new arrays, 15 KB of garbage, every frame).
+  final int KNOT_RESOLUTION = 600;
+  final float[] knotX = new float[KNOT_RESOLUTION + 1], knotY = new float[KNOT_RESOLUTION + 1], knotZ = new float[KNOT_RESOLUTION + 1];
+  final float[] torusX = new float[KNOT_RESOLUTION + 1], torusY = new float[KNOT_RESOLUTION + 1], torusZ = new float[KNOT_RESOLUTION + 1];
+
   float rx, ry, rz;
   float A, B, C;
   float delta;
@@ -132,19 +138,15 @@ class LissajousKnotScene implements IScene {
     pg.noFill();
     pg.strokeWeight(6 + bassIntensity * 12);
     
-    int resolution = 600;
+    int resolution = KNOT_RESOLUTION;
     int p = max(2, round(A));
     int q = max(2, round(B));
     if (p == q) q++;
     float torusScale = 120 * scale;
 
-    float[] lx = new float[resolution + 1];
-    float[] ly = new float[resolution + 1];
-    float[] lz = new float[resolution + 1];
-
-    float[] tx = new float[resolution + 1];
-    float[] ty = new float[resolution + 1];
-    float[] tz = new float[resolution + 1];
+    // Reused point buffers, every entry rewritten below each frame.
+    float[] lx = knotX, ly = knotY, lz = knotZ;
+    float[] tx = torusX, ty = torusY, tz = torusZ;
 
     // Compute Lissajous and Torus points
     for (int i = 0; i <= resolution; i++) {
@@ -176,12 +178,18 @@ class LissajousKnotScene implements IScene {
     if (displayMode == 0 || displayMode >= 2) {
         // Outline
         pg.strokeWeight(10 + bassIntensity * 12);
+        // The outline sits at the same depth as the coloured line drawn on
+        // top of it, so if it wrote depth the two would fight pixel by pixel
+        // (striped, shimmering lines that change with frame rate). It only
+        // tests depth: strands still hide each other where the knot crosses.
+        pg.hint(DISABLE_DEPTH_MASK);
         pg.beginShape();
         for (int i = 0; i <= resolution; i++) {
             pg.stroke(0, 150);
             pg.vertex(lx[i], ly[i], lz[i]);
         }
         pg.endShape();
+        pg.hint(ENABLE_DEPTH_MASK);
         
         // Inner
         pg.strokeWeight(6 + bassIntensity * 12);
@@ -197,12 +205,18 @@ class LissajousKnotScene implements IScene {
     if (displayMode == 1 || displayMode >= 2) {
         // Outline
         pg.strokeWeight(8 + bassIntensity * 8);
+        // The outline sits at the same depth as the coloured line drawn on
+        // top of it, so if it wrote depth the two would fight pixel by pixel
+        // (striped, shimmering lines that change with frame rate). It only
+        // tests depth: strands still hide each other where the knot crosses.
+        pg.hint(DISABLE_DEPTH_MASK);
         pg.beginShape();
         for (int i = 0; i <= resolution; i++) {
             pg.stroke(0, 150);
             pg.vertex(tx[i], ty[i], tz[i]);
         }
         pg.endShape();
+        pg.hint(ENABLE_DEPTH_MASK);
 
         // Inner
         pg.strokeWeight(4 + bassIntensity * 8);

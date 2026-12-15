@@ -15,6 +15,9 @@ class BezierHeart {
   float fillGreen = 100.0;
   float fillBlue = random(255);
 
+  // Reused every frame: filling the lobes this way makes no garbage.
+  GarbageFreeBezierFill lobeFill = new GarbageFreeBezierFill();
+
   BezierHeart (float startAngle, float angleSpeed, float motionRange) {
     animationAngle = startAngle;
     animationSpeed = angleSpeed;
@@ -45,23 +48,33 @@ class BezierHeart {
         pg.scale(scaleFactor);
         pg.translate(xHeartOffset, yHeartOffset);
 
-        pg.fill(fillRed, fillGreen, fillBlue);
-        pg.stroke(255, 1, 1);
-        pg.strokeWeight(1.0);
+        float leftControl2X  = leftX2 - (config.HEART_PULSE);
+        float leftControl3X  = leftX3 - (config.HEART_PULSE / 2.0);
+        float rightControl2X = rightX2 + (config.HEART_PULSE);
+        float rightControl3X = rightX3 + (config.HEART_PULSE / 2.0);
 
-        pg.bezier(
-          leftX1,                        leftY1,
-          leftX2 - (config.HEART_PULSE),        leftY2,
-          leftX3 - (config.HEART_PULSE / 2.0),  leftY3,
-          leftX4,                        leftY4
-        );
-        pg.bezier(
-          rightX1,                        rightY1,
-          rightX2 + (config.HEART_PULSE),        rightY2,
-          rightX3 + (config.HEART_PULSE / 2.0),  rightY3,
-          rightX4,                        rightY4
-        );
+        // Each half of the heart is a convex lobe (its control points make a
+        // convex shape for any pulse the scene uses), so its fill is drawn as
+        // a fan of the very points bezier() would make, without the
+        // garbage-making polygon tessellator (see GarbageFreeBezierFill).
+        // The outline is the same bezier() call as before, stroke only, drawn
+        // right after its own fill like a filled bezier() would.
+        drawLobe(pg, leftX1, leftY1, leftControl2X, leftY2, leftControl3X, leftY3, leftX4, leftY4);
+        drawLobe(pg, rightX1, rightY1, rightControl2X, rightY2, rightControl3X, rightY3, rightX4, rightY4);
       pg.popMatrix();
   }
 
+  void drawLobe(PGraphics pg, float startX, float startY, float control1X, float control1Y,
+                float control2X, float control2Y, float endX, float endY) {
+    pg.fill(fillRed, fillGreen, fillBlue);
+    pg.noStroke();
+    lobeFill.beginOutline(startX, startY);
+    lobeFill.bezierTo(pg, control1X, control1Y, control2X, control2Y, endX, endY);
+    lobeFill.fillConvexOutline(pg);
+
+    pg.noFill();
+    pg.stroke(255, 1, 1);
+    pg.strokeWeight(1.0);
+    pg.bezier(startX, startY, control1X, control1Y, control2X, control2Y, endX, endY);
+  }
 }

@@ -230,6 +230,13 @@ class VoidBloomScene implements IScene {
   }
 
   // Draws a single teardrop petal pointing in the +X direction.
+  // A petal is the same outline as a filled beginShape() of two mirrored
+  // beziers: out along the top, back along the bottom, both moving the same way
+  // across (their control points only ever move further out), so it is drawn
+  // as a strip of the very same points without the garbage-making polygon
+  // tessellator (1 MB per frame here; see GarbageFreeBezierFill).
+  GarbageFreeBezierFill petalFill = new GarbageFreeBezierFill();
+
   void drawOnePetal(PGraphics pg, float len, float hue, float amp) {
     float w = len * 0.22 * (0.4 + amp * 0.6);
     pg.noStroke();
@@ -238,19 +245,17 @@ class VoidBloomScene implements IScene {
       float sc    = 1.0 + g * 0.10;
       float alpha = (5 - g) * 9.0 * amp;
       pg.fill(hue, 72 - g * 8, 90, alpha);
-      pg.beginShape();
-      pg.vertex(0, 0);
-      pg.bezierVertex(len * 0.28, -w * sc,          len * 0.68, -w * sc * 0.55, len * sc * 0.88, 0);
-      pg.bezierVertex(len * 0.68,  w * sc * 0.55,   len * 0.28,  w * sc,        0,               0);
-      pg.endShape(CLOSE);
+      petalFill.beginOutline(0, 0);
+      petalFill.bezierTo(pg, len * 0.28, -w * sc,          len * 0.68, -w * sc * 0.55, len * sc * 0.88, 0);
+      petalFill.bezierTo(pg, len * 0.68,  w * sc * 0.55,   len * 0.28,  w * sc,        0,               0);
+      petalFill.fillTwoSidedOutline(pg);
     }
     // Core fill
     pg.fill(hue, 55, 100, 52 * amp);
-    pg.beginShape();
-    pg.vertex(0, 0);
-    pg.bezierVertex(len * 0.28, -w * 0.85, len * 0.68, -w * 0.50, len * 0.88, 0);
-    pg.bezierVertex(len * 0.68,  w * 0.50, len * 0.28,  w * 0.85, 0,          0);
-    pg.endShape(CLOSE);
+    petalFill.beginOutline(0, 0);
+    petalFill.bezierTo(pg, len * 0.28, -w * 0.85, len * 0.68, -w * 0.50, len * 0.88, 0);
+    petalFill.bezierTo(pg, len * 0.68,  w * 0.50, len * 0.28,  w * 0.85, 0,          0);
+    petalFill.fillTwoSidedOutline(pg);
     // Spine
     pg.stroke(hue, 35, 100, 65 * amp);
     pg.strokeWeight(1.5);

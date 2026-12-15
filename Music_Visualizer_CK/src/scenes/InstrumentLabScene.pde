@@ -150,6 +150,11 @@ class InstrumentLabScene implements IScene {
 
   void onEnter() {
     if (audio == null || audio.minim == null) return;
+    // onEnter() can run twice without an onExit() in between (a direct scene
+    // switch). A second pass would open a second sound output that is never
+    // closed (its audio thread keeps running), and would see the song already
+    // paused, so onExit() would not start it again.
+    if (output != null) return;
     int blockSize = audio.fft != null ? audio.fft.timeSize() : 1024;
     output = audio.minim.getLineOut(Minim.MONO, blockSize, SAMPLE_RATE);
     if (output == null) { println("[InstrumentLab] no audio output available"); return; }

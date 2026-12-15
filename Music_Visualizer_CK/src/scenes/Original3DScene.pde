@@ -50,8 +50,14 @@ class Original3DScene implements IScene {
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   void onEnter() {
-    buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
-    buf.smooth(4);
+    // onEnter() can run again without an onExit() in between, so keep a
+    // buffer that is already the right size and free one that is not:
+    // replacing it unfreed would leave a full-screen GPU buffer behind.
+    if (buf == null || buf.width != sceneBuffer.width || buf.height != sceneBuffer.height) {
+      if (buf != null) buf.dispose();
+      buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
+      buf.smooth(4);
+    }
     S = min(sceneBuffer.width, sceneBuffer.height) * 0.45;
     diamondDistCenter = S * 0.07;
   }

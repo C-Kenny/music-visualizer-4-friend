@@ -148,10 +148,15 @@ boolean isLetterGate(CircuitGate g) {
     }
   }
 
+  // Flood-fill queue kept between calls (it runs every frame); each cell is
+  // queued at most once, so cols * rows always fits.
+  int[] reachQueueX = new int[0], reachQueueY = new int[0];
+
   void markReachable() {
     for (int x = 0; x < cols; x++) for (int y = 0; y < rows; y++) reachable[x][y] = false;
     int capacity = cols * rows;
-    int[] qx = new int[capacity]; int[] qy = new int[capacity];
+    if (reachQueueX.length < capacity) { reachQueueX = new int[capacity]; reachQueueY = new int[capacity]; }
+    int[] qx = reachQueueX; int[] qy = reachQueueY;
     int head = 0; int tail = 0;
 
     // Batteries: every 8 columns, all rows act as power source

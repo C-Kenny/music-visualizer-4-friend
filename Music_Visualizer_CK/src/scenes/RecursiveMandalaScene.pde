@@ -113,11 +113,28 @@ class RecursiveMandalaScene implements IScene {
     globalRot = 0; zoom = 1.0; beatFlash = 0;
     beatBoost = 0; manualRotDelta = 0;
     driftPhase = random(100); breathePhase = 0; driftX = 0; driftY = 0;
-    glowShader = loadShader("mandala_glow.glsl");
-    glowBuf    = createGraphics(sceneBuffer.width / 2, sceneBuffer.height / 2, P3D);
-    glowBuf.smooth(4);
+    // The shader, glow buffer and petal never change, so they are made once
+    // and kept: making new ones on every visit left the old GPU objects
+    // behind for the garbage collector, a little more on every scene switch.
+    if (glowShader == null) glowShader = loadShader("mandala_glow.glsl");
+    ensureGlowBuffer(sceneBuffer.width, sceneBuffer.height);
     glowBuf.beginDraw(); glowBuf.background(0); glowBuf.endDraw();
-    
+    if (petalShape == null) buildPetalShape();
+  }
+
+  // The glow is drawn at a fraction of the scene size (cheaper; it is blurred anyway).
+  final int GLOW_BUFFER_SHRINK = 2;
+
+  // Frees a buffer of the wrong size instead of leaving it behind.
+  void ensureGlowBuffer(int sceneWidth, int sceneHeight) {
+    int glowWidth = sceneWidth / GLOW_BUFFER_SHRINK, glowHeight = sceneHeight / GLOW_BUFFER_SHRINK;
+    if (glowBuf != null && glowBuf.width == glowWidth && glowBuf.height == glowHeight) return;
+    if (glowBuf != null) glowBuf.dispose();
+    glowBuf = createGraphics(glowWidth, glowHeight, P3D);
+    glowBuf.smooth(4);
+  }
+
+  void buildPetalShape() {
     petalShape = createShape();
     petalShape.beginShape();
     petalShape.vertex(0, 0);
@@ -135,10 +152,7 @@ class RecursiveMandalaScene implements IScene {
   // ── Main render ─────────────────────────────────────────────────────────────
 
   void drawScene(PGraphics pg) {
-    if (glowBuf == null || glowBuf.width != pg.width/2 || glowBuf.height != pg.height/2) {
-      glowBuf = createGraphics(pg.width/2, pg.height/2, P3D);
-      glowBuf.smooth(4);
-    }
+    ensureGlowBuffer(pg.width, pg.height);
     if (glowShader == null) glowShader = loadShader("mandala_glow.glsl");
 
     // Smooth audio
