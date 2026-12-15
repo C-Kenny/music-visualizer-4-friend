@@ -221,6 +221,76 @@ Resolving conflicts in your branch means the lead's merge is clean.
 3. Post `--state done --task "ready to merge: <branch> @ <short sha>, <one-line summary>"`.
    Say what the user should look at visually, if anything.
 
+## Handing over and taking over
+
+Any agent can stop at any moment: out of tokens, out of budget, a crash, the
+user switching models. Another agent, maybe from another company, picks the
+work up with only what is written down: commits, the board, files in the
+repo. Private memory (Claude's memory folder, Codex's notes) is invisible to
+everyone else, so anything the next agent needs goes in the repo.
+
+### Leave work so a stranger can continue it
+
+Write the handover you would want to inherit if the author were unreachable
+for two months. The test: could someone with none of your context take the
+next step within ten minutes, without repeating a dead end?
+
+- **Commit small and often**, WIP commits included (`wip: half-done X, Y not
+  wired yet`). You will rarely know when you are about to stop.
+- **Every 15-minute board post is a mini-handover**: done, half done, next.
+- **Keep `HANDOFF.md` on your branch**: `scripts/dev/handoff.py` writes it.
+  It fills in the facts (commits, changed and uncommitted files, your running
+  processes, your last post) and leaves you nine questions: goal, state, next
+  steps, how to check it, decisions and why, dead ends, traps and unknowns,
+  blockers, reuse. Refresh and commit it at each natural break, and whenever
+  your budget runs low. `handoff.py --check` says which sections are empty.
+- **Say what you did not test** ("physical controller untested", "never seen
+  at 144 Hz"). Unknown unknowns are the expensive part of picking up work.
+- **Write down rejected approaches**, so the next agent does not "fix" a
+  deliberate choice back into a bug.
+- If you notice you are near your limit: stop starting things, commit, run
+  `handoff.py`, fill it in, commit, post `--state done --task "handing over:
+  <branch> @ <sha>, see HANDOFF.md"`.
+
+### Taking over someone else's branch
+
+1. **Check it is really stopped**: its last post says so, or it has been
+   silent past 15 minutes and does not answer a message (`hub.py msg`).
+2. **Ask the lead to reassign the claim** (the lead may decide alone).
+3. **Read first**: `HANDOFF.md`, the board history, `git log -p develop..`.
+4. **Branch from its tip, do not commit onto it**:
+   `scripts/dev/new-worktree.sh <name> <type> <their-branch>`. If the
+   original agent comes back, nothing of theirs is overwritten.
+5. **Uncommitted work in its worktree**: copy it out (`git diff > file`,
+   copy new files) and commit it on your branch. Never reset, clean or remove
+   another agent's worktree; the lead does that after the work is safe.
+6. Post that you took over, and from which commit.
+
+### Continue, or start again?
+
+Picking up someone else's half-finished work is sometimes slower than
+writing it yourself: another style, another approach, things they knew and
+did not write down. Stakes here are low, so decide quickly:
+
+- **Continue** when the handover is clear, the checks pass or nearly pass,
+  and the approach is one you would defend.
+- **Start again** when you cannot explain how it works after reading it for a
+  while, or you would change the approach anyway. Then keep what is good:
+  their tests, their notes on dead ends, the shared modules they wrote.
+  Say on the board that you are restarting and why; nobody takes offence.
+- Either way, **read their dead ends first**: they are the cheapest part to
+  reuse.
+
+### Build things others can reuse
+
+The swarm pays off when agents build on each other. Before writing something
+new, look in `documentation/shared_modules.md`. When you write a piece another
+scene could use (a physics trick, a drawing helper, an audio signal), give it
+its own file with a plain-words header, add it to that list, and mention it
+in your handoff. Project lessons that are not in any one file (traps, gotchas)
+go in `documentation/known_issues_and_learnings.md`, never only in your own
+memory.
+
 ## Merging (lead only)
 
 In the main folder, one branch at a time:
@@ -234,6 +304,9 @@ Test a proposed batch in an isolated integration worktree first. Never
 reset a shared checkout to undo a failed test. Leave the failed candidate
 intact for diagnosis and start a fresh candidate from the last green SHA
 with the failed change and its dependents omitted.
+If the branch has a `HANDOFF.md`, remove it in the merge (`git rm HANDOFF.md`
+before committing the merge): it describes a branch, and develop is not one.
+Move anything still true into the docs first.
 After a merge, post on the board so other workers can `git merge develop`.
 
 ## Cleaning up
