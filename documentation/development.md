@@ -146,6 +146,17 @@ Prefer animated WebP: GitHub plays it like a GIF at about a quarter of the
 size (1.5 MB instead of 6+ MB), in full colour. Previews never show song
 names or artists: look at the frames before committing.
 
+Older scenes draw their own debug text in the corners; the README previews
+crop it off with `-vf crop=814:458:73:62,scale=480:-1` (from 960x540 frames).
+
+The phone picture (`media/readme/phone-ui.webp`) is real pages from a
+headless sketch: run the toolchain image with `--network host` and the
+`capture` entrypoint, so its web server walks past any running visualizer's
+8080/8081 to a free pair. Check the served `controller.html` injects that
+pair's WebSocket port before opening it, or the browser drives the live
+session. Then screenshot at 390x844 through Chrome DevTools, with
+`vis.nickname`/`vis.pin` seeded in localStorage so no prompt blocks.
+
 The controller picture in the README is drawn by
 `scripts/dev/make_controller_basics_svg.py`.
 

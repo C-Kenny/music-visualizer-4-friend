@@ -15,6 +15,11 @@ New scenes, and smooth motion on fast screens.
   ripples on the surface.
 - Glass Choir: three glowing ribbons weave around the beat.
 
+  | | |
+  |---|---|
+  | ![Astra](media/previews/astra.webp) | ![Meridian](media/previews/meridian.webp) |
+  | ![Mirror Tide](media/previews/mirror_tide.webp) | ![Glass Choir](media/previews/glass_choir.webp) |
+
 **Improved**
 - Smooth on 144 Hz screens and projectors: scenes now move by the time that
   has passed, so they run at the same speed at 60 Hz and 144 Hz instead of

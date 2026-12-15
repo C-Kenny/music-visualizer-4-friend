@@ -12,21 +12,16 @@ visualizer is dedicated to him, using his Halo 3 emblem as inspiration.
 
 ![Halo 3 Emblem](media/h3_emblem.jpg)
 
-## New in 3.1
+## Scenes
 
 | | |
 |---|---|
-| ![Astra](media/previews/astra.webp)<br>**Astra** - the original heart, in faceted glass | ![Meridian](media/previews/meridian.webp)<br>**Meridian** - an hourglass that flips on the drop |
-| ![Mirror Tide](media/previews/mirror_tide.webp)<br>**Mirror Tide** - the reef crew, above water | ![Glass Choir](media/previews/glass_choir.webp)<br>**Glass Choir** - three ribbons weaving to the beat |
+| ![Astra](media/previews/astra.webp) | ![Mirror Tide](media/previews/mirror_tide.webp) |
+| ![Meridian](media/previews/meridian.webp) | ![Glass Choir](media/previews/glass_choir.webp) |
+| ![Original](media/previews/original.webp) | ![Heart Grid](media/previews/heart_grid.webp) |
+| ![Dot Mandala](media/previews/dot_mandala.webp) | ![NZ Reef](media/previews/nz_reef.webp) |
 
-## More scenes
-
-| | | |
-|---|---|---|
-| ![Worm Colony](media/previews/scene_19_worm.gif)<br>Worm Colony | ![Sacred Geometry](media/previews/scene_32_sacred_geometry.gif)<br>Sacred Geometry | ![Torus Knot](media/previews/scene_34_torus_knot.gif)<br>Torus Knot |
-| ![Merkaba](media/previews/scene_42_merkaba.gif)<br>Merkaba | ![Pentagonal Vortex](media/previews/scene_43_pentagonal_vortex.gif)<br>Pentagonal Vortex | ![Recursive Mandala](media/previews/scene_23_recursive_mandala.gif)<br>Recursive Mandala |
-
-[All scenes](documentation/scene_list.md)
+Plus 60 more: [see them all](documentation/scene_list.md).
 
 ## Install
 
@@ -42,8 +37,8 @@ YouTube or a DJ mixer instead, press **`'`** and pick an audio source.
 
 ![Controller basics](media/readme/controller-basics.svg)
 
-| Keyboard | Controller | |
-|----------|------------|---|
+| Keyboard | Controller | Action |
+|----------|------------|--------|
 | `<` `>` | LB  RB | change scene |
 | `Tab` | | pick a scene |
 | `i` | | this scene's controls |
@@ -52,10 +47,21 @@ YouTube or a DJ mixer instead, press **`'`** and pick an audio source.
 | `F11` | click both sticks | fullscreen |
 | `F9` | L3 | change scenes by itself |
 | `Esc` | Back + Start | fade to black |
-| `?` | | every key |
+| `?` | | show all shortcuts |
 
-Everything else: [all controls](documentation/controls.md). No controller?
-Open the address in the bottom-left corner on your phone.
+Everything else: [all controls](documentation/controls.md).
+
+## Phone control
+
+No controller? Anyone in the room can play from their phone. Open the
+address shown in the bottom-left corner of the screen (same WiFi), enter the
+venue PIN and take a turn: a touch gamepad, live sliders for the current
+scene, and a dashboard for whoever runs the show. Guests queue up and get a
+few minutes each, and the admin page can lock it down.
+
+![Phone control: touch gamepad, live scene sliders, operator dashboard](media/readme/phone-ui.webp)
+
+Setting it up at a venue: [venue guide](documentation/guide_venue_admin.md).
 
 ## Guides
 
