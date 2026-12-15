@@ -14,7 +14,7 @@ music-visualizer
 
 A file picker opens - choose a song, and you're in.
 
-**Running from source instead?** See the main [README](../README.md#run-from-source)
+**Running from source instead?** See [development.md](development.md#run-from-source)
 for setup, then:
 
 ```bash
@@ -51,8 +51,8 @@ automatically if you plug it in mid-session. **LB / RB** cycle scenes, and
 every scene has its own stick/trigger/button mappings - press **`i`** to see
 the live control guide for whatever scene you're on.
 
-See the [full controller layout](../README.md#xbox-controller) in the README
-if you want the complete picture.
+See the [full controller layout](controls.md#xbox-controller) if you want
+the complete picture.
 
 ## Comfort
 
@@ -72,6 +72,6 @@ if you want the complete picture.
   overlay if you're curious about the math.
 - **`q`** quits.
 
-That's really it - the rest of the README's [Controls](../README.md#controls)
-section covers every hotkey if you want to go deeper, but the above covers
+That's really it - [controls.md](controls.md) covers every
+hotkey if you want to go deeper, but the above covers
 everything a casual session needs.

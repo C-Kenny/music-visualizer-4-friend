@@ -8,7 +8,7 @@ instead - the two overlap but this one goes deeper on network/admin.
 ## Before you arrive: install + basics
 
 **Linux:** `sudo dpkg -i music-visualizer_*.deb` then run `music-visualizer`.
-Other platforms / from source: see the [README](../README.md#run-from-source).
+Other platforms / from source: see [development.md](development.md#run-from-source).
 
 Pair your Xbox controller before launch if you're using one. Load your
 song library or set up live audio input via **`'`** (apostrophe) - see the
