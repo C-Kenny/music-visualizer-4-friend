@@ -17,6 +17,17 @@
  *
  * If draw() never resumes (HARD_STALL_THRESHOLD_MS) and show.sh is
  * supervising, the watchdog asks for a full process restart instead.
+ *
+ * Timing is wall-clock-free and frame-rate-free: the gap is measured with
+ * System.nanoTime() (a clock that never jumps; currentTimeMillis() jumps when
+ * the laptop's clock syncs to the network, which could fake a 20 s freeze and
+ * restart the show). A normal frame at any refresh rate (6.9 ms at 144 Hz,
+ * 11-17 ms at 60-90 fps) is hundreds of times shorter than the threshold.
+ *
+ * Whole-process pauses are not blamed on the scene: a long garbage-collection
+ * pause or the laptop sleeping freezes this thread too, so its own sleep
+ * overshoots. That overshoot is subtracted from the render gap, so only time
+ * the render thread was stuck while everything else ran counts as a stall.
  */
 class FrameWatchdog {
   static final long STALL_THRESHOLD_MS = 2000;
@@ -26,11 +37,17 @@ class FrameWatchdog {
   // show.sh is supervising we exit and let it relaunch us into the saved
   // session. Without a supervisor we keep waiting, as before.
   static final long HARD_STALL_THRESHOLD_MS = 20000;
+  // This thread oversleeping by more than this means the whole process was
+  // paused (GC, suspend), not just the render thread. Thread.sleep normally
+  // overshoots by a few milliseconds.
+  static final long PROCESS_PAUSE_TOLERANCE_MS = 250;
+  static final long NANOS_PER_MS = 1000000L;
 
-  volatile long    lastTickMs      = 0;
+  volatile long    lastTickNanos   = 0;   // System.nanoTime() at the top of the last draw()
   volatile int     lastSceneId     = -1;
   volatile boolean stallReported   = false;
   volatile long    stallDurationMs = 0;
+  volatile boolean loadingScreen   = false; // startup warm-up running: slow frames are expected
   volatile int     stallSceneId    = -1;
 
   Thread           thread;
@@ -39,21 +56,34 @@ class FrameWatchdog {
   void start() {
     if (running) return;
     running    = true;
-    lastTickMs = System.currentTimeMillis();
+    lastTickNanos = System.nanoTime();
     thread = new Thread(new Runnable() {
       public void run() {
+        long pausedNanos   = 0;              // process-wide pause time since tickSeen
+        long tickSeen      = lastTickNanos;  // the draw() timestamp the pause credit belongs to
         while (running) {
+          long sleepStart = System.nanoTime();
           try { Thread.sleep(POLL_MS); } catch (InterruptedException ie) { return; }
+          long now = System.nanoTime();
+
+          // A new draw() since the last poll: the old pause credit is spent.
+          long tick = lastTickNanos;
+          if (tick != tickSeen) { tickSeen = tick; pausedNanos = 0; }
+          long oversleptNanos = (now - sleepStart) - POLL_MS * NANOS_PER_MS;
+          if (oversleptNanos > PROCESS_PAUSE_TOLERANCE_MS * NANOS_PER_MS) pausedNanos += oversleptNanos;
+
           // Session resume point is written here so the disk write never
           // lands on the render thread.
           if (sessionState != null) sessionState.persistIfDue();
 
-          long now = System.currentTimeMillis();
-          long gap = now - lastTickMs;
+          long gap = (now - tick - pausedNanos) / NANOS_PER_MS;
           if (gap > HARD_STALL_THRESHOLD_MS && isOutputWindowVisible()) {
             requestSupervisedRestart("render thread frozen for " + gap + "ms in scene " + lastSceneId);
           }
-          if (gap > STALL_THRESHOLD_MS && !stallReported) {
+          if (gap > STALL_THRESHOLD_MS && !stallReported && loadingScreen) {
+            stallReported = true;   // cleared by forgiveLoadingFrame(), never blamed on a scene
+            System.err.println("[WATCHDOG] startup warm-up frame took " + gap + "ms (expected, not counted)");
+          } else if (gap > STALL_THRESHOLD_MS && !stallReported) {
             stallReported   = true;
             stallDurationMs = gap;
             stallSceneId    = lastSceneId;
@@ -73,10 +103,19 @@ class FrameWatchdog {
     if (thread != null) thread.interrupt();
   }
 
+  // A loading-screen frame (startup warm-up) is slow on purpose: restart the
+  // clock and drop any stall it caused, so the scene on screen is not blamed
+  // (it used to collect a failure on every launch). The 20 s hard limit still
+  // applies while the warm-up runs.
+  void forgiveLoadingFrame(int sceneId) {
+    tick(sceneId);
+    stallReported = false;
+  }
+
   // Called at the very top of draw() every frame.
   void tick(int sceneId) {
-    lastTickMs  = System.currentTimeMillis();
-    lastSceneId = sceneId;
+    lastTickNanos = System.nanoTime();
+    lastSceneId   = sceneId;
   }
 
   // Walk every live thread, find the Processing animation thread, and dump

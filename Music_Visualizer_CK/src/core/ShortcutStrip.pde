@@ -22,7 +22,7 @@ float drawShortcutStrip(PGraphics pg, String heading, String[][] items, float x,
     pg.stroke(150);
     pg.strokeWeight(1 * ts);
     pg.fill(35);
-    pg.rect(cursorX, cursorY + 3 * ts, keyWidth, ROW_HEIGHT - 6 * ts, 4 * ts);
+    hudRoundRect(pg, cursorX, cursorY + 3 * ts, keyWidth, ROW_HEIGHT - 6 * ts, 4 * ts);
     pg.noStroke();
     pg.fill(235);
     pg.text(item[0], cursorX + CHIP_PAD, cursorY + ROW_HEIGHT / 2);

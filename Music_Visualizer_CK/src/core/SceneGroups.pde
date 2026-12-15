@@ -1,8 +1,12 @@
 // Scene groups for the web UI scene picker. Groups render as folders;
 // scenes inside are buttons that POST /scene to switch live.
 //
-// To re-classify a scene: move its ID between groups below.
-// Display names are derived from SceneIds constants but overridable here.
+// To re-classify an original scene: move its ID between groups below.
+// New scenes (SceneRegistry.registerNewScenes) are not listed here: each one
+// lands in the folder its own sceneGroup() names (default NEW_SCENES_GROUP),
+// so adding a scene never edits this file.
+
+static final String NEW_SCENES_GROUP = "New scenes";   // IScene.sceneGroup() default
 
 class SceneEntry {
   int id;
@@ -75,6 +79,18 @@ ArrayList<SceneGroup> buildSceneGroups() {
   production.add(SCENE_STRANGE_ATTRACTOR, "Strange Attractor");
   production.add(SCENE_RIP,               "RIP");
   g.add(production);
+
+  // New scenes, each in the folder it asks for (an existing group's name, or
+  // a new folder), in registry order.
+  for (int id = FIXED_ID_SCENE_COUNT; id < SCENE_COUNT; id++) {
+    if (scenes[id] == null) continue;
+    String wanted = scenes[id].sceneGroup();
+    if (wanted == null || wanted.trim().isEmpty()) wanted = NEW_SCENES_GROUP;
+    SceneGroup target = null;
+    for (SceneGroup existing : g) if (existing.name.equals(wanted)) target = existing;
+    if (target == null) { target = new SceneGroup(wanted); g.add(target); }
+    target.add(id, sceneDisplayName(id));
+  }
 
   return g;
 }

@@ -8,8 +8,11 @@
  * CPU effects run first (directly on sceneBuffer), then GLSL effects are
  * ping-ponged through temp buffers. The stack returns the final buffer to blit.
  *
- * All effects receive an onUpdate() call every frame while enabled so they can
- * track audio-reactive state (e.g. beat counters, lerped intensities).
+ * All effects receive an onUpdate() call once per 60 Hz logic tick while
+ * enabled so they can track audio-reactive state (e.g. beat counters, lerped
+ * intensities) at the same speed at any frame rate. applyCPU()/applyGLSL()
+ * run on every drawn frame: anything that should move smoothly at 144 fps
+ * (a shader clock) belongs there.
  */
 interface IPostFX {
   /** Short display name shown in the HUD badge, e.g. "Bloom", "Glitch". */

@@ -18,6 +18,12 @@
  *   a histogram of intervals in 1 ms steps (so percentiles cost nothing to keep),
  *   frame count, time on screen, slow and hitch counts, worst frame, and the
  *   average of each phase.
+ * "missed" counts frames that took more than MISSED_FACTOR times the scene's
+ * own typical (median) frame: a dropped refresh. At 144 Hz a frame has 6.9 ms,
+ * so a 14 ms frame is a visible judder long before it is "slow" (33 ms). The
+ * scene's own median is the yardstick, so it works on any display rate
+ * without having to know it, and a 60 Hz scene on a 144 Hz screen is not
+ * flagged for being steady at 60 (its p50 shows that).
  * Plus a list of every slow frame (scene, when, interval, phases, and whether
  * it came right after a scene switch).
  *
@@ -33,10 +39,14 @@ class FrameMetrics {
   final float FLUSH_SECONDS = 30;
   final int   SWITCH_FRAMES = 10;            // frames this soon after a scene switch are marked "switch"
   final int   SLOW_LOG_LIMIT = 5000;         // stop logging slow frames past this many (a broken scene can't fill the disk)
+  final float MISSED_FACTOR = 1.5;           // longer than 1.5 typical frames: at least one refresh was missed
+  final int   MEDIAN_REFRESH_FRAMES = 120;   // re-read a scene's median every this many frames (cheap histogram walk)
+  final int   MEDIAN_WARMUP_FRAMES = 60;     // no "missed" verdicts until a scene has this many frames
 
   class SceneStats {
     String name;
-    long frames = 0, slow = 0, hitches = 0;
+    long frames = 0, slow = 0, hitches = 0, missed = 0;
+    float typicalMs = 0;                      // median frame, refreshed every MEDIAN_REFRESH_FRAMES
     double seconds = 0;
     float worstMs = 0;
     long[] histogram = new long[HISTOGRAM_MS + 1];
@@ -48,6 +58,22 @@ class FrameMetrics {
       for (int ms = 0; ms <= HISTOGRAM_MS; ms++) {
         seen += histogram[ms];
         if (seen >= wanted) return ms + 1;   // bucket ms holds intervals in [ms, ms+1)
+      }
+      return HISTOGRAM_MS;
+    }
+
+    // Median to a fraction of a millisecond (interpolated inside its 1 ms
+    // bucket): 6.9 ms at 144 Hz must not round up to 7, or 1.5x of it would
+    // let a missed refresh through.
+    float median() {
+      if (frames == 0) return 0;
+      double wanted = frames * 0.5;
+      long seen = 0;
+      for (int ms = 0; ms <= HISTOGRAM_MS; ms++) {
+        if (histogram[ms] > 0 && seen + histogram[ms] >= wanted) {
+          return ms + (float) ((wanted - seen) / histogram[ms]);
+        }
+        seen += histogram[ms];
       }
       return HISTOGRAM_MS;
     }
@@ -80,6 +106,8 @@ class FrameMetrics {
     st.histogram[min(HISTOGRAM_MS, (int) ms)]++;
     st.worstMs = max(st.worstMs, ms);
     for (int i = 0; i < FrameBudget.N_PHASES; i++) st.phaseUsTotal[i] += phaseUs[i];
+    if (st.frames % MEDIAN_REFRESH_FRAMES == 0 || st.typicalMs == 0) st.typicalMs = st.median();
+    if (st.frames > MEDIAN_WARMUP_FRAMES && ms > st.typicalMs * MISSED_FACTOR) st.missed++;
     if (ms >= SLOW_MS) {
       st.slow++;
       if (ms >= HITCH_MS) st.hitches++;
@@ -110,8 +138,8 @@ class FrameMetrics {
   synchronized String summaryFor(int scene) {
     if (scene < 0 || scene >= SCENE_COUNT || stats[scene] == null) return "no frames yet";
     SceneStats st = stats[scene];
-    return String.format(java.util.Locale.ROOT, "p95 %.0f p99 %.0f ms  slow %d/%d",
-                         st.percentile(0.95), st.percentile(0.99), st.slow, st.frames);
+    return String.format(java.util.Locale.ROOT, "p50 %.1f p95 %.0f p99 %.0f ms  missed %d slow %d/%d",
+                         st.typicalMs, st.percentile(0.95), st.percentile(0.99), st.missed, st.slow, st.frames);
   }
 
   // Writing files is slow; never do it on the render thread.
@@ -165,8 +193,8 @@ class FrameMetrics {
       j.append(first ? "\n" : ",\n");
       first = false;
       j.append(String.format(java.util.Locale.ROOT,
-        "    {\"scene\": %d, \"name\": \"%s\", \"frames\": %d, \"seconds\": %.1f, \"p50_ms\": %.0f, \"p95_ms\": %.0f, \"p99_ms\": %.0f, \"worst_ms\": %.1f, \"slow\": %d, \"hitches\": %d, \"avg_phase_ms\": [",
-        s, st.name, st.frames, st.seconds, st.percentile(0.5), st.percentile(0.95), st.percentile(0.99), st.worstMs, st.slow, st.hitches));
+        "    {\"scene\": %d, \"name\": \"%s\", \"frames\": %d, \"seconds\": %.1f, \"p50_ms\": %.0f, \"p95_ms\": %.0f, \"p99_ms\": %.0f, \"worst_ms\": %.1f, \"slow\": %d, \"hitches\": %d, \"missed\": %d, \"typical_ms\": %.2f, \"avg_phase_ms\": [",
+        s, st.name, st.frames, st.seconds, st.percentile(0.5), st.percentile(0.95), st.percentile(0.99), st.worstMs, st.slow, st.hitches, st.missed, st.median()));
       for (int i = 0; i < FrameBudget.N_PHASES; i++) {
         j.append(i > 0 ? ", " : "").append(String.format(java.util.Locale.ROOT, "%.2f", st.phaseUsTotal[i] / 1000.0 / max(1, st.frames)));
       }

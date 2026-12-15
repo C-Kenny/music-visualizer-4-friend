@@ -5,7 +5,9 @@
  * scene throws, SceneGuard:
  *   1. Logs the stack trace to data/crash_log.txt (rotated ~1MB).
  *   2. Enters a recovery window - a black card with the scene name and error
- *      message is shown for RECOVERY_FRAMES frames.
+ *      message is shown for RECOVERY_SECONDS of real time (not frames: the
+ *      card is ticked once per drawn frame, 144 times a second on a 144 Hz
+ *      screen).
  *   3. Tracks per-scene failure counts. After MAX_FAILURES_PER_SCENE hits, the
  *      scene is blacklisted for the rest of the session and the dispatch skips
  *      it automatically.
@@ -22,19 +24,20 @@
  */
 class SceneGuard {
   static final int  MAX_FAILURES_PER_SCENE = 3;
-  static final int  RECOVERY_FRAMES        = 60;
+  static final float RECOVERY_SECONDS      = 1.0;
   static final long LOG_MAX_BYTES          = 1_048_576;
 
   int[]     failureCounts = new int[SCENE_COUNT];
   boolean[] blacklisted   = new boolean[SCENE_COUNT];
   String[]  lastErrorMsg  = new String[SCENE_COUNT];
 
-  int    recoveryFramesLeft = 0;
+  boolean recovering          = false;
+  long    recoveryStartNanos  = 0;  // frameNanos() when the card went up
   int    recoveringSceneId  = -1;
   String recoveringName     = "";
   String recoveringMsg      = "";
 
-  boolean isRecovering()           { return recoveryFramesLeft > 0; }
+  boolean isRecovering()           { return recovering; }
   boolean isBlacklisted(int idx)   { return idx >= 0 && idx < SCENE_COUNT && blacklisted[idx]; }
   int     recoveringScene()        { return recoveringSceneId; }
 
@@ -58,20 +61,24 @@ class SceneGuard {
     recoveringSceneId  = sceneIdx;
     recoveringName     = sceneName(sceneIdx);
     recoveringMsg      = (sceneIdx >= 0 && sceneIdx < SCENE_COUNT) ? lastErrorMsg[sceneIdx] : "";
-    recoveryFramesLeft = RECOVERY_FRAMES;
+    recovering         = true;
+    recoveryStartNanos = frameNanos();   // pretend time in test mode
   }
 
-  // Advance recovery timer. Returns true when the window just ended - caller
-  // should then decide whether to auto-skip (blacklisted) or retry.
+  // Called once per drawn frame while the card is up. Returns true once, on
+  // the first frame after RECOVERY_SECONDS have passed - caller should then
+  // decide whether to auto-skip (blacklisted) or retry.
   boolean tickRecovery() {
-    if (recoveryFramesLeft <= 0) return false;
-    recoveryFramesLeft--;
-    return recoveryFramesLeft == 0;
+    if (!recovering) return false;
+    float shownSeconds = (frameNanos() - recoveryStartNanos) / NANOS_PER_SECOND;
+    if (shownSeconds < RECOVERY_SECONDS) return false;
+    recovering = false;
+    return true;
   }
 
   void clearRecovery() {
     recoveringSceneId  = -1;
-    recoveryFramesLeft = 0;
+    recovering         = false;
   }
 
   // Draws a recovery card onto the sceneBuffer. Caller owns beginDraw/endDraw.

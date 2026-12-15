@@ -21,6 +21,8 @@ class PostFXStack {
   private PGraphics pingBuf;
   private PGraphics pongBuf;
 
+  private int lastUpdateTick = -1;   // config.logicalFrameCount of the last onUpdate() round
+
   // -1 = OFF, otherwise index of single active effect.
   private int activeIndex = -1;
 
@@ -92,9 +94,17 @@ class PostFXStack {
   PGraphics process(PGraphics src) {
     boolean calm = config.HEADACHE_FREE_MODE;
 
-    // Update all enabled effects' audio-reactive state this frame
-    for (IPostFX fx : effects) {
-      if (fx.isEnabled() && !suppressedInCalm(fx, calm)) fx.onUpdate();
+    // Update all enabled effects' audio-reactive state once per 60 Hz logic
+    // tick, as IPostFX promises. process() itself runs on every drawn frame
+    // (144 a second on a 144 Hz screen): calling onUpdate() here each time
+    // made every per-update decay and lerp 2.4 times faster and fired each
+    // beat spike two or three times.
+    boolean newLogicTick = config.logicalFrameCount != lastUpdateTick;
+    lastUpdateTick = config.logicalFrameCount;
+    if (newLogicTick) {
+      for (IPostFX fx : effects) {
+        if (fx.isEnabled() && !suppressedInCalm(fx, calm)) fx.onUpdate();
+      }
     }
 
     // 1. CPU pass - modifies src pixels in-place
@@ -133,14 +143,18 @@ class PostFXStack {
     return l.equals("Glitch") || l.equals("VHS") || l.equals("ChromAb");
   }
 
+  // No multisampling: every effect draws one full-buffer quad of an image the
+  // scene already antialiased, so 4x MSAA changed no pixel and only cost
+  // memory and a resolve pass per effect per frame (the scene buffer keeps
+  // its own smooth(4)).
   private void ensureBuffers(int w, int h) {
     if (pingBuf == null || pingBuf.width != w || pingBuf.height != h) {
       pingBuf = createGraphics(w, h, P3D);
-      pingBuf.smooth(4);
+      pingBuf.noSmooth();
     }
     if (pongBuf == null || pongBuf.width != w || pongBuf.height != h) {
       pongBuf = createGraphics(w, h, P3D);
-      pongBuf.smooth(4);
+      pongBuf.noSmooth();
     }
   }
 }

@@ -4,6 +4,10 @@
  * A centralized audio analysis service that runs once per frame.
  * Scenes should read from this instead of performing their own FFT calls.
  */
+// Shortest gap between two rotation-direction flips: 20 s of logic ticks
+// (ticks, not draws, so 144 fps doesn't flip 2.4x as often).
+final int ROTATION_FLIP_COOLDOWN_TICKS = 1200;
+
 class AudioAnalyser {
   float bass;      // Normalised 0..1 (low frequency energy)
   float mid;       // Normalised 0..1
@@ -142,13 +146,13 @@ class AudioAnalyser {
     smoothDropBass = lerp(smoothDropBass, bass, 0.04);
     if (dropPredictor != null && dropPredictor.isReady && audio.player != null) {
       float dropFactor   = dropPredictor.majorImminentDropFactor(audio.player.position(), 4.0);
-      boolean cooldownOk = (frameCount - lastRotFlipFrame) > 1200;
+      boolean cooldownOk = (config.logicalFrameCount - lastRotFlipFrame) > ROTATION_FLIP_COOLDOWN_TICKS;
       boolean shouldFlip = dropFactor > 0.5
                         && smoothDropBass > 0.25
                         && cooldownOk;
       if (shouldFlip) {
         rotDir = -rotDir;
-        lastRotFlipFrame = frameCount;
+        lastRotFlipFrame = config.logicalFrameCount;
       }
     }
   }

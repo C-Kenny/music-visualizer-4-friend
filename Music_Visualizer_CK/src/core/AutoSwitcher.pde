@@ -21,20 +21,24 @@ class AutoSwitcher {
 
   // ── Tuning ────────────────────────────────────────────────────────────────
   final float DROP_THRESHOLD   = 0.55;    // majorImminentDropFactor gate
-  final int   COOLDOWN_FRAMES  = 60 * 60; // 60s between switches
+  final int   COOLDOWN_SECONDS = 60;      // between switches
+  // Counted in 60 Hz logic ticks (config.logicalFrameCount), not drawn
+  // frames: at 144 fps frameCount runs 2.4 times faster than the clock.
+  final int   TICKS_PER_SECOND = 60;
+  final int   COOLDOWN_TICKS   = COOLDOWN_SECONDS * TICKS_PER_SECOND;
   final int   HISTORY_SIZE     = 3;       // avoid last N scenes on pick
   final int   FAV_WEIGHT       = 3;       // weighted mode multiplier
 
   // ── State ─────────────────────────────────────────────────────────────────
   int     mode            = MODE_FAVS_WEIGHTED; // default when enabled
   boolean enabled         = false;
-  int     lastSwitchFrame = -9999;
+  int     lastSwitchTick  = -COOLDOWN_TICKS; // logic tick of the last switch; starts ready
   java.util.Deque<Integer> recent = new java.util.ArrayDeque<Integer>();
 
   // ── Public API ────────────────────────────────────────────────────────────
   void toggleEnabled() {
     enabled = !enabled;
-    if (enabled) lastSwitchFrame = frameCount; // grace period after enabling
+    if (enabled) lastSwitchTick = config.logicalFrameCount; // grace period after enabling
   }
 
   void cycleMode() {
@@ -46,7 +50,7 @@ class AutoSwitcher {
   void tick() {
     if (!enabled) return;
     if (dropPredictor == null || !dropPredictor.isReady) return;
-    if (frameCount - lastSwitchFrame < COOLDOWN_FRAMES) return;
+    if (config.logicalFrameCount - lastSwitchTick < COOLDOWN_TICKS) return;
     if (pendingScene >= 0) return; // switch already queued
 
     if (audio == null || audio.player == null) return;
@@ -57,7 +61,7 @@ class AutoSwitcher {
     if (next < 0 || next == config.STATE) return;
 
     switchScene(next);
-    lastSwitchFrame = frameCount;
+    lastSwitchTick = config.logicalFrameCount;
     recent.addLast(next);
     while (recent.size() > HISTORY_SIZE) recent.removeFirst();
   }
@@ -116,7 +120,8 @@ class AutoSwitcher {
   // ── HUD ───────────────────────────────────────────────────────────────────
   String hudLine() {
     if (!enabled) return null;
-    int secsLeft = max(0, (COOLDOWN_FRAMES - (frameCount - lastSwitchFrame) + 59) / 60);
+    int ticksLeft = COOLDOWN_TICKS - (config.logicalFrameCount - lastSwitchTick);
+    int secsLeft = max(0, (ticksLeft + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND); // round up
     String label = padRight(MODE_LABELS[mode], 13);
     String right = (secsLeft > 0) ? ("cd " + nf(secsLeft, 3) + "s  ") : "  READY  ";
     return "AUTO " + label + right;

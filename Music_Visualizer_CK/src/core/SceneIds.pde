@@ -1,10 +1,11 @@
 /**
  * SceneIds
  *
- * Named constants for scene indices. These map to the scenes[] array
- * declared in the main sketch. Use these instead of magic integers.
+ * Fixed numbers of the ORIGINAL scenes. Old setlists, saved preferences,
+ * MIDI notes and phone clients use them, so they never change.
  *
- * To add a scene: add a constant here, instantiate in setup(), add to SCENE_ORDER.
+ * CLOSED LIST: never add a constant here. A new scene is one line in
+ * SceneRegistry.registerNewScenes() and gets its number automatically.
  */
 
 static final int SCENE_RIP               = 0;

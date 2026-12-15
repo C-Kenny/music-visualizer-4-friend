@@ -57,6 +57,19 @@ interface IScene {
    */
   default boolean claimsKey(char k) { return false; }
 
+  // ── Registry metadata (see SceneRegistry.pde) ──────────────────────────────
+  // A scene describes itself here, in its own file, so adding one never
+  // needs a special case in a shared file.
+
+  /** In LB/RB and number-key cycling. Only read for scenes added in registerNewScenes(); the original scenes use CURATED_SCENE_ORDER. */
+  default boolean inRotation() { return true; }
+
+  /** Folder in the web scene picker. Only read for new scenes; the original scenes are placed in SceneGroups.pde. */
+  default String sceneGroup() { return NEW_SCENES_GROUP; }
+
+  /** True if the scene uses the D-pad itself, so the global D-pad background toggles stay off while it is on. */
+  default boolean claimsDpad() { return false; }
+
   /**
    * Called once while the app starts up. Scenes whose first frame is slow (building
    * big 3D shapes, compiling shaders) do that work here, drawing into pg, so that

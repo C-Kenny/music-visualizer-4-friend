@@ -9,8 +9,9 @@
  *   ARTIST GOES HERE
  *   "Track Title"
  *
- * The file's mtime is polled each frame; edits during a set take effect on
- * the next frame without a restart.
+ * The file's mtime is polled every RELOAD_CHECK_MS (not every draw: at 144 fps
+ * that was 144 disk checks a second on the render thread); edits during a set
+ * show up within that time, without a restart.
  *
  * Hotkeys (wired in main keyPressed):
  *   F3        toggle visibility
@@ -23,12 +24,14 @@ class TextOverlay {
   static final int LAYOUT_TICKER        = 2;
   static final int LAYOUT_COUNT         = 3;
   static final float TICKER_PX_PER_SEC  = 90;
+  static final int   RELOAD_CHECK_MS    = 500;
 
   boolean visible      = false;
   int     layout       = LAYOUT_BOTTOM_CENTER;
   String  title        = "";
   String  subtitle     = "";
   long    lastMtimeMs  = -1;
+  int     lastCheckMs  = 0;
 
   void toggle()       { visible = !visible; if (visible) reloadIfChanged(); }
   void cycleLayout()  { layout  = (layout + 1) % LAYOUT_COUNT; }
@@ -65,7 +68,11 @@ class TextOverlay {
 
   void draw(int winW, int winH, PFont font) {
     if (!visible) return;
-    reloadIfChanged();
+    int now = millis();
+    if (now - lastCheckMs >= RELOAD_CHECK_MS) {
+      lastCheckMs = now;
+      reloadIfChanged();
+    }
     if (title.length() == 0 && subtitle.length() == 0) return;
 
     pushStyle();

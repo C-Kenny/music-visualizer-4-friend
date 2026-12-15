@@ -42,7 +42,7 @@ class InputChord {
   }
 
   void press(String intent) {
-    pending.put(intent, frameCount);
+    pending.put(intent, config.logicalFrameCount);   // ticks: the window is the same length at any frame rate
   }
 
   boolean has(String intent) { return pending.containsKey(intent); }
@@ -64,7 +64,7 @@ class InputChord {
     Iterator<Map.Entry<String, Integer>> it = pending.entrySet().iterator();
     while (it.hasNext()) {
       Map.Entry<String, Integer> e = it.next();
-      if (frameCount - e.getValue() >= window) {
+      if (config.logicalFrameCount - e.getValue() >= window) {
         out.add(e.getKey());
         it.remove();
       }
