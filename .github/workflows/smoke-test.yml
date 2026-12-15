@@ -14,8 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check documentation/scene_list.md is up to date
         run: python3 scripts/gen_scene_list.py --check
-      - name: Check README.md keyboard controls are up to date
-        run: python3 scripts/gen_readme_controls.py --check
+      - name: Check documentation/controls.md keyboard controls are up to date
+        run: python3 scripts/gen_controls_doc.py --check
       - name: Check no Java contextual keywords are used as names
         run: python3 scripts/check_reserved_names.py
 
