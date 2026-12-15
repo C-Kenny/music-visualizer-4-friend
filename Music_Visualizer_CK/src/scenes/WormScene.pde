@@ -117,9 +117,13 @@ class Worm {
         default: segHue = hue; break;                                         
       }
       float glowR = r * 1.7 + high * 0.4;
-      float glowA = lerp(20, 5, t) + high * 0.6;
-      pg.fill(segHue, 195, 255, glowA);
-      pg.ellipse(sx[i], sy[i], glowR, glowR);
+      // Both ellipses are concentric. Only tessellate the glow when it
+      // extends past the opaque segment drawn immediately over it.
+      if (glowR > r * 2) {
+        float glowA = lerp(20, 5, t) + high * 0.6;
+        pg.fill(segHue, 195, 255, glowA);
+        pg.ellipse(sx[i], sy[i], glowR, glowR);
+      }
       pg.fill(segHue, 200, 235);
       pg.ellipse(sx[i], sy[i], r * 2, r * 2);
       if (r > 6) {

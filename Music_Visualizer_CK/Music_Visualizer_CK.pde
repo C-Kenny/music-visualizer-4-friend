@@ -791,8 +791,6 @@ void setup() {
     println("[SMOKE TEST] Detected - will exercise every scene in rotation");
   }
   setSongToVisualize();
-  surface.setResizable(true);
-  frameRate(999);
   surface.setTitle(config.TITLE_BAR);
   setupController();
   sessionState.restoreAudioDevice();
@@ -1775,7 +1773,13 @@ void enableVsync() {
 }
 
 void drawFrame() {
-  if (!vsyncTried) enableVsync();
+  if (!vsyncTried) {
+    // NEWT resize and Processing's animator restart need the GL lock.
+    // Request them after setup releases it, especially on slow audio probes.
+    if (!SMOKE_TEST_MODE) surface.setResizable(true);
+    frameRate(999);
+    enableVsync();
+  }
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
   if (!SMOKE_TEST_MODE && !warmUpDone) {           // loading screen while heavy scenes prepare
