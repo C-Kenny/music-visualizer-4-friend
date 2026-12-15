@@ -76,6 +76,31 @@ The status board (http://127.0.0.1:8765) and its rules are in
 `/home/xdd/Documents/code/agent-hub/AGENTS.md`: post at least every 15 minutes and on
 every state change; `blocked` alerts the user's desktop.
 
+## Coordinating across tools
+
+Use this file for every client. A managed worktree outside .worktrees/ is fine.
+Record its absolute path, branch and base SHA on the same board. Check the
+project status and your inbox before claiming work. If a client cannot reach
+localhost, have the lead mirror its claim and handoff. A private chat does
+not reserve a file.
+
+- Claim the smallest unit (file and function, registry class name or asset
+  directory). State the interface you need and who depends on it. Different
+  registry lines may proceed in parallel. Use class names in cues.
+- If two claims overlap, the first active owner handles the shared edit.
+  Agree on signatures or a small prerequisite commit, then continue separate
+  callers, assets or tests. Queue a proposed diff for the owner if necessary.
+  A missed update prompts a check-in. Only the lead reassigns a stale claim.
+- Use separate build outputs, ports and test data. Coordinate GPU benchmarks
+  on the board so competing runs do not distort performance results.
+- Release claims explicitly at handoff. Include a reproducible failure and
+  the smallest decision needed if blocked. Other tasks can continue.
+
+Example board handoff (substitute real values):
+
+    ready | branch@SHA | base SHA | depends on SHA or none | claims released
+    changed paths | checks and results | untested hardware | rollback unit
+
 ## Commits
 
 - Conventional prefix and scope: `fix(worm): ...`, `feat(astra): ...`, `perf(hud): ...`.
@@ -116,8 +141,10 @@ git merge --no-ff <branch>           # --no-ff keeps the branch visible as one u
 python3 scripts/check_reserved_names.py && scripts/docker.sh compile && scripts/docker.sh smoke
 ```
 
-If a check fails after a merge, `git reset --hard ORIG_HEAD` undoes the merge (only valid
-right after the merge, before any other commit) and the worker fixes it on its branch.
+Test a proposed batch in an isolated integration worktree first. Never
+reset a shared checkout to undo a failed test. Leave the failed candidate
+intact for diagnosis and start a fresh candidate from the last green SHA
+with the failed change and its dependents omitted.
 After a merge, post on the board so other workers can `git merge develop`.
 
 ## Cleaning up
@@ -135,3 +162,20 @@ git branch -d <type>/<name>          # -d refuses if the branch is not merged: g
 
 Release steps (git flow, tags, changelog) are in `CLAUDE.md` under "Releasing". Only the lead
 does them, with the user's approval.
+
+### One release can contain several features
+
+1. The lead records the base, ordered branch SHAs, dependencies, owner and
+   fallback build on the board. Freeze these SHAs, not development. Later
+   commits go to the next batch unless explicitly included and retested.
+2. Integrate prerequisites first, then independent scenes. Regenerate the
+   scene list once after combining registry edits. Run the handoff checks,
+   full smoke, relevant speed comparisons, and a soak for long shows.
+   Compare the runtime scene count and rotation with the generated list.
+3. Export from the tested commit with `scripts/docker.sh export`. Record
+   SHA, checksums, tests and exceptions together. A changed SHA needs a new
+   build and verification. A candidate stays local until approved.
+4. Rehearse that artifact on the show laptop with the actual output, audio,
+   controller and scene transitions. Keep the last working package available.
+   If rehearsal fails, use the known-good build and file the failing steps.
+   Lead posts the accepted version and any deferred work to the board.
