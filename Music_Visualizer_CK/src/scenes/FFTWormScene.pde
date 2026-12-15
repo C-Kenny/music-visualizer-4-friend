@@ -44,22 +44,37 @@ class FFTWormScene implements IScene {
       sx[i] = 1280 / 2.0 - i * SEP;
       sy[i] = 720 / 2.0;
     }
+    arrayCopy(sx, prevX);
+    arrayCopy(sy, prevY);
   }
 
-  void drawScene(PGraphics pg) {
-    boolean isBeat = analyzer.isBeat;
-    int fftSize = max(1, audio.fft.avgSize());
-    for (int i = 0; i < N; i++) {
-      int band = (int) map(i, 0, N - 1, 0, fftSize - 1);
-      float raw = audio.fft.getAvg(band);
-      bandAmp[i] = lerp(bandAmp[i], constrain(raw * ampMult, 0, 40), 0.3);
-    }
+  // The worm wanders a noise field that its own position steers: a tiny
+  // difference in one step grows into a different path a few seconds later.
+  // So its body moves in fixed steps, one per 60 Hz logic tick, with the
+  // numbers it was tuned with, and between ticks it is drawn slid ahead along
+  // its last step. Same path at 60, 144 or 240 fps, smooth on a fast screen.
+  float[] prevX = new float[N], prevY = new float[N];  // body before the last step
+  float[] drawX = new float[N], drawY = new float[N];  // where the body is drawn this frame
+  int     stepsTaken = 0;
+  final float STEP_SMOOTHING   = 0.3;   // per step, how far bandAmp moves toward the live spectrum
+  final float RIPPLE_SPREAD    = 0.5;   // per step, how much of the ripple each segment takes from the one ahead
+  final float RIPPLE_FADE      = 0.85;  // per step, how much ripple a segment keeps
+  final float CIRCLE_PULL      = 0.08;  // per step, how far segments move toward their circle spot
 
-    if (isBeat) ripple[0] = 1.0;
-    for (int i = N - 1; i > 0; i--) {
-      ripple[i] = lerp(ripple[i], ripple[i-1], 0.5);
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
+
+
+  void drawScene(PGraphics pg) {
+    boolean isBeat = beatOnce();
+    if (newTick()) stepWorm(pg, isBeat);
+
+    float ahead = tickProgress();
+    for (int i = 0; i < N; i++) {
+      drawX[i] = sx[i] + (sx[i] - prevX[i]) * ahead;
+      drawY[i] = sy[i] + (sy[i] - prevY[i]) * ahead;
     }
-    for (int i = 0; i < N; i++) ripple[i] *= 0.85;
 
     pg.background(5, 5, 14);
     float bass = bandAmp[0];
@@ -68,65 +83,10 @@ class FFTWormScene implements IScene {
       pg.noStroke(); pg.noFill();
       for (int r = 3; r > 0; r--) {
         pg.fill(240, 200, 100, bass * 1.2 * r);
-        pg.ellipse(sx[0], sy[0], bass * 14 * r, bass * 14 * r);
+        pg.ellipse(drawX[0], drawY[0], bass * 14 * r, bass * 14 * r);
       }
       pg.colorMode(RGB, 255);
     }
-
-    if (!circleMode) {
-      float mid = 0;
-      for (int i = N/3; i < 2*N/3; i++) mid += bandAmp[i];
-      mid /= (N / 3.0);
-
-      if (steering) {
-        float dx = steerX - sx[0], dy = steerY - sy[0];
-        float d  = max(dist(sx[0], sy[0], steerX, steerY), 1);
-        vxx += dx / d * 1.5;
-        vyy += dy / d * 1.5;
-      } else {
-        float t      = config.logicalFrameCount * 0.003 + noiseOff;
-        float wander = pg.parent.noise(sx[0] * 0.003 + noiseOff,
-                             sy[0] * 0.003 + noiseOff * 1.6, t) * TWO_PI * 2.5;
-        vxx += cos(wander) * 0.3 * (1 + mid * 0.04);
-        vyy += sin(wander) * 0.3 * (1 + mid * 0.04);
-      }
-
-      float topSpeed = (5.5 + bass * 0.15) * speedScale;
-      float spd = dist(0, 0, vxx, vyy);
-      if (spd > topSpeed) { vxx = vxx / spd * topSpeed; vyy = vyy / spd * topSpeed; }
-
-      float mg = 120;
-      if (sx[0] < mg)          vxx += 0.7;
-      if (sx[0] > pg.width  - mg) vxx -= 0.7;
-      if (sy[0] < mg)          vyy += 0.7;
-      if (sy[0] > pg.height - mg) vyy -= 0.7;
-
-      sx[0] = constrain(sx[0] + vxx, 0, pg.width);
-      sy[0] = constrain(sy[0] + vyy, 0, pg.height);
-
-      for (int i = 1; i < N; i++) {
-        float dx = sx[i-1] - sx[i];
-        float dy = sy[i-1] - sy[i];
-        float d  = dist(sx[i-1], sy[i-1], sx[i], sy[i]);
-        if (d > SEP) {
-          float pull = (d - SEP) / d;
-          sx[i] += dx * pull;
-          sy[i] += dy * pull;
-        }
-      }
-    } else {
-      circleAng += 0.01 * speedScale;
-      float cx  = pg.width / 2.0, cy = pg.height / 2.0;
-      float rad = min(pg.width, pg.height) * 0.28;
-      for (int i = 0; i < N; i++) {
-        float a   = circleAng + TWO_PI * i / N;
-        float tx  = cx + cos(a) * rad;
-        float ty  = cy + sin(a) * rad;
-        sx[i] = lerp(sx[i], tx, 0.08);
-        sy[i] = lerp(sy[i], ty, 0.08);
-      }
-    }
-
     pg.colorMode(HSB, 360, 255, 255, 255);
     pg.noStroke();
     for (int ii = N - 1; ii >= 0; ii--) {
@@ -137,16 +97,16 @@ class FFTWormScene implements IScene {
       float rip = ripple[drawIdx];
       float t   = (float)drawIdx / (N - 1);  
 
-      float perp_dx = (drawIdx < N-1) ? sx[drawIdx] - sx[drawIdx+1] : vxx;
-      float perp_dy = (drawIdx < N-1) ? sy[drawIdx] - sy[drawIdx+1] : vyy;
+      float perp_dx = (drawIdx < N-1) ? drawX[drawIdx] - drawX[drawIdx+1] : vxx;
+      float perp_dy = (drawIdx < N-1) ? drawY[drawIdx] - drawY[drawIdx+1] : vyy;
       float perp_len = dist(0, 0, perp_dx, perp_dy);
       float px = 0, py = 0;
       if (perp_len > 0.01) { px = -perp_dy / perp_len; py = perp_dx / perp_len; }
 
       float freqSpeed = map(i, 0, N-1, 0.04, 0.35);
-      float wiggleAmt = sin(config.logicalFrameCount * freqSpeed + drawIdx * 0.6) * amp * 0.45;
-      float wx = sx[drawIdx] + px * wiggleAmt;
-      float wy = sy[drawIdx] + py * wiggleAmt;
+      float wiggleAmt = sin(animationFrames() * freqSpeed + drawIdx * 0.6) * amp * 0.45;
+      float wx = drawX[drawIdx] + px * wiggleAmt;
+      float wy = drawY[drawIdx] + py * wiggleAmt;
 
       float r = constrain(lerp(14, 3, t) + amp * 0.5 + rip * 5, 3, 24);
 
@@ -192,11 +152,11 @@ class FFTWormScene implements IScene {
       float lookY   = sin(faceAng) * pupilR * 0.3;
 
       pg.fill(0, 0, 255);
-      pg.ellipse(sx[0] + perpX * eyeOff, sy[0] + perpY * eyeOff, eyeR * 2, eyeR * 2);
-      pg.ellipse(sx[0] - perpX * eyeOff, sy[0] - perpY * eyeOff, eyeR * 2, eyeR * 2);
+      pg.ellipse(drawX[0] + perpX * eyeOff, drawY[0] + perpY * eyeOff, eyeR * 2, eyeR * 2);
+      pg.ellipse(drawX[0] - perpX * eyeOff, drawY[0] - perpY * eyeOff, eyeR * 2, eyeR * 2);
       pg.fill(0, 0, 0);
-      pg.ellipse(sx[0] + perpX * eyeOff + lookX, sy[0] + perpY * eyeOff + lookY, pupilR, pupilR);
-      pg.ellipse(sx[0] - perpX * eyeOff + lookX, sy[0] - perpY * eyeOff + lookY, pupilR, pupilR);
+      pg.ellipse(drawX[0] + perpX * eyeOff + lookX, drawY[0] + perpY * eyeOff + lookY, pupilR, pupilR);
+      pg.ellipse(drawX[0] - perpX * eyeOff + lookX, drawY[0] - perpY * eyeOff + lookY, pupilR, pupilR);
     }
 
     pg.colorMode(RGB, 255);
@@ -216,6 +176,85 @@ class FFTWormScene implements IScene {
     pg.popStyle();
 
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
+  }
+
+  // One 60 Hz step of the worm's body: runs on logic ticks only, so every
+  // number here is the old "per 60 fps frame" one.
+  // fps-tick: called only from newTick() in drawScene
+  void stepWorm(PGraphics pg, boolean isBeat) {
+    // The spectrum only changes on ticks, so it is smoothed per tick too:
+    // a new tick's sound counts in full on the frame it arrives.
+    int fftSize = max(1, audio.fft.avgSize());
+    for (int i = 0; i < N; i++) {
+      int band = (int) map(i, 0, N - 1, 0, fftSize - 1);
+      bandAmp[i] = lerp(bandAmp[i], constrain(audio.fft.getAvg(band) * ampMult, 0, 40), STEP_SMOOTHING);
+    }
+
+    if (isBeat) ripple[0] = 1.0;
+    for (int i = N - 1; i > 0; i--) {
+      ripple[i] = lerp(ripple[i], ripple[i-1], RIPPLE_SPREAD);
+    }
+    for (int i = 0; i < N; i++) ripple[i] *= RIPPLE_FADE;
+
+    arrayCopy(sx, prevX);
+    arrayCopy(sy, prevY);
+    stepsTaken++;
+    float bass = bandAmp[0];
+
+    if (!circleMode) {
+      float mid = 0;
+      for (int i = N/3; i < 2*N/3; i++) mid += bandAmp[i];
+      mid /= (N / 3.0);
+
+      if (steering) {
+        float dx = steerX - sx[0], dy = steerY - sy[0];
+        float d  = max(dist(sx[0], sy[0], steerX, steerY), 1);
+        vxx += dx / d * 1.5;
+        vyy += dy / d * 1.5;
+      } else {
+        float t      = stepsTaken * 0.003 + noiseOff;
+        float wander = pg.parent.noise(sx[0] * 0.003 + noiseOff,
+                             sy[0] * 0.003 + noiseOff * 1.6, t) * TWO_PI * 2.5;
+        vxx += cos(wander) * 0.3 * (1 + mid * 0.04);
+        vyy += sin(wander) * 0.3 * (1 + mid * 0.04);
+      }
+
+      float topSpeed = (5.5 + bass * 0.15) * speedScale;
+      float spd = dist(0, 0, vxx, vyy);
+      if (spd > topSpeed) { vxx = vxx / spd * topSpeed; vyy = vyy / spd * topSpeed; }
+
+      float mg = 120;
+      float edgePush = 0.7;
+      if (sx[0] < mg)          vxx += edgePush;
+      if (sx[0] > pg.width  - mg) vxx -= edgePush;
+      if (sy[0] < mg)          vyy += edgePush;
+      if (sy[0] > pg.height - mg) vyy -= edgePush;
+
+      sx[0] = constrain(sx[0] + vxx, 0, pg.width);
+      sy[0] = constrain(sy[0] + vyy, 0, pg.height);
+
+      for (int i = 1; i < N; i++) {
+        float dx = sx[i-1] - sx[i];
+        float dy = sy[i-1] - sy[i];
+        float d  = dist(sx[i-1], sy[i-1], sx[i], sy[i]);
+        if (d > SEP) {
+          float pull = (d - SEP) / d;
+          sx[i] += dx * pull;
+          sy[i] += dy * pull;
+        }
+      }
+    } else {
+      circleAng += 0.01 * speedScale;
+      float cx  = pg.width / 2.0, cy = pg.height / 2.0;
+      float rad = min(pg.width, pg.height) * 0.28;
+      for (int i = 0; i < N; i++) {
+        float a   = circleAng + TWO_PI * i / N;
+        float tx  = cx + cos(a) * rad;
+        float ty  = cy + sin(a) * rad;
+        sx[i] = lerp(sx[i], tx, CIRCLE_PULL);
+        sy[i] = lerp(sy[i], ty, CIRCLE_PULL);
+      }
+    }
   }
 
   void applyController(Controller c) {

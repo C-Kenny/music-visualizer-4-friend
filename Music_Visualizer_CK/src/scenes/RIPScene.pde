@@ -40,12 +40,14 @@ class RIPScene implements IScene {
 
   void onExit() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     pg.background(0);
 
     // Soft breathing halo behind the text. Audio leans on it very lightly - 
     // this scene should feel calm even on a loud track.
-    breathePhase += 0.008 * pBreathe.value;
+    breathePhase += stepAt60(0.008 * pBreathe.value);
     float breathe = 0.5 + 0.5 * sin(breathePhase * TWO_PI);
     float halo = (0.25 + 0.5 * breathe + 0.25 * analyzer.bass) * pGlow.value;
     pg.noStroke();
@@ -58,8 +60,8 @@ class RIPScene implements IScene {
     // Ember motes rising past the text.
     int visible = (int) pEmbers.value;
     for (int i = 0; i < MAX_EMBERS; i++) {
-      emberY[i]    -= 0.0008 + 0.0012 * analyzer.master;
-      emberLife[i] -= 0.0015;
+      emberY[i]    -= stepAt60(0.0008 + 0.0012 * analyzer.master);
+      emberLife[i] -= stepAt60(0.0015);
       if (emberY[i] < -0.05 || emberLife[i] <= 0) respawnEmber(i, false);
       if (i >= visible) continue;
 

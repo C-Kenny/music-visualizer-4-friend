@@ -56,7 +56,9 @@ class WebQueueManager {
   // Remove client from queue (called on disconnect / kick)
   synchronized void leave(String clientId) {
     if (clientId == null) return;
-    if (queue.remove(clientId)) {
+    // tick() may already have pruned this client before noticing the vacancy.
+    boolean removed = queue.remove(clientId);
+    if (removed || clientId.equals(activeDriverId)) {
       println("[QUEUE] Client left: " + clientId);
       if (clientId.equals(activeDriverId)) {
         activeDriverId = null;

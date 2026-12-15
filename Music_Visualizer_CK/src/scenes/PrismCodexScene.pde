@@ -23,6 +23,8 @@ class PrismCodexScene implements IScene {
 
   PrismCodexScene() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   void applyController(Controller c) {
     // L Stick ↕ → spin speed (up = faster)
     float ly = map(c.ly, 0, height, -1, 1);
@@ -63,7 +65,7 @@ class PrismCodexScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       beatGlow = 1.0;
       beatFlash = 1.0;
       spinKick = 1.0;
@@ -74,15 +76,15 @@ class PrismCodexScene implements IScene {
         burstPhase = 1.0;
       }
     }
-    beatGlow  *= 0.92;
-    beatFlash *= 0.78;          // faster decay = sharper blink
-    spinKick  *= 0.90;
-    burstPhase *= 0.94;
-    bassPulse = lerp(bassPulse, analyzer.bass, 0.18);
-    hueShift += 0.4 + analyzer.high * 1.5 + triggerHue * 3.0;
+    beatGlow  *= decay(0.92);
+    beatFlash *= decay(0.78);          // faster decay = sharper blink
+    spinKick  *= decay(0.90);
+    burstPhase *= decay(0.94);
+    bassPulse = lerp(bassPulse, analyzer.bass, ease(0.18));
+    hueShift += stepAt60(0.4 + analyzer.high * 1.5 + triggerHue * 3.0);
 
-    spin += spinSpeed * (1.0 + spinKick * 4.0 + bassPulse * 0.8);
-    latticeDrift += driftSpeed;
+    spin += stepAt60(spinSpeed * (1.0 + spinKick * 4.0 + bassPulse * 0.8));
+    latticeDrift += stepAt60(driftSpeed);
 
     float lowEnergy = getAverageBandEnergy(0.00, 0.18);
     float midEnergy = getAverageBandEnergy(0.18, 0.52);
@@ -160,7 +162,7 @@ class PrismCodexScene implements IScene {
 
       for (int i = 0; i < nodeCounts[ring]; i++) {
         float angle = ringRotation + TWO_PI * i / nodeCounts[ring];
-        float wobble = sin(config.logicalFrameCount * 0.02 + i + ring * 0.7) * (8 + ringEnergy * 1.8);
+        float wobble = sin(animationFrames() * 0.02 + i + ring * 0.7) * (8 + ringEnergy * 1.8);
         float x = cos(angle) * (radius + wobble);
         float y = sin(angle) * (radius + wobble);
         nodeX[ring][i] = x;

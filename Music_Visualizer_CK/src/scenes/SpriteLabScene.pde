@@ -47,16 +47,18 @@ class SpriteLabScene implements IScene {
   }
   void onExit() {}
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     int now = millis();
     float dt = lastMs < 0 ? 0 : min((now - lastMs) / 1000.0, 0.1);
     lastMs = now;
-    smoothBass = lerp(smoothBass, analyzer.bass, 0.10);
-    smoothHigh = lerp(smoothHigh, analyzer.high, 0.10);
-    beatKick *= 0.90;
-    if (analyzer.isBeat) beatKick = 1.0;
+    smoothBass = lerp(smoothBass, analyzer.bass, ease(0.10));
+    smoothHigh = lerp(smoothHigh, analyzer.high, ease(0.10));
+    beatKick *= decay(0.90);
+    if (beatOnce()) beatKick = 1.0;
     phase += dt * PHASE_PER_SECOND * (1.0 + 0.7 * smoothHigh);
-    featureAmount = lerp(featureAmount, featured >= 0 ? 1 : 0, FEATURE_EASE);
+    featureAmount = lerp(featureAmount, featured >= 0 ? 1 : 0, ease(FEATURE_EASE));
 
     drawWater(pg);
     float shelfHeight = pg.height * 0.5;

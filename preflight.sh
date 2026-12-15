@@ -18,6 +18,8 @@ MIN_FREE_DISK_MB=2048        # logs, crash reports and any mp4 recording
 MIN_FREE_MEMORY_MB=2048
 WEB_PORTS=(8080 8081)        # control panel + phone-controller websocket
 MAX_BUILD_AGE_HOURS=24
+TARGET_REFRESH_HZ=144        # venue projectors and the dev monitor; scenes are tuned to hold this
+MISSED_SHARE_WARN=0.01       # last session: more than 1% missed refreshes in a scene = visible judder
 
 failures=0
 warnings=0
@@ -102,6 +104,44 @@ if have xrandr; then
 else
   warn "xrandr not found - cannot count displays"
 fi
+# Each connected output's current refresh rate against the fastest it offers.
+# A 144 Hz projector left at 60 Hz looks fine but judders on every pan.
+if have xrandr; then
+  while read -r output current fastest; do
+    [[ -n "$output" ]] || continue
+    if awk -v now="$current" -v best="$fastest" 'BEGIN { exit !(best - now > 1) }'; then
+      warn "$output runs at ${current} Hz but supports ${fastest} Hz - raise it in display settings (xrandr --output $output --rate ${fastest%.*})"
+    elif awk -v now="$current" -v want="$TARGET_REFRESH_HZ" 'BEGIN { exit !(now < want - 1) }'; then
+      warn "$output runs at ${current} Hz (its fastest) - below the ${TARGET_REFRESH_HZ} Hz venue target"
+    else
+      ok "$output at ${current} Hz"
+    fi
+  done < <(xrandr --query 2>/dev/null | awk '
+    / connected/ { output = $1; next }
+    /^[^ ]/      { output = "" }
+    output != "" && /^   / {
+      for (i = 2; i <= NF; i++) {
+        rate = $i; gsub(/[*+]/, "", rate)
+        if (rate !~ /^[0-9.]+$/) continue
+        if (rate + 0 > fastest[output]) fastest[output] = rate + 0
+        if ($i ~ /\*/) current[output] = rate
+      }
+    }
+    END { for (o in current) print o, current[o], fastest[o] }')
+fi
+# Software OpenGL (llvmpipe) means no graphics driver: a slideshow, not a show.
+if have glxinfo; then
+  renderer=$(glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: //p' | head -n 1)
+  if [[ -z "$renderer" ]]; then
+    warn "glxinfo could not read the graphics driver"
+  elif [[ "$renderer" == *llvmpipe* || "$renderer" == *softpipe* || "$renderer" == *"Software Rasterizer"* ]]; then
+    fail "software rendering ($renderer) - the graphics driver is not loaded"
+  else
+    ok "graphics: $renderer"
+  fi
+else
+  warn "glxinfo not found (package mesa-utils) - cannot check the graphics driver"
+fi
 if [[ -f "$ORIGIN_DIR/.display" ]]; then
   ok "saved output: $(tr '\n' ' ' < "$ORIGIN_DIR/.display")"
 else
@@ -123,6 +163,15 @@ for supply in /sys/class/power_supply/*/; do
      && "$(cat "$supply/status")" == "Discharging" ]] && on_battery=1
 done
 (( on_battery )) && fail "running on battery - plug in the charger" || ok "on mains power"
+# Power-saver mode caps the CPU and integrated graphics clocks: 144 Hz scenes drop frames.
+if have powerprofilesctl; then
+  power_profile=$(powerprofilesctl get 2>/dev/null)
+  if [[ "$power_profile" == "power-saver" ]]; then
+    warn "power profile is power-saver - switch with: powerprofilesctl set performance"
+  elif [[ -n "$power_profile" ]]; then
+    ok "power profile: $power_profile"
+  fi
+fi
 for port in "${WEB_PORTS[@]}"; do
   if have ss && ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$port\$"; then
     warn "port $port already in use - is another visualizer still running?"
@@ -132,6 +181,42 @@ for port in "${WEB_PORTS[@]}"; do
 done
 if pgrep -f "java.* Music_Visualizer_CK" >/dev/null 2>&1; then
   warn "a visualizer process is already running"
+fi
+
+echo "Last session"
+# Frame metrics from the newest session (rehearsal or last show): which scenes
+# could not hold the display's rate on this machine.
+newest_metrics=""
+for metrics_dir in "$ORIGIN_DIR/metrics" "${XDG_CONFIG_HOME:-$HOME/.config}/music-visualizer/metrics"; do
+  for candidate in "$metrics_dir"/frames-*.json; do
+    [[ -f "$candidate" ]] || continue
+    [[ -z "$newest_metrics" || "$candidate" -nt "$newest_metrics" ]] && newest_metrics="$candidate"
+  done
+done
+if [[ -z "$newest_metrics" ]]; then
+  warn "no frame metrics yet - rehearse every scene in the set on this machine first"
+elif have python3; then
+  judder_scenes=$(python3 -I - "$newest_metrics" "$MISSED_SHARE_WARN" <<'PYEOF'
+import json, sys
+data = json.load(open(sys.argv[1]))
+limit = float(sys.argv[2])
+scenes = data.get("scenes", [])
+if not any("missed" in s for s in scenes):
+    print("OLD_FORMAT")   # recorded before missed-frame tracking existed
+else:
+    flagged = [s["name"] for s in scenes
+               if s.get("frames") and s.get("missed") is not None and s["missed"] / s["frames"] > limit]
+    print(", ".join(flagged))
+PYEOF
+)
+  session_name=$(basename "$newest_metrics" .json)
+  if [[ "$judder_scenes" == "OLD_FORMAT" ]]; then
+    warn "${session_name#frames-}: recorded by an older build without dropped-frame counts - rehearse again"
+  elif [[ -n "$judder_scenes" ]]; then
+    warn "${session_name#frames-}: dropped frames in $judder_scenes (details: python3 scripts/frame_report.py)"
+  else
+    ok "${session_name#frames-}: no scene dropped more than 1% of frames"
+  fi
 fi
 
 echo "Optional gear"

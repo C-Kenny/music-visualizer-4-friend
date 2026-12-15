@@ -56,11 +56,11 @@ class TorusKnotScene implements IScene {
   // ── Audio smoothing ────────────────────────────────────────────────────────
   float sBass = 0, sMid = 0, sHigh = 0, sBeat = 0;
   float beatFlash = 0;        // 0..1, decays after beat
-  int   beatSwellFramesLeft = 0;   // frames still rising after the last beat
+  float beatSwellSecondsLeft = 0;  // time still rising after the last beat
 
   // Beat feel. The beat used to jump to full strength in one frame, which
   // made the knot snap. Now it swells up over a few frames and fades slowly.
-  final int   BEAT_SWELL_FRAMES   = 6;      // frames spent rising after a beat
+  final int   BEAT_SWELL_FRAMES   = 6;      // 60 fps frames spent rising after a beat
   final float BEAT_RISE_PER_FRAME = 0.25;   // how fast it rises (0..1 per frame)
   final float BEAT_FADE_PER_FRAME = 0.06;   // how fast it fades (smaller = calmer)
   final float BEAT_SCALE_AMOUNT   = 0.07;   // knot grows this much at full beat
@@ -77,10 +77,18 @@ class TorusKnotScene implements IScene {
   // ── IScene lifecycle ──────────────────────────────────────────────────────
 
   void onEnter() {
-    buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
-    buf.smooth(4);
+    // onEnter() can run again without an onExit() in between, so keep a
+    // buffer that is already the right size and free one that is not:
+    // replacing it unfreed would leave a full-screen GPU buffer behind.
+    if (buf == null || buf.width != sceneBuffer.width || buf.height != sceneBuffer.height) {
+      if (buf != null) buf.dispose();
+      buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
+      buf.smooth(4);
+    }
     rebuildCurve();
   }
+
+  boolean rendersEveryFrame() { return true; }
 
   void onExit() {
     if (buf != null) { buf.dispose(); buf = null; }
@@ -183,25 +191,25 @@ class TorusKnotScene implements IScene {
     }
 
     // Audio
-    sBass  = lerp(sBass,  analyzer.bass,  0.08);
-    sMid   = lerp(sMid,   analyzer.mid,   0.08);
-    sHigh  = lerp(sHigh,  analyzer.high,  0.08);
-    if (audio.beat.isOnset()) beatSwellFramesLeft = BEAT_SWELL_FRAMES;
-    if (beatSwellFramesLeft > 0) {
-      beatFlash = lerp(beatFlash, 1.0, BEAT_RISE_PER_FRAME);
-      beatSwellFramesLeft--;
+    sBass  = lerp(sBass,  analyzer.bass,  ease(0.08));
+    sMid   = lerp(sMid,   analyzer.mid,   ease(0.08));
+    sHigh  = lerp(sHigh,  analyzer.high,  ease(0.08));
+    if (audio.beat.isOnset() && newTick()) beatSwellSecondsLeft = BEAT_SWELL_FRAMES / TUNED_AT_FPS;
+    if (beatSwellSecondsLeft > 0) {
+      beatFlash = lerp(beatFlash, 1.0, ease(BEAT_RISE_PER_FRAME));
+      beatSwellSecondsLeft -= frameClock.frameSeconds;
     } else {
-      beatFlash = lerp(beatFlash, 0, BEAT_FADE_PER_FRAME);
+      beatFlash = lerp(beatFlash, 0, ease(BEAT_FADE_PER_FRAME));
     }
     sBeat = beatFlash;
 
     // Smooth controls
-    camDist    = lerp(camDist,    targetDist,    0.06);
-    hueOffset  = lerp(hueOffset,  targetHue,     0.04);
-    rotSpeed   = lerp(rotSpeed,   targetRotSpeed, 0.05);
+    camDist    = lerp(camDist,    targetDist,    ease(0.06));
+    hueOffset  = lerp(hueOffset,  targetHue,     ease(0.04));
+    rotSpeed   = lerp(rotSpeed,   targetRotSpeed, ease(0.05));
 
     // Auto-rotate speed responds to mid energy
-    camAzim += rotSpeed * (1.0 + sMid * 2.5);
+    camAzim += stepAt60(rotSpeed * (1.0 + sMid * 2.5));
 
     // Scale: bass pulse + beat spike
     float scaleMult = 1.0 + sBass * BASS_SCALE_AMOUNT + sBeat * BEAT_SCALE_AMOUNT;

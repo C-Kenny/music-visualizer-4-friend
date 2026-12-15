@@ -75,6 +75,10 @@ String paramJsonEsc(String s) {
  * Deadzoned so a centred stick doesn't drift the knobs.
  */
 void routeParamsToSticks(Controller c, SceneParam[] p) {
+  routeParamsToSticks(c, p, true);
+}
+
+void routeParamsToSticks(Controller c, SceneParam[] p, boolean resetOnA) {
   if (p == null || p.length == 0) return;
   float lx = (c.lx - width  * 0.5) / (width  * 0.5);
   float ly = (c.ly - height * 0.5) / (height * 0.5);
@@ -89,7 +93,7 @@ void routeParamsToSticks(Controller c, SceneParam[] p) {
     if (c.lt > 0.15) p[4].nudgeNorm(-0.02 * c.lt);
     if (c.rt > 0.15) p[4].nudgeNorm( 0.02 * c.rt);
   }
-  if (c.aJustPressed) for (SceneParam q : p) q.reset();
+  if (resetOnA && c.aJustPressed) for (SceneParam q : p) q.reset();
 }
 
 /**

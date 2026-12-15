@@ -40,7 +40,7 @@ DemoInputDriver  demoInput;
 FrameBudget      frameBudget;
 RenderGuard      renderGuard  = new RenderGuard();   // whole-frame crash containment
 SessionState     sessionState = new SessionState();  // resume point for supervised restarts
-final int SCENE_COUNT = 66;
+// SCENE_COUNT and SCENE_ORDER are set by registerScenes() (SceneRegistry.pde).
 int previousState = -1;
 boolean isProjecting = false; // Prevents HUD/text from rendering when a scene is projected off-screen
 
@@ -352,10 +352,19 @@ boolean isDevPreview() {
   return false;
 }
 
+// Timed in milliseconds, not draws: at 144 fps "every 300 draws" was every
+// 2 s instead of 5 s. The clock is checked first so isDevPreview()'s file
+// checks run once per interval, not on every draw of a live show.
+final int DEV_PREVIEW_INTERVAL_MS = 5000;
+int lastDevPreviewCheckMs = 0;
+
 void saveDevPreview() {
+  int now = millis();
+  if (now - lastDevPreviewCheckMs < DEV_PREVIEW_INTERVAL_MS) return;
+  lastDevPreviewCheckMs = now;
   // Saved inside the sketch folder, not /tmp: the snap-packaged Processing gets a
   // private /tmp that other programs (and Claude) cannot read.
-  if (isDevPreview() && frameCount % 300 == 1) saveFrame(sketchPath(".vis_preview.png"));
+  if (isDevPreview()) saveFrame(sketchPath(".vis_preview.png"));
 }
 
 void setSongToVisualize() {
@@ -779,11 +788,9 @@ void setup() {
   // Detect smoke test early so setSongToVisualize() skips the file picker
   if (isSmokeTestMode()) {
     SMOKE_TEST_MODE = true;
-    println("[SMOKE TEST] Detected - will exercise all " + SCENE_COUNT + " scenes");
+    println("[SMOKE TEST] Detected - will exercise every scene in rotation");
   }
   setSongToVisualize();
-  surface.setResizable(true);
-  frameRate(999);
   surface.setTitle(config.TITLE_BAR);
   setupController();
   sessionState.restoreAudioDevice();
@@ -804,74 +811,8 @@ void setup() {
   // Honour --fancy flag: start with bloom on
   if (config.BLOOM_ENABLED) postFX.setActive(0);
 
-  // Initialize scene registry (0-18)
-  scenes = new IScene[SCENE_COUNT];
-  scenes[0]  = new RIPScene();
-  scenes[1]  = new OriginalScene(this);
-  scenes[2]  = new HeartGridScene();
-  scenes[3]  = new Shapes3DScene();
-  scenes[4]  = new CatsCradleScene();
-  scenes[5]  = new OscilloscopeScene();
-  scenes[6]  = new TableTennisScene();
-  scenes[7]  = new PrismCodexScene();
-  scenes[8]  = new ParticleFountainScene();
-  scenes[9]  = new Halo2LogoScene();
-  scenes[10] = new AuroraRibbonsScene();
-  scenes[11] = new RadialFFTScene();
-  scenes[12] = new SpirographScene();
-  scenes[13] = new GravityStringsScene();
-  scenes[14] = new NeuralWeaveScene();
-  scenes[15] = new ShoalLuminaScene();
-  scenes[16] = new AntigravityScene();
-  scenes[17] = new FractalScene();
-  scenes[18] = new ShaderScene();
-  scenes[19] = new WormScene();
-  scenes[20] = new FFTWormScene();
-  scenes[21] = new DeepSpaceScene();
-  scenes[22] = new CyberGridScene();
-  scenes[23] = new RecursiveMandalaScene();
-  scenes[24] = new KaleidoscopeScene();
-  scenes[25] = new TableTennis3DScene();
-  scenes[26] = new VoidBloomScene();
-  scenes[27] = new CircuitMazeScene();
-  scenes[28] = new MazePuzzleScene();
-  scenes[29] = new LissajousKnotScene();
-  scenes[30] = new FluidSimScene();
-  scenes[31] = new HourglassScene();
-  scenes[32] = new SacredGeometryScene();
-  scenes[33] = new MathWaveScene();
-  scenes[34] = new TorusKnotScene();
-  scenes[35] = new RoseCurveScene();
-  scenes[36] = new SriYantraScene();
-  scenes[37] = new NetOfBeingScene();
-  scenes[38] = new PsychedelicEyeScene();
-  scenes[39] = new CosmicLatticeScene();
-  scenes[40] = new Original3DScene();
-  scenes[41] = new DotMandalaScene();
-  scenes[42] = new MerkabaStarScene();
-  scenes[43] = new PentagonalVortexScene();
-  scenes[44] = new TunnelYantraScene();
-  scenes[45] = new VisualizerExplainerScene();
-  scenes[46] = new ChladniPlateScene();
-  scenes[47] = new StrangeAttractorScene();
-  scenes[48] = new SacredFractalsScene();
-  scenes[49] = new TheyDontKnowScene();
-  scenes[50] = new LiveCodeScene();
-  scenes[51] = new SilhouettePaintingScene();
-  scenes[52] = new HyperspaceBloomScene();
-  scenes[53] = new TableTennisSimScene();
-  scenes[54] = new SimCubeScene();
-  scenes[55] = new FableMurmurationScene();
-  scenes[56] = new SpatialOrbitScene();
-  scenes[57] = new ParalyzedScene();
-  scenes[58] = new KartRaceScene();
-  scenes[59] = new ShaderTunnelScene();
-  scenes[60] = new CoastGlobeScene();
-  scenes[61] = new SpriteLabScene();
-  scenes[62] = new NZReefScene();
-  scenes[63] = new CanadaReefScene();
-  scenes[SCENE_BEAT_DEBUG] = new BeatDebugScene();
-  scenes[SCENE_INSTRUMENT_LAB] = new InstrumentLabScene();
+  // Every scene, SCENE_COUNT and SCENE_ORDER come from SceneRegistry.pde.
+  registerScenes();
 
   // SceneSwitcher - must be created AFTER scenes[] is populated
   sceneSwitcher  = new SceneSwitcher(SCENE_ORDER);
@@ -1488,7 +1429,8 @@ public void getUserInput() {
 
   // 2. Global Controller Shortcuts
   // D-Pad Toggles (Backgrounds): Fired on Release to allow D-pad chords if needed.
-  if (config.STATE != SCENE_TUNNEL_YANTRA) {
+  // A scene that uses the D-pad itself says so (IScene.claimsDpad()).
+  if (config.STATE != SCENE_TUNNEL_YANTRA && !scenes[config.STATE].claimsDpad()) {
     if (controller.dpadUpJustReleased && !controller.dUpWasChorded) {
       config.DRAW_TUNNEL = !config.DRAW_TUNNEL;
       if (config.DRAW_TUNNEL) enableOneBackgroundAndDisableOthers("tunnel");
@@ -1558,10 +1500,12 @@ public void getUserInput() {
   }
 }
 // ── Active scene list ─────────────────────────────────────────────────────────
-// Fan-favourite scenes, in display order. Only these are reachable via
-// LB/RB cycling or keyboard number keys. Add a SceneIds constant to re-enable.
+// Fan-favourite original scenes, in display order. Only scenes in rotation are
+// reachable via LB/RB cycling or keyboard number keys. registerScenes() builds
+// SCENE_ORDER from this list plus every new scene whose inRotation() is true,
+// so a new scene never needs an edit here.
 // Scenes 3 (SHAPES_3D) and 9 (HALO2_LOGO) are kept in code but excluded for now.
-final int[] SCENE_ORDER = {
+final int[] CURATED_SCENE_ORDER = {
   SCENE_ORIGINAL,
   SCENE_MAZE_PUZZLE,
   SCENE_LISSAJOUS_KNOT,
@@ -1640,13 +1584,55 @@ int prevActiveScene() {
 }
 
 // ── Scene crossfade ───────────────────────────────────────────────────────────
-// When switchScene() is called, we capture the current frame as a frozen
-// snapshot and draw it on top of the incoming scene with decreasing alpha.
+// When a scene switch happens, the outgoing scene's last picture is kept as a
+// frozen snapshot and drawn on top of the incoming scene with decreasing alpha.
 // This gives a smooth dissolve without needing two live render buffers.
+//
+// The snapshot is copied on the graphics card (beginCrossfade): get() read the
+// whole window back into Java memory, which stalls the GPU pipeline and makes
+// an 8 MB image at 1080p, a visible hitch on every switch. The fade is timed in
+// seconds, not frames, so it lasts the same at 60 and 144 Hz.
 
-PImage crossfadeSnapshot  = null;
-int    crossfadeFrame     = 0;
-final int CROSSFADE_DURATION = 45; // frames  (~0.75 s at 60 fps)
+PGraphics crossfadeBuffer    = null;  // reused window-size copy of the outgoing scene
+PGraphics lastShownBuffer    = null;  // what the last frame put on screen: sceneBuffer or a post-FX buffer
+boolean   crossfadeActive    = false;
+float     crossfadeSeconds   = 0;     // time since the fade began
+long      crossfadeLastNanos = -1;
+final float CROSSFADE_SECONDS = 0.75;
+
+// A reusable copy of a buffer, for drawing on top of a frame without
+// touching the original (the drop flash over sceneBuffer). GPU copy only.
+PGraphics displayCopyBuffer = null;
+PGraphics copyForDisplay(PGraphics source) {
+  if (displayCopyBuffer == null || displayCopyBuffer.width != source.width || displayCopyBuffer.height != source.height) {
+    displayCopyBuffer = createGraphics(source.width, source.height, P2D);
+    displayCopyBuffer.noSmooth();   // the source is already antialiased
+  }
+  displayCopyBuffer.beginDraw();
+  displayCopyBuffer.blendMode(REPLACE);
+  displayCopyBuffer.image(source, 0, 0);
+  displayCopyBuffer.blendMode(BLEND);
+  displayCopyBuffer.endDraw();
+  return displayCopyBuffer;
+}
+
+// Freeze the picture on screen as the crossfade's starting image. Scene only:
+// HUDs and overlays are drawn fresh on top every frame, so they don't ghost.
+void beginCrossfade() {
+  PGraphics source = lastShownBuffer != null ? lastShownBuffer : sceneBuffer;
+  if (source == null) return;
+  if (crossfadeBuffer == null || crossfadeBuffer.width != width || crossfadeBuffer.height != height) {
+    crossfadeBuffer = createGraphics(width, height, P2D);
+    crossfadeBuffer.noSmooth();   // a plain copy: multisampling would only cost memory
+  }
+  crossfadeBuffer.beginDraw();
+  crossfadeBuffer.blendMode(REPLACE);   // same as the window blit: copy, don't blend
+  crossfadeBuffer.image(source, 0, 0, width, height);
+  crossfadeBuffer.endDraw();
+  crossfadeActive    = true;
+  crossfadeSeconds   = 0;
+  crossfadeLastNanos = -1;
+}
 
 // ── Beat-synced scene queue ───────────────────────────────────────────────────
 // Scene changes requested via switchScene() are held here and executed on the
@@ -1672,11 +1658,7 @@ void switchScene(int newState) {
 // Execute a queued scene switch - captures snapshot and updates state.
 void commitPendingScene() {
   if (pendingScene < 0) return;
-  // Snapshot the upscaled main canvas, not the raw sceneBuffer, so the
-  // crossfade overlay matches window dimensions and doesn't leave an
-  // undersized square pasted in the corner during transition.
-  crossfadeSnapshot = get();
-  crossfadeFrame    = 0;
+  beginCrossfade();
   config.STATE      = pendingScene;
   pendingScene      = -1;
   pendingFrameCount = 0;
@@ -1702,11 +1684,29 @@ void switchSceneDirect(int newState) {
   if (SMOKE_TEST_MODE) return;
   if (newState < 0 || newState >= SCENE_COUNT) return;
   if (config.STATE == newState) return;
-  crossfadeSnapshot = get();
-  crossfadeFrame    = 0;
-  exitSceneSafely(config.STATE);
-  config.STATE      = newState;
+  beginCrossfade();
+  config.STATE = newState;
+  // Run the lifecycle now, not on the next frame: a switch from key input
+  // would otherwise draw the new scene once before its onEnter().
+  applySceneChange();
+}
+
+// The one place a scene change runs onExit()/onEnter(). It also records the
+// change in previousState, so the per-frame check in drawFrame() does not see
+// it again. (Before, direct switches ran exit+enter twice: scenes opened a
+// second sound output, saved an already-muted volume, leaked buffers.)
+void applySceneChange() {
+  exitSceneSafely(previousState);
+  previousState = config.STATE;
   enterSceneSafely(config.STATE);
+  // ── Clean render state on every scene switch ─────────────────────────
+  sceneBuffer.beginDraw();
+  sceneBuffer.blendMode(BLEND);
+  sceneBuffer.background(0);
+  sceneBuffer.endDraw();
+  config.BACKGROUND_ENABLED = true;
+  config.CURRENT_BLEND_MODE_INDEX = 0;
+  blendMode(BLEND);
 }
 
 // Scene lifecycle hooks are scene code, so they get the same containment as
@@ -1733,7 +1733,14 @@ void exitSceneSafely(int sceneId) {
   }
 }
 
-long lastLogicalFrame = 0;
+long lastLogicalFrame = 0;  // System.nanoTime() of the previous draw
+final int VERBOSE_LOG_INTERVAL_MS = 1000;  // .devverbose heartbeat
+int lastVerboseLogMs = 0;
+// Tick-loop diagnostics count logic ticks (60 a second), not draws: frameCount
+// can skip a multiple between ticks at 144 fps, or repeat it when one draw
+// runs several ticks.
+final int STATE_LOG_EVERY_TICKS = 480;     // 8 s
+final int AUTO_ADVANCE_LOG_EVERY_TICKS = 240;  // 4 s
 float accumulator = 0;
 
 // Everything a frame does lives in drawFrame(). This wrapper is the last
@@ -1766,10 +1773,24 @@ void enableVsync() {
 }
 
 void drawFrame() {
-  if (!vsyncTried) enableVsync();
+  if (!vsyncTried) {
+    // NEWT resize and Processing's animator restart need the GL lock.
+    // Request them after setup releases it, especially on slow audio probes.
+    if (!SMOKE_TEST_MODE) surface.setResizable(true);
+    frameRate(999);
+    enableVsync();
+  }
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
-  if (!SMOKE_TEST_MODE && warmUpStep()) return;   // loading screen while heavy scenes prepare
+  if (!SMOKE_TEST_MODE && !warmUpDone) {           // loading screen while heavy scenes prepare
+    if (frameWatchdog != null) frameWatchdog.loadingScreen = true;
+    boolean stillLoading = warmUpStep();
+    if (frameWatchdog != null) {
+      frameWatchdog.forgiveLoadingFrame(config.STATE);
+      frameWatchdog.loadingScreen = stillLoading;
+    }
+    if (stillLoading) return;
+  }
   // ── Smoke test fast-path ─────────────────────────────────────────────────
   if (SMOKE_TEST_MODE) {
     // Keep audio ticking so FFT data is valid (scenes read it in drawScene)
@@ -1786,7 +1807,9 @@ void drawFrame() {
   // ────────────────────────────────────────────────────────────────────────
   // Per-second SCENE/CONTROLLER/FPS heartbeat removed - same info is in the HUD
   // and on /operator. Set .devverbose in the sketch dir to re-enable.
-  if (config.VERBOSE_LOG && frameCount % 60 == 0) {
+  // Once a second of real time, whatever the frame rate.
+  if (config.VERBOSE_LOG && millis() - lastVerboseLogMs >= VERBOSE_LOG_INTERVAL_MS) {
+    lastVerboseLogMs = millis();
     println("SCENE: " + config.STATE + " | CONTROLLER: " + config.USING_CONTROLLER + " | FPS: " + int(frameRate));
   }
   saveDevPreview();
@@ -1799,7 +1822,9 @@ void drawFrame() {
   // Watchdog flagged a >2s render gap. Charge the failure to the scene that
   // was on screen when the stall began; SceneGuard will blacklist it after
   // repeated offenses. Force-switch to a non-blacklisted scene now.
-  if (frameWatchdog != null && frameWatchdog.consumeStall()) {
+  // Not in test mode (MV_FIXED_FPS): there the clock is pretend and a slow
+  // software-rendered frame is no stall.
+  if (frameWatchdog != null && !frameClock.isFixed() && frameWatchdog.consumeStall()) {
     int suspect = frameWatchdog.stallSceneId;
     if (suspect >= 0 && suspect < SCENE_COUNT) {
       sceneGuard.recordFailure(suspect,
@@ -1810,26 +1835,27 @@ void drawFrame() {
   }
   
   // 1. Scene Lifecycle Management
-  if (config.STATE != previousState) {
-    exitSceneSafely(previousState);
-    previousState = config.STATE;
-    enterSceneSafely(config.STATE);
-    // ── Clean render state on every scene switch ─────────────────────────
-    sceneBuffer.beginDraw();
-    sceneBuffer.blendMode(BLEND);
-    sceneBuffer.background(0);
-    sceneBuffer.endDraw();
-    config.BACKGROUND_ENABLED = true;
-    config.CURRENT_BLEND_MODE_INDEX = 0;
-    blendMode(BLEND);
-  }
+  // Changes made by setting config.STATE directly (number keys, the
+  // rotation) land here; switchSceneDirect() has already applied its own.
+  if (config.STATE != previousState) applySceneChange();
 
   // Calculate Delta Time for Fixed Update Loop
-  long now = millis();
-  if (lastLogicalFrame == 0) lastLogicalFrame = now;
-  float dtMs = now - lastLogicalFrame;
-  lastLogicalFrame = now;
-  if (dtMs > 100) dtMs = 16.666667; 
+  // Test mode (MV_FIXED_FPS, see FrameClock): every draw is exactly one
+  // pretend frame long, so logic ticks land at the same pretend moments in
+  // every run whatever the machine manages.
+  float dtMs;
+  if (frameClock.isFixed()) {
+    accumulator = 0;   // the tick count comes from the draw number, see FrameClock
+    dtMs = frameClock.fixedModeMillisThisDraw();
+  } else {
+    // nanoTime, not millis(): scenes slide drawings ahead by how far into the
+    // next tick we are (tickProgress), and whole milliseconds made that wobble.
+    long now = System.nanoTime();
+    if (lastLogicalFrame == 0) lastLogicalFrame = now;
+    dtMs = (now - lastLogicalFrame) / (float) NANOS_PER_MILLI;
+    lastLogicalFrame = now;
+    if (dtMs > 100) dtMs = 16.666667;
+  }
   accumulator += dtMs;
   
   boolean didRenderScene = false;
@@ -1840,7 +1866,7 @@ void drawFrame() {
     config.logicalFrameCount++;
 
     // 2. Continuous Logic Updates
-    if (frameCount % 480 == 0) logToStdout("Draw state=" + config.STATE);
+    if (config.logicalFrameCount % STATE_LOG_EVERY_TICKS == 0) logToStdout("Draw state=" + config.STATE);
 
     // Service any cross-thread song-load requests (file picker on AWT-EDT)
     // here on the draw thread so Minim teardown/setup doesn't race with
@@ -1853,7 +1879,7 @@ void drawFrame() {
     if (!audio.isDeviceInput() && config.songList.size() > 0) {
       // Periodic diagnostic (~every 4s at 60fps logical) so we can see why
       // auto-advance might not fire.
-      if (frameCount % 240 == 0) {
+      if (config.logicalFrameCount % AUTO_ADVANCE_LOG_EVERY_TICKS == 0) {
         int pos = (audio.player != null) ? audio.player.position() : -1;
         int len = (audio.player != null) ? audio.player.length()   : -1;
         boolean playing = (audio.player != null) && audio.player.isPlaying();
@@ -1871,6 +1897,7 @@ void drawFrame() {
     retryMissingCaptureDevice();
     nowPlaying.applyToSongName();  // live mode only: "Artist - Title" from the music player
     playerCapture.setWanted(audio.isDeviceInput() && chosenCaptureSource != null && chosenCaptureSource.endsWith(".monitor"));
+    speedTest.feedTestSignal(audio);   // test mode only (SpeedTestMode.pde)
     audio.forward();
     audio.detectBeat();
     analyzer.update(audio);
@@ -1889,6 +1916,12 @@ void drawFrame() {
     }
     if (autoSwitcher != null) autoSwitcher.tick();
     if (paramAutoPilot != null) paramAutoPilot.tick(controller);
+    // The pickers read the controller's JustPressed edges, which last a whole
+    // logic tick. Polled once per draw, one press fired 2 or 3 times at 144 fps
+    // (X toggled a favourite on and off again, LB/RB/Y moved a scene 2-3 rows),
+    // so they update here, once per controller read. Drawing stays per draw.
+    if (audioSwitcher != null && audioSwitcher.isOpen) audioSwitcher.update();
+    if (sceneSwitcher.isOpen) sceneSwitcher.update();
     if (frameBudget != null) frameBudget.end();
 
     didRenderScene = true;
@@ -1899,11 +1932,13 @@ void drawFrame() {
   // can animate by elapsed time (IScene.rendersEveryFrame). didRenderScene still
   // means "a logic tick ran" for the beat-timed switch and crossfade below.
   boolean renderEveryFrame = config.STATE >= 0 && config.STATE < SCENE_COUNT
-                             && scenes[config.STATE] != null && scenes[config.STATE].rendersEveryFrame();
+                             && scenes[config.STATE] != null
+                             && (scenes[config.STATE].rendersEveryFrame() || speedTest.forcesEveryFrame());
   if ((didRenderScene || renderEveryFrame) && config.STATE >= 0 && config.STATE < SCENE_COUNT) {
     int targetW = sceneBufferRenderWidth();
     int targetH = sceneBufferRenderHeight();
     if (sceneBuffer.width != targetW || sceneBuffer.height != targetH) {
+      hudRoundRects.forget(sceneBuffer);   // its cached HUD boxes go with it
       sceneBuffer = createGraphics(targetW, targetH, P3D);
       sceneBuffer.smooth(config.LOW_POWER_MODE ? 2 : 4);
       sceneBuffer.beginDraw(); sceneBuffer.background(0); sceneBuffer.endDraw();
@@ -1937,6 +1972,11 @@ void drawFrame() {
           skipTarget = nextNonBlacklistedScene(config.STATE);
         } else {
           if (frameBudget != null) frameBudget.begin(FrameBudget.P_SCENE);
+          // Re-arm the watchdog with the scene about to draw: a switch made in
+          // the tick loop above would otherwise charge a stall in the new
+          // scene's first frame to the old scene.
+          if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
+          frameClock.beginSceneFrame(config.STATE);
           scenes[config.STATE].drawScene(sceneBuffer);
           if (frameBudget != null) { frameBudget.end(); frameBudget.markRendered(); }
         }
@@ -1952,6 +1992,7 @@ void drawFrame() {
 
     if (sceneThrew) {
       // P3D renderer state may be corrupt mid-draw - recreate buffer fresh.
+      hudRoundRects.forget(sceneBuffer);   // its cached HUD boxes go with it
       sceneBuffer = createGraphics(sceneBufferRenderWidth(), sceneBufferRenderHeight(), P3D);
       sceneBuffer.smooth(config.LOW_POWER_MODE ? 2 : 4);
       sceneBuffer.beginDraw(); sceneBuffer.background(0); sceneBuffer.endDraw();
@@ -1960,6 +2001,8 @@ void drawFrame() {
       switchSceneDirect(skipTarget);
     }
   }
+
+  speedTest.afterDraw(sceneBuffer);   // test mode only: capture at pretend moments
 
   // ── Beat-timed pending scene commit ─────────────────────────────────────
   // Fires once per rendered frame so pendingFrameCount tracks logical frames.
@@ -1995,7 +2038,13 @@ void drawFrame() {
   // BEFORE the blit below, so strobeSafety.maybeDampen() - which samples
   // luma straight off toDisplay - can see and cap it like any other bright
   // moment. Compositing after the blit would let it bypass the safety cap.
+  // With post-FX off, toDisplay IS sceneBuffer. Painting the flash into it
+  // would leave it in the scene's own picture: scenes that fade old frames
+  // instead of clearing would carry it into later frames (2.4x as much per
+  // second at 144 Hz), and a scene that did not redraw this frame would get
+  // it stamped again. So the flash goes onto a display copy instead.
   if (dropChoreographer != null && dropChoreographer.flashStrength > 0.01) {
+    if (toDisplay == sceneBuffer) toDisplay = copyForDisplay(sceneBuffer);
     toDisplay.beginDraw();
     try {
       dropChoreographer.drawFlash(toDisplay);
@@ -2016,6 +2065,10 @@ void drawFrame() {
     strobeSafety.maybeDampen(toDisplay, width, height);
     strobeSafety.snapshot(toDisplay);
   }
+  // The crossfade's starting picture if a switch comes next: what the
+  // audience actually saw, so a switch while the strobe limiter is holding
+  // doesn't start from the undamped frame.
+  lastShownBuffer = (strobeSafety != null) ? strobeSafety.shownPicture(toDisplay) : toDisplay;
 
   // mp4 capture - pipes the post-FX composite to ffmpeg via worker thread.
   // Excludes HUDs and text overlay (they sit on top of the window blit).
@@ -2099,23 +2152,29 @@ void drawFrame() {
   addFPSToTitleBar();
 
   // ── Crossfade overlay ───────────────────────────────────────────────────────
-  if (crossfadeSnapshot != null) {
-    if (didRenderScene) {
-      crossfadeFrame++;
-      if (!config.HEADACHE_FREE_MODE && audio.beat.isOnset() && crossfadeFrame > CROSSFADE_DURATION / 2) {
-        crossfadeFrame = CROSSFADE_DURATION;
-      }
+  if (crossfadeActive) {
+    // Real time per draw (pretend time in test mode), capped like scene motion
+    // so the new scene's heavy first frame can't swallow the fade.
+    long now = frameNanos();
+    if (crossfadeLastNanos >= 0) {
+      crossfadeSeconds += min((now - crossfadeLastNanos) / NANOS_PER_SECOND, LONGEST_FRAME_SECONDS);
+    }
+    crossfadeLastNanos = now;
+    // A beat in the second half cuts the fade short (once per logic tick).
+    // Not while strobe safety is on: the crossfade is drawn after the
+    // limiter, so a jump from half to zero alpha would be an unchecked flash.
+    boolean strobeLimited = strobeSafety != null && strobeSafety.enabled;
+    if (didRenderScene && !config.HEADACHE_FREE_MODE && !strobeLimited && audio.beat.isOnset() && crossfadeSeconds > CROSSFADE_SECONDS / 2) {
+      crossfadeSeconds = CROSSFADE_SECONDS;
     }
 
-    if (crossfadeFrame >= CROSSFADE_DURATION) {
-      crossfadeSnapshot = null;
+    if (crossfadeSeconds >= CROSSFADE_SECONDS) {
+      crossfadeActive = false;
     } else {
-      float alpha = map(crossfadeFrame, 0, CROSSFADE_DURATION, 255, 0);
+      float alpha = map(crossfadeSeconds, 0, CROSSFADE_SECONDS, 255, 0);
       blendMode(BLEND); 
       tint(255, alpha);
-      // Draw at window size; snapshot may be from a resized buffer, so explicit
-      // w/h prevents native-size pasting when dims don't match.
-      image(crossfadeSnapshot, 0, 0, width, height);
+      image(crossfadeBuffer, 0, 0, width, height);
       noTint();
     }
   }
@@ -2124,14 +2183,13 @@ void drawFrame() {
     drawMetadataOverlay();
   }
 
+  // Input for both pickers is handled in the logic tick loop above.
   if (audioSwitcher != null && audioSwitcher.isOpen) {
-    audioSwitcher.update();
     audioSwitcher.drawOverlay();
   }
 
   // Scene switcher overlay - drawn last so it always floats on top
   if (sceneSwitcher.isOpen) {
-    sceneSwitcher.update();
     sceneSwitcher.drawOverlay();
   }
 
@@ -2230,7 +2288,7 @@ void drawTerminalPanelAt(String[] lines, float boxX, float boxY,
   fill(0, 200);
   stroke(0, 255, 0);
   strokeWeight(2);
-  rect(boxX, boxY, boxW, boxH, 8);
+  hudRoundRect(boxX, boxY, boxW, boxH, 8);
 
   fill(0, 255, 0);
   noStroke();
@@ -2263,6 +2321,7 @@ void drawMetadataOverlay() {
 // lines : info/control rows (dim green)
 void sceneHUD(PGraphics pg, String title, String[] lines) {
   if (isProjecting) return;
+  if (speedTest.hidesHud()) return;   // capture-scene.sh: scene picture only
   if (demoInput != null && demoInput.isActive()) return;
   // Unified terminal style - matches SYSTEM METADATA / WEB CONTROL / AUDIO HUDs.
   // Title is "=== TITLE ===" centered as the first row of the lines block.
@@ -2292,7 +2351,7 @@ void sceneHUD(PGraphics pg, String title, String[] lines) {
   pg.fill(0, 200);
   pg.stroke(0, 255, 0);
   pg.strokeWeight(2);
-  pg.rect(boxX, boxY, boxW, boxH, 8);
+  hudRoundRect(pg, boxX, boxY, boxW, boxH, 8);
 
   pg.fill(0, 255, 0);
   pg.noStroke();
@@ -2393,7 +2452,7 @@ void drawWebControlBadge() {
   stroke(0, 255, 0);
   strokeWeight(2);
   rectMode(CORNER);
-  rect(boxX, boxY, boxW, boxH, 8);
+  hudRoundRect(boxX, boxY, boxW, boxH, 8);
 
   noStroke();
   float ty = boxY + pad + lineH * 0.8;
@@ -2412,7 +2471,7 @@ void drawWebControlBadge() {
     float pillH = lineH * 0.95;
     fill(180, 30, 30);
     noStroke();
-    rect(pillX, pillY, textWidth(pill) + 10, pillH, 3);
+    hudRoundRect(pillX, pillY, textWidth(pill) + 10, pillH, 3);
     fill(255);
     text(pill, pillX + 5, pillY + pillH * 0.78);
   }
@@ -2474,7 +2533,7 @@ float drawAudioSourceBadge(float startY) {
   stroke(0, 255, 0);
   strokeWeight(2);
   rectMode(CORNER);
-  rect(boxX, boxY, boxW, boxH, 8);
+  hudRoundRect(boxX, boxY, boxW, boxH, 8);
 
   fill(0, 255, 0);
   noStroke();
@@ -2502,10 +2561,10 @@ float drawAudioSourceBadge(float startY) {
   float barX = boxX + pad;
   float barY = boxY + boxH - barH - pad * 0.4;
   fill(40);
-  rect(barX, barY, barW, barH, 2);
+  hudRoundRect(barX, barY, barW, barH, 2);
   float fill01 = constrain(rms / 5.0, 0, 1);
   fill(fill01 > 0.02 ? color(0, 255, 0) : color(120, 90, 90));
-  rect(barX, barY, barW * fill01, barH, 2);
+  hudRoundBar(barX, barY, barW * fill01, barH, 2);
 
   popStyle();
   return boxY - 10 * uiScale(); // Return Y position for next badge above
@@ -2575,7 +2634,7 @@ float drawAutoSwitcherBadge(float startY) {
   float boxY  = startY - boxH;
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
   fill(0, 255, 120);
   text(line, boxX + 8, boxY + 5);
   popStyle();
@@ -2600,7 +2659,7 @@ float drawAutoPilotBadge(float startY) {
   float boxY  = startY - boxH;
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
   fill(120, 200, 255);
   text(line, boxX + 8, boxY + 5);
   popStyle();
@@ -2637,7 +2696,7 @@ float drawBlacklistBadge(float startY, ArrayList<String> names) {
 
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
 
   fill(255, 120, 100);
   text(line1, boxX + pad, boxY + pad);
@@ -2669,7 +2728,7 @@ float drawMidiBadge(float startY) {
 
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
 
   fill(160, 220, 255);
   text(line1, boxX + pad, boxY + pad);
@@ -2714,11 +2773,11 @@ float drawStreamerBadge(float startY) {
 
   noStroke();
   fill(0, 200);
-  rect(boxX, boxY, boxW, boxH, 6);
+  hudRoundRect(boxX, boxY, boxW, boxH, 6);
   stroke(80, 220, 120);
   strokeWeight(1.5);
   noFill();
-  rect(boxX, boxY, boxW, boxH, 6);
+  hudRoundRect(boxX, boxY, boxW, boxH, 6);
 
   // Pulsing green dot to signal "live"
   noStroke();
@@ -2762,7 +2821,7 @@ float drawRecorderBadge(float startY) {
 
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
 
   // Pulsing red dot
   float pulse = 0.6 + 0.4 * sin(millis() * 0.005);
@@ -2801,7 +2860,7 @@ float drawSetlistBadge(float startY) {
 
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
 
   fill(255, 200, 120);
   text(line1, boxX + pad, boxY + pad);
@@ -2835,7 +2894,7 @@ float drawTempoLockBadge(float startY) {
 
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
 
   fill(140, 220, 255);
   text(line1, boxX + pad, boxY + pad);
@@ -2880,7 +2939,7 @@ float drawStrobeSafetyBadge(float startY) {
 
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
 
   fill(255, 180, 80);
   text(line1, boxX + pad, boxY + pad);
@@ -2915,7 +2974,7 @@ float drawPostFXBadge(float startY) {
 
   noStroke();
   fill(0, 180);
-  rect(boxX, boxY, boxW, boxH, 4);
+  hudRoundRect(boxX, boxY, boxW, boxH, 4);
 
   fill(180, 130, 255);   // purple label row
   text(line1, boxX + pad, boxY + pad);
@@ -2926,15 +2985,19 @@ float drawPostFXBadge(float startY) {
   return boxY - 6 * uiScale();
 }
 
-// Window title, refreshed every TITLE_REFRESH_FRAMES frames (cheap: one
-// string per refresh), in human-readable form:
+// Window title, refreshed every TITLE_REFRESH_MS (cheap: one string per
+// refresh; timed in milliseconds so 144 fps doesn't refresh it more often),
+// in human-readable form:
 //   Music Visualizer CK | fps: 130 | scene: Canada Reef | song: <title> - artist: <artist>
 // The artist part only appears when a music player reports one (live mode,
 // NowPlaying.pde). A plain file shows its name, as it always has.
-final int TITLE_REFRESH_FRAMES = 100;
+final int TITLE_REFRESH_MS = 1667;   // what 100 frames at 60 fps used to be
+int lastTitleRefreshMs = 0;
 
 void addFPSToTitleBar() {
-  if (frameCount % TITLE_REFRESH_FRAMES != 0) return;
+  int now = millis();
+  if (now - lastTitleRefreshMs < TITLE_REFRESH_MS) return;
+  lastTitleRefreshMs = now;
   surface.setTitle("Music Visualizer CK | fps: " + int(frameRate)
     + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart()
     + (devBuildLabel() != null ? " | dev: " + devBuildLabel() : ""));
@@ -2972,6 +3035,7 @@ float pulseValBetweenRange(float currentVal, float minVal, float maxVal) {
 
 void drawSongNameOnScreen(PGraphics pg, String song_name, float nameLocationX, float nameLocationY) {
   if (isProjecting) return;
+  if (speedTest.hidesHud()) return;   // capture-scene.sh: scene picture only
   if (demoInput != null && demoInput.isActive()) return;
   pg.pushStyle();
   pg.textSize(24 * uiScale());

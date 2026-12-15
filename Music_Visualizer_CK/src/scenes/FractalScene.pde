@@ -68,7 +68,7 @@ class FractalScene implements IScene {
     float midRaw = analyzer.mid;
     float higRaw = analyzer.high;
 
-    globalRotation += analyzer.rotDir * (rotationSpeed + higRaw * 0.01 * sign(rotationSpeed));
+    globalRotation += stepAt60(analyzer.rotDir * (rotationSpeed + higRaw * 0.01 * sign(rotationSpeed)));
 
     // Calculate dynamic properties
     float dynamicBaseLen = pg.height * 0.15 + (basRaw * pg.height * 0.05); // Bass pumps the base length
@@ -184,6 +184,8 @@ class FractalScene implements IScene {
   }
 
   void onExit() {}
+
+  boolean rendersEveryFrame() { return true; }
 
   void handleKey(char k) {
     if (k == '[') adjustZoom(-0.1);

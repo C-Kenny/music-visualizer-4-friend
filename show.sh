@@ -158,6 +158,17 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -XX:+ExitOnOutOfMemoryError -XX
 
 # A JVM crash dump goes to the show logs, not the folder show.sh was started from.
 export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:ErrorFile=$LOG_DIR/hs_err_pid%p.log"
+# Garbage collector: MV_GC=zgc (or shenandoah) swaps Java's default G1 for a
+# low-pause collector. In headless tests G1 paused 10-22 ms (a 144 Hz frame is
+# 6.9 ms, so a visible hitch) and ZGC about 0.2 ms, at the cost of a little
+# more memory and background CPU. Default unchanged until it has been
+# rehearsed on the venue laptop: check python3 scripts/frame_report.py after.
+case "${MV_GC:-}" in
+  zgc)        export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:+UseZGC" ;;
+  shenandoah) export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:+UseShenandoahGC" ;;
+  ""|g1)      ;;
+  *)          echo "[gc] unknown MV_GC=${MV_GC} (use zgc, shenandoah or g1) - keeping the default" >&2 ;;
+esac
 
 # MV_JFR=1 ./show.sh  records a Java Flight Recorder profile of each launch into
 # .show/logs/ (light "default" settings, about 1% overhead, so it is safe during a

@@ -71,6 +71,12 @@ class KartRaceScene implements IScene {
   static final float HOP_LAUNCH_SPEED    = 95;
   static final float HOP_GRAVITY         = 520;
   static final int   TRAIL_POINTS        = 14;
+  static final long  DRIVER_DECISIONS_SEED = 202;  // driver k rolls its dice from seed + k
+  // The race itself (driving, bumping, beats, drops) steps once per 60 Hz
+  // logic tick, exactly as it was tuned; drawing slides each kart between its
+  // last two tick positions so the karts still glide at 144 fps.
+  static final float RACE_TICK_SECONDS   = 1 / 60.0;
+  static final int   MAX_CATCH_UP_TICKS  = 6;    // after a hitch, at most this many race steps in one frame
 
   static final float DROP_BOOST_SECONDS     = 2.6;
   static final float BEAT_BOOST_SECONDS     = 0.8;
@@ -151,7 +157,7 @@ class KartRaceScene implements IScene {
   static final float SMOKE_START_SIZE    = 6;
   static final float SMOKE_GROWTH        = 20;     // units per second
   static final float SMOKE_OPACITY       = 80;     // 0..255 at birth
-  static final float DRIFT_SMOKE_CHANCE  = 0.2;    // chance per rear wheel per frame of a puff
+  static final float DRIFT_SMOKE_CHANCE  = 0.2;    // chance per rear wheel per race step of a puff
   static final int   SMOKE_TEXTURE_SIZE  = 64;
   static final float SMOKE_RISE          = 26;
   static final int   DRIFT_SPARKS_PER_WHEEL = 2;
@@ -219,6 +225,12 @@ class KartRaceScene implements IScene {
   int[]     particleColour = new int[MAX_PARTICLES];
   boolean[] particleIsSmoke = new boolean[MAX_PARTICLES];
   int       nextParticleSlot = 0;
+  // Sparks and smoke get their own random generator, and each driver another
+  // (see Kart.decisions), so how many sparks fly never changes what a driver
+  // decides, and the shared random() sequence is left alone.
+  final long EFFECTS_RANDOM_SEED = 101;
+  java.util.Random effectsRandom = new java.util.Random(EFFECTS_RANDOM_SEED);
+  float effectRandomBetween(float low, float high) { return low + effectsRandom.nextFloat() * (high - low); }
   // Which way is "right" and "up" on screen, so smoke puffs can face the camera.
   float screenRightX, screenRightY, screenRightZ, screenUpX, screenUpY, screenUpZ;
   final String[] KART_NAMES = { "VOLT", "EMBER", "FIZZ", "NOVA", "MOSS", "PIX" };
@@ -245,8 +257,10 @@ class KartRaceScene implements IScene {
   PImage    smokeTexture;   // soft round blob, made in code - gives smoke its fuzzy edge
   boolean   shaderFailed = false;
 
-  float sceneSeconds = 0;
-  long  lastFrameMs  = 0;
+  float raceSeconds = 0;     // this scene's own clock for looks (separate from the global sceneSeconds())
+  float raceTickSeconds = 0; // the race's own clock, counted in whole logic ticks
+  int   lastRaceTick = -1;   // logic tick the race last stepped on (-1 = not yet)
+  float secondsSinceRaceStep = 0;
   float beatPulse = 0;            // 1 on a beat, fades out
   float dropCharge = 0, previousDropCharge = 0;
   float slowBass = 0;
@@ -428,13 +442,24 @@ class KartRaceScene implements IScene {
   void drawScene(PGraphics pg) {
     ensureResources(pg);
 
-    long now = millis();
-    float frameSeconds = (lastFrameMs == 0) ? 1 / 60.0 : constrain((now - lastFrameMs) / 1000.0, 0.001, 0.05);
-    lastFrameMs = now;
-    sceneSeconds += frameSeconds;
+    // Looks (glows, flames, camera, sparks) move by the shared frame clock.
+    float frameSeconds = constrain(frameClock.frameSeconds, 0.001, 0.05);
+    raceSeconds += frameSeconds;
 
-    listenToMusic(frameSeconds);
-    updateRace(frameSeconds);
+    // The race steps once for every logic tick since the last frame (none on
+    // most frames at 144 fps, one at 60, a few after a hitch). The first
+    // frame after entering races the current tick only; tick 0 means no tick
+    // (and no audio analysis) has run yet, so there is nothing to race.
+    if (lastRaceTick < 0) lastRaceTick = max(0, config.logicalFrameCount - 1);
+    int ticksDue = constrain(config.logicalFrameCount - lastRaceTick, 0, MAX_CATCH_UP_TICKS);
+    lastRaceTick = config.logicalFrameCount;
+    for (int step = 0; step < ticksDue; step++) stepRace(step == ticksDue - 1);
+    secondsSinceRaceStep = (ticksDue > 0) ? 0 : secondsSinceRaceStep + frameSeconds;
+    float betweenTicks = constrain(secondsSinceRaceStep / RACE_TICK_SECONDS, 0, 1);
+    for (Kart kart : karts) kart.placeForDrawing(betweenTicks);
+
+    fadeMusicFlashes(frameSeconds);
+    updateParticles(frameSeconds);
     updateCamera(frameSeconds);
     updateTerrain(frameSeconds);   // after the camera: the ground window follows it
 
@@ -456,7 +481,7 @@ class KartRaceScene implements IScene {
       rushShader.set("u_boost", constrain(screenBoost + dropFlash * 0.5, 0, 1));
       rushShader.set("u_bass", constrain(analyzer.bass, 0, 1));
       rushShader.set("u_intensity", pRush.value);
-      rushShader.set("u_time", sceneSeconds);
+      rushShader.set("u_time", raceSeconds);
       pg.shader(rushShader);
     }
     pg.image(worldBuffer, 0, 0);
@@ -465,16 +490,30 @@ class KartRaceScene implements IScene {
     pg.hint(ENABLE_DEPTH_TEST);
   }
 
-  void listenToMusic(float frameSeconds) {
-    if (analyzer.isBeat) {
+  // fps-tick: one race step per 60 Hz logic tick (see drawScene)
+  void stepRace(boolean latestTick) {
+    for (Kart kart : karts) kart.startTick();
+    listenToMusic(latestTick);
+    updateRace(RACE_TICK_SECONDS);
+    raceTickSeconds += RACE_TICK_SECONDS;
+  }
+
+  void fadeMusicFlashes(float frameSeconds) {
+    beatPulse = max(0, beatPulse - frameSeconds * 3);
+    dropFlash = max(0, dropFlash - frameSeconds * 0.7);
+    cameraShake = max(0, cameraShake - frameSeconds * DROP_SHAKE);
+  }
+
+  // Runs on race steps. The analyser only holds the latest tick, so a beat
+  // counts only on the step for that tick, never twice when catching up.
+  void listenToMusic(boolean latestTick) {
+    boolean beat = analyzer.isBeat && latestTick;
+    if (beat) {
       beatPulse = 1;
       for (Kart kart : karts) kart.hearBeat();
       karts[raceOrder[KART_COUNT - 1]].boost(BEAT_BOOST_SECONDS);   // last place gets a push
     }
-    beatPulse = max(0, beatPulse - frameSeconds * 3);
-    dropFlash = max(0, dropFlash - frameSeconds * 0.7);
-    cameraShake = max(0, cameraShake - frameSeconds * DROP_SHAKE);
-    secondsSinceDrop += frameSeconds;
+    secondsSinceDrop += RACE_TICK_SECONDS;
     slowBass = lerp(slowBass, analyzer.bass, 0.02);
 
     // Predicted drops (file playback only - live input cannot look ahead).
@@ -485,7 +524,7 @@ class KartRaceScene implements IScene {
 
     // Fallback for live input and unpredicted moments: a beat where the bass
     // suddenly towers over its own recent average.
-    boolean bassSlam = analyzer.isBeat && analyzer.bass > FALLBACK_DROP_BASS
+    boolean bassSlam = beat && analyzer.bass > FALLBACK_DROP_BASS
                        && analyzer.bass > slowBass * FALLBACK_DROP_JUMP
                        && secondsSinceDrop > FALLBACK_DROP_COOLDOWN_SECONDS;
 
@@ -503,7 +542,6 @@ class KartRaceScene implements IScene {
   void updateRace(float frameSeconds) {
     for (Kart kart : karts) kart.update(frameSeconds);
     resolveBumps();
-    updateParticles(frameSeconds);
 
     // Race order, leader first (insertion sort - six karts).
     for (int i = 1; i < KART_COUNT; i++) {
@@ -569,17 +607,17 @@ class KartRaceScene implements IScene {
 
   void emitSparkBurst(float x, float y, float z, int count, int colour) {
     for (int i = 0; i < count; i++) {
-      emitParticle(false, x, y, z, random(-170, 170), random(-220, -40), random(-170, 170),
-                   SPARK_LIFE_SECONDS * random(0.6, 1.2), 0, colour);
+      emitParticle(false, x, y, z, effectRandomBetween(-170, 170), effectRandomBetween(-220, -40), effectRandomBetween(-170, 170),
+                   SPARK_LIFE_SECONDS * effectRandomBetween(0.6, 1.2), 0, colour);
     }
   }
 
   void emitSmokePuff(float x, float y, float z, int count, float spread) {
     for (int i = 0; i < count; i++) {
-      float shade = random(150, 215);
-      emitParticle(true, x + random(-spread, spread), y, z + random(-spread, spread),
-                   random(-spread, spread), -random(5, 25), random(-spread, spread),
-                   SMOKE_LIFE_SECONDS * random(0.7, 1.2), SMOKE_START_SIZE * random(0.7, 1.3), color(shade, shade, shade + 20));
+      float shade = effectRandomBetween(150, 215);
+      emitParticle(true, x + effectRandomBetween(-spread, spread), y, z + effectRandomBetween(-spread, spread),
+                   effectRandomBetween(-spread, spread), -effectRandomBetween(5, 25), effectRandomBetween(-spread, spread),
+                   SMOKE_LIFE_SECONDS * effectRandomBetween(0.7, 1.2), SMOKE_START_SIZE * effectRandomBetween(0.7, 1.3), color(shade, shade, shade + 20));
     }
   }
 
@@ -669,7 +707,7 @@ class KartRaceScene implements IScene {
         wildness = wildness * wildness * (3 - 2 * wildness);   // ease in and out
         float waves = (noise(lookupX(lookupColumn) * TERRAIN_NOISE_SCALE + 50,
                              lookupZ(lookupRow) * TERRAIN_NOISE_SCALE + terrainFlow) - 0.35) * waveHeight;
-        float ripples = sin(fromTrack * RIPPLE_SPACING - sceneSeconds * 3) * rippleHeight;
+        float ripples = sin(fromTrack * RIPPLE_SPACING - raceSeconds * 3) * rippleHeight;
         float roadside = nearestTrackY[insideLookup(lookupColumn)][insideLookup(lookupRow)] + TRACK_LIFT;
         terrainY[column][row] = lerp(roadside, -(waves + ripples), wildness);
       }
@@ -697,7 +735,7 @@ class KartRaceScene implements IScene {
     Kart star = karts[cameraKart];
     float wantEyeX, wantEyeY, wantEyeZ;
     if (helicopterView) {
-      float orbit = sceneSeconds * 0.25;
+      float orbit = raceSeconds * 0.25;
       wantEyeX = star.x + cos(orbit) * HELI_RADIUS * pCamera.value;
       wantEyeZ = star.z + sin(orbit) * HELI_RADIUS * pCamera.value;
       wantEyeY = star.y - HELI_HEIGHT * pCamera.value;
@@ -717,14 +755,14 @@ class KartRaceScene implements IScene {
       cameraPlaced = true;
     }
     // Easing (rather than snapping) turns every camera cut into a swoop.
-    eyeX = lerp(eyeX, wantEyeX, CAMERA_FOLLOW_EASE);
-    eyeY = lerp(eyeY, wantEyeY, CAMERA_FOLLOW_EASE);
-    eyeZ = lerp(eyeZ, wantEyeZ, CAMERA_FOLLOW_EASE);
-    lookX = lerp(lookX, wantLookX, CAMERA_FOLLOW_EASE * 2);
-    lookY = lerp(lookY, wantLookY, CAMERA_FOLLOW_EASE * 2);
-    lookZ = lerp(lookZ, wantLookZ, CAMERA_FOLLOW_EASE * 2);
+    eyeX = lerp(eyeX, wantEyeX, ease(CAMERA_FOLLOW_EASE));
+    eyeY = lerp(eyeY, wantEyeY, ease(CAMERA_FOLLOW_EASE));
+    eyeZ = lerp(eyeZ, wantEyeZ, ease(CAMERA_FOLLOW_EASE));
+    lookX = lerp(lookX, wantLookX, ease(CAMERA_FOLLOW_EASE * 2));
+    lookY = lerp(lookY, wantLookY, ease(CAMERA_FOLLOW_EASE * 2));
+    lookZ = lerp(lookZ, wantLookZ, ease(CAMERA_FOLLOW_EASE * 2));
 
-    screenBoost = lerp(screenBoost, helicopterView ? 0 : star.boostLevel, 0.1);
+    screenBoost = lerp(screenBoost, helicopterView ? 0 : star.boostLevel, ease(0.1));
   }
 
   // ── Drawing ──────────────────────────────────────────────────────────────
@@ -734,8 +772,8 @@ class KartRaceScene implements IScene {
     world.background(8 + analyzer.bass * 22 + dropFlash * 60, 6 + dropFlash * 30, 26 + analyzer.bass * 30 + dropFlash * 40);
     world.hint(ENABLE_DEPTH_TEST);
 
-    float shakeX = (noise(sceneSeconds * 30) - 0.5) * 2 * cameraShake;
-    float shakeY = (noise(sceneSeconds * 30 + 99) - 0.5) * 2 * cameraShake;
+    float shakeX = (noise(raceSeconds * 30) - 0.5) * 2 * cameraShake;
+    float shakeY = (noise(raceSeconds * 30 + 99) - 0.5) * 2 * cameraShake;
     world.camera(eyeX + shakeX, eyeY + shakeY, eyeZ, lookX, lookY, lookZ, 0, 1, 0);
     world.perspective(CAMERA_BASE_FOV + screenBoost * CAMERA_BOOST_FOV,
                       (float) world.width / world.height, CAMERA_NEAR, CAMERA_FAR);
@@ -783,7 +821,7 @@ class KartRaceScene implements IScene {
   // slowly, and brightens with the bass and on drops.
   void drawSky(PGraphics world) {
     if (skyFailed || !sky.loaded) return;   // background colour already drawn
-    skyTurn += SKY_TURN_PER_SECOND / 60.0 * (1 + analyzer.bass * 2);
+    skyTurn += SKY_TURN_PER_SECOND * frameClock.frameSeconds * (1 + analyzer.bass * 2);
     float brightness = constrain(SKY_BASE_BRIGHTNESS + analyzer.bass * SKY_BASS_BRIGHTNESS
                                  + dropFlash * SKY_DROP_BRIGHTNESS, 0, 255);
     world.pushMatrix();
@@ -836,7 +874,7 @@ class KartRaceScene implements IScene {
   void drawTrack(PGraphics world) {
     world.noStroke();
     // Tarmac, with a band of light that runs around the lap and jumps on beats.
-    float lightHead = (sceneSeconds * 60) % TRACK_SAMPLES;
+    float lightHead = (raceSeconds * 60) % TRACK_SAMPLES;
     world.beginShape(QUAD_STRIP);
     for (int step = 0; step <= TRACK_SAMPLES; step++) {
       int i = step % TRACK_SAMPLES;
@@ -956,11 +994,14 @@ class KartRaceScene implements IScene {
   // ── Scene plumbing ───────────────────────────────────────────────────────
 
   void onEnter() {
-    lastFrameMs = 0;       // do not count the time spent on other scenes as one giant frame
     cameraPlaced = false;
+    lastRaceTick = -1;   // time spent on other scenes is not raced through
   }
 
   void onExit() {}
+
+  // The race steps on logic ticks; everything drawn moves by elapsed time.
+  boolean rendersEveryFrame() { return true; }
 
   void applyController(Controller c) {
     routeParamsToSticks(c, params);   // sticks = the four knobs, A = reset
@@ -1029,6 +1070,9 @@ class KartRaceScene implements IScene {
     float  lean = 0;              // body roll while changing lane
     int    lastPadSample = -1;
     int[]  sideOfKart = new int[KART_COUNT];   // per rival: +1 pass on their right, -1 left, 0 not near
+    // This driver's own dice for hops, reactions, jump power and tricks.
+    java.util.Random decisions;
+    float decide(float low, float high) { return low + decisions.nextFloat() * (high - low); }
 
     // Personal style (rolled once in the constructor).
     float   hopChance, reactionSeconds, driftEagerness, slipAngle, laneEase, jumpPower, showboating;
@@ -1057,11 +1101,14 @@ class KartRaceScene implements IScene {
 
     // World placement, refreshed every update.
     float x, y, z, headingX, headingY, headingZ;
+    // Where the kart was at the previous race step, for drawing in between.
+    float previousTrackPosition, previousLane, previousHopHeight;
     float[][] trail = new float[TRAIL_POINTS][3];
     int trailHead = 0;
 
     Kart(int index) {
       this.index = index;
+      decisions = new java.util.Random(DRIVER_DECISIONS_SEED + index);
       name   = KART_NAMES[index % KART_NAMES.length];
       colour = KART_COLOURS[index % KART_COLOURS.length];
       straightPace  = KART_STRAIGHT_PACE[index % KART_STRAIGHT_PACE.length];
@@ -1081,10 +1128,33 @@ class KartRaceScene implements IScene {
       trackPosition = TRACK_SAMPLES - 3 - (index / 2) * 7;
       place = index;
       refreshPlacement();
+      startTick();
       for (float[] point : trail) { point[0] = x; point[1] = y; point[2] = z; }
     }
 
     float distanceRaced() { return lap * TRACK_SAMPLES + trackPosition; }
+
+    // Start of a race step: remember where the kart is, and put x, y, z back
+    // on its real position (drawing moved them in between).
+    void startTick() {
+      previousTrackPosition = trackPosition;
+      previousLane = lane;
+      previousHopHeight = hopHeight;
+      refreshPlacement();
+    }
+
+    // Each drawn frame: place the kart part-way from its previous race step
+    // to its latest one, and let the newest trail point follow it.
+    void placeForDrawing(float betweenTicks) {
+      float moved = trackPosition - previousTrackPosition;
+      if (moved < -TRACK_SAMPLES / 2.0) moved += TRACK_SAMPLES;   // crossed the start line
+      if (moved >  TRACK_SAMPLES / 2.0) moved -= TRACK_SAMPLES;
+      float drawnPosition = (previousTrackPosition + moved * betweenTicks + TRACK_SAMPLES) % TRACK_SAMPLES;
+      placeAt(drawnPosition, lerp(previousLane, lane, betweenTicks), lerp(previousHopHeight, hopHeight, betweenTicks));
+      trail[trailHead][0] = x - headingX * KART_LENGTH * 0.5;
+      trail[trailHead][1] = y - KART_BODY_HEIGHT;
+      trail[trailHead][2] = z - headingZ * KART_LENGTH * 0.5;
+    }
 
     void boost(float seconds) { boostSecondsLeft = max(boostSecondsLeft, seconds); }
 
@@ -1098,16 +1168,16 @@ class KartRaceScene implements IScene {
 
     // Heard a beat: maybe hop, and not exactly on it.
     void hearBeat() {
-      if (random(1) < hopChance && hopInSeconds < 0) hopInSeconds = random(MAX_HOP_DELAY_SECONDS);
+      if (decide(0, 1) < hopChance && hopInSeconds < 0) hopInSeconds = decide(0, MAX_HOP_DELAY_SECONDS);
     }
 
     // Asked to boost by the music (a drop): each driver reacts in their own time.
     void boostAfterReacting(float seconds) {
       boostSecondsQueued = seconds;
-      boostInSeconds = reactionSeconds * random(0.7, 1.3);
+      boostInSeconds = reactionSeconds * decide(0.7, 1.3);
     }
 
-    void hop() { if (hopHeight <= 0.01) hopSpeed = HOP_LAUNCH_SPEED * random(0.7, 1.25); }
+    void hop() { if (hopHeight <= 0.01) hopSpeed = HOP_LAUNCH_SPEED * decide(0.7, 1.25); }
 
     // Counts down the hop / boost this driver has decided on.
     void actOnDecisions(float frameSeconds) {
@@ -1124,13 +1194,13 @@ class KartRaceScene implements IScene {
     // Leaving a ramp: everyone gets a different amount of air, and the
     // show-offs sometimes throw a trick if the jump is long enough.
     void launchOffRamp() {
-      hopSpeed = RAMP_LAUNCH_SPEED * jumpPower * (1 + random(-JUMP_POWER_LUCK, JUMP_POWER_LUCK));
+      hopSpeed = RAMP_LAUNCH_SPEED * jumpPower * (1 + decide(-JUMP_POWER_LUCK, JUMP_POWER_LUCK));
       airSeconds = 0;
       airSecondsExpected = 2 * hopSpeed / HOP_GRAVITY;
       trick = TRICK_NONE;
-      if (airSecondsExpected > TRICK_MIN_AIR_SECONDS && random(1) < showboating) {
-        trick = 1 + (int) random(3);          // spin, barrel roll or flip
-        trickDirection = (random(1) < 0.5) ? 1 : -1;
+      if (airSecondsExpected > TRICK_MIN_AIR_SECONDS && decide(0, 1) < showboating) {
+        trick = 1 + decisions.nextInt(3);          // spin, barrel roll or flip
+        trickDirection = decisions.nextBoolean() ? 1 : -1;
       }
     }
 
@@ -1178,12 +1248,12 @@ class KartRaceScene implements IScene {
         for (int spark = 0; spark < DRIFT_SPARKS_PER_WHEEL; spark++) {
           // Thrown backwards and out of the corner, with a little lift.
           emitParticle(false, wheelX, y - 2, wheelZ,
-                       -headingX * speed * 0.2 - headingZ * driftDirection * random(30, 130),
-                       -random(40, 150),
-                       -headingZ * speed * 0.2 + headingX * driftDirection * random(30, 130),
-                       SPARK_LIFE_SECONDS * random(0.5, 1), 0, DRIFT_SPARK_COLOURS[chargeStage]);
+                       -headingX * speed * 0.2 - headingZ * driftDirection * effectRandomBetween(30, 130),
+                       -effectRandomBetween(40, 150),
+                       -headingZ * speed * 0.2 + headingX * driftDirection * effectRandomBetween(30, 130),
+                       SPARK_LIFE_SECONDS * effectRandomBetween(0.5, 1), 0, DRIFT_SPARK_COLOURS[chargeStage]);
         }
-        if (random(1) < DRIFT_SMOKE_CHANCE) emitSmokePuff(wheelX, y - 4, wheelZ, 1, 6);
+        if (effectsRandom.nextFloat() < DRIFT_SMOKE_CHANCE) emitSmokePuff(wheelX, y - 4, wheelZ, 1, 6);
       }
     }
 
@@ -1202,7 +1272,7 @@ class KartRaceScene implements IScene {
       // Speed: brake for corners, ride the bass, help the back of the pack.
       float cornerSlowdown = constrain(sharpestTurn * CORNER_BRAKING * cornerCaution, 0, MAX_CORNER_SLOWDOWN);
       // Good and bad spells: a slow private wobble in each driver's pace.
-      float form = 1 + (noise(sceneSeconds * FORM_CHANGE_SPEED, index * 7.3) - 0.5) * FORM_SWING;
+      float form = 1 + (noise(raceTickSeconds * FORM_CHANGE_SPEED, index * 7.3) - 0.5) * FORM_SWING;
       float catchUp = 1 + CATCH_UP_HELP * place / (float) (KART_COUNT - 1);
       float wantedSpeed = KART_BASE_SPEED * pPace.value * straightPace * form * catchUp
                           * (1 - cornerSlowdown) * (1 + analyzer.bass * 0.25);
@@ -1311,6 +1381,8 @@ class KartRaceScene implements IScene {
         peakAirHeight = 0;
         trick = TRICK_NONE;
       }
+      // The trail keeps one point per race step; between steps the newest
+      // point follows the drawn kart (placeForDrawing).
       trailHead = (trailHead + 1) % TRAIL_POINTS;
       trail[trailHead][0] = x - headingX * KART_LENGTH * 0.5;
       trail[trailHead][1] = y - KART_BODY_HEIGHT;
@@ -1326,14 +1398,16 @@ class KartRaceScene implements IScene {
       return gap;
     }
 
-    void refreshPlacement() {
-      int   from = (int) trackPosition % TRACK_SAMPLES, until = (from + 1) % TRACK_SAMPLES;
-      float between = trackPosition - (int) trackPosition;
-      float sideways = lane * USABLE_LANE_WIDTH;
+    void refreshPlacement() { placeAt(trackPosition, lane, hopHeight); }
+
+    void placeAt(float position, float laneHere, float hopHere) {
+      int   from = (int) position % TRACK_SAMPLES, until = (from + 1) % TRACK_SAMPLES;
+      float between = position - (int) position;
+      float sideways = laneHere * USABLE_LANE_WIDTH;
       float sideX = lerp(rightX[from], rightX[until], between), sideZ = lerp(rightZ[from], rightZ[until], between);
       x = lerp(trackX[from], trackX[until], between) + sideX * sideways;
       z = lerp(trackZ[from], trackZ[until], between) + sideZ * sideways;
-      y = lerp(trackY[from], trackY[until], between) - rampLiftAt(trackPosition) - hopHeight;
+      y = lerp(trackY[from], trackY[until], between) - rampLiftAt(position) - hopHere;
       headingX = lerp(forwardX[from], forwardX[until], between);
       headingY = lerp(forwardY[from], forwardY[until], between);
       headingZ = lerp(forwardZ[from], forwardZ[until], between);
@@ -1409,7 +1483,7 @@ class KartRaceScene implements IScene {
     // boosting stretches it to well over a kart length.
     void drawFlames(PGraphics world) {
       float rideHeight = WHEEL_SIZE * 0.5;
-      float flicker = 0.75 + noise(sceneSeconds * FLAME_FLICKER_SPEED, index * 10) * 0.5;
+      float flicker = 0.75 + noise(raceSeconds * FLAME_FLICKER_SPEED, index * 10) * 0.5;
       float length = KART_LENGTH * (FLAME_IDLE_LENGTH + boostLevel * FLAME_BOOST_LENGTH) * flicker;
       float width  = FLAME_RADIUS * (0.6 + boostLevel * 0.6);
       world.pushMatrix();
@@ -1440,8 +1514,8 @@ class KartRaceScene implements IScene {
             float along = (ring + end) / (float) FLAME_RINGS;            // 0 at the nozzle, 1 at the tip
             float thickness = radius * sin(PI * (0.18 + 0.82 * along));  // bulge, then taper to nothing
             float wander = radius * 1.6 * along;
-            float offsetX = (noise(sceneSeconds * FLAME_FLICKER_SPEED, along * 3, seed) - 0.5) * wander;
-            float offsetY = (noise(sceneSeconds * FLAME_FLICKER_SPEED, along * 3, seed + 50) - 0.5) * wander;
+            float offsetX = (noise(raceSeconds * FLAME_FLICKER_SPEED, along * 3, seed) - 0.5) * wander;
+            float offsetY = (noise(raceSeconds * FLAME_FLICKER_SPEED, along * 3, seed + 50) - 0.5) * wander;
             world.fill(red, green, blue, alpha * (1 - along * 0.85));
             world.vertex(offsetX + cos(around) * thickness, offsetY + sin(around) * thickness, -length * along);
           }

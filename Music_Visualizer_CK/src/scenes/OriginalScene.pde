@@ -123,7 +123,7 @@ class OriginalScene implements IScene {
     if (config.RAINBOW_FINS) pg.colorMode(HSB, 360, 255, 255);
     for (int i = 0; i < fins; i++) {
       if (config.RAINBOW_FINS) {
-        float hue = (((float)i / fins) * 360 + config.logicalFrameCount * 0.4 + config.GLOBAL_REDNESS * 60) % 360;
+        float hue = (((float)i / fins) * 360 + animationFrames() * 0.4 + config.GLOBAL_REDNESS * 60) % 360;
         pg.stroke(hue, 220, 255);
         pg.fill(config.APPEAR_HAND_DRAWN ? color(hue, 200, 200, 100) : color(0, 0));
       } else {
@@ -139,8 +139,8 @@ class OriginalScene implements IScene {
         }
         pg.translate(s1Size/2.0, s1Size/2.0);
         pg.scale(1.75 * uiScale());
-        float random_noise_spin = noise(i * 0.3, config.logicalFrameCount * 0.01);
-        pg.rotate( (radians(config.logicalFrameCount + random_noise_spin) / 2.0) );
+        float random_noise_spin = noise(i * 0.3, animationFrames() * 0.01);
+        pg.rotate( (radians(animationFrames() + random_noise_spin) / 2.0) );
         pg.rotate(rotationAmount);
         pg.bezier(-36 + xOffset,-126 + yOffset, -36 + xOffset,-126 + yOffset, 32 + xOffset,-118 + yOffset, 68 + xOffset,-52 + yOffset);
         pg.bezier(-36 + xOffset,-126 + yOffset, -36 + xOffset,-126 + yOffset, -10 + xOffset,-88 + yOffset, -22 + xOffset,-52 + yOffset);
@@ -165,6 +165,11 @@ class OriginalScene implements IScene {
       config.DIAMOND_DISTANCE_FROM_CENTER = config.DIAMOND_DISTANCE_FROM_CENTER - (width * 0.02);
     }
   }
+
+  // Draws on every screen refresh except while the Plasma background is on:
+  // Plasma advances its own clock by a fixed step per draw call (Plasma.pde),
+  // so drawn at 144 fps it would flow 2.4 times too fast.
+  boolean rendersEveryFrame() { return true; }
 
   void drawScene(PGraphics pg) {
     // Belt-and-suspenders: force CORNER modes in case a prior scene left
@@ -249,12 +254,14 @@ class OriginalScene implements IScene {
       config.LAST_PLASMA_CHECK = msSinceProgStart;
     }
 
-    splitFrequencyIntoLogBands();
+    // Threshold reactions (blend changes, whole-step plasma seed and tunnel
+    // zoom, random flips) run once per 60 Hz logic tick, as they were tuned.
+    if (newTick()) splitFrequencyIntoLogBands();
 
     pg.strokeWeight(2);
     pg.stroke(255);
 
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       config.TUNNEL_ZOOM_INCREMENT = (config.TUNNEL_ZOOM_INCREMENT + 3) % 10000;
     }
     
@@ -288,9 +295,9 @@ class OriginalScene implements IScene {
     }
 
     if (config.DRAW_WAVEFORM) {
-      float r_line = (config.logicalFrameCount % 255) / 10.0;
-      float g_line = (config.logicalFrameCount % 255) - 75;
-      float b_line = (config.logicalFrameCount % 255);
+      float r_line = (animationFrames() % 255) / 10.0;
+      float g_line = (animationFrames() % 255) - 75;
+      float b_line = (animationFrames() % 255);
       int wBufSz = audio.bufferSize();
       pg.pushStyle();
         pg.strokeWeight(4);
@@ -323,13 +330,15 @@ class OriginalScene implements IScene {
       config.FIN_REDNESS_ANGRY = true;
     }
 
+    // FIN_REDNESS is a whole number, so it steps once per logic tick;
+    // the fin count grows smoothly by elapsed time.
     if (config.ANIMATED) {
       if (config.FIN_REDNESS_ANGRY) {
-        config.FIN_REDNESS += 1;
-        config.FINS += 0.02;
+        if (newTick()) config.FIN_REDNESS += 1;
+        config.FINS += stepAt60(0.02);
       } else {
-        config.FIN_REDNESS -= 1;
-        config.FINS -= 0.02;
+        if (newTick()) config.FIN_REDNESS -= 1;
+        config.FINS -= stepAt60(0.02);
       }
     }
     
@@ -338,7 +347,7 @@ class OriginalScene implements IScene {
     }
     
     dash.offset(dashDistance);
-    dashDistance = dashDistance + (.2 * config.DASH_LINE_SPEED);
+    dashDistance = dashDistance + stepAt60(.2 * config.DASH_LINE_SPEED);
     if (dashDistance >= 10000 || dashDistance <= -10000) {
       dashDistance = 0;
     }

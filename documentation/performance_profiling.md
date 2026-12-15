@@ -321,3 +321,19 @@ common.
 5. Smoke test (`scripts/test/smoketest.sh`) - confirms no regression and gives a
    leaderboard delta.
 6. Release via git-flow.
+
+## Garbage per frame (GC hitches)
+
+`scripts/docker.sh alloc <scenes>|all` runs each scene headless at a pretend
+144 fps with Java Flight Recorder and reports KB/frame, MB/s and the longest
+garbage-collection pause, plus the top allocation sites (`.docker-out/alloc*/ranking.txt`).
+Findings from 2026-12-15:
+- About 95% of per-frame garbage comes from inside Processing, not scene code:
+  every `vertex()`/`ellipse()`/`line()` call leaves an iterator behind, and every
+  filled `bezier()`, rounded `rect(..., r)` and filled `beginShape()` goes
+  through the GLU tessellator. `GarbageFreeBezierFill.pde` draws bezier fills
+  without the tessellator, with identical pixels.
+- The HUD's rounded-rect badges add about 45 MB/s on every scene.
+- The collector matters more than the garbage: `MV_GC=zgc` (run.sh / show.sh)
+  cut pauses from 10-22 ms to under 1 ms in Docker. Rehearse it on the venue
+  laptop before making it the default.

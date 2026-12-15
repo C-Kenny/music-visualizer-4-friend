@@ -113,7 +113,7 @@ class FrameBudget {
     pushStyle();
     noStroke();
     fill(0, 200);
-    rect(x, y, w, h, 4 * s);
+    hudRoundRect(x, y, w, h, 4 * s);
     if (monoFont != null) textFont(monoFont);
     textSize(12 * s);
     textAlign(LEFT, TOP);

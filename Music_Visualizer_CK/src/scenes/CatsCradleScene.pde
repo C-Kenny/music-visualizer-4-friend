@@ -16,6 +16,8 @@ class CatsCradleScene implements IScene {
   float  bassEnv      = 0;     // smoothed bass for breath + drop detection
   float  bassPrev     = 0;
   float  breathPhase  = 0;
+  final float BASS_ENVELOPE_SMOOTHING = 0.12;  // per logic tick, how far bassEnv moves toward the live bass
+  final float BASS_DROP_SMOOTHING     = 0.25;  // per logic tick, same for the drop detector's memory
   int    paletteIdx   = 0;
   boolean trailMode   = false; // trail fade vs hard clear (default: hard clear)
   boolean glowOn      = false; // opt-in - additive glow can saturate on bright frames
@@ -75,6 +77,9 @@ class CatsCradleScene implements IScene {
     };
   }
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // Lazy-load shader + glow buffer
     if (glowShader == null) {
@@ -87,10 +92,10 @@ class CatsCradleScene implements IScene {
     }
 
     // Trail fade: low-alpha black rect instead of hard clear -> motion trails.
-    // Alpha scales with framerate - at 1000fps a low alpha never clears,
-    // trails accumulate to white. Target ~20% decay per logical frame @ 60hz.
+    // The fade per frame shrinks at high fps so trails last the same time
+    // as the 90/255 per frame they were tuned with at 60 fps.
     if (trailMode) {
-      float fadeAlpha = constrain(90.0 * (60.0 / max(30.0, frameRate)), 12, 160);
+      float fadeAlpha = 255 * ease(90 / 255.0);
       pg.noStroke();
       pg.fill(0, fadeAlpha);
       pg.rect(0, 0, pg.width, pg.height);
@@ -100,7 +105,7 @@ class CatsCradleScene implements IScene {
 
     // --- audio sampling -------------------------------------------------
     float amplitude = 0;
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       pulse    = 1.0;
       rotation += 0.08 * rotDir;
     }
@@ -108,18 +113,23 @@ class CatsCradleScene implements IScene {
       amplitude += analyzer.spectrum[i];
     }
     amplitude /= analyzer.spectrum.length;
-    pulse    *= 0.88;
-    phase    += 0.04;
-    rotation += rotationSpeed * rotDir;
+    pulse    *= decay(0.88);
+    phase    += stepAt60(0.04);
+    rotation += stepAt60(rotationSpeed * rotDir);
 
-    // Bass envelope + drop-detection for auto flip
-    bassEnv = lerp(bassEnv, analyzer.bass, 0.12);
-    // Drop detected when bass was high and crashes: flip rotation direction.
-    if (bassPrev > 0.65 && analyzer.bass < 0.25) rotDir = -rotDir;
-    bassPrev = lerp(bassPrev, analyzer.bass, 0.25);
+    // Bass envelope + drop-detection for auto flip. analyzer.bass only
+    // changes on 60 Hz logic ticks, so both are smoothed once per tick with
+    // their 60 fps numbers: exact at any frame rate, and a new tick's bass
+    // counts in full on the frame it arrives instead of a frame-length share.
+    if (newTick()) {
+      bassEnv = lerp(bassEnv, analyzer.bass, BASS_ENVELOPE_SMOOTHING);
+      // Drop detected when bass was high and crashes: flip rotation direction.
+      if (bassPrev > 0.65 && analyzer.bass < 0.25) rotDir = -rotDir;
+      bassPrev = lerp(bassPrev, analyzer.bass, BASS_DROP_SMOOTHING);
+    }
 
     // Breath: slow sine + bass envelope modulate ring radius
-    breathPhase += 0.012;
+    breathPhase += stepAt60(0.012);
     float breath = 1.0 + sin(breathPhase) * 0.10 + bassEnv * 0.18;
 
     // --- layout ---------------------------------------------------------

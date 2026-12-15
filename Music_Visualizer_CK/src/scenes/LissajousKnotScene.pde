@@ -10,6 +10,12 @@
  * A, B, and C are derived from bass, mid, and high intensities.
  */
 class LissajousKnotScene implements IScene {
+  // Points along each curve per frame; the point buffers below are made once
+  // (they were 6 new arrays, 15 KB of garbage, every frame).
+  final int KNOT_RESOLUTION = 600;
+  final float[] knotX = new float[KNOT_RESOLUTION + 1], knotY = new float[KNOT_RESOLUTION + 1], knotZ = new float[KNOT_RESOLUTION + 1];
+  final float[] torusX = new float[KNOT_RESOLUTION + 1], torusY = new float[KNOT_RESOLUTION + 1], torusZ = new float[KNOT_RESOLUTION + 1];
+
   float rx, ry, rz;
   float A, B, C;
   float delta;
@@ -35,8 +41,17 @@ class LissajousKnotScene implements IScene {
   
   // Dynamic rotation
   float rotDir = 1.0;
-  int lastDirChangeFrame = 0;
+  float lastDirChangeSeconds = 0;               // sceneSeconds() of the last flip
+  final float DIRECTION_FLIP_COOLDOWN_SECONDS = 20;
+  final int RATIO_SHUFFLE_EVERY_TICKS = 60;      // a beat on every 60th logic tick reshuffles
   
+  // The bass shake draws its own random numbers, restarted from the logic
+  // tick number each frame: the knot takes a new shaken shape 60 times a
+  // second at any frame rate (not 144 times at 144 fps), frames within one
+  // tick show the same shape, and the shake never shifts the sequence the
+  // beat-time ratio shuffles read from random().
+  java.util.Random shakeRandom = new java.util.Random();
+
   int displayMode = 3; // 0=Lissajous, 1=Torus, 2=Combined, 3=Combined+Interaction
   boolean autoPan = true;
   
@@ -63,10 +78,14 @@ class LissajousKnotScene implements IScene {
     baseCol = color(180, 255, 255);
     camRotX = 0;
     camRotY = 0;
+    lastDirChangeSeconds = 0;  // sceneSeconds() restarts with the scene
     if (!skybox.loaded) loadSkybox(0);
   }
 
   void onExit() {}
+
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
 
   void drawScene(PGraphics pg) {
     pg.beginDraw();
@@ -82,7 +101,7 @@ class LissajousKnotScene implements IScene {
     pg.translate(pg.width / 2, pg.height / 2, 0);
 
     // Camera Orbit 
-    if (autoPan) camRotY += 0.002;
+    if (autoPan) camRotY += stepAt60(0.002);
     pg.rotateX(camRotX);
     pg.rotateY(camRotY);
     
@@ -90,47 +109,44 @@ class LissajousKnotScene implements IScene {
     skybox.draw(pg);
     
     // Smoothly lerp frequency ratios
-    A = lerp(A, targetA, 0.05);
-    B = lerp(B, targetB, 0.05);
-    C = lerp(C, targetC, 0.05);
+    A = lerp(A, targetA, ease(0.05));
+    B = lerp(B, targetB, ease(0.05));
+    C = lerp(C, targetC, ease(0.05));
     
     // Apply baseline rotation + beat rotation
-    pg.rotateX((frameCount * 0.005 + (midIntensity * 0.1)) * rotDir);
-    pg.rotateY((frameCount * 0.007 + (midIntensity * 0.1)) * rotDir);
+    pg.rotateX((animationFrames() * 0.005 + (midIntensity * 0.1)) * rotDir);
+    pg.rotateY((animationFrames() * 0.007 + (midIntensity * 0.1)) * rotDir);
     
     // Dynamic Rotation Direction Change on Heavy Beats (20 sec cooldown)
-    if (analyzer.bass > 0.8 && analyzer.isBeat && frameCount - lastDirChangeFrame > 1200) {
+    if (analyzer.bass > 0.8 && beatOnce() && sceneSeconds() - lastDirChangeSeconds > DIRECTION_FLIP_COOLDOWN_SECONDS) {
       rotDir *= -1.0;
-      lastDirChangeFrame = frameCount;
+      lastDirChangeSeconds = sceneSeconds();
     }
     
     // If no manual override recently, auto-rotate ratios on beat
-    if (!controller.isConnected() && analyzer.isBeat && frameCount % 60 == 0) {
+    if (!controller.isConnected() && beatOnce() && config.logicalFrameCount % RATIO_SHUFFLE_EVERY_TICKS == 0) {
       targetA = floor(random(1, 6));
       targetB = floor(random(1, 8));
       targetC = floor(random(1, 5));
       delta += PI/4;
     }
     
+    shakeRandom.setSeed(config.logicalFrameCount);
     float scale = (1.0 + bassIntensity * 0.5) * userScale;
-    hueShift = (hueShift + midIntensity * 2 + userHueOffset) % 360;
+    hueShift = (hueShift + stepAt60(midIntensity * 2 + userHueOffset)) % 360;
     
     pg.noFill();
     pg.strokeWeight(6 + bassIntensity * 12);
     
-    int resolution = 600;
+    int resolution = KNOT_RESOLUTION;
     int p = max(2, round(A));
     int q = max(2, round(B));
     if (p == q) q++;
     float torusScale = 120 * scale;
 
-    float[] lx = new float[resolution + 1];
-    float[] ly = new float[resolution + 1];
-    float[] lz = new float[resolution + 1];
-
-    float[] tx = new float[resolution + 1];
-    float[] ty = new float[resolution + 1];
-    float[] tz = new float[resolution + 1];
+    // Reused point buffers, every entry rewritten below each frame.
+    float[] lx = knotX, ly = knotY, lz = knotZ;
+    float[] tx = torusX, ty = torusY, tz = torusZ;
 
     // Compute Lissajous and Torus points
     for (int i = 0; i <= resolution; i++) {
@@ -149,7 +165,7 @@ class LissajousKnotScene implements IScene {
         // Audio-Reactive Physics: Bass shakes the knot vertices violently
         if (bassIntensity > 0.3) {
             float jitter = pow((bassIntensity - 0.3), 1.5) * 45.0; 
-            float jx = random(-jitter, jitter), jy = random(-jitter, jitter), jz = random(-jitter, jitter);
+            float jx = shake(jitter), jy = shake(jitter), jz = shake(jitter);
             x += jx; y += jy; z += jz;
             tX += jx; tY += jy; tZ += jz;
         }
@@ -162,12 +178,18 @@ class LissajousKnotScene implements IScene {
     if (displayMode == 0 || displayMode >= 2) {
         // Outline
         pg.strokeWeight(10 + bassIntensity * 12);
+        // The outline sits at the same depth as the coloured line drawn on
+        // top of it, so if it wrote depth the two would fight pixel by pixel
+        // (striped, shimmering lines that change with frame rate). It only
+        // tests depth: strands still hide each other where the knot crosses.
+        pg.hint(DISABLE_DEPTH_MASK);
         pg.beginShape();
         for (int i = 0; i <= resolution; i++) {
             pg.stroke(0, 150);
             pg.vertex(lx[i], ly[i], lz[i]);
         }
         pg.endShape();
+        pg.hint(ENABLE_DEPTH_MASK);
         
         // Inner
         pg.strokeWeight(6 + bassIntensity * 12);
@@ -183,12 +205,18 @@ class LissajousKnotScene implements IScene {
     if (displayMode == 1 || displayMode >= 2) {
         // Outline
         pg.strokeWeight(8 + bassIntensity * 8);
+        // The outline sits at the same depth as the coloured line drawn on
+        // top of it, so if it wrote depth the two would fight pixel by pixel
+        // (striped, shimmering lines that change with frame rate). It only
+        // tests depth: strands still hide each other where the knot crosses.
+        pg.hint(DISABLE_DEPTH_MASK);
         pg.beginShape();
         for (int i = 0; i <= resolution; i++) {
             pg.stroke(0, 150);
             pg.vertex(tx[i], ty[i], tz[i]);
         }
         pg.endShape();
+        pg.hint(ENABLE_DEPTH_MASK);
 
         // Inner
         pg.strokeWeight(4 + bassIntensity * 8);
@@ -228,7 +256,12 @@ class LissajousKnotScene implements IScene {
     pg.endDraw();
     
     // Reset transient offsets slowly
-    userHueOffset *= 0.95;
+    userHueOffset *= decay(0.95);
+  }
+
+  // A random offset in -size..size from the shake's own generator.
+  float shake(float size) {
+    return (shakeRandom.nextFloat() * 2 - 1) * size;
   }
 
   void applyController(Controller c) {

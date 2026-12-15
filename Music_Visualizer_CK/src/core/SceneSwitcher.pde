@@ -355,7 +355,7 @@ class SceneSwitcher {
     sb.append("ORDER=");
     for (int i = 0; i < activeOrder.size(); i++) {
       if (i > 0) sb.append(",");
-      sb.append(activeOrder.get(i));
+      sb.append(sceneKey(activeOrder.get(i)));   // number for original scenes, class name for new ones
     }
     sb.append("\n");
     // FAVORITES line
@@ -363,7 +363,7 @@ class SceneSwitcher {
     boolean first = true;
     for (int f : favourites) {
       if (!first) sb.append(",");
-      sb.append(f);
+      sb.append(sceneKey(f));
       first = false;
     }
     sb.append("\n");
@@ -384,7 +384,7 @@ class SceneSwitcher {
           ArrayList<Integer> newOrder = new ArrayList<Integer>();
           for (String tok : body.split(",")) {
             try {
-              int idx = Integer.parseInt(tok.trim());
+              int idx = sceneIdFromKey(tok);   // a number or a new scene's class name; -1 if it no longer exists
               if (idx >= 0 && idx < SCENE_COUNT) newOrder.add(idx);
             } catch (Exception ignored) {}
           }
@@ -397,7 +397,7 @@ class SceneSwitcher {
           favourites.clear();
           for (String tok : body.split(",")) {
             try {
-              int idx = Integer.parseInt(tok.trim());
+              int idx = sceneIdFromKey(tok);   // a number or a new scene's class name; -1 if it no longer exists
               if (idx >= 0 && idx < SCENE_COUNT) favourites.add(idx);
             } catch (Exception ignored) {}
           }

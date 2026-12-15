@@ -22,16 +22,16 @@ class CyberGridScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
-    flying -= map(analyzer.bass, 0, 1, 0.02, 0.2) * pSpeed.value; // scroll speed (bass + knob)
+    flying -= stepAt60(map(analyzer.bass, 0, 1, 0.02, 0.2) * pSpeed.value); // scroll speed (bass + knob)
     float yoff = flying;
     for (int y = 0; y < rows; y++) {
       float xoff = 0;
       for (int x = 0; x < cols; x++) {
         terrain[x][y] = map(noise(xoff, yoff), 0, 1, -80, 80)
                       * pRelief.value * (1 + analyzer.bass * pPunch.value);
-        xoff += 0.15;
+        xoff += 0.15;  // fps-ok: spacing between terrain samples, not motion
       }
-      yoff += 0.15;
+      yoff += 0.15;  // fps-ok: spacing between terrain samples, not motion
     }
 
     pg.background(5, 5, 20); // Deep dark blue background
@@ -95,6 +95,8 @@ class CyberGridScene implements IScene {
         }
     }
   }
+
+  boolean rendersEveryFrame() { return true; }
 
   void onEnter() {
   }

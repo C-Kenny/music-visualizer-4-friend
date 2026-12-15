@@ -17,7 +17,8 @@ class HourglassScene implements IScene {
   float smoothBass = 0, smoothMid = 0, smoothHigh = 0;
   float dropImminence = 0;
   float beatWobble = 0;
-  int lastFlipFrame = -9999; // cooldown: prevent rapid re-flips
+  final float FLIP_COOLDOWN_SECONDS = 8.0;  // prevent rapid re-flips
+  float lastFlipSeconds = -9999;
 
   // Camera orbit + zoom
   float camRotX = 0.25;
@@ -75,6 +76,7 @@ class HourglassScene implements IScene {
     targetRotation = 0;
     flipCount = 0;
     beatWobble = 0;
+    lastFlipSeconds = -9999;
     camRotX = 0.25;
     camRotY = 0.0;
     zoomLevel = 1.0;
@@ -84,6 +86,8 @@ class HourglassScene implements IScene {
   }
 
   void onExit() {}
+
+  boolean rendersEveryFrame() { return true; }
 
   void resetTrickle(int i, boolean randomSpread) {
     trickleX[i] = random(-neckWidth * 0.4, neckWidth * 0.4);
@@ -103,14 +107,14 @@ class HourglassScene implements IScene {
 
   void drawScene(PGraphics canvas) {
     if (!skybox.loaded) loadSkybox(0);
-    smoothBass  = lerp(smoothBass,  analyzer.bass,  0.1);
-    smoothMid   = lerp(smoothMid,   analyzer.mid,   0.1);
-    smoothHigh  = lerp(smoothHigh,  analyzer.high,  0.1);
-    if (analyzer.isBeat) beatWobble = 5 + smoothBass * 12;
-    beatWobble *= 0.88;
+    smoothBass  = lerp(smoothBass,  analyzer.bass,  ease(0.1));
+    smoothMid   = lerp(smoothMid,   analyzer.mid,   ease(0.1));
+    smoothHigh  = lerp(smoothHigh,  analyzer.high,  ease(0.1));
+    if (beatOnce()) beatWobble = 5 + smoothBass * 12;
+    beatWobble *= decay(0.88);
 
     float audioBoost = 1.0 + smoothBass * 3.5;
-    sandFraction += 0.0007 * audioBoost;  // fills ~10-20s avg depending on bass
+    sandFraction += stepAt60(0.0007 * audioBoost);  // fills ~10-20s avg depending on bass
     sandFraction  = constrain(sandFraction, 0, 1);
 
     // Flip on a major pre-scanned drop (always top-20 strongest peaks per song).
@@ -120,19 +124,19 @@ class HourglassScene implements IScene {
     dropImminence = (audio.player != null)
       ? dropPredictor.majorImminentDropFactor(audio.player.position(), 4.0)
       : 0;
-    boolean cooldownOk  = (frameCount - lastFlipFrame) > 480; // 8 s at 60 fps
+    boolean cooldownOk  = (sceneSeconds() - lastFlipSeconds) > FLIP_COOLDOWN_SECONDS;
     boolean massiveDrop = dropPredictor.isReady
                        && dropImminence > 0.5
                        && smoothBass > 0.2
                        && sandFraction >= 0.65  // at least 2/3 full before flipping
                        && cooldownOk;
     if (massiveDrop) {
-      targetRotation += PI;
+      targetRotation += PI;  // fps-ok: one flip per drop, cooldown in seconds
       flipCount++;
       sandFraction = 1.0 - sandFraction;
-      lastFlipFrame = frameCount;
+      lastFlipSeconds = sceneSeconds();
     }
-    rotation = lerp(rotation, targetRotation, 0.06);
+    rotation = lerp(rotation, targetRotation, ease(0.06));
 
     canvas.background(8, 8, 12);
     canvas.pushMatrix();
@@ -220,8 +224,8 @@ class HourglassScene implements IScene {
 
       float bright1 = lerp(0.35, 0.78, t1);
       float bright2 = lerp(0.35, 0.78, t2);
-      float gm1 = noise(i * 0.4,       frameCount * 0.005) * 0.3;
-      float gm2 = noise((i+1) * 0.4,   frameCount * 0.005) * 0.3;
+      float gm1 = noise(i * 0.4,       animationFrames() * 0.005) * 0.3;
+      float gm2 = noise((i+1) * 0.4,   animationFrames() * 0.005) * 0.3;
 
       // Outer lateral wall strip
       canvas.fill(
@@ -274,7 +278,7 @@ class HourglassScene implements IScene {
     for (int j = 0; j <= ringDetail; j++) {
       float c = ringCos28[j], s = ringSin28[j];
       // Rough noise: varies per angle and time (slow drift + beat wobble)
-      float roughness = noise(c * 3 + frameCount * 0.02, s * 3 + 200) * (5 + beatWobble * 0.6) * dir;
+      float roughness = noise(c * 3 + animationFrames() * 0.02, s * 3 + 200) * (5 + beatWobble * 0.6) * dir;
       float bright = 0.7 + noise(c * 4, s * 4 + 300) * 0.3;
       canvas.fill(
         (int)(220 * bright),
@@ -293,7 +297,7 @@ class HourglassScene implements IScene {
       float gr = noise(g * 0.7 + 100) * surfR * 0.95;
       float gx = cos(ga) * gr;
       float gz = sin(ga) * gr;
-      float gy = surfY - dir * (2 + noise(g * 0.5, frameCount * 0.01) * (3 + beatWobble * 0.4));
+      float gy = surfY - dir * (2 + noise(g * 0.5, animationFrames() * 0.01) * (3 + beatWobble * 0.4));
       float bright = 0.6 + noise(g * 0.2) * 0.4;
       canvas.stroke(
         (int)(255 * bright),
@@ -317,7 +321,7 @@ class HourglassScene implements IScene {
     float exitY    = 22.0 * neckDir; // exit point into bottom bulb
 
     for (int i = 0; i < TRICKLE_COUNT; i++) {
-      trickleY[i] += speed * neckDir;
+      trickleY[i] += stepAt60(speed * neckDir);
 
       // Reset when grain exits neck bottom into the receiving bulb
       if ((neckDir > 0 && trickleY[i] > exitY) || (neckDir < 0 && trickleY[i] < exitY)) {
@@ -334,7 +338,7 @@ class HourglassScene implements IScene {
       float clampedX = trickleX[i] * taper;
       float clampedZ = trickleZ[i] * taper;
 
-      float bright = 0.8 + noise(i * 0.3, frameCount * 0.05) * 0.2;
+      float bright = 0.8 + noise(i * 0.3, animationFrames() * 0.05) * 0.2;
       canvas.stroke(
         (int)((220 + smoothBass * 35) * bright),
         (int)((170 + smoothMid  * 25) * bright),
@@ -359,12 +363,15 @@ class HourglassScene implements IScene {
 
     for (int i = 0; i < FALL_COUNT; i++) {
       // Accelerate grain downward
-      fallSpeed[i] += gravity;
-      fallY[i] += fallSpeed[i] * dir;
+      fallSpeed[i] += stepAt60(gravity);
+      fallY[i] += stepAt60(fallSpeed[i] * dir);
 
-      // Tiny random horizontal drift - looks like a stream, not a blob
-      fallX[i] += random(-0.25, 0.25);
-      fallZ[i] += random(-0.25, 0.25);
+      // Tiny random horizontal drift - looks like a stream, not a blob.
+      // A random walk spreads with the square root of the step count, so the
+      // jitter per frame scales by sqrt(frames) to spread as far per second.
+      float driftScale = sqrt(frameClock.framesAt60());
+      fallX[i] += random(-0.25, 0.25) * driftScale;
+      fallZ[i] += random(-0.25, 0.25) * driftScale;
 
       // Grain hit sand surface or out of bulb
       boolean hitSurface = (dir > 0 && fallY[i] >= receivingSurfY) ||
@@ -378,7 +385,7 @@ class HourglassScene implements IScene {
       }
 
       // Draw grain - drawn after glass with depth test OFF, always visible inside bulb
-      float bright = 0.8 + noise(i * 0.4, frameCount * 0.02) * 0.2;
+      float bright = 0.8 + noise(i * 0.4, animationFrames() * 0.02) * 0.2;
       canvas.stroke(
         (int)((235 + smoothBass * 20) * bright),
         (int)((180 + smoothMid  * 15) * bright),

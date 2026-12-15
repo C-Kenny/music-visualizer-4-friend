@@ -16,6 +16,10 @@ class Halo2LogoScene implements IScene {
   PImage logo;          // original logo image
   PImage maskImg;       // white-where-logo-is mask
   PGraphics canvas;     // off-screen buffer that gets masked each frame
+  // The masked copy of canvas, reused every frame. A fresh canvas.get() each
+  // frame made a new image, so the GPU uploaded a brand-new texture per frame
+  // (the soak test saw hundreds of GL objects pile up per visit).
+  PImage maskedFrame;
 
   // Render at reduced resolution then scale up - avoids per-pixel Java loop bottleneck.
   // RENDER_SCALE = 4 means 1/16th the pixels (e.g. 640×360 instead of 2560×1440).
@@ -166,17 +170,17 @@ class Halo2LogoScene implements IScene {
     float bass  = analyzer.bass;
     float mid   = analyzer.mid;
     float high  = analyzer.high;
-    boolean isBeat = analyzer.isBeat;
+    boolean isBeat = beatOnce();
 
     // --- beat pulse -------------------------------------------------------
     if (isBeat) {
       targetScale = 1.0 + pPulse.value * constrain(bass / 5.0, 0.3, 1.0);
     }
-    currentScale += (targetScale - currentScale) * 0.18;
-    targetScale  += (1.0 - targetScale) * 0.08;
+    currentScale += (targetScale - currentScale) * ease(0.18);
+    targetScale  += (1.0 - targetScale) * ease(0.08);
 
     // --- hue shift driven by mids ----------------------------------------
-    hueShift = (hueShift + (mid * 0.4 + 0.3) * pHueSpeed.value) % 360;
+    hueShift = (hueShift + stepAt60((mid * 0.4 + 0.3) * pHueSpeed.value)) % 360;
 
     // --- render effect into off-screen canvas ----------------------------
     canvas.beginDraw();
@@ -184,8 +188,15 @@ class Halo2LogoScene implements IScene {
     canvas.endDraw();
 
     // Apply logo mask to canvas
-    PImage frame = canvas.get();
-    frame.mask(maskImg);
+    if (maskedFrame == null || maskedFrame.width != canvas.width || maskedFrame.height != canvas.height) {
+      maskedFrame = createImage(canvas.width, canvas.height, ARGB);
+    }
+    canvas.loadPixels();
+    maskedFrame.loadPixels();
+    System.arraycopy(canvas.pixels, 0, maskedFrame.pixels, 0, canvas.pixels.length);
+    maskedFrame.updatePixels();
+    maskedFrame.mask(maskImg);   // sets alpha from the logo, marks the texture for update
+    PImage frame = maskedFrame;
 
     // --- composite onto black screen -------------------------------------
     pg.background(0);
@@ -236,7 +247,7 @@ class Halo2LogoScene implements IScene {
   // Scrolling plasma-style colour sweep - rendered at rW×rH for performance
   void drawPlasmaSweep(PGraphics g, float bass, float mid, float high) {
     g.loadPixels();
-    float t = config.logicalFrameCount * 0.015;
+    float t = animationFrames() * 0.015;
     for (int y = 0; y < rH; y++) {
       for (int x = 0; x < rW; x++) {
         float nx = x / (float) rW;
@@ -258,7 +269,7 @@ class Halo2LogoScene implements IScene {
     g.loadPixels();
     float cx = rW / 2.0;
     float cy = rH / 2.0;
-    float t  = config.logicalFrameCount * 0.02;
+    float t  = animationFrames() * 0.02;
     for (int y = 0; y < rH; y++) {
       for (int x = 0; x < rW; x++) {
         float dx = x - cx;
@@ -342,6 +353,8 @@ class Halo2LogoScene implements IScene {
   }
 
   void onExit() {}
+
+  boolean rendersEveryFrame() { return true; }
 
   void handleKey(char k) {
     if (k == 'b' || k == 'B') { cycleBgMode(); return; }

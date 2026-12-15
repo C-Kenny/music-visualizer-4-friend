@@ -150,6 +150,11 @@ class InstrumentLabScene implements IScene {
 
   void onEnter() {
     if (audio == null || audio.minim == null) return;
+    // onEnter() can run twice without an onExit() in between (a direct scene
+    // switch). A second pass would open a second sound output that is never
+    // closed (its audio thread keeps running), and would see the song already
+    // paused, so onExit() would not start it again.
+    if (output != null) return;
     int blockSize = audio.fft != null ? audio.fft.timeSize() : 1024;
     output = audio.minim.getLineOut(Minim.MONO, blockSize, SAMPLE_RATE);
     if (output == null) { println("[InstrumentLab] no audio output available"); return; }
@@ -167,6 +172,10 @@ class InstrumentLabScene implements IScene {
     showingScaleDemo = false;
     solo(selected, false);
   }
+
+  // The loop sequencer and the scale demo schedule sound by millis(), so
+  // drawing more often only makes their timing finer.
+  boolean rendersEveryFrame() { return true; }
 
   void onExit() {
     scaleDemo.release();
@@ -419,15 +428,15 @@ class InstrumentLabScene implements IScene {
   void drawScene(PGraphics pg) {
     followListeningVolume();
     if (showingScaleDemo) {
-      for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, PAD_FADE);
+      for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, ease(PAD_FADE));
       bufferToWindow = pg.width / (float) width;
       scaleDemo.draw(pg, uiScale());
       return;
     }
     runLoop();
-    for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, PAD_FADE);
-    if (analyzer.isBeat) beatFlash = 1;
-    beatFlash = lerp(beatFlash, 0, PAD_FADE);
+    for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, ease(PAD_FADE));
+    if (beatOnce()) beatFlash = 1;
+    beatFlash = lerp(beatFlash, 0, ease(PAD_FADE));
 
     float ts = uiScale();
     float W = pg.width, H = pg.height, margin = 32 * ts, gap = 14 * ts;

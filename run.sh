@@ -146,6 +146,17 @@ fi
 # A JVM crash writes hs_err_pid<n>.log into the current folder (the repo root)
 # by default; keep it beside crash_log.txt in the sketch folder instead.
 export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:ErrorFile=$ORIGIN_DIR/hs_err_pid%p.log"
+# Garbage collector: MV_GC=zgc (or shenandoah) swaps Java's default G1 for a
+# low-pause collector. In headless tests G1 paused 10-22 ms (a 144 Hz frame is
+# 6.9 ms, so a visible hitch) and ZGC about 0.2 ms, at the cost of a little
+# more memory and background CPU. Default unchanged until it has been
+# rehearsed on the venue laptop: check python3 scripts/frame_report.py after.
+case "${MV_GC:-}" in
+  zgc)        export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:+UseZGC" ;;
+  shenandoah) export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:+UseShenandoahGC" ;;
+  ""|g1)      ;;
+  *)          echo "[gc] unknown MV_GC=${MV_GC} (use zgc, shenandoah or g1) - keeping the default" >&2 ;;
+esac
 
 # Run using processing cli. --run must come last: everything after it goes to the
 # sketch as its own arguments (e.g. --resolution=WxH), not to Java. The CLI has no

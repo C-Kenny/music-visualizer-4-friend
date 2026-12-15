@@ -260,6 +260,29 @@ brightness delta capped over a 100 ms window.
 - Toggleable per-venue via HUD / settings. Off for private/home use, on by
   default when fullscreen is engaged.
 
+**Status (2026-12-15, after the 144 Hz work):** the first version did not
+hold the limit at any frame rate. It mixed in the raw previous frame, which
+only blurred the first frame of each flash, and its flash counter only
+watched the whole-screen average crossing one brightness level. A 10 Hz
+white strobe reached the screen as 10 flashes per second at 60 and at
+144 fps. The rewrite (`FlashLimiter` in `StrobeSafety.pde`):
+- counts WCAG 2.3.1 transitions (10% relative-luminance swings, and the
+  saturated-red measure for red flashes) per tile of a 4x3 grid, in real
+  seconds, on the picture actually shown;
+- when a tile already had 3 flashes in the last second, mixes the previously
+  shown picture back in until that tile cannot flash again (a full hold
+  repeats the last picture and never flashes);
+- eases big single jumps by the same amount per second at any frame rate.
+An off-screen test of the same class (square strobes 4-12 Hz, red strobe,
+grey pulse, one-tile strobe; at 60, 144 and jittery 60-90 fps) shows at
+most 3.0 flashes in any second, against 4.5-12.5 before.
+
+Known gaps: the 64x36 probe misses flashes in small or thin shapes between
+sample points; a pattern whose halves flash in opposite phase inside one
+tile (fine checkerboard) averages out and is not seen; the HUD, text overlay
+and scene crossfade are drawn after the filter. The drop flash
+(`DropChoreographer`) is composited before the filter, so it is limited.
+
 ---
 
 ## Important - looks amateur without these

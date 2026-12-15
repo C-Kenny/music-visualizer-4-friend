@@ -2,7 +2,7 @@
 """
 test_web_queue.py - Integration tests for the WebQueueManager system.
 
-Run AFTER the visualizer is started with ./run.sh.
+Run on an idle development instance. Tests change queue state and wait for HTTP expiry.
 
 Usage:
   python3 test_web_queue.py [--host 127.0.0.1] [--port 8080] [--ws-port 8081]
@@ -257,7 +257,7 @@ def test_ws_sticks_rejected_when_not_driver(ws_url, pin):
     asyncio.run(run())
 
 
-def test_http_hello_join_queue(base, ws_url):
+def test_http_hello_join_queue(base, pin):
     section("HTTP /input/hello - client joins queue, visible in operator.json")
 
     cid = str(uuid.uuid4())
@@ -265,7 +265,7 @@ def test_http_hello_join_queue(base, ws_url):
         "type": "hello",
         "clientId": cid,
         "nickname": "http-tester",
-        "pin": "",
+        "pin": pin,
         "ua": "test",
         "platform": "test",
         "model": "",
@@ -279,7 +279,7 @@ def test_http_hello_join_queue(base, ws_url):
             fail("HTTP hello response code", f"got {r.status_code}")
             return
         if r.status_code == 403:
-            print(f"    {YELLOW}⚠ PIN required - skipping queue join check (set --pin to test){RESET}")
+            fail("HTTP queue join rejected", "Check the venue PIN or pass --pin")
             return
         ok("HTTP /input/hello returned 204")
 
@@ -289,9 +289,20 @@ def test_http_hello_join_queue(base, ws_url):
         q = j.get("queue", {})
         queue_list = q.get("list", [])
         cids = [c.get("clientId") for c in queue_list]
-        # If queue is empty (no WS = no active connection), that's OK for HTTP clients
-        # since pruneDisconnected() may have already cleaned it up.
-        ok("HTTP hello processed without server error")
+        if cid not in cids or q.get("activeDriverId") != cid:
+            fail("HTTP client should become driver on an idle server")
+            return
+        ok("HTTP client became driver")
+        # No heartbeats. The server expires HTTP clients after 30s, then
+        # checks for an empty driver's seat on its next one-second tick.
+        deadline = time.monotonic() + 38
+        while time.monotonic() < deadline:
+            time.sleep(1)
+            q = http_get(f"{base}/operator.json").json()["queue"]
+            if cid != q["activeDriverId"] and all(c["clientId"] != cid for c in q["list"]):
+                ok("Expired HTTP driver removed from queue and driver slot")
+                return
+        fail("Expired HTTP driver still present")
     except Exception as e:
         fail("HTTP hello queue join", str(e))
 
@@ -325,7 +336,7 @@ def main():
     if not pin:
         pin = get_master_pin(base)
         if pin:
-            print(f"  PIN:   {pin} (auto-fetched from /admin/pins)")
+            print("  PIN loaded from local admin endpoint")
         else:
             print(f"  {YELLOW}⚠ No PIN found - WS tests will be skipped if auth required{RESET}")
 
@@ -336,7 +347,7 @@ def main():
     test_ws_hello_ok_and_queue_status(ws_url, pin)
     test_ws_vote_ignored_without_driver(ws_url, pin)
     test_ws_sticks_rejected_when_not_driver(ws_url, pin)
-    test_http_hello_join_queue(base, ws_url)
+    test_http_hello_join_queue(base, pin)
 
     # --- Summary ---
     total = len(passed) + len(failed)

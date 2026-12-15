@@ -54,13 +54,13 @@ class ParamAutoPilot {
   // Any input source calls this; keyboard/mouse/web hooks live in the main
   // sketch and ParamRouter. Controller motion is detected inside tick().
   void noteActivity() {
-    lastActivityFrame = frameCount;
+    lastActivityFrame = config.logicalFrameCount;
   }
 
   void toggleEnabled() {
     enabled = !enabled;
     if (!enabled) strength = 0;
-    lastActivityFrame = frameCount; // re-arm the idle timer either way
+    lastActivityFrame = config.logicalFrameCount; // re-arm the idle timer either way
   }
 
   // Called once per logic tick, after getUserInput().
@@ -70,7 +70,7 @@ class ParamAutoPilot {
     if (controllerTouched(c)) noteActivity();
 
     boolean idleLongEnough =
-      (frameCount - lastActivityFrame) > IDLE_SECONDS_BEFORE_ENGAGE * 60;
+      (config.logicalFrameCount - lastActivityFrame) > IDLE_SECONDS_BEFORE_ENGAGE * TUNED_AT_FPS;   // logic ticks, 60 a second at any frame rate
 
     if (idleLongEnough) {
       strength = min(1, strength + 1.0 / (FADE_IN_SECONDS * 60));

@@ -310,7 +310,9 @@ class MazePuzzleScene implements IScene {
 
     pg.ambientLight(AMBIENT_HUE, AMBIENT_SAT, AMBIENT_BRIGHT_BASE + pulse * AMBIENT_BRIGHT_PULSE);
     pg.directionalLight(DIR_LIGHT_R, DIR_LIGHT_G, DIR_LIGHT_B, DIR_LIGHT_X, DIR_LIGHT_Y, DIR_LIGHT_Z);
-    pulse = lerp(pulse, analyzer.isBeat ? 1.0 : 0.0, PULSE_LERP_SPEED);
+    // isBeat stays true for one whole logic tick, so easing toward it over
+    // every frame of that tick adds up to the same rise as one 60 fps frame.
+    pulse = lerp(pulse, analyzer.isBeat ? 1.0 : 0.0, ease(PULSE_LERP_SPEED));  // fps-ok: eased by time, so total rise over the tick equals one 60 fps frame
 
     for (String key : blocks) {
       String[] p = key.split(",");
@@ -346,7 +348,7 @@ class MazePuzzleScene implements IScene {
     if (!autoMode && framesToAuto > 0 && framesToAuto <= IDLE_COUNTDOWN_FRAMES) {
       int secs = (framesToAuto / 60) + 1;
       float fillFrac = 1.0 - (float)framesToAuto / IDLE_COUNTDOWN_FRAMES;
-      float pulse01 = 0.5 + 0.5 * sin(frameCount * 0.25);
+      float pulse01 = 0.5 + 0.5 * sin(animationFrames() * 0.25);
       float bw = 360 * ts;
       float bh = 56 * ts;
       float bx = pg.width / 2.0 - bw / 2.0;
@@ -377,7 +379,7 @@ class MazePuzzleScene implements IScene {
 
     if (autoMode && state == MazeState.STATIONARY && !levelComplete && autoThinkTimer > 0) {
       String dots = "";
-      int dotCount = (frameCount / (int)AUTO_THINK_DOT_PERIOD) % AUTO_THINK_DOT_COUNT;
+      int dotCount = ((int)animationFrames() / (int)AUTO_THINK_DOT_PERIOD) % AUTO_THINK_DOT_COUNT;
       for (int i = 0; i < dotCount; i++) dots += ".";
       String thinking = "Thinking" + dots;
       float bx = 12 * ts;
@@ -441,13 +443,16 @@ class MazePuzzleScene implements IScene {
     pg.hint(PConstants.ENABLE_DEPTH_TEST);
   }
 
+  // Runs every drawn frame. Motion (rolling, jumping, falling, camera) moves
+  // by elapsed time; the frame counters (level-complete wait, idle and auto
+  // timers) count 60 Hz logic ticks, as applyController() resets them there.
   void updateLogic() {
-    u_time += DELTA_TIME;
-    ballSpin += analyzer.mid * BALL_SPIN_SCALE;
+    u_time += stepAt60(DELTA_TIME);
+    ballSpin += stepAt60(analyzer.mid * BALL_SPIN_SCALE);
 
     // Level complete countdown
     if (levelComplete) {
-      levelCompleteTimer--;
+      if (newTick()) levelCompleteTimer--;
       if (levelCompleteTimer <= 0) {
         int next = (currentLevel + 1) % LEVEL_COUNT;
         setupLevel(next);
@@ -459,14 +464,14 @@ class MazePuzzleScene implements IScene {
 
     if (state != MazeState.STATIONARY) {
       float speed = (state == MazeState.JUMPING) ? JUMP_ANIMATION_SPEED : MOVE_ANIMATION_SPEED;
-      animTimer += speed;
-      if (state == MazeState.MOVING) ballRoll += speed * PI;
+      animTimer += stepAt60(speed);
+      if (state == MazeState.MOVING) ballRoll += stepAt60(speed) * PI;
       if (state == MazeState.JUMPING) jumpY = sin(animTimer * PI) * JUMP_HEIGHT;
       if (animTimer >= ANIMATION_COMPLETE_FRACTION) completeAction();
     }
 
     if (transitionFrac < 1.0) {
-      transitionFrac += TRANSITION_SPEED;
+      transitionFrac += stepAt60(TRANSITION_SPEED);
       if (transitionFrac > 1.0) transitionFrac = 1.0;
     }
 
@@ -484,12 +489,23 @@ class MazePuzzleScene implements IScene {
     }
 
     if (state == MazeState.FALLING) {
-      pos.add(PVector.mult(up, jumpVel));
-      jumpVel -= GRAVITY_CONST;
+      pos.add(PVector.mult(up, stepAt60(jumpVel)));
+      jumpVel -= stepAt60(GRAVITY_CONST);
       // Reset when ball has fallen far along its current up-axis (works for any gravity direction).
       if (PVector.dot(pos, up) < FALL_RESET_Y) resetPlayer();
     }
 
+    if (newTick()) updateTickCounters();
+
+    // Camera snapback
+    if (camIdleFrames > SNAP_BACK_DELAY) {
+      camAngle = lerp(camAngle, targetCamAngle, ease(CAMERA_SNAP_LERP));
+      camPitch = lerp(camPitch, targetCamPitch, ease(CAMERA_SNAP_LERP));
+    }
+  }
+
+  // Once per 60 Hz logic tick: idle countdown, auto-play timing, camera idle.
+  void updateTickCounters() {
     idleFrames++;
     if (!autoMode && idleFrames > IDLE_AUTO_FRAMES) {
       autoMode = true;
@@ -508,12 +524,7 @@ class MazePuzzleScene implements IScene {
       }
     }
 
-    // Camera snapback
     camIdleFrames++;
-    if (camIdleFrames > SNAP_BACK_DELAY) {
-      camAngle = lerp(camAngle, targetCamAngle, CAMERA_SNAP_LERP);
-      camPitch = lerp(camPitch, targetCamPitch, CAMERA_SNAP_LERP);
-    }
   }
 
   void completeAction() {
@@ -1122,4 +1133,7 @@ class MazePuzzleScene implements IScene {
       new ControllerLayout("U",       "Toggle Auto / Manual"),
     };
   }
+
+  // Motion by elapsed time, counters on logic ticks (see updateLogic).
+  boolean rendersEveryFrame() { return true; }
 }

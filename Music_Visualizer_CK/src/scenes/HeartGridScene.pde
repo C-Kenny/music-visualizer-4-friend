@@ -48,6 +48,9 @@ class HeartGridScene implements IScene {
     if (c.aJustPressed) for (SceneParam q : params) q.reset();
   }
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     pg.background(0);
 
@@ -57,18 +60,18 @@ class HeartGridScene implements IScene {
     float cellH     = HEART_NATIVE_HEIGHT;
     int   rows      = ceil(pg.height / (cellH * baseScale)) + 1;
 
-    float breath = sin(config.logicalFrameCount * 0.03) * 12 * pBreath.value;
+    float breath = sin(animationFrames() * 0.03) * 12 * pBreath.value;
 
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       heartBeatDecay = 35.0 * pFlash.value;
       heartTargetHue = (heartTargetHue + random(60, 120)) % 360;
     }
-    heartBeatDecay *= 0.95;
+    heartBeatDecay *= decay(0.95);
 
     float hueDiff = heartTargetHue - heartHue;
     if (hueDiff >  180) hueDiff -= 360;
     if (hueDiff < -180) hueDiff += 360;
-    heartHue = (heartHue + hueDiff * 0.012 + 360) % 360;
+    heartHue = (heartHue + hueDiff * ease(0.012) + 360) % 360;
 
     pg.colorMode(HSB, 360, 255, 255);
     color c0 = color(heartHue, 210, 220);

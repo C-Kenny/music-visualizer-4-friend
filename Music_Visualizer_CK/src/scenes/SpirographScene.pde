@@ -99,26 +99,29 @@ class SpirographScene implements IScene {
     return a;
   }
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // ── Audio ──────────────────────────────────────────────────────────────
     float rawBass = analyzer.bass;
     float rawMid  = analyzer.mid;
     float rawHigh = analyzer.high;
 
-    smoothBass = lerp(smoothBass, rawBass, 0.18);
-    smoothMid  = lerp(smoothMid,  rawMid,  0.12);
-    smoothHigh = lerp(smoothHigh, rawHigh, 0.22);
+    smoothBass = lerp(smoothBass, rawBass, ease(0.18));
+    smoothMid  = lerp(smoothMid,  rawMid,  ease(0.12));
+    smoothHigh = lerp(smoothHigh, rawHigh, ease(0.22));
 
-    hueShift = (hueShift + 0.12 + smoothMid * 0.06) % 360;
+    hueShift = (hueShift + stepAt60(0.12 + smoothMid * 0.06)) % 360;
 
     // Beat → skip to next curve
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       fading = true;
     }
 
     // ── Advance curve ──────────────────────────────────────────────────────
     if (!fading) {
-      float speed = (tSpeed + smoothMid * 0.003) * speedMult;
+      float speed = stepAt60((tSpeed + smoothMid * 0.003) * speedMult);
       // Add a few steps per frame so the curve draws at a visible rate
       int steps = max(1, (int)(speed / 0.01));
       float dt  = speed / steps;
@@ -143,7 +146,7 @@ class SpirographScene implements IScene {
 
     // Fade out old curve, load next
     if (fading) {
-      fadeAlpha -= 0.025;
+      fadeAlpha -= stepAt60(0.025);
       if (fadeAlpha <= 0) {
         loadPreset(presetIdx + 1, pg.width, pg.height);
       }
@@ -153,7 +156,8 @@ class SpirographScene implements IScene {
     // Phosphor persistence: semi-transparent fill each frame gives a trail.
     // Decay faster while fading so old curves clear before the new one starts.
     pg.noStroke();
-    pg.fill(0, 0, 0, fading ? 80 : 45);
+    float trailFadePerFrameAt60 = (fading ? 80 : 45) / 255.0;
+    pg.fill(0, 0, 0, 255 * ease(trailFadePerFrameAt60));
     pg.rectMode(CORNER);
     pg.rect(0, 0, pg.width, pg.height);
 

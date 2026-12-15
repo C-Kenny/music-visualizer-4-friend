@@ -54,6 +54,8 @@ class SilhouettePaintingScene implements IScene {
 
   boolean loaded = false;
 
+  boolean rendersEveryFrame() { return true; }
+
   SilhouettePaintingScene() {
     sdfs = new float[SHAPE_COUNT][];
     int ok = 0;
@@ -185,17 +187,17 @@ class SilhouettePaintingScene implements IScene {
     }
 
     float bass = analyzer.bass;
-    boolean isBeat = analyzer.isBeat;
+    boolean isBeat = beatOnce();
 
-    morphT += baseSpeed + bassBoost * constrain(bass, 0, 4) * 0.25;
-    shotProgress = min(1.0, shotProgress + 0.004);
+    morphT += stepAt60(baseSpeed + bassBoost * constrain(bass, 0, 4) * 0.25);
+    shotProgress = min(1.0, shotProgress + stepAt60(0.004));
 
     if (isBeat && morphT > 0.4) {
       advanceShape(bass);
     }
     if (morphT >= 1.0) advanceShape(bass);
 
-    pulseScale = lerp(pulseScale, 1.0, 0.12);
+    pulseScale = lerp(pulseScale, 1.0, ease(0.12));
 
     // ── build foreground mask via active transition ──
     float[] sdfA = sdfs[order[cursor]];

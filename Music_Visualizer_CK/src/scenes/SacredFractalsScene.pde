@@ -44,6 +44,8 @@ class SacredFractalsScene implements IScene {
     };
   }
 
+  boolean rendersEveryFrame() { return true; }
+
   void onEnter() {
     rotation = 0; hueShift = 0;
     sBass = sMid = sHigh = 0;
@@ -52,14 +54,15 @@ class SacredFractalsScene implements IScene {
   void onExit() {}
 
   void drawScene(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.18);
-    sMid  = lerp(sMid,  analyzer.mid,  0.18);
-    sHigh = lerp(sHigh, analyzer.high, 0.22);
-    if (autoRotate) rotation += analyzer.rotDir * (0.0025 + sMid * 0.012);
-    hueShift = (hueShift + 0.3 + sHigh * 4.0) % 360;
-    if (analyzer.isBeat) rngSeed++;
+    sBass = lerp(sBass, analyzer.bass, ease(0.18));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.18));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.22));
+    if (autoRotate) rotation += stepAt60(analyzer.rotDir * (0.0025 + sMid * 0.012));
+    hueShift = (hueShift + stepAt60(0.3 + sHigh * 4.0)) % 360;
+    boolean beatNow = beatOnce();
+    if (beatNow) rngSeed++;
 
-    params.set(sBass, sMid, sHigh, hueShift, analyzer.isBeat, rngSeed);
+    params.set(sBass, sMid, sHigh, hueShift, beatNow, rngSeed);
 
     pg.background(4, 3, 10);
 

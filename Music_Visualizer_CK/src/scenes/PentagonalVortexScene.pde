@@ -45,7 +45,7 @@ class PentagonalVortexScene implements IScene {
   // Camera is at (0, 0, camZ) looking toward +Z (into the tunnel).
   // tunnelOffset shifts all pentagon z-positions so they scroll toward camera.
   float tunnelOffset = 0;
-  float tunnelSpeed  = 8;       // current scroll speed (units / frame)
+  float tunnelSpeed  = 8;       // current scroll speed (units per 60 fps frame)
   float targetSpeed  = 8;       // user-chosen target speed
   float hueOffset    = 0;       // cumulative hue shift - advances on each beat
 
@@ -82,11 +82,19 @@ class PentagonalVortexScene implements IScene {
 
   // ── IScene lifecycle ───────────────────────────────────────────────────────
   void onEnter() {
-    buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
-    buf.smooth(4);
+    // onEnter() can run again without an onExit() in between, so keep a
+    // buffer that is already the right size and free one that is not:
+    // replacing it unfreed would leave a full-screen GPU buffer behind.
+    if (buf == null || buf.width != sceneBuffer.width || buf.height != sceneBuffer.height) {
+      if (buf != null) buf.dispose();
+      buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
+      buf.smooth(4);
+    }
     tunnelOffset = 0; hueOffset = 0;
     rotation = 0; wavePhase = 2.0; waveAlpha = 0;
   }
+
+  boolean rendersEveryFrame() { return true; }
 
   void onExit() {
     if (buf != null) { buf.dispose(); buf = null; }
@@ -159,19 +167,19 @@ class PentagonalVortexScene implements IScene {
 
   // ── Draw dispatcher ───────────────────────────────────────────────────────
   void drawScene(PGraphics pg) {
-    sBass = lerp(sBass, analyzer.bass, 0.08);
-    sMid  = lerp(sMid,  analyzer.mid,  0.08);
-    sHigh = lerp(sHigh, analyzer.high, 0.08);
+    sBass = lerp(sBass, analyzer.bass, ease(0.08));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.08));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.08));
 
-    if (audio.beat.isOnset()) fireBurst();
-    sBeat     = lerp(sBeat,     0, 0.07);
-    wavePhase += WAVE_SPD;
-    waveAlpha  = lerp(waveAlpha, 0, 0.075);
+    if (audio.beat.isOnset() && newTick()) fireBurst();
+    sBeat     = lerp(sBeat,     0, ease(0.07));
+    wavePhase += stepAt60(WAVE_SPD);
+    waveAlpha  = lerp(waveAlpha, 0, ease(0.075));
 
-    phiExp   = lerp(phiExp, targetPhiExp, 0.04);
-    rotSpeed = lerp(rotSpeed, targetRot + sMid * 0.018 + sBass * 0.006, 0.04);
-    rotation += rotSpeed;
-    userScale = lerp(userScale, targetScale, 0.05);
+    phiExp   = lerp(phiExp, targetPhiExp, ease(0.04));
+    rotSpeed = lerp(rotSpeed, targetRot + sMid * 0.018 + sBass * 0.006, ease(0.04));
+    rotation += stepAt60(rotSpeed);
+    userScale = lerp(userScale, targetScale, ease(0.05));
 
     if (mode3D) drawTunnel(pg);
     else        draw2D(pg);
@@ -186,14 +194,14 @@ class PentagonalVortexScene implements IScene {
     }
 
     // Scroll - constant speed, no audio speed changes
-    tunnelSpeed   = lerp(tunnelSpeed, targetSpeed, 0.04);
-    tunnelOffset += tunnelSpeed;
+    tunnelSpeed   = lerp(tunnelSpeed, targetSpeed, ease(0.04));
+    tunnelOffset += stepAt60(tunnelSpeed);
     tunnelOffset  = tunnelOffset % TOTAL_Z;
 
     // Helix twist: constant rate only - sMid contribution caused counter-rotation illusion
-    globalRot += 0.005;
+    globalRot += stepAt60(0.005);
 
-    camZ = lerp(camZ, targetCamZ, 0.05);
+    camZ = lerp(camZ, targetCamZ, ease(0.05));
 
     buf.beginDraw();
     buf.background(3, 3, 11);
@@ -359,7 +367,7 @@ class PentagonalVortexScene implements IScene {
     switch (colorMode) {
       case 0: // rainbow - hue cycles per-ring + time + beat offset
         b.colorMode(HSB, 360, 100, 100, 255);
-        float h = (idx * 22 + config.logicalFrameCount * 0.7f + ho) % 360;
+        float h = (idx * 22 + animationFrames() * 0.7f + ho) % 360;
         b.stroke(h, 74, 52 + (int)(bright * 48), (int)(alpha * 200));
         b.colorMode(RGB, 255);
         break;
@@ -386,7 +394,7 @@ class PentagonalVortexScene implements IScene {
     switch (colorMode) {
       case 0:
         b.colorMode(HSB, 360, 100, 100, 255);
-        b.fill((config.logicalFrameCount * 1.2f) % 360, 60, 100, 220);
+        b.fill((animationFrames() * 1.2f) % 360, 60, 100, 220);
         b.colorMode(RGB, 255);
         break;
       case 1: b.fill(255, 200, 80,  220); break;

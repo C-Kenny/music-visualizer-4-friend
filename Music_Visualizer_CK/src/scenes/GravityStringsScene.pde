@@ -18,6 +18,9 @@ class GravityStringsScene implements IScene {
   static final float SPRING_K  = 0.03;
   static final float DAMPING   = 0.93;
   static final float SAG_SCALE = 0.14;
+  static final float STEP_ROUNDING_SLACK = 0.001;  // float sums of 1/144 s land a hair under whole steps
+  static final int MAX_SAG_CATCH_UP_TICKS = 4;  // after a long hitch, do not replay more than this
+  int fixedStepsDone = 0;                         // 60 Hz sag physics steps run since the scene started
 
   // Feature toggles
   int     shapeIdx       = 0;        // 0=ring,1=tetra,2=cube,3=octa,4=dodeca,5=icosa
@@ -77,6 +80,11 @@ class GravityStringsScene implements IScene {
     float[] pts;      // interleaved x,y, (subdivisions+1) vertices
     float   tetherX, tetherY;
   }
+  // One path, refilled for each pair: a pair's path is drawn before the next
+  // pair is built, so nothing needs its own copy (was 20 KB of garbage a frame).
+  StringPath reusedPath = new StringPath();
+  float[] anchorX = new float[0], anchorY = new float[0];
+  float[] wellX = new float[0], wellY = new float[0];
 
   void applyController(Controller c) {
     float ly = map(c.ly, 0, height, -1, 1);
@@ -138,13 +146,15 @@ class GravityStringsScene implements IScene {
     };
   }
 
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     // Skybox first (P3D buffer expected)
     if (skyboxOn) drawSkyboxBg(pg);
     else pg.background(0);
 
     // Audio + beat
-    if (analyzer.isBeat) {
+    if (beatOnce()) {
       pulse = 1.0;
       rotation += 0.08;
       pluck(2.2);
@@ -152,38 +162,40 @@ class GravityStringsScene implements IScene {
       wellPolarity = -wellPolarity;
     }
 
-    // Sag physics
+    // Sag physics: one fixed 60 Hz step per 1/60 s of scene time, not scaled steps per
+    // drawn frame. The spring is stiff and clamped, so scaled small steps
+    // settle somewhere else than the tuned 60 fps steps did (strings looked
+    // flat at 144 fps). Steps missed during a slow frame are caught up.
     int maxSkip = numAnchors / 2;
-    for (int si = 0; si < maxSkip; si++) {
-      sagVel[si] += gravity * 0.02;
-      sagVel[si] -= sag[si] * SPRING_K;
-      sagVel[si] *= DAMPING;
-      sag[si] += sagVel[si];
-      sag[si] = constrain(sag[si], -4.0, 4.0);
-    }
+    int stepsDue = fixedStepsDue();
+    for (int step = 0; step < stepsDue; step++) stepSagPhysics(maxSkip);
 
-    pulse    *= 0.88;
-    phase    += 0.04;
-    rotation += rotationSpeed;
-    wellPhase += wellSpin;
+    pulse    *= decay(0.88);
+    phase    += stepAt60(0.04);
+    rotation += stepAt60(rotationSpeed);
+    wellPhase += stepAt60(wellSpin);
 
     // Update ripples
     for (int i = 0; i < MAX_RIPPLES; i++) {
       if (rippleAge[i] > 0) {
-        rippleR[i] += 8.0 + analyzer.bass * 4.0;
-        rippleAge[i] -= 1.0;
+        rippleR[i] += stepAt60(8.0 + analyzer.bass * 4.0);
+        rippleAge[i] -= stepAt60(1.0);
       }
     }
 
     // Anchor positions
     float baseRadius = min(pg.width, pg.height) * 0.38;
     float r = baseRadius * (1.0 + pulse * 0.08);
-    float[] ax = new float[numAnchors];
-    float[] ay = new float[numAnchors];
+    // Exact-size buffers kept between frames (code below reads .length), new
+    // only when the anchor or well count changes: no garbage per frame.
+    if (anchorX.length != numAnchors) { anchorX = new float[numAnchors]; anchorY = new float[numAnchors]; }
+    if (wellX.length != wellCount)    { wellX = new float[wellCount];    wellY = new float[wellCount]; }
+    float[] ax = anchorX;
+    float[] ay = anchorY;
     layoutAnchors(pg, ax, ay, r);
 
     // Wells
-    float[] wx = new float[wellCount], wy = new float[wellCount];
+    float[] wx = wellX, wy = wellY;
     for (int w = 0; w < wellCount; w++) {
       float a = wellPhase + TWO_PI * w / max(1, wellCount);
       float wr = baseRadius * 0.45;
@@ -280,6 +292,28 @@ class GravityStringsScene implements IScene {
     });
   }
 
+  // How many fixed 60 Hz steps are due this frame: one per 1/60 s of scene
+  // time, counted from the scene start, so runs at any frame rate step at the
+  // same moments. A restarted scene clock starts the count again.
+  int fixedStepsDue() {
+    int stepsByNow = floor(sceneSeconds() * TUNED_AT_FPS + STEP_ROUNDING_SLACK);
+    if (stepsByNow < fixedStepsDone) fixedStepsDone = 0;
+    int due = min(stepsByNow - fixedStepsDone, MAX_SAG_CATCH_UP_TICKS);
+    fixedStepsDone = stepsByNow;
+    return due;
+  }
+
+  // One 60 Hz tick of the sag spring, with the numbers it was tuned at.
+  void stepSagPhysics(int maxSkip) {
+    for (int si = 0; si < maxSkip; si++) {
+      sagVel[si] += gravity * 0.02;
+      sagVel[si] -= sag[si] * SPRING_K;
+      sagVel[si] *= DAMPING;  // fps-ok: fixed 60 Hz tick step
+      sag[si] += sagVel[si];
+      sag[si] = constrain(sag[si], -4.0, 4.0);
+    }
+  }
+
   void layoutAnchors(PGraphics pg, float[] ax, float[] ay, float r) {
     float cx = pg.width / 2.0, cy = pg.height / 2.0;
     if (shapeIdx == 6) {
@@ -351,7 +385,7 @@ class GravityStringsScene implements IScene {
       loadSkyboxByName(skybox, SKYBOXES[skyboxIdx]);
     }
     pg.background(0);
-    camRotY += 0.0008 + analyzer.bass * 0.002;
+    camRotY += stepAt60(0.0008 + analyzer.bass * 0.002);
     pg.pushMatrix();
     pg.translate(pg.width / 2, pg.height / 2);
     pg.rotateX(camRotX);
@@ -404,8 +438,9 @@ class GravityStringsScene implements IScene {
 
     float phaseOff = phase * (1 + skip * 0.3) + index * 0.5;
 
-    StringPath path = new StringPath();
-    path.pts = new float[(subdivisions + 1) * 2];
+    StringPath path = reusedPath;
+    int coordinateCount = (subdivisions + 1) * 2;
+    if (path.pts == null || path.pts.length != coordinateCount) path.pts = new float[coordinateCount];
     for (int s = 0; s <= subdivisions; s++) {
       float t  = (float)s / subdivisions;
       float bx = lerp(x1, x2, t);

@@ -33,10 +33,12 @@ class ChromaticAberrationFX implements IPostFX {
 
     shader.set("u_bass",      analyzer.bass);
     shader.set("u_intensity", intensity);
-    shader.set("u_time",      millis() / 1000.0);
   }
 
   void applyGLSL(PGraphics src, PGraphics dst) {
+    // Clock per drawn frame (onUpdate runs per logic tick) so the glitch band
+    // glides at 144 fps instead of stepping at 60.
+    shader.set("u_time", millis() / 1000.0);
     dst.beginDraw();
     dst.background(0);
     dst.shader(shader);

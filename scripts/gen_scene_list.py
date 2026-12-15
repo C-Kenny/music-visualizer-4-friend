@@ -1,27 +1,6 @@
 #!/usr/bin/env python3
-"""
-gen_scene_list.py - regenerates documentation/scene_list.md from the actual
-source of truth (SceneIds.pde, the scenes[] instantiation block, and
-SCENE_ORDER) instead of relying on someone remembering to hand-edit prose
-every time a scene is added, renamed, or reordered.
-
-Usage:
-    scripts/gen_scene_list.py            # regenerate the file
-    scripts/gen_scene_list.py --check    # exit 1 if the checked-in file is
-                                          # stale (for CI), print a diff
-
-Sources parsed (see comments inline for exact patterns expected):
-  Music_Visualizer_CK/src/core/SceneIds.pde   - SCENE_X = N constants
-  Music_Visualizer_CK/Music_Visualizer_CK.pde - scenes[N] = new ClassName(...)
-                                                  and the SCENE_ORDER array
-  Music_Visualizer_CK/src/scenes/**/*.pde     - first ~15 lines of each
-                                                  scene file, scanned for a
-                                                  "documentation/*.md" link
-                                                  to surface as a "See:" note
-
-If you reorganize SCENE_ORDER's comment style or the scenes[] block's
-formatting, update the regexes below rather than hand-editing the generated
-doc - the whole point is that scene_list.md should never need a human touch.
+"""Generate documentation/scene_list.md from SceneRegistry and CURATED_SCENE_ORDER.
+Run with --check to verify the committed table.
 """
 import glob
 import re
@@ -46,18 +25,19 @@ def parse_scene_ids():
     return ids
 
 
-def parse_class_map():
-    text = MAIN_PDE.read_text()
-    classes = {}  # state number -> class name
-    for m in re.finditer(r"scenes\[(\d+)\]\s*=\s*new (\w+)\(", text):
-        classes[int(m.group(1))] = m.group(2)
+def parse_class_map(ids):
+    text = (SKETCH / "src/core/SceneRegistry.pde").read_text()
+    fixed = re.findall(r"^\s*r\.fixed\((SCENE_\w+),\s*new (\w+)\(", text, re.M)
+    classes = {ids[key]: name for key, name in fixed}
+    if set(classes) != set(ids.values()):
+        raise SystemExit("Fixed registry and SceneIds disagree")
     return classes
 
 
 def parse_scene_order():
     """Returns (active_order: [const_name], notes: {const_name: reason_or_None})."""
     text = MAIN_PDE.read_text()
-    block = re.search(r"final int\[\] SCENE_ORDER = \{(.*?)\};", text, re.S)
+    block = re.search(r"final int\[\] CURATED_SCENE_ORDER = \{(.*?)\};", text, re.S)
     if not block:
         raise SystemExit("Could not find SCENE_ORDER block in " + str(MAIN_PDE))
 
@@ -124,8 +104,19 @@ def rel_file(class_name):
 
 def build_doc():
     ids = parse_scene_ids()
-    classes = parse_class_map()
+    classes = parse_class_map(ids)
     active, order_notes = parse_scene_order()
+    registry = (SKETCH / "src/core/SceneRegistry.pde").read_text()
+    for name in re.findall(r"^\s*r\.add\(new (\w+)\(", registry, re.M):
+        key = "SCENE_" + re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name.removesuffix("Scene")).upper()
+        if key in ids:
+            raise SystemExit("Duplicate scene key " + key)
+        state = len(ids)
+        ids[key] = state
+        classes[state] = name
+        source = find_scene_file(name).read_text()
+        if not re.search(r"boolean\s+inRotation\(\)\s*\{\s*return false;", source):
+            active.append(key)
     active_set = set(active)
 
     hotkey_only = {}  # const -> key
@@ -140,9 +131,8 @@ def build_doc():
     lines.append("# Scene List")
     lines.append("")
     lines.append(
-        "Every scene has a fixed **state number** (its index in the `scenes[]` array, "
-        "set once in `setup()` and never changed). Which scenes are actually reachable "
-        "day-to-day is a separate list: `SCENE_ORDER[]` in `Music_Visualizer_CK.pde` "
+        "The original 66 scene numbers are fixed. New numbers can change. "
+        "Use class names for saved cues. The rotation in `SceneRegistry.pde` "
         f"picks {len(active)} of the {len(ids)} total scenes as \"the rotation.\""
     )
     lines.append("")
@@ -242,7 +232,7 @@ def build_doc():
     lines.append("## Scene count")
     lines.append("")
     lines.append(
-        f"{len(ids)} total (`SCENE_COUNT` in `Music_Visualizer_CK.pde`), "
+        f"{len(ids)} total (`SCENE_COUNT` in `SceneRegistry.pde`), "
         f"{len(active)} in the active rotation, {len(hotkey_only)} hotkey-only, "
         f"{len(excluded)} not currently wired in. Regenerate this file "
         "(`scripts/gen_scene_list.py`) rather than editing these numbers by hand."

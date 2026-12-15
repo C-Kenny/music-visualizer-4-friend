@@ -41,6 +41,7 @@ class MathWaveScene implements IScene {
   float currentAmp  = 0.5;
 
   float            prevGain          = 0;
+  boolean          songMutedByUs     = false;  // prevGain holds the song's real gain until onExit()
   boolean          needsAudioInit    = false;
   volatile boolean audioInitRunning  = false;  // background thread guard
 
@@ -63,7 +64,13 @@ class MathWaveScene implements IScene {
   // ── onEnter / onExit ─────────────────────────────────────────────────────────
 
   void onEnter() {
-    prevGain = audio.getGain();
+    // onEnter() can run twice without an onExit() in between (a direct scene
+    // switch). Saving the gain again would save the muted -80 and onExit()
+    // would then leave the song muted for the rest of the show.
+    if (!songMutedByUs) {
+      prevGain = audio.getGain();
+      songMutedByUs = true;
+    }
     audio.setGain(-80);      // mute song - safer than pause(), no stream lifecycle change
 
     needsAudioInit = true;  // always re-init on entry - out is closed in onExit()
@@ -101,7 +108,8 @@ class MathWaveScene implements IScene {
     if (wave != null && out != null) wave.unpatch(out);
     if (out  != null) { out.close(); out = null; }  // close - no background thread while idle
     wave = null;
-    audio.setGain(prevGain);
+    if (songMutedByUs) audio.setGain(prevGain);
+    songMutedByUs = false;
   }
 
   // ── Switch wave type ──────────────────────────────────────────────────────────
@@ -171,20 +179,23 @@ class MathWaveScene implements IScene {
     }
   }
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   // ── Draw ──────────────────────────────────────────────────────────────────────
 
   void drawScene(PGraphics pg) {
     if (needsAudioInit) initAudio();  // kicks off background thread, returns immediately
 
     // Smooth freq / amplitude
-    currentFreq = lerp(currentFreq, targetFreq, 0.04);
-    currentAmp  = lerp(currentAmp,  targetAmp,  0.06);
+    currentFreq = lerp(currentFreq, targetFreq, ease(0.04));
+    currentAmp  = lerp(currentAmp,  targetAmp,  ease(0.06));
     if (wave != null) {
       wave.setFrequency(currentFreq);
       wave.setAmplitude(currentAmp);
     }
 
-    vizPhase += VIZ_SPEED;
+    vizPhase += stepAt60(VIZ_SPEED);
 
     pg.beginDraw();
     pg.background(8, 8, 14);

@@ -116,3 +116,80 @@ you're setting this up for the first time at a new space.
 
 - `q` quits cleanly (stops audio properly first, so you don't leave a
   process holding the audio device for the next thing you do).
+
+## Playing Mirror Tide and Glass Choir
+
+Open **Tab** and select either scene, or cycle with
+**RB** or **>**. Use Shift for uppercase keys in this table.
+Release a stick, trigger or D-pad direction to hold its setting. The five
+stick and trigger controls are also on the phone's Tweaks tab.
+
+| Keyboard | Xbox | Mirror Tide | Glass Choir |
+|---|---|---|---|
+| j / k | Left stick horizontal | Sun position | Twist |
+| y / u | Left stick vertical | Sun height | Scale |
+| d / f | Right stick horizontal | Wave height | Fold depth |
+| e / r | Right stick vertical | Drift speed | Rotation speed |
+| J / K | LT / RT | Zoom out / in | Narrow / widen ribbons |
+| A | A | Pulse from the fishing lure | Pulse through the braid |
+| B | B | Reverse drift | Reverse rotation |
+| D | X | Toggle eclipse | Toggle six petals |
+| F | Y | Toggle aurora | Toggle prism echoes |
+| Y / U | D-pad left / right | Shift hue | Shift hue |
+| E / R | D-pad down / up | Adjust glow | Adjust glow |
+| x | Keyboard only | Reset controls | Reset controls |
+
+X and Y can be layered together. LB + X/Y still control global post-processing.
+The D-pad changes the scene colours here without changing the global background.
+
+The skiff in Mirror Tide shows the four dancers and the seated angler from
+the reef scenes above the surface. Look for the fishing line just left of
+the stern. Tap A as the beat drops to send a ring across the reflection.
+The old rings stay where they started even when you reverse the drift.
+Watch for teal fins surfacing and diving. Every 12 seconds the angler reels
+in a gold fish and drops it back with a splash. The four dancers keep their
+own rhythm even when you reverse the drift. The upper limit of the left
+stick tracks the top of the sky at every zoom level.
+
+For a quiet intro, lower the sun toward the mountains and ease back the
+swell. Bass lifts waves, beats bend the reflection and highs pick out the
+crests. For a build, switch to Glass Choir and increase the fold until the
+three ribbons cross. Bass opens the braid and highs light the glass edges.
+At zero speed the drift stops while the music still moves the picture.
+
+## Playing Astra
+
+Select **Astra** in the Tab picker. Four faceted diamonds frame the stereo signal. Their highlights
+follow the high frequencies. Bass drives the heart and flight speed. The vocal and
+hi-hat bands lift and light the wings.
+
+Tap **A** one second before a musical accent to put the constellation at
+its widest point on the accent. The heart comes back together after two
+seconds. Repeated presses during the cue are ignored. A major drop that
+reverses the analyser's rotation also triggers the effect.
+
+| Xbox | Keyboard | Action |
+|---|---|---|
+| Left stick | j / k and y / u | Turn and tilt the heart |
+| Right stick | d / f and e / r | Twist the vault and adjust flight speed |
+| LT / RT | Shift + J / K | Shrink or grow the heart and halo |
+| A | Shift + A | Open the constellation |
+| Keyboard only | a | Switch between prominent and subtle diamonds |
+| B | Shift + B | Fold or unfold the waveform wings |
+| X | Shift + D | Morph the arches into a diamond vault |
+| Y | Shift + F | Reverse flight |
+| D-pad left / right | Shift + Y / U | Shift the palette |
+| D-pad down / up | Shift + E / R | Dim or brighten stage lights |
+| Keyboard only | x | Restore defaults |
+
+The phone's Tweaks panel controls turn, tilt, twist, speed, scale, stage
+lighting and diamond size. The packaged heart mesh runs without Blender. To regenerate it,
+use the Blender command in `tools/heart_crown.py` from the project root.
+
+## Playing Meridian
+
+Choose Meridian from Tab. Let the hourglass fill, then press Space or Xbox A
+to flip on an accent. Use [ or ] or Xbox X to change skies. The left stick
+orbits and tilts. The right stick adjusts response horizontally and zoom
+vertically. Keyboard controls are j/l for orbit, k/u for zoom, y/r for
+response and x for reset. Use the class name `MeridianScene` for saved cues.

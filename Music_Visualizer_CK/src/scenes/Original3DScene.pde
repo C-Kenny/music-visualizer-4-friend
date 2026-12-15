@@ -50,8 +50,14 @@ class Original3DScene implements IScene {
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   void onEnter() {
-    buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
-    buf.smooth(4);
+    // onEnter() can run again without an onExit() in between, so keep a
+    // buffer that is already the right size and free one that is not:
+    // replacing it unfreed would leave a full-screen GPU buffer behind.
+    if (buf == null || buf.width != sceneBuffer.width || buf.height != sceneBuffer.height) {
+      if (buf != null) buf.dispose();
+      buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
+      buf.smooth(4);
+    }
     S = min(sceneBuffer.width, sceneBuffer.height) * 0.45;
     diamondDistCenter = S * 0.07;
   }
@@ -89,6 +95,9 @@ class Original3DScene implements IScene {
 
   // ── Main draw ─────────────────────────────────────────────────────────────
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     if (buf == null || buf.width != pg.width || buf.height != pg.height) {
       if (buf != null) buf.dispose();
@@ -98,29 +107,29 @@ class Original3DScene implements IScene {
     S = min(buf.width, buf.height) * 0.45;
 
     // Audio
-    sBass = lerp(sBass, analyzer.bass, 0.10);
-    sMid  = lerp(sMid,  analyzer.mid,  0.10);
-    sHigh = lerp(sHigh, analyzer.high, 0.10);
-    if (analyzer.isBeat) beatFlash = 1.0;
-    beatFlash = lerp(beatFlash, 0, 0.08);
+    sBass = lerp(sBass, analyzer.bass, ease(0.10));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.10));
+    if (beatOnce()) beatFlash = 1.0;
+    beatFlash = lerp(beatFlash, 0, ease(0.08));
 
-    camDist    = lerp(camDist, targetDist, 0.06);
-    finYOffset = lerp(finYOffset, targetFinYOffset, 0.06);
-    camAzim   += autoRotSpeed * (1.0 + sMid * 2.5);
+    camDist    = lerp(camDist, targetDist, ease(0.06));
+    finYOffset = lerp(finYOffset, targetFinYOffset, ease(0.06));
+    camAzim   += stepAt60(autoRotSpeed * (1.0 + sMid * 2.5));
 
     // Fin count animation
-    if (finRednessRising) { finRedness += 1; fins += 0.02; }
-    else                  { finRedness -= 1; fins -= 0.02; }
+    if (finRednessRising) { finRedness += stepAt60(1); fins += stepAt60(0.02); }
+    else                  { finRedness -= stepAt60(1); fins -= stepAt60(0.02); }
     if (finRedness >= 255) finRednessRising = false;
     else if (finRedness <= 0) finRednessRising = true;
     fins = constrain(fins, 6, 22);
 
     // Audio-reactive
-    if (sBass > 0.9 && random(1, 10) > 7) changeBlendMode();
+    if (sBass > 0.9 && newTick() && random(1, 10) > 7) changeBlendMode();  // a roll per logic tick
     float maxDD = S * 0.3, minDD = S * 0.1;
     if (diamondDistCenter >= maxDD) diamondGrowing = false;
     else if (diamondDistCenter <= minDD) diamondGrowing = true;
-    if (sMid > 0.5) diamondDistCenter += diamondGrowing ? S * 0.008 : -S * 0.008;
+    if (sMid > 0.5) diamondDistCenter += stepAt60(diamondGrowing ? S * 0.008 : -S * 0.008);
     int ms = millis();
     if (ms > lastFinCheck + 10000) { canChangeFinDir = true; lastFinCheck = ms; }
     if (canChangeFinDir && sHigh > 0.3) { finClockwise = !finClockwise; canChangeFinDir = false; }
@@ -131,7 +140,7 @@ class Original3DScene implements IScene {
       buf.background(180, 180, 188);
     } else {
       buf.hint(DISABLE_DEPTH_TEST);
-      buf.noStroke(); buf.fill(10, 8, 18, 25);
+      buf.noStroke(); buf.fill(10, 8, 18, 255 * ease(25 / 255.0));  // trail fade, same seconds at any fps
       buf.rectMode(CORNER); buf.rect(0, 0, buf.width, buf.height);
       buf.hint(ENABLE_DEPTH_TEST);
     }
@@ -243,7 +252,7 @@ class Original3DScene implements IScene {
 
   void draw3DFins() {
     int finCount = max(4, (int)fins);
-    float spinAngle = config.logicalFrameCount * 0.008 * (finClockwise ? -1 : 1);
+    float spinAngle = animationFrames() * 0.008 * (finClockwise ? -1 : 1);
     float yOff = finYOffset;
 
     for (int i = 0; i < finCount; i++) {
@@ -251,13 +260,13 @@ class Original3DScene implements IScene {
       float rotAmount = TWO_PI * t;
       if (finClockwise) rotAmount = -rotAmount;
 
-      float noiseW = noise(i * 0.3, config.logicalFrameCount * 0.01);
-      float angle = radians(config.logicalFrameCount + noiseW) / 2.0 + rotAmount;
+      float noiseW = noise(i * 0.3, animationFrames() * 0.01);
+      float angle = radians(animationFrames() + noiseW) / 2.0 + rotAmount;
       float ca = cos(angle), sa = sin(angle);
 
       // Colour
       if (rainbowFins) {
-        float hue = (t * 360 + config.logicalFrameCount * 0.4 + finRedness * 0.24) % 360;
+        float hue = (t * 360 + animationFrames() * 0.4 + finRedness * 0.24) % 360;
         buf.colorMode(HSB, 360, 255, 255, 255);
         buf.stroke(hue, 220, 255);
         buf.fill(hue, 180, 220, 60);
@@ -378,9 +387,9 @@ class Original3DScene implements IScene {
     float helixH = S * 0.8;  // total height
     int step = max(1, wBufSz / 300);
 
-    float r_line = (config.logicalFrameCount % 255) / 10.0;
-    float g_line = max(0, (config.logicalFrameCount % 255) - 75);
-    float b_line = (config.logicalFrameCount % 255);
+    float r_line = (animationFrames() % 255) / 10.0;
+    float g_line = max(0, (animationFrames() % 255) - 75);
+    float b_line = (animationFrames() % 255);
 
     buf.stroke(r_line, g_line, b_line);
     buf.strokeWeight(3.5);

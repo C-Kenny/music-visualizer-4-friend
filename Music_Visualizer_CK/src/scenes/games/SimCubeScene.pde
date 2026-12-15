@@ -87,7 +87,7 @@ class SimCubeScene implements IScene {
 
   // ── Visual effect tuning ──────────────────────────────────────────────────
   static final float BEAT_FLASH_FADE      = 0.08;  // how fast the beat flash decays
-  static final int   EVOLVE_PULSE_FRAMES  = 8;     // green pulse length after a generation
+  final float EVOLVE_PULSE_SECONDS = 8 / TUNED_AT_FPS;  // green pulse length after a generation (8 frames at 60 fps)
   static final float EVOLVE_PULSE_GLOW     = 60;   // extra brightness during that pulse
   static final float BALL_SIZE_BOOST       = 1.4;  // draw balls a bit bigger so they read
   static final float MIN_DRAWN_SIZE        = 2;    // never draw a shape smaller than this
@@ -113,7 +113,7 @@ class SimCubeScene implements IScene {
   float zoom = 1.0;                    // 1 = default camera distance
   boolean autoSpin = true;
   float beatFlash = 0;
-  int lastEvolveFrame = 0;
+  float lastEvolveSeconds = -EVOLVE_PULSE_SECONDS;   // sceneSeconds() of the last generation
 
   // view mode
   static final int VIEW_CUBE = 0, VIEW_LADDER = 1;
@@ -122,7 +122,7 @@ class SimCubeScene implements IScene {
   boolean ladderSnapped = false;       // snap cards on first ladder frame, glide after
   boolean leftTriggerWasDown = false, rightTriggerWasDown = false;
 
-  void onEnter() { reseed(); }
+  void onEnter() { reseed(); lastEvolveSeconds = -EVOLVE_PULSE_SECONDS; }
   void onExit() {}
 
   // Resize the lattice to the given cells-per-side (allocates the game array and
@@ -192,18 +192,22 @@ class SimCubeScene implements IScene {
     }
 
     // ── advance the sims (louder bass = faster) ─────────────────────────────
+    // Sims and the genetic tuner step on 60 Hz logic ticks only, so matches,
+    // fitness and generation timing stay exactly as tuned at any frame rate.
     int simStepsThisFrame = 1 + round(constrain(analyzer.bass, 0, 1) * (MAX_SPEED_MULTIPLIER - 1));
-    for (int step = 0; step < simStepsThisFrame; step++) {
-      for (int i = 0; i < populationSize; i++) games[i].step();
-      stepsThisGen++;
+    if (newTick()) {
+      for (int step = 0; step < simStepsThisFrame; step++) {
+        for (int i = 0; i < populationSize; i++) games[i].step();
+        stepsThisGen++;
+      }
     }
 
-    boolean onBeat = audio.beat.isOnset();
+    boolean onBeat = audio.beat.isOnset() && newTick();
     if (onBeat) beatFlash = 1.0;
-    beatFlash = lerp(beatFlash, 0, BEAT_FLASH_FADE);
-    if ((onBeat && stepsThisGen >= MIN_STEPS_PER_GEN) || stepsThisGen >= MAX_STEPS_PER_GEN) evolve();
+    beatFlash = lerp(beatFlash, 0, ease(BEAT_FLASH_FADE));
+    if (newTick() && ((onBeat && stepsThisGen >= MIN_STEPS_PER_GEN) || stepsThisGen >= MAX_STEPS_PER_GEN)) evolve();
 
-    if (autoSpin && view == VIEW_CUBE) orbitTurn += AUTO_SPIN_SPEED + beatFlash * AUTO_SPIN_BEAT_KICK;
+    if (autoSpin && view == VIEW_CUBE) orbitTurn += stepAt60(AUTO_SPIN_SPEED + beatFlash * AUTO_SPIN_BEAT_KICK);
 
     // ── 3D camera orbiting the centre (shared by both views) ────────────────
     pg.background(6, 8, 12);
@@ -307,8 +311,8 @@ class SimCubeScene implements IScene {
       if (!ladderSnapped) {
         ladderX[gameIndex] = targetX; ladderY[gameIndex] = targetY;
       } else {
-        ladderX[gameIndex] = lerp(ladderX[gameIndex], targetX, CARD_GLIDE_SPEED);
-        ladderY[gameIndex] = lerp(ladderY[gameIndex], targetY, CARD_GLIDE_SPEED);
+        ladderX[gameIndex] = lerp(ladderX[gameIndex], targetX, ease(CARD_GLIDE_SPEED));
+        ladderY[gameIndex] = lerp(ladderY[gameIndex], targetY, ease(CARD_GLIDE_SPEED));
       }
       pg.pushMatrix();
       pg.translate(ladderX[gameIndex], ladderY[gameIndex], 0);
@@ -340,7 +344,8 @@ class SimCubeScene implements IScene {
   void drawMiniCourt(PGraphics pg, TTSimGame game, float worldScale,
                      float boxWidth, float boxHeight, float boxCenterY) {
     float fitness = constrain(game.liveFitness(), 0, 1);
-    float pulse = (frameCount - lastEvolveFrame < EVOLVE_PULSE_FRAMES) ? EVOLVE_PULSE_GLOW : 0;
+    float sinceEvolve = sceneSeconds() - lastEvolveSeconds;
+    float pulse = (sinceEvolve >= 0 && sinceEvolve < EVOLVE_PULSE_SECONDS) ? EVOLVE_PULSE_GLOW : 0;
 
     float netX      = TableTennisSimScene.NETX;
     float tableY    = TableTennisSimScene.TABLEY;
@@ -450,7 +455,7 @@ class SimCubeScene implements IScene {
         games[gameIndex] = new TTSimGame(parent.mutate(), childSeed(gameIndex));
       }
     }
-    generation++; stepsThisGen = 0; lastEvolveFrame = frameCount;
+    generation++; stepsThisGen = 0; lastEvolveSeconds = sceneSeconds();
   }
 
   // Switch view, giving each a sensible default camera (the ladder reads best
@@ -536,4 +541,7 @@ class SimCubeScene implements IScene {
       new ControllerLayout("RT / LT", "Grow / shrink lattice")
     };
   }
+
+  // Sims and evolution step on logic ticks; spin, glide and pulse by time.
+  boolean rendersEveryFrame() { return true; }
 }

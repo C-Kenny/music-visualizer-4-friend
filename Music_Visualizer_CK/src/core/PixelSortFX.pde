@@ -14,7 +14,15 @@ class PixelSortFX implements IPostFX {
   private float   numCols      = 0;  // current number of columns to sort (float for smooth lerp)
   private float   targetCols   = 0;
   private int     MAX_COLS     = 60;
-  private int     HEAL_RATE    = 3;  // columns healed per frame
+  private int     HEAL_RATE    = 3;  // columns healed per logic tick (onUpdate runs at 60 Hz)
+
+  // Which columns get sorted, picked once per logic tick in onUpdate() and
+  // reused by every drawn frame of that tick: picking them per drawn frame
+  // made the streaks jump 144 times a second at 144 fps instead of 60.
+  private float[] sortedColumnShare = new float[MAX_COLS]; // 0..1 across the width
+  private int     columnsThisTick   = 0;
+  // Reused brightness scratch row (was a new float[height] per column per frame).
+  private float[] brightness = new float[0];
 
   PixelSortFX() {
     enabled = false;
@@ -22,7 +30,7 @@ class PixelSortFX implements IPostFX {
 
   String  label()               { return "Glitch"; }
   boolean isEnabled()           { return enabled; }
-  void    setEnabled(boolean v) { enabled = v; if (!v) { numCols = 0; targetCols = 0; } }
+  void    setEnabled(boolean v) { enabled = v; if (!v) { numCols = 0; targetCols = 0; columnsThisTick = 0; } }
   boolean isCPUEffect()         { return true; }
   void    applyGLSL(PGraphics src, PGraphics dst) {}
 
@@ -35,18 +43,22 @@ class PixelSortFX implements IPostFX {
     // Heal: target decays each frame; actual follows via lerp
     targetCols = max(0, targetCols - HEAL_RATE);
     numCols    = lerp(numCols, targetCols, 0.25);
+
+    columnsThisTick = constrain(round(numCols), 0, MAX_COLS);
+    for (int i = 0; i < columnsThisTick; i++) sortedColumnShare[i] = random(1);
   }
 
   void applyCPU(PGraphics pg) {
-    int cols = round(numCols);
+    int cols = columnsThisTick;
     if (cols <= 0) return;
 
     pg.loadPixels();
     int w = pg.width;
     int h = pg.height;
+    if (brightness.length < h) brightness = new float[h];   // only on a resize
 
     for (int i = 0; i < cols; i++) {
-      int col = (int) random(w);
+      int col = min(w - 1, (int) (sortedColumnShare[i] * w));
       sortColumn(pg.pixels, col, w, h);
     }
 
@@ -56,7 +68,6 @@ class PixelSortFX implements IPostFX {
   // Sort a single pixel column by brightness descending.
   private void sortColumn(int[] pixels, int col, int w, int h) {
     // Extract column brightnesses alongside original indices
-    float[] brightness = new float[h];
     for (int row = 0; row < h; row++) {
       int c = pixels[row * w + col];
       float r = red(c)   / 255.0;

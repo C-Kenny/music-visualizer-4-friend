@@ -15,6 +15,12 @@ scripts/docker.sh build          # build the image (once, or when Processing, li
 scripts/docker.sh compile        # headless Processing --build; exit 0 = compiles
 scripts/docker.sh smoke          # QUICK smoke test, same as CI; exit 0 = PASS
 scripts/docker.sh smoke --full   # full input matrix, like the pre-push hook
+scripts/docker.sh smoke --scenes worm,reef   # smoke test on only these scenes (names or numbers)
+scripts/docker.sh speed worm,CoastGlobe      # same scene at pretend 60 and 144 fps, pictures compared; exit 0 = PASS
+scripts/docker.sh alloc 2,26 | all            # garbage made per frame per scene (Java Flight Recorder); ranking.txt in .docker-out/
+scripts/docker.sh soak                       # long run through every scene (30 min): memory / thread / file leaks; exit 0 = PASS
+scripts/docker.sh soak --minutes 5 --scenes worm,54 --dwell 4   # short soak on a few scenes
+scripts/docker.sh lint [--warn] [files]      # frame-lint of scenes that draw every frame (host Python, no Docker)
 scripts/docker.sh export         # Linux release build from HEAD: tar.gz + .deb, like the Release Build
 scripts/docker.sh shell          # bash in the toolchain, repo at /src (read-only)
 ```
@@ -30,6 +36,8 @@ Output goes to `.docker-out/` (gitignored):
 | `smoketest.log` | full sketch output of the last smoke run |
 | `smoketest_result` | the sketch's result file (`PASS`/`FAIL`, `scenes=`, `checks=`, `perf=`) |
 | `smoketest_thread_dump.txt` | only after a timeout: `jcmd Thread.print` of the sketch JVM |
+| `speed/<scene>/fps60/`, `fps144/`, `*.log` | speed-test pictures (`02.25s.png` ...) and sketch logs; see `documentation/frame_rate_independence.md` |
+| `soak/soak.csv`, `soak.log`, `report.txt`, `crash_log.txt` | soak run: one CSV row per scene visit, the sketch log, the verdict, any scene crashes |
 | `export.log` | release export + `.deb` build output |
 | `MusicVisualizer-linux-amd64.tar.gz`, `music-visualizer_<version>_amd64.deb` | the release files from `export` |
 
@@ -55,6 +63,34 @@ Output goes to `.docker-out/` (gitignored):
 - `scripts/docker.sh` runs `docker/docker-entrypoint.sh` from the mount, so edits to
   it also need no rebuild. The image keeps a copy for `docker compose`; rebuild
   after changing it if you use compose.
+
+## Soak test (long-run leaks)
+
+A show runs for hours and switches scenes hundreds of times. `scripts/docker.sh
+soak` runs the sketch (640x360, silent test song) and steps through every
+scene again and again with real switches (`onExit`, `onEnter`, crossfade), the
+way the bumpers do. Options: `--minutes N` (default 30), `--cycles N` (stop
+after N full rounds), `--dwell S` (seconds per scene, default 6),
+`--scenes a,b` (names or numbers). One full cycle of all scenes takes about
+8 to 9 minutes at the default dwell, so 30 minutes is about 3 cycles.
+
+Before leaving each scene the sketch forces a garbage collection and writes a
+CSV row (`Music_Visualizer_CK/src/core/SoakProbe.pde`, active only with
+`MV_SOAK=1`): heap after the collection, GC count and time, threads, open
+files, process memory (under software GL this includes textures and
+framebuffers), Processing's live GL objects (textures, framebuffers, shaders,
+vertex buffers) and the `createGraphics` / `loadImage` / `loadShader` calls the
+scene made during its visit.
+
+`scripts/test/soak-report.py` reads it and prints growth per cycle from cycle 2
+on (cycle 1 is warm-up), the scenes on screen at the biggest memory jumps, the
+scenes that make new buffers / images / shaders on every visit, thread groups
+that grew, exceptions and SceneGuard blacklistings. FAIL when growth per cycle
+(trend line, same scene one cycle later, and the most recent cycle all agree, so a
+one-off step such as a cache filled late does not count) is over a limit (heap 5 MB, process memory 30 MB, half a thread, 2 files, 10 GL
+objects; change with `SOAK_REPORT_ARGS="--heap-mb-per-cycle 8"`), a scene was
+blacklisted, or the log has an `OutOfMemoryError`. The report can be re-run on
+an old CSV: `python3 scripts/test/soak-report.py .docker-out/soak/soak.csv --log .docker-out/soak/soak.log`.
 
 ## Release export and the pre-push hook
 
@@ -92,4 +128,5 @@ tested since this rework (it opens a real window).
 - Rendering is software OpenGL (Mesa llvmpipe), so `perf=` numbers in the
   result are much slower than a real GPU and are not comparable with
   `perf_baseline.json`.
+- The image includes `python3-pil` for the speed test's picture comparison.
 - Image size is about 1.3 GB (Processing with its JDK is most of it).

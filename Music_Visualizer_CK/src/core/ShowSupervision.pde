@@ -154,6 +154,9 @@ class SessionState {
 
   // Written by the render thread (capture), read by the watchdog thread (persist).
   volatile int    sceneId         = -1;
+  // As read from disk: load() runs before the scenes exist, so a new scene's
+  // class name is turned into a number later, in sceneToRestore().
+  String  savedSceneKey = "";
   volatile String audioMode       = "FILE";
   volatile String songPath        = "";
   volatile int    songPositionMs  = 0;
@@ -194,7 +197,7 @@ class SessionState {
   // renames it, so a crash mid-write can never leave a half-written state.
   void persist() {
     if (sceneId < 0) return;  // nothing captured yet
-    String body = "scene="       + sceneId         + "\n"
+    String body = "scene="       + sceneKey(sceneId) + "\n"
                 + "audioMode="   + audioMode       + "\n"
                 + "songPath="    + songPath        + "\n"
                 + "positionMs="  + songPositionMs  + "\n"
@@ -223,14 +226,14 @@ class SessionState {
         if (split < 0) continue;
         String name  = line.substring(0, split).trim();
         String value = line.substring(split + 1).trim();
-        if (name.equals("scene"))            sceneId         = Integer.parseInt(value);
+        if (name.equals("scene"))            savedSceneKey   = value;
         else if (name.equals("audioMode"))   audioMode       = value;
         else if (name.equals("songPath"))    songPath        = value;
         else if (name.equals("positionMs"))  songPositionMs  = Integer.parseInt(value);
         else if (name.equals("audioDevice")) audioDeviceName = value;
       }
       resumed = true;
-      println("[RESUME] restoring session: scene=" + sceneId + " audio=" + audioMode
+      println("[RESUME] restoring session: scene=" + savedSceneKey + " audio=" + audioMode
               + (audioMode.equals("FILE") ? " song=" + songPath + " @" + songPositionMs + "ms" : ""));
       return true;
     } catch (Throwable t) {
@@ -245,10 +248,12 @@ class SessionState {
   int sceneToRestore() {
     if (!resumed) return -1;
     if (rapidRestartCount() >= RAPID_RESTARTS_BEFORE_SCENE_RESET) {
-      println("[RESUME] repeated quick crashes - not restoring scene " + sceneId);
+      println("[RESUME] repeated quick crashes - not restoring scene " + savedSceneKey);
       return -1;
     }
-    return sceneId;
+    int restored = sceneIdFromKey(savedSceneKey);
+    if (restored < 0) println("[RESUME] saved scene " + savedSceneKey + " no longer exists - starting fresh");
+    return restored;
   }
 
   // Re-select the capture device we were listening to, matched by name

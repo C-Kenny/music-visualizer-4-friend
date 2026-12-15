@@ -60,12 +60,15 @@ float silDistToSeg(float px, float py, float x1, float y1, float x2, float y2) {
 
 // Closest point on segment (x1,y1)-(x2,y2) to (px,py), plus the distance - 
 // used by the foreground spark to find a nearby crack to ground onto.
-float[] closestPointOnSegment(float px, float py, float x1, float y1, float x2, float y2) {
+// Written into `result` ({x, y, distance}) so the per-frame search over every
+// crack segment makes no garbage.
+float[] closestPointOnSegment(float px, float py, float x1, float y1, float x2, float y2, float[] result) {
   float dx = x2 - x1, dy = y2 - y1;
   float lenSq = dx * dx + dy * dy;
   float t = (lenSq > 0) ? constrain(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1) : 0;
   float cx = x1 + t * dx, cy = y1 + t * dy;
-  return new float[]{cx, cy, dist(px, py, cx, cy)};
+  result[0] = cx; result[1] = cy; result[2] = dist(px, py, cx, cy);
+  return result;
 }
 
 boolean inCrimeSceneSilhouette(float x, float y, float pgW, float pgH) {
@@ -85,7 +88,7 @@ boolean inCrimeSceneSilhouette(float x, float y, float pgW, float pgH) {
 
 class GlassCrack {
   ArrayList<float[]> segments = new ArrayList<float[]>(); // x1,y1,x2,y2,depth
-  int birthFrame;
+  float ageFrames = 0;  // how long this crack has been on screen, counted in 60 fps frames (stepAt60)
   int lifeFrames;       // this crack fades out and is retired after this long
   float flash = 0;      // decaying per-crack beat highlight
   float sparkPos = -1;  // -1 = idle, else marches along segments[] as a traveling glint
@@ -93,8 +96,7 @@ class GlassCrack {
   boolean liveThisFrame = false; // the foreground spark is currently grounded on this crack
   float pgW, pgH;        // canvas size at birth, for silhouette avoidance
 
-  GlassCrack(float x, float y, int maxDepth, int now, float pgW, float pgH) {
-    birthFrame = now;
+  GlassCrack(float x, float y, int maxDepth, float pgW, float pgH) {
     lifeFrames = (int) random(500, 1400); // ~8-23s at 60fps - cracks come and go
     shimmerSeed = random(1000);
     this.pgW = pgW; this.pgH = pgH;
@@ -175,15 +177,32 @@ class ParalyzedScene implements IScene {
   float[] sparkTrailY = new float[SPARK_TRAIL_LEN];
   int   sparkTrailIdx = 0, sparkTrailFilled = 0;
   ArrayList<float[]> teslaBolt = new ArrayList<float[]>(); // rebuilt each frame: x1,y1,x2,y2
+  // The bolt is rebuilt every frame from these preallocated pieces (one
+  // segment and at most one branch per step), so rebuilding makes no garbage.
+  // A branch has a fifth element: render() tells them apart by length.
+  static final int TESLA_BOLT_STEPS = 7;
+  final float[][] boltSegmentPool = new float[TESLA_BOLT_STEPS][4];
+  final float[][] boltBranchPool  = new float[TESLA_BOLT_STEPS][5];
+  final float[] closestPointResult = new float[3];
+  Every rechargeTimer = new Every(25 / TUNED_AT_FPS); // was every 25th frame at 60 fps
+  // The bolt is rebuilt with fresh jitter on every drawn frame, so it draws
+  // more random numbers per second at 144 fps than at 60. Its own generator
+  // keeps that from shifting the shared random() sequence, which picks where
+  // cracks appear and which way bass hits jolt the spark.
+  final long BOLT_RANDOM_SEED = 7;
+  java.util.Random boltRandom = new java.util.Random(BOLT_RANDOM_SEED);
+  float boltRandomBetween(float low, float high) { return low + boltRandom.nextFloat() * (high - low); }
+
+  boolean rendersEveryFrame() { return true; }
 
   void drawScene(PGraphics pg) {
     // ── Energy envelope ─────────────────────────────────────────────────
-    longEnergy  = lerp(longEnergy,  analyzer.master, ENERGY_FOLLOW);
-    trendEnergy = lerp(trendEnergy, analyzer.master, TREND_FOLLOW);
+    longEnergy  = lerp(longEnergy,  analyzer.master, ease(ENERGY_FOLLOW));
+    trendEnergy = lerp(trendEnergy, analyzer.master, ease(TREND_FOLLOW));
 
     if (!rangeSeeded && longEnergy > 0) { runningMin = runningMax = longEnergy; rangeSeeded = true; }
-    if (longEnergy > runningMax) runningMax = longEnergy; else runningMax = lerp(runningMax, longEnergy, RANGE_ADAPT);
-    if (longEnergy < runningMin) runningMin = longEnergy; else runningMin = lerp(runningMin, longEnergy, RANGE_ADAPT);
+    if (longEnergy > runningMax) runningMax = longEnergy; else runningMax = lerp(runningMax, longEnergy, ease(RANGE_ADAPT));
+    if (longEnergy < runningMin) runningMin = longEnergy; else runningMin = lerp(runningMin, longEnergy, ease(RANGE_ADAPT));
 
     float intensity = (runningMax > runningMin) ? constrain((longEnergy - runningMin) / (runningMax - runningMin), 0, 1) : 0;
 
@@ -192,16 +211,17 @@ class ParalyzedScene implements IScene {
       || (everDeep && (trendEnergy - longEnergy) > COLLAPSE_DROP * (runningMax - runningMin));
 
     float target = constrain(intensity + pPressure.value, 0, 1);
-    if (target > pressure) pressure = lerp(pressure, target, PRESSURE_RISE);
+    if (target > pressure) pressure = lerp(pressure, target, ease(PRESSURE_RISE));
     // else: holds - cracks don't un-happen just because it got quieter for a moment
 
     // Light only ever drains during a genuine collapse; otherwise it holds.
-    if (collapsing) lightFade = lerp(lightFade, 0.15, FADE_ONLY_ON_COLLAPSE);
+    if (collapsing) lightFade = lerp(lightFade, 0.15, ease(FADE_ONLY_ON_COLLAPSE));
 
     // Cracks live, fade, and retire - the network keeps moving instead of
     // freezing solid. Pressure sets how busy it stays, not a fixed picture.
+    for (GlassCrack c : cracks) c.ageFrames += stepAt60(1);
     for (int i = cracks.size() - 1; i >= 0; i--) {
-      if (frameCount - cracks.get(i).birthFrame > cracks.get(i).lifeFrames) cracks.remove(i);
+      if (cracks.get(i).ageFrames > cracks.get(i).lifeFrames) cracks.remove(i);
     }
 
     // Spawn new fractures as accumulated pressure demands more of them.
@@ -212,7 +232,7 @@ class ParalyzedScene implements IScene {
       float x = random(pg.width), y = random(pg.height);
       spawnTries++;
       if (inCrimeSceneSilhouette(x, y, pg.width, pg.height)) continue; // leave the outline untouched
-      cracks.add(new GlassCrack(x, y, CRACK_DEPTH, frameCount, pg.width, pg.height));
+      cracks.add(new GlassCrack(x, y, CRACK_DEPTH, pg.width, pg.height));
     }
 
     // Anticipation: tighten before a predicted major drop, never release on it.
@@ -220,16 +240,16 @@ class ParalyzedScene implements IScene {
     if (dropPredictor != null && dropPredictor.isReady && audio.player != null) {
       anticipation = dropPredictor.majorImminentDropFactor(audio.player.position(), 4.0);
     }
-    tension = lerp(tension, constrain(pressure * 0.7 + anticipation * 0.3, 0, 1), 0.05);
+    tension = lerp(tension, constrain(pressure * 0.7 + anticipation * 0.3, 0, 1), ease(0.05));
 
-    smoothBass = lerp(smoothBass, analyzer.bass, 0.18);
-    smoothMid  = lerp(smoothMid,  analyzer.mid,  0.18);
-    smoothHigh = lerp(smoothHigh, analyzer.high, 0.22);
+    smoothBass = lerp(smoothBass, analyzer.bass, ease(0.18));
+    smoothMid  = lerp(smoothMid,  analyzer.mid,  ease(0.18));
+    smoothHigh = lerp(smoothHigh, analyzer.high, ease(0.22));
 
     // Beat = a gasp: a handful of existing fractures flicker bright and a
     // glint races along them - trapped energy hunting for a way out, still
     // contained by the pane. Harder hits wake more of the network at once.
-    if (analyzer.isBeat && !cracks.isEmpty() && pressure > 0.08) {
+    if (beatOnce() && !cracks.isEmpty() && pressure > 0.08) {
       int flashes = 1 + (int) constrain(smoothBass * 4, 0, cracks.size() - 1);
       for (int f = 0; f < flashes; f++) {
         GlassCrack gc = cracks.get((int) random(cracks.size()));
@@ -238,16 +258,16 @@ class ParalyzedScene implements IScene {
       }
       beatPulse = 1;
     }
-    beatPulse *= 0.88;
+    beatPulse *= decay(0.88);
     for (GlassCrack c : cracks) {
-      c.flash *= 0.85;
+      c.flash *= decay(0.85);
       if (c.sparkPos >= 0) {
-        c.sparkPos += 1.6 + smoothBass * 1.5;
+        c.sparkPos += stepAt60(1.6 + smoothBass * 1.5);
         if (c.sparkPos > c.segments.size()) c.sparkPos = -1;
       }
     }
 
-    breath += 0.006;
+    breath += stepAt60(0.006);
 
     // ── Foreground spark: free-flying, inertial movement (left stick) ──────
     if (sparkX < 0) { sparkX = pg.width * 0.5; sparkY = pg.height * 0.5; } // lazy-init to center
@@ -269,10 +289,10 @@ class ParalyzedScene implements IScene {
     float moveMaxSpeed = min(pg.width, pg.height) * 0.016;
     float margin       = min(pg.width, pg.height) * 0.04;
     if (!sparkFrozen) {
-      sparkVX = constrain(sparkVX + moveInputX * moveAccel, -moveMaxSpeed, moveMaxSpeed);
-      sparkVY = constrain(sparkVY + moveInputY * moveAccel, -moveMaxSpeed, moveMaxSpeed);
-      sparkVX *= 0.92; sparkVY *= 0.92; // drag - release the stick and it glides to a stop
-      sparkX += sparkVX; sparkY += sparkVY;
+      sparkVX = constrain(sparkVX + stepAt60(moveInputX * moveAccel), -moveMaxSpeed, moveMaxSpeed);
+      sparkVY = constrain(sparkVY + stepAt60(moveInputY * moveAccel), -moveMaxSpeed, moveMaxSpeed);
+      sparkVX *= decay(0.92); sparkVY *= decay(0.92); // drag - release the stick and it glides to a stop
+      sparkX += stepAt60(sparkVX); sparkY += stepAt60(sparkVY);
       if (sparkX < margin)            { sparkX = margin;            sparkVX =  abs(sparkVX) * 0.3; }
       if (sparkX > pg.width - margin) { sparkX = pg.width - margin;  sparkVX = -abs(sparkVX) * 0.3; }
       if (sparkY < margin)            { sparkY = margin;            sparkVY =  abs(sparkVY) * 0.3; }
@@ -280,14 +300,14 @@ class ParalyzedScene implements IScene {
     }
     // A hard bass hit jolts the spark off course mid-flight - restless, same
     // as the rest of the pane never quite settling.
-    if (analyzer.isBeat && smoothBass > 0.32 && !sparkFrozen) {
+    if (beatOnce() && smoothBass > 0.32 && !sparkFrozen) {
       float joltA = random(TWO_PI);
       float joltMag = moveMaxSpeed * (0.6 + 0.8 * smoothBass);
       sparkVX += cos(joltA) * joltMag;
       sparkVY += sin(joltA) * joltMag;
       sparkBurst = max(sparkBurst, 0.7);
     }
-    sparkBurst *= 0.88;
+    sparkBurst *= decay(0.88);
 
     // While flying itself, aim the discharge the way it's headed rather
     // than wherever the right stick was last left.
@@ -296,10 +316,14 @@ class ParalyzedScene implements IScene {
       aimMag = 0.55 + 0.25 * noise(millis() * 0.0006, 91.2);
     }
 
-    sparkTrailX[sparkTrailIdx] = sparkX;
-    sparkTrailY[sparkTrailIdx] = sparkY;
-    sparkTrailIdx = (sparkTrailIdx + 1) % SPARK_TRAIL_LEN;
-    sparkTrailFilled = min(sparkTrailFilled + 1, SPARK_TRAIL_LEN);
+    // Trail history is pushed once per 60 Hz tick so it covers the same
+    // stretch of time at any frame rate.
+    if (newTick()) {
+      sparkTrailX[sparkTrailIdx] = sparkX;
+      sparkTrailY[sparkTrailIdx] = sparkY;
+      sparkTrailIdx = (sparkTrailIdx + 1) % SPARK_TRAIL_LEN;
+      sparkTrailFilled = min(sparkTrailFilled + 1, SPARK_TRAIL_LEN);
+    }
 
     // Fly close enough to an existing crack and the discharge grounds onto
     // it instead of free-aiming - snapping to the network as you move.
@@ -308,7 +332,7 @@ class ParalyzedScene implements IScene {
     float nearestX = 0, nearestY = 0, nearestDist = Float.MAX_VALUE;
     for (GlassCrack cr : cracks) {
       for (float[] seg : cr.segments) {
-        float[] cp = closestPointOnSegment(sparkX, sparkY, seg[0], seg[1], seg[2], seg[3]);
+        float[] cp = closestPointOnSegment(sparkX, sparkY, seg[0], seg[1], seg[2], seg[3], closestPointResult);
         if (cp[2] < nearestDist) { nearestDist = cp[2]; nearestX = cp[0]; nearestY = cp[1]; nearestCrack = cr; }
       }
     }
@@ -324,7 +348,7 @@ class ParalyzedScene implements IScene {
         nearestCrack.flash = 1;
         nearestCrack.sparkPos = 0;
         sparkBurst = max(sparkBurst, 0.5);
-      } else if (frameCount % 25 == 0) {
+      } else if (rechargeTimer.ready()) {
         // Stayed attached - keep recharging it rather than going dark.
         nearestCrack.flash = max(nearestCrack.flash, 0.6);
         if (nearestCrack.sparkPos < 0) nearestCrack.sparkPos = 0;
@@ -348,20 +372,25 @@ class ParalyzedScene implements IScene {
   // side-branches near the live end - a Tesla coil discharge, not a wire.
   void buildTeslaBolt(float x1, float y1, float x2, float y2) {
     teslaBolt.clear();
-    int segs = 7;
+    int segs = TESLA_BOLT_STEPS;
     float jitter = min(width, height) * 0.018 * (0.4 + tension);
     float px = x1, py = y1;
     for (int i = 1; i <= segs; i++) {
       float t = (float) i / segs;
-      float bx = lerp(x1, x2, t) + random(-jitter, jitter);
-      float by = lerp(y1, y2, t) + random(-jitter, jitter);
+      float bx = lerp(x1, x2, t) + boltRandomBetween(-jitter, jitter);
+      float by = lerp(y1, y2, t) + boltRandomBetween(-jitter, jitter);
       if (i == segs) { bx = x2; by = y2; } // always land exactly on the spark
-      teslaBolt.add(new float[]{px, py, bx, by});
+      float[] segment = boltSegmentPool[i - 1];
+      segment[0] = px; segment[1] = py; segment[2] = bx; segment[3] = by;
+      teslaBolt.add(segment);
       // occasional short branch fork, more likely near the live (spark) end
-      if (i > 2 && random(1) < 0.16 + 0.25 * ((float) i / segs)) {
-        float fa = random(TWO_PI);
-        float flen = jitter * random(1.5, 3.5);
-        teslaBolt.add(new float[]{bx, by, bx + cos(fa) * flen, by + sin(fa) * flen, 1}); // flagged as a branch via extra element
+      if (i > 2 && boltRandomBetween(0, 1) < 0.16 + 0.25 * ((float) i / segs)) {  // fps-ok: bolt shape, rebuilt each frame, not a per-frame event
+        float fa = boltRandomBetween(0, TWO_PI);
+        float flen = jitter * boltRandomBetween(1.5, 3.5);
+        float[] branch = boltBranchPool[i - 1];
+        branch[0] = bx; branch[1] = by; branch[2] = bx + cos(fa) * flen; branch[3] = by + sin(fa) * flen;
+        branch[4] = 1; // flagged as a branch via extra element
+        teslaBolt.add(branch);
       }
       px = bx; py = by;
     }
@@ -390,7 +419,7 @@ class ParalyzedScene implements IScene {
     float arcT;
     int songLen = (audio != null) ? audio.getLength() : 0;
     if (songLen > 0) arcT = constrain(audio.getPosition() / (float) songLen, 0, 1);
-    else              arcT = (frameCount % 5400) / 5400.0; // ~90s loop when length is unknown (device input)
+    else              arcT = (animationFrames() % 5400) / 5400.0; // ~90s loop when length is unknown (device input)
     float glowX = lerp(pg.width * 0.10, pg.width * 0.90, arcT);
     float glowY = lerp(pg.height * 0.60, pg.height * 0.14, sin(arcT * PI));
     float glowPulse = 0.8 + 0.12 * sin(breath) + 0.25 * smoothBass + 0.3 * beatPulse;
@@ -419,22 +448,22 @@ class ParalyzedScene implements IScene {
     pg.blendMode(ADD);
     float grainAlpha = (26 + 60 * smoothHigh + 30 * smoothMid) * pGrain.value;
     for (int i = 0; i < GRAIN_COUNT; i++) {
-      float flick = 0.3 + 0.7 * noise(i * 0.7, frameCount * 0.025);
+      float flick = 0.3 + 0.7 * noise(i * 0.7, animationFrames() * 0.025);
       pg.fill(190, 205, 220, grainAlpha * flick);
       float sz = max(1, (1.3 + beatPulse * 1.5) * uiScale());
       float speed = 0.4 + smoothMid * 1.6;
-      pg.ellipse(grainX[i], grainY[i] - (frameCount * speed + grainPhase[i] * 40) % pg.height, sz, sz);
+      pg.ellipse(grainX[i], grainY[i] - (animationFrames() * speed + grainPhase[i] * 40) % pg.height, sz, sz);
     }
     pg.blendMode(BLEND);
 
     // ── The glass pane, under pressure - livelier: shimmer + traveling sparks
     float glowAmt = pGlow.value * lightFade;
     for (GlassCrack c : cracks) {
-      float fadeIn  = constrain((frameCount - c.birthFrame) / 30.0, 0, 1);           // grows in over 0.5s
-      float remain  = c.lifeFrames - (frameCount - c.birthFrame);
+      float fadeIn  = constrain(c.ageFrames / 30.0, 0, 1);                           // grows in over 0.5s
+      float remain  = c.lifeFrames - c.ageFrames;
       float fadeOut = constrain(remain / 90.0, 0, 1);                                // fades out over ~1.5s before retiring
       float age = fadeIn * fadeOut;
-      float shimmer = 0.82 + 0.18 * sin(frameCount * 0.04 + c.shimmerSeed);
+      float shimmer = 0.82 + 0.18 * sin(animationFrames() * 0.04 + c.shimmerSeed);
       for (float[] seg : c.segments) {
         int depth = (int) seg[4];
         float depthFalloff = 1.0 / (1 + depth * 0.6);
@@ -482,7 +511,7 @@ class ParalyzedScene implements IScene {
     // Tesla-coil arc - bright core + soft outer glow, flickering with tension.
     for (float[] b : teslaBolt) {
       boolean isBranch = b.length > 4;
-      float flicker = 0.6 + 0.4 * noise(b[0] * 0.01, frameCount * 0.3);
+      float flicker = 0.6 + 0.4 * noise(b[0] * 0.01, animationFrames() * 0.3);
       float boltAlpha = (isBranch ? 90 : 180) * chargeLevel * (0.5 + 0.5 * tension) * flicker * pCrack.value;
       pg.stroke(200, 220, 255, boltAlpha * 0.4);
       pg.strokeWeight(max(1, 4 * uiScale()));

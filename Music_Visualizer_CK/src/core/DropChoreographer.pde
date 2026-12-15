@@ -26,17 +26,26 @@ class DropChoreographer {
   int    firedPointer   = 0;     // index into dropPredictor.majorDropTimes
   int    lastPositionMs = -1;
   String lastSongPath   = null;
-  float  flashStrength  = 0;     // 0..1, decays each frame after a fire()
+  float  flashStrength  = 0;     // 0..1, decays each logic tick after a fire()
+  // Scene colour for the current flash, sampled on its first drawn frame.
+  // drawFlash() runs on every drawn frame (144 a second at 144 Hz); reading
+  // the whole buffer back from the graphics card each time stalled the GPU
+  // for the whole flash. One readback per drop is enough: the tint is meant
+  // to match the scene as the drop lands.
+  color  flashTint      = 0;
+  boolean needsTint     = true;
 
   static final int   SEEK_BACK_TOLERANCE_MS = 500;   // small rewind = not a seek
   static final int   SEEK_FWD_JUMP_MS       = 1500;  // bigger than one frame's drift
-  static final float FLASH_DECAY_PER_FRAME  = 0.04;  // ~25 frames, ~400ms at 60fps
+  // update() runs once per 60 Hz logic tick (the tick loop in draw()), not
+  // per drawn frame, so this is real time at any frame rate: 25 ticks, ~400 ms.
+  static final float FLASH_DECAY_PER_TICK   = 0.04;
 
   void toggle() { enabled = !enabled; }
 
-  // Called once per frame from draw(), fed audio.getPosition().
+  // Called once per 60 Hz logic tick from draw(), fed audio.getPosition().
   void update(int positionMs) {
-    if (flashStrength > 0) flashStrength = max(0, flashStrength - FLASH_DECAY_PER_FRAME);
+    if (flashStrength > 0) flashStrength = max(0, flashStrength - FLASH_DECAY_PER_TICK);
     if (!enabled || dropPredictor == null || !dropPredictor.isReady) {
       lastPositionMs = positionMs;
       return;
@@ -73,6 +82,7 @@ class DropChoreographer {
 
   void fire() {
     flashStrength = 1.0;
+    needsTint     = true;
   }
 
   static final int   COLOR_SAMPLE_STRIDE   = 8;    // subsample every Nth pixel when averaging scene color
@@ -86,7 +96,8 @@ class DropChoreographer {
   // jarring white-out. ADD blend so it still layers as a bright pulse.
   void drawFlash(PGraphics pg) {
     if (flashStrength <= 0.01) return;
-    color tint = sampleDominantColor(pg);
+    if (needsTint) { flashTint = sampleDominantColor(pg); needsTint = false; }
+    color tint = flashTint;
     pg.blendMode(ADD);
     pg.noStroke();
     pg.fill(red(tint), green(tint), blue(tint), flashStrength * 160);

@@ -109,6 +109,8 @@ class HyperspaceBloomScene implements IScene {
   float[] phue  = new float[POLLEN];
   int pcursor = 0;
 
+  boolean rendersEveryFrame() { return true; }
+
   // ── Lifecycle ───────────────────────────────────────────────────────────────
   void onEnter() {
     phase = 0; bloom = 0; beatFlash = 0;
@@ -166,20 +168,20 @@ class HyperspaceBloomScene implements IScene {
   // ── Draw ──────────────────────────────────────────────────────────────────
   void drawScene(PGraphics pg) {
     // Audio (smoothed so the shape morphs rather than jitters).
-    sBass = lerp(sBass, analyzer.bass, 0.12);
-    sMid  = lerp(sMid,  analyzer.mid,  0.12);
-    sHigh = lerp(sHigh, analyzer.high, 0.12);
-    if (audio.beat.isOnset()) {
+    sBass = lerp(sBass, analyzer.bass, ease(0.12));
+    sMid  = lerp(sMid,  analyzer.mid,  ease(0.12));
+    sHigh = lerp(sHigh, analyzer.high, ease(0.12));
+    if (audio.beat.isOnset() && newTick()) {
       beatFlash = config.calmFactor();
       triggerBloom(0.7 + 0.6 * sBass);
     }
-    beatFlash = lerp(beatFlash, 0, 0.06);
-    bloom     = lerp(bloom, 0, 0.05);
+    beatFlash = lerp(beatFlash, 0, ease(0.06));
+    bloom     = lerp(bloom, 0, ease(0.05));
 
-    phase += 0.004 + sMid * 0.012;
-    if (autoOrbit) { orbit += 0.0035 + sMid * 0.004; tAzim = orbit; }
-    camAzim  = lerp(camAzim,  tAzim,  0.08);
-    camPitch = lerp(camPitch, tPitch, 0.08);
+    phase += stepAt60(0.004 + sMid * 0.012);
+    if (autoOrbit) { orbit += stepAt60(0.0035 + sMid * 0.004); tAzim = orbit; }
+    camAzim  = lerp(camAzim,  tAzim,  ease(0.08));
+    camPitch = lerp(camPitch, tPitch, ease(0.08));
 
     // ── Parameter targets from audio + user nudges ──────────────────────────
     // Latitude superformula: symmetry from mid + user, n1 from bass + spike.
@@ -193,7 +195,7 @@ class HyperspaceBloomScene implements IScene {
     tN22 = 1.0 + sHigh * 1.8 + sin(phase * 1.3) * 0.4;
     tN32 = 1.0 + sHigh * 1.8;
 
-    float s = 0.10;
+    float s = ease(0.10);
     m1  = lerp(m1,  tM1,  s);  n11 = lerp(n11, tN11, s);
     n21 = lerp(n21, tN21, s);  n31 = lerp(n31, tN31, s);
     m2  = lerp(m2,  tM2,  s);  n12 = lerp(n12, tN12, s);
@@ -426,9 +428,9 @@ class HyperspaceBloomScene implements IScene {
   void updatePollen() {
     for (int i = 0; i < POLLEN; i++) {
       if (plife[i] <= 0) continue;
-      ppx[i] += pvx[i]; ppy[i] += pvy[i]; ppz[i] += pvz[i];
-      pvy[i] += 0.0002;          // faint gravity so motes settle
-      plife[i] -= 0.012;
+      ppx[i] += stepAt60(pvx[i]); ppy[i] += stepAt60(pvy[i]); ppz[i] += stepAt60(pvz[i]);
+      pvy[i] += stepAt60(0.0002);          // faint gravity so motes settle
+      plife[i] -= stepAt60(0.012);
     }
   }
 

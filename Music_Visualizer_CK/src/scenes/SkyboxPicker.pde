@@ -72,8 +72,8 @@ class SkyboxPicker {
   // Replaces pg.background(). Returns true if drawn (caller skips own bg call).
   boolean drawBg2D(PGraphics pg) {
     if (box == null || !box.loaded) return false;
-    rotY += 0.0008 + analyzer.bass * 0.002;
-    rotX  = lerp(rotX, 0.15 + sin(rotY * 0.4) * 0.08, 0.02);
+    rotY += stepAt60(0.0008 + analyzer.bass * 0.002);
+    rotX  = lerp(rotX, 0.15 + sin(rotY * 0.4) * 0.08, ease(0.02));
     pg.background(0);
     pg.pushMatrix();
     pg.translate(pg.width / 2, pg.height / 2);

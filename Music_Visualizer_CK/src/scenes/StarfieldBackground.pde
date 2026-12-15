@@ -15,8 +15,11 @@ class StarfieldBackground implements IBackground {
       pz = z;
     }
 
+    // speed is in pixels per 60 fps frame. The streak tail (pz) stays one
+    // 60 fps frame behind, so streaks keep their length at any frame rate.
     void update(float speed) {
-      z -= speed;
+      z -= stepAt60(speed);
+      pz = z + speed;
       if (z < 1) { reset(false); }
     }
 
@@ -30,7 +33,6 @@ class StarfieldBackground implements IBackground {
 
       float px = map(x / pz, 0, 1, 0, pg.width  / 2);
       float py = map(y / pz, 0, 1, 0, pg.height / 2);
-      pz = z;
       pg.stroke(255, 120);
       pg.strokeWeight(map(z, 0, width, 1.5, 0));
       pg.line(px, py, sx, sy);
@@ -50,8 +52,10 @@ class StarfieldBackground implements IBackground {
     pg.translate(pg.width / 2, pg.height / 2);
 
     float targetSpeed = map(analyzer.master, 0, 1, 2, 30);
+    // The onset stays true for its whole 60 Hz tick, so every frame of that
+    // tick eases toward the boosted speed: the same total kick as at 60 fps.
     if (audio.beat.isOnset()) targetSpeed *= 2.5;
-    speedSmooth = lerp(speedSmooth, targetSpeed, 0.12);
+    speedSmooth = lerp(speedSmooth, targetSpeed, ease(0.12));
 
     for (BgStar s : stars) { s.update(speedSmooth); s.show(pg); }
 

@@ -34,10 +34,12 @@ class OscilloscopeScene implements IScene {
 
   // Cycle: fade out after CYCLE_SECONDS and restart
   final int CYCLE_SECONDS   = 20;
-  final int FADE_OUT_FRAMES = 50;   // ~0.8 s fade before reset
+  final int FADE_OUT_FRAMES = 50;   // ~0.8 s fade before reset (frames at 60 fps)
   int  cycleStartMs  = 0;
   boolean fadingOut  = false;
-  int  fadeOutFrame  = 0;
+  final float MIN_FADE_ALPHA = 4;  // smallest per-frame fade that still clears the screen fully
+  float fadeOutFrame = 0;           // counts 60 fps frames of time, not drawn frames
+  final float VIGNETTE_FADE_PER_FRAME_AT_60 = 160 / 255.0;
 
   OscilloscopeScene() {}
 
@@ -93,6 +95,9 @@ class OscilloscopeScene implements IScene {
 
   // --- draw -------------------------------------------------------
 
+  // Moves by elapsed time, so it can draw on every screen refresh.
+  boolean rendersEveryFrame() { return true; }
+
   void drawScene(PGraphics pg) {
     int bufSize = audio.bufferSize();
 
@@ -116,9 +121,9 @@ class OscilloscopeScene implements IScene {
     float highAmp = analyzer.high;
     float amplitude = (bassAmp + midAmp + highAmp) / 3.0;
 
-    if (analyzer.isBeat) pulse = 1.0;
-    pulse *= 0.90;
-    hue    = (hue + 0.5) % 360;
+    if (beatOnce()) pulse = 1.0;
+    pulse *= decay(0.90);
+    hue    = (hue + stepAt60(0.5)) % 360;
 
     // --- phosphor trail: fade the whole canvas ---------------------
     float dynamicFade = fadingOut
@@ -126,12 +131,16 @@ class OscilloscopeScene implements IScene {
         : trailAlpha + midAmp * 8;
     pg.colorMode(RGB, 255);
     pg.noStroke();
-    pg.fill(0, 0, 0, constrain(dynamicFade, 5, 255));
+    // Fade per frame shrinks at high fps so the trail lasts the same time.
+    // Alpha is 8 bits: below MIN_FADE_ALPHA a dim ghost of the trace never
+    // fades to black, so the longest trail is a little shorter at 144 fps.
+    float fadeAlpha = 255 * ease(constrain(dynamicFade, 5, 255) / 255.0);
+    pg.fill(0, 0, 0, max(fadeAlpha, MIN_FADE_ALPHA));
     pg.rect(0, 0, pg.width, pg.height);
 
     // --- handle fade-out completion --------------------------------
     if (fadingOut) {
-      fadeOutFrame++;
+      fadeOutFrame += stepAt60(1);
       if (fadeOutFrame >= FADE_OUT_FRAMES) {
         pg.background(0);
         fadingOut    = false;
@@ -189,7 +198,7 @@ class OscilloscopeScene implements IScene {
   void drawVignette(PGraphics pg, float cx, float cy, float vigR) {
     pg.colorMode(RGB, 255);
     pg.noStroke();
-    pg.fill(0, 0, 0, 160);
+    pg.fill(0, 0, 0, 255 * ease(VIGNETTE_FADE_PER_FRAME_AT_60));
 
     // Full-screen rect with a circular hole punched in the center.
     // The outer rectangle covers the whole canvas; the contour is the

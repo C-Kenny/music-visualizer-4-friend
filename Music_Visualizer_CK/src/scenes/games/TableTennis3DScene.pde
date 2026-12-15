@@ -172,7 +172,7 @@ class TableTennis3DScene extends TableTennisScene {
     if (ballY + BALL_RADIUS >= floorY && ballVY > 0) {
       ballY  = floorY - BALL_RADIUS;
       ballVY *= -0.50;
-      ballVX *= 0.80;
+      ballVX *= 0.80;  // fps-ok: once per floor bounce
       outBounceCount++;
       if (outBounceCount >= 2) {
         outOfBounds = false;
@@ -215,13 +215,17 @@ class TableTennis3DScene extends TableTennisScene {
   void drawScene(PGraphics pg) {
     ensureResources(pg);
     
-    if (projectedSceneIdx != -1) {
+    // A projected scene that still moves per frame only redraws on logic
+    // ticks (it would run too fast at 144 fps); between ticks the table keeps
+    // the last texture.
+    IScene projected = projectedSceneIdx != -1 ? scenes[PROJECTABLE_SCENES[projectedSceneIdx]] : null;
+    if (projected != null && (newTick() || projected.rendersEveryFrame())) {
       isProjecting = true;
       tableTexture.beginDraw();
       tableTexture.pushStyle();
       tableTexture.pushMatrix();
       tableTexture.background(0);
-      scenes[PROJECTABLE_SCENES[projectedSceneIdx]].drawScene(tableTexture);
+      projected.drawScene(tableTexture);
       tableTexture.popMatrix();
       tableTexture.popStyle();
       tableTexture.endDraw();
@@ -232,7 +236,7 @@ class TableTennis3DScene extends TableTennisScene {
     // drawScene does. Without this, tableY is frozen to constructor-time dims
     // and the camera lookAt point drifts whenever the buffer is resized.
     relayoutForBuffer(pg.width, pg.height);
-    sceneTime += 1.0 / 60.0;
+    sceneTime += stepAt60(1.0 / 60.0);
 
     float bass = 0, mid = 0;
     for (int i = 0;  i < 8;  i++) bass += analyzer.spectrum[i];
@@ -240,16 +244,32 @@ class TableTennis3DScene extends TableTennisScene {
     bass /= 8.0;
     mid  /= 16.0;
 
-    if (analyzer.isBeat) onBeat(bass, mid);
-    impactFlash *= 0.82;
-    pointFlash  *= 0.88;
-    beatGlow    *= 0.93;
-    powerFlash  *= 0.85;
-    bassSmooth   = lerp(bassSmooth, bass, 0.15);
-    powerReady   = beatGlow > 0.4;
-    shake       *= 0.80;
+    // onBeat nudges spin and paddle lunges (gameplay), so once per beat.
+    if (beatOnce()) onBeat(bass, mid);
+    // Glows, flashes and camera shake fade by elapsed time.
+    impactFlash *= decay(0.82);
+    pointFlash  *= decay(0.88);
+    powerFlash  *= decay(0.85);
+    bassSmooth   = lerp(bassSmooth, bass, ease(0.15));
+    shake       *= decay(0.80);
     if (powerFlash > 0.7) shake = powerFlash * 7;
 
+    // Gameplay (player keys, AI, physics, collisions) on logic ticks only,
+    // so it plays exactly as tuned at any frame rate.
+    // The beat glow is the power-shot charge: game state, so it fades on the
+    // tick with its tuned number. Fading it per frame let a shot be a power
+    // shot at one frame rate and not the other.
+    if (newTick()) {
+      beatGlow  *= BEAT_GLOW_FADE_PER_TICK;
+      powerReady = beatGlow > POWER_READY_GLOW;
+      stepGame();
+    }
+
+    // ── Render 3D scene to innerBuf ──────────────────────────────────────────
+    render3D(pg, bass, mid);
+  }
+
+  void stepGame() {
     applyPlayerKeyboard();
     updatePaddleTargets();
     movePaddles();
@@ -296,8 +316,9 @@ class TableTennis3DScene extends TableTennisScene {
 
     trail3D.add(new PVector(ballX, ballY, ballZ));
     if (trail3D.size() > MAX_TRAIL) trail3D.remove(0);
+  }
 
-    // ── Render 3D scene to innerBuf ──────────────────────────────────────────
+  void render3D(PGraphics pg, float bass, float mid) {
     innerBuf.beginDraw();
     innerBuf.background(10, 28, 10);
 
@@ -368,7 +389,7 @@ class TableTennis3DScene extends TableTennisScene {
 
     if (rallyCount > prevRallyCount) {
       float maxZ = powerReady ? 7.0 : 4.5;
-      ballVZ = random(-maxZ, maxZ);
+      ballVZ = gameRandom(-maxZ, maxZ);
     }
     if (rallyCount == 0 && prevRallyCount > 0) {
       ballZ  = 0;
@@ -435,7 +456,7 @@ class TableTennis3DScene extends TableTennisScene {
       // Slicing across the ball in Z (paddle moving in Z) + where the ball met
       // the paddle in Z both contribute side-spin. Magnus then curves the path.
       float hitZ = constrain((ballZ - pz) / (PADDLE_Z / 2.0), -1, 1);
-      spinZ = constrain(paddleVZ * 0.035 + hitZ * 0.06 + random(-0.02, 0.02), -0.4, 0.4);
+      spinZ = constrain(paddleVZ * 0.035 + hitZ * 0.06 + gameRandom(-0.02, 0.02), -0.4, 0.4);
     }
   }
 
@@ -489,7 +510,7 @@ class TableTennis3DScene extends TableTennisScene {
     // standing depth more aggressively so the server isn't always at the
     // same distance - combined with the style switch below this kills the
     // monotonous "vertical bounce every time" feel.
-    float backOffset = random(40, 220);
+    float backOffset = gameRandom(40, 220);
     float paddleX = leftServes ? (leftHomeX - backOffset) : (rightHomeX + backOffset);
 
     ballX = paddleX;
@@ -499,7 +520,7 @@ class TableTennis3DScene extends TableTennisScene {
     // Spread the toss across the table's back edge in Z (server can stand
     // anywhere across their end line).
     float zMax = TABLE_DEPTH / 2.0 - BALL_RADIUS * 2;
-    ballZ  = random(-zMax * 0.9, zMax * 0.9);
+    ballZ  = gameRandom(-zMax * 0.9, zMax * 0.9);
     ballVZ = 0;
 
     // ── Serve toss ───────────────────────────────────────────────────────
@@ -510,9 +531,9 @@ class TableTennis3DScene extends TableTennisScene {
     // ballVY ≈ -8 rises ~115px under g=0.28 - an obvious, legal toss every time.
     float netX = sceneBuffer.width / 2.0;
     float toNetSign = (netX > paddleX) ? 1 : -1;
-    ballY  = tableY - 60 + random(-6, 6);
-    ballVY = random(-9, -7);                    // clear vertical toss (~88–145px rise)
-    ballVX = toNetSign * random(0.2, 0.5);      // minimal drift; launch handles aim
+    ballY  = tableY - 60 + gameRandom(-6, 6);
+    ballVY = gameRandom(-9, -7);                    // clear vertical toss (~88–145px rise)
+    ballVX = toNetSign * gameRandom(0.2, 0.5);      // minimal drift; launch handles aim
   }
 
   // Reshape the serve the moment the parent's auto-hit launches it.
@@ -532,7 +553,7 @@ class TableTennis3DScene extends TableTennisScene {
     // net-clearing arc is computed in onTableBounce() below.
     ballVX = dir * 10.0;
     ballVY = 2.0;
-    ballVZ = random(-0.5, 0.5);                    // faint lateral spread
+    ballVZ = gameRandom(-0.5, 0.5);                    // faint lateral spread
   }
 
   // Override the serve's first-bounce handling so the serve RELIABLY clears the
@@ -1107,4 +1128,8 @@ class TableTennis3DScene extends TableTennisScene {
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] {};
   }
+
+  // Gameplay steps on logic ticks (stepGame), visuals and camera shake by
+  // elapsed time.
+  boolean rendersEveryFrame() { return true; }
 }
