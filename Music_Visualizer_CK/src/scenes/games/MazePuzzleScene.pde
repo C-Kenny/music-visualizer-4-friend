@@ -720,10 +720,10 @@ class MazePuzzleScene implements IScene {
       if (state != MazeState.STATIONARY) break;
     }
 
-    float ryCam = -ry;
-    if (abs(rx) > ANALOG_CAMERA_THRESHOLD || abs(ryCam) > ANALOG_CAMERA_THRESHOLD) {
+    // A higher orbit looks down at the player. Stick up lowers the orbit.
+    if (abs(rx) > ANALOG_CAMERA_THRESHOLD || abs(ry) > ANALOG_CAMERA_THRESHOLD) {
       camAngle += rx * CAMERA_ROTATION_SPEED;
-      camPitch = constrain(camPitch + ryCam * CAMERA_PITCH_SPEED, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+      camPitch = constrain(camPitch + ry * CAMERA_PITCH_SPEED, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
       camIdleFrames = 0;
     }
   }

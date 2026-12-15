@@ -57,7 +57,7 @@ GravityStringsScene
 
 **4. Get on the right screen.**
 
-- **`F11`** toggles fullscreen on whatever display the window is currently on.
+- **F11** or **L3 + R3** toggles fullscreen on the current display. Click both sticks together and release both before toggling again. Single clicks still control the scene.
 - **`Ctrl+1`..`Ctrl+9`** moves the window to display N first, if you're
   running multi-monitor and need it on the projector/LED wall specifically.
 - **`Ctrl+Enter`** - "showtime" macro, does fullscreen + strobe safety in one

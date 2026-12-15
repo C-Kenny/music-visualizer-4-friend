@@ -1170,12 +1170,7 @@ void handleKeyPressed() {
   // Auto-enables strobe safety on the way into fullscreen (venue assumption);
   // leaves it untouched when leaving fullscreen so manual overrides stick.
   if (keyCode == java.awt.event.KeyEvent.VK_F11) {
-    boolean wasFullscreen = displayManager.fullscreen;
-    displayManager.toggleFullscreen();
-    if (!wasFullscreen && displayManager.fullscreen && strobeSafety != null && !strobeSafety.enabled) {
-      strobeSafety.setEnabled(true);
-      println("[STROBE] auto-enabled with fullscreen");
-    }
+    toggleShowFullscreen();
     return;
   }
 
@@ -1409,10 +1404,20 @@ void logToStdout(String messageToLog) {
 
 
 
+void toggleShowFullscreen() {
+  boolean wasFullscreen = displayManager.fullscreen;
+  displayManager.toggleFullscreen();
+  if (!wasFullscreen && displayManager.fullscreen && strobeSafety != null && !strobeSafety.enabled) {
+    strobeSafety.setEnabled(true);
+    println("[STROBE] auto-enabled with fullscreen");
+  }
+}
+
 public void getUserInput() {
   // Always read (handles hot-plug retry inside Controller.read()).
   // Update the flag each frame so scenes react as soon as the device appears.
   controller.read();
+  if (controller.stickClicks.toggle) toggleShowFullscreen();
   if (webController != null) webController.applyTo(controller);
   if (demoInput != null) demoInput.applyTo(controller);
   // USING_CONTROLLER counts physical OR web-driven OR demo-synthetic input as
