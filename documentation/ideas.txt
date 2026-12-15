@@ -22,3 +22,22 @@ Fractals:
 - Mandelbrot
 - Bifurcation and branching fractals
 - silhouette painting (https://youtu.be/ZGEWzc9G6Tc?si=PpEBLkl9wcwmwuvs)
+
+Pocket visualizer (idea only) - iPhone first, Android later
+Show friends a full-screen scene reacting to music on the phone, even without
+a desktop, Wi-Fi or a venue server. Keep the existing phone remote separate.
+Revisit what went wrong in the earlier web prototype before choosing a stack.
+
+First experiment: a bundled track, one scene, touch controls and airplane mode.
+Compare a recording of the same track on desktop and phone. Check sustained
+frame rate, battery drain, heat, interruptions and rotation on a real device.
+Explore microphone or user-selected audio later. Don't assume access to other
+apps' audio.
+
+For new desktop work, keep scene math separate from Processing, controller
+polling and audio capture where practical. Describe inputs as time, resolution,
+normalised bands, beat envelope and named bounded knobs. Mirror Tide and Glass
+Choir are candidates for a port. Save a short input trace and reference frames
+to test a mobile renderer before committing to a shared engine or shader format.
+
+Old school Xbox inspired scenes with the black and green theme
