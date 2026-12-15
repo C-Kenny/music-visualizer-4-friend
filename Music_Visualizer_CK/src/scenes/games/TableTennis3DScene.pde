@@ -42,6 +42,26 @@ class TableTennis3DScene extends TableTennisScene {
   float spinZ   = 0;
   float magnusZ = 0.05;
   float leftPaddleVZ, rightPaddleVZ;   // per-frame paddle Z velocity (for side-spin)
+  // The table's grip takes some sidespin off on each bounce.
+  final float SIDESPIN_KEPT_AFTER_BOUNCE = 0.7;
+  // Score at the top of the screen: margin above the points, in UI units.
+  final float SCORE_TOP_MARGIN = 62;
+  // Seam ring drawn just outside the ball so it isn't hidden by the sphere.
+  final float SEAM_RADIUS_SCALE = 1.04;
+  final int   SEAM_POINTS = 24;
+
+  // Sidespin kicks the ball across the table on the bounce, on top of the
+  // parent's topspin/backspin kick.
+  void applySpinKick() {
+    ballSpin.kickOnBounce(ballVX, ballVY, ballVZ, spin, spinZ);
+    ballVX = ballSpin.kickedForward;
+    ballVY = ballSpin.kickedUp;
+    ballVZ = ballSpin.kickedSide;
+    spinZ *= SIDESPIN_KEPT_AFTER_BOUNCE;   // fps-ok: once per table bounce, on a logic tick
+  }
+
+  float scoreY(PGraphics pg) { return SCORE_TOP_MARGIN * uiScale(); }
+  boolean flashesNetOnPoint() { return false; }   // the net is not at a fixed screen spot in 3D
 
   // ── Out-of-bounds 2-bounce rule ───────────────────────────────────────────
   // Ball can go past the paddle. Only scored when it bounces twice on the floor
@@ -998,6 +1018,7 @@ class TableTennis3DScene extends TableTennisScene {
     pg.pushMatrix();
     pg.translate(ballX, ballY, ballZ);
     pg.sphere(BALL_RADIUS);
+    drawSpinSeam(pg);
     pg.popMatrix();
 
     pg.colorMode(RGB, 255);
@@ -1005,6 +1026,38 @@ class TableTennis3DScene extends TableTennisScene {
   }
 
   // ── 3D trail ──────────────────────────────────────────────────────────────
+
+  // A seam ring around the ball that turns about the spin axis, so the spin
+  // is visible: topspin/backspin turn it about the table's depth axis (Z),
+  // sidespin about the vertical (Y). Called inside drawBall's translate.
+  void drawSpinSeam(PGraphics pg) {
+    ballSpin.turnSeam(spin, spinZ, frameClock.frameSeconds);
+    float travel = ballVX >= 0 ? 1 : -1;
+    float axisY = spinZ, axisZ = spin * travel;
+    float axisLength = sqrt(axisY * axisY + axisZ * axisZ);
+    if (axisLength < 0.02) return;   // flat ball: no seam
+    axisY /= axisLength; axisZ /= axisLength;
+    // The ring passes through both ends of the axis, tilted about the axis by
+    // the seam angle, so it visibly sweeps round. Two directions perpendicular
+    // to the axis: X = (1,0,0) and axis x X = (0, axisZ, -axisY).
+    float across = cos(ballSpin.seamAngle), around = sin(ballSpin.seamAngle);
+    float r = BALL_RADIUS * SEAM_RADIUS_SCALE;
+    pg.noLights();
+    pg.noFill();
+    pg.stroke((int)ballHue, 255, 120);
+    pg.strokeWeight(2);
+    pg.beginShape();
+    for (int i = 0; i <= SEAM_POINTS; i++) {
+      float t = TWO_PI * i / SEAM_POINTS;
+      float alongAxis = cos(t), offAxis = sin(t);
+      pg.vertex(r * offAxis * across,
+                r * (alongAxis * axisY + offAxis * around * axisZ),
+                r * (alongAxis * axisZ - offAxis * around * axisY));
+    }
+    pg.endShape();
+    pg.noStroke();
+    pg.lights();
+  }
 
   void drawTrail(PGraphics pg) {
     if (trail3D.size() < 2) return;
@@ -1114,7 +1167,7 @@ class TableTennis3DScene extends TableTennisScene {
   // ── HUD (override to add shader style line) ───────────────────────────────
 
   void drawHUD(PGraphics pg) {
-    String sp = spin > 0.05 ? "topspin" : spin < -0.05 ? "backspin" : "flat";
+    String sp = ballSpin.describe(spin, spinZ);
     String[] playerLabels = {"AI vs AI", "YOU (left/red)", "YOU (right/blue)"};
     sceneHUD(pg, "Table Tennis 3D", new String[]{
       "Spin: " + sp + " (" + nf(spin,1,2) + ")",

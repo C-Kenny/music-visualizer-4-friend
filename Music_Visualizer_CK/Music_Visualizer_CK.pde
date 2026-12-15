@@ -1516,7 +1516,7 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_LISSAJOUS_KNOT,
   // SCENE_TABLE_TENNIS,
   SCENE_TABLE_TENNIS_3D,
-  SCENE_TT_SIM_LAB,
+  // SCENE_TT_SIM_LAB,         // hidden from cycling: a tuning tool, not a show scene; reach it via the web picker or .devscene
   SCENE_SIM_CUBE,
   SCENE_PRISM_CODEX,
   SCENE_GRAVITY_STRINGS,
