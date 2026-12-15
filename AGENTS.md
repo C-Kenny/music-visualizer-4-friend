@@ -192,9 +192,61 @@ worktrees; dead entries are cleaned up on every call).
 
 ## Commits
 
-- Conventional prefix and scope: `fix(worm): ...`, `feat(astra): ...`, `perf(hud): ...`.
-- Subject under 200 characters, saying what changed and why. No co-author lines.
-- One topic per commit. Don't mix a scene change with a core change.
+**While you work, commit as messily as you like.** WIP commits are your
+safety net (see "Handing over and taking over"). **Before you post "done",
+tidy the branch** into a few logical commits, so develop's history reads as a
+list of decisions, not of attempts.
+
+### Messages say why
+
+The code shows *what* changed. Git is the only place that remembers *why*,
+and most of what is not in the code lives there: what the user asked for,
+the business decision behind it, what was rejected, what is still unknown.
+
+```
+fix(table-tennis-3d): serve from in front of the bat, never through it
+
+The user saw the ball start inside the bat on every serve, which is not a
+legal serve. Real rules: ball rests on the open palm, is tossed at least
+16 cm, and is struck on the way down. The toss is now 16-24 cm and the
+bat swings back first, so the strike reads as a hit.
+
+The bat is solid now: face and rim both collide. Rejected: a proper
+physics engine (too heavy for a visualizer; faking it looks the same).
+Untested: physical controller in serve-receive mode.
+```
+
+- **Subject**: a conventional prefix and scope (`fix(worm):`, `feat(astra):`,
+  `perf(hud):`), then what changed, short enough to read in `git log --oneline`.
+- **Body** (skip it only when the why is obvious): why the change is needed,
+  who asked for it, the decision and what was rejected, what is unknown or
+  untested. Wrap at about 72 characters.
+- **One topic per commit.** A scene change and a core change are two commits.
+- No co-author lines, no song names, no em dashes.
+
+### Tidying a branch before "done"
+
+Squash the attempts into logical commits. Rebase needs an editor, which most
+agents do not have, so reset and recommit instead:
+
+```bash
+git fetch -q; git merge develop                 # first, so the tidy branch is current
+git tag tidy-backup-<name>                      # a safety net: the messy history stays reachable
+git reset --soft "$(git merge-base HEAD develop)"   # keep every change, drop the commits
+git restore --staged .                          # unstage, then commit in logical groups:
+git add <files for topic 1> && git commit       # message with a why body
+git add <files for topic 2> && git commit
+git diff tidy-backup-<name>                     # must print nothing: same code as before
+```
+
+Delete the tag once the lead has merged. If the messy branch was already
+pushed, push the tidy one under a new name (`<branch>-tidy`) and name it in
+your "done" post, rather than force-pushing. **Never rewrite develop or
+master**: once something is merged its history is shared.
+
+The lead merges with `--no-ff`, so each branch appears in develop as one
+merge with its tidy commits under it. The merge message says what the
+branch delivers.
 
 ## Staying up to date
 
@@ -217,7 +269,8 @@ Resolving conflicts in your branch means the lead's merge is clean.
    scripts/docker.sh speed <YourScene>               # scene changes
    scripts/docker.sh lint
    ```
-2. Everything is committed (`git status` is clean) and `develop` is merged in.
+2. Everything is committed (`git status` is clean), `develop` is merged in, and the
+   branch is tidied into logical commits with why-messages (see "Commits").
 3. Post `--state done --task "ready to merge: <branch> @ <short sha>, <one-line summary>"`.
    Say what the user should look at visually, if anything.
 
