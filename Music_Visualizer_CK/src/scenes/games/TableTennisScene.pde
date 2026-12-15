@@ -14,6 +14,8 @@ class TableTennisScene implements IScene {
   float ballX, ballY;
   float ballVX, ballVY;
   float spin;
+  final BallSpin ballSpin = new BallSpin();
+  final float BEAT_SPIN_NUDGE = -0.028;   // backspin added on each beat   // bounce kick + seam, shared by all table tennis games
   final float BALL_RADIUS = 16;
   final float MIN_SPEED_X = 6.0;
 
@@ -252,7 +254,13 @@ class TableTennisScene implements IScene {
     float lunge = 14 + bass * 1.2;
     if (ballVX < 0) leftLungeX  = lunge;
     else            rightLungeX = lunge;
-    spin += map(mid, 0, 15, -0.03, 0.03);
+    // Each beat adds a touch of backspin. This used to be map(mid, 0, 15, ...),
+    // written for the old raw FFT scale; mid is now 0..1, so it always came
+    // out near -0.028 anyway. A fixed amount plays the same and, unlike the
+    // spectrum, is identical at 60 and 144 Hz (the spectrum's peak tracker
+    // updates per frame, so with the spin kick on the bounce the rallies
+    // split apart between frame rates).
+    spin += BEAT_SPIN_NUDGE;
     spin  = constrain(spin, -0.25, 0.25);
     beatGlow = 1.0;
   }
@@ -332,17 +340,21 @@ class TableTennisScene implements IScene {
     }
   }
 
-  // Step simulation - correctly handles any number of table bounces
+  // Step simulation - correctly handles any number of table bounces, and
+  // expects spin to change the bounce height the way applySpinKick() will.
   float predictBallY(float frames) {
     float py = ballY;
     float vy = ballVY;
+    float predictedSpin = spin;
     int   steps = min((int)frames, 240);
     for (int step = 0; step < steps; step++) {
       vy += gravity;
       py += vy;
+      predictedSpin *= SPIN_FLIGHT_DECAY;
       if (py + BALL_RADIUS > tableY && vy > 0) {
         py = tableY - BALL_RADIUS;
-        vy *= -0.65;
+        vy *= -0.65 * ballSpin.bounceHeightFactor(predictedSpin);
+        predictedSpin *= 0.76;
       }
       if (py - BALL_RADIUS < 0 && vy < 0) {
         py = BALL_RADIUS;
@@ -436,6 +448,7 @@ class TableTennisScene implements IScene {
       ballY   = tableY - BALL_RADIUS;
       ballVY *= -0.65;
       ballVX *= 0.96;
+      applySpinKick();   // before onTableBounce, so a serve's fixed bounce still wins
       spin   *= 0.76;
       onTableBounce();
       // onTableBounce may have awarded a point - bail out so the escape/paddle
@@ -849,14 +862,28 @@ class TableTennisScene implements IScene {
     pg.popStyle();
   }
 
+  // Spin kicks the ball as it leaves the table (see BallSpin). The flat game
+  // has topspin/backspin only; TableTennis3DScene adds sidespin.
+  void applySpinKick() {
+    ballSpin.kickOnBounce(ballVX, ballVY, 0, spin, 0);
+    ballVX = ballSpin.kickedForward;
+    ballVY = ballSpin.kickedUp;
+  }
+
+  // Where the score sits. In the flat game, just above the net; the 3D game
+  // moves it to the top of the screen, because there the camera puts the
+  // table where this screen position is.
+  float scoreY(PGraphics pg) { return tableY - NET_H - 60; }
+  boolean flashesNetOnPoint() { return true; }
+
   void drawScore(PGraphics pg) {
     pg.pushStyle();
       float cx = pg.width / 2.0;
-      float sy = tableY - NET_H - 60;
+      float sy = scoreY(pg);
       float sc = uiScale();
 
       // Subtle point flash on net post
-      if (pointFlash > 0.05) {
+      if (pointFlash > 0.05 && flashesNetOnPoint()) {
         pg.noStroke();
         pg.colorMode(HSB, 360, 255, 255, 255);
         float hue = pointWinner < 0 ? 0 : 220;
@@ -893,7 +920,7 @@ class TableTennisScene implements IScene {
   }
 
   void drawHUD(PGraphics pg) {
-    String sp = spin > 0.05 ? "topspin" : spin < -0.05 ? "backspin" : "flat";
+    String sp = ballSpin.describe(spin, 0);
     sceneHUD(pg, "Table Tennis", new String[]{
       "Spin: " + sp + " (" + nf(spin,1,2) + ")",
       "Gravity: " + nf(gravity,1,2) + "  (+/-)   Magnus: " + nf(magnusStrength,1,3) + "  ([/])",

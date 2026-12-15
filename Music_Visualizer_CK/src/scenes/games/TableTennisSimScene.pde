@@ -380,6 +380,7 @@ class TTSimGame {
   TTGenome genome;
 
   float ballX, ballY, ballVX, ballVY, spin;
+  final BallSpin ballSpin = new BallSpin();
   // Depth (Z) - purely cosmetic for the 3D Sim Cube (scene 54). Independent of
   // the X/Y physics, so the 2D lab's behaviour and fitness are unaffected.
   float ballZ, ballVZ, leftPaddleZ, rightPaddleZ;
@@ -451,6 +452,14 @@ class TTSimGame {
     if (pointPauseFrames > 0) {
       pointPauseFrames--;
       ballVY += G(); ballVX *= TableTennisSimScene.DRAG; ballX += ballVX; ballY += ballVY;
+      // The table stays solid while the ball coasts: without this a ball that
+      // ended the point over the table fell straight through it. Past the
+      // table's ends it may still drop to the floor. The point is already
+      // scored, so this does not change any fitness numbers.
+      boolean overTable = abs(ballX - netX()) < TableTennisSimScene.TW / 2;
+      if (overTable && ballY + ballR() > tableY() && ballVY > 0) {
+        ballY = tableY() - ballR(); ballVY *= -0.65; ballVX *= 0.96;
+      }
       if (pointPauseFrames == 0) serve();
       return;
     }
@@ -500,7 +509,12 @@ class TTSimGame {
 
     // table bounce
     if (ballY + ballR() > tableY() && ballVY > 0) {
-      ballY = tableY() - ballR(); ballVY *= -0.65; ballVX *= 0.96; spin *= 0.76;
+      ballY = tableY() - ballR(); ballVY *= -0.65; ballVX *= 0.96;
+      // Same spin kick as the real game (BallSpin), so the lab tunes what is
+      // actually played. Depth is cosmetic here, so no sidespin.
+      ballSpin.kickOnBounce(ballVX, ballVY, 0, spin, 0);
+      ballVX = ballSpin.kickedForward; ballVY = ballSpin.kickedUp;
+      spin *= 0.76;
       if (onTableBounce()) return;   // returns true if a point was awarded
     }
     // ceiling
