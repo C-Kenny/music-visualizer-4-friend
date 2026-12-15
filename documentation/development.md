@@ -146,14 +146,16 @@ Prefer animated WebP: GitHub plays it like a GIF at about a quarter of the
 size (1.5 MB instead of 6+ MB), in full colour. Previews never show song
 names or artists: look at the frames before committing.
 
-The "You play it too" clips show a scene reacting to the controller. A
+The "You play it too" grid shows three scenes reacting to the controller. A
 scripted pad (`MV_DEMO_SCRIPT` in `DemoInputDriver.pde`) moves the left stick
-up, then left, then taps A and X, while a small badge shows which input is
-live:
+up, then left, then taps A and X; a big controller in the first cell lights
+up the same input at the same moment. It is one animated file, so the cells
+can't drift apart:
 
 ```bash
-scripts/dev/input-clip.sh capture OriginalScene,AstraScene   # headless, ~1 min a scene
-scripts/dev/input-clip.sh clip OriginalScene media/previews/input/original.webp
+scripts/dev/input-clip.sh capture OriginalScene,MirrorTideScene,AstraScene   # headless, ~1 min a scene
+scripts/dev/input-clip.sh grid .docker-out/capture/OriginalScene .docker-out/capture/MirrorTideScene \
+  .docker-out/capture/AstraScene media/previews/input/you-play-it.webp
 ```
 
 Older scenes draw their own debug text in the corners; the README previews

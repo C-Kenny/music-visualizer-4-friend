@@ -25,13 +25,10 @@ visualizer is dedicated to him, using his Halo 3 emblem as inspiration.
 
 ## You play it too
 
-It doesn't just react to the music, it reacts to you. The same four moves in
-four scenes: left stick up, left stick left, press A, press X.
+It doesn't just react to the music, it reacts to you. Watch the controller:
+the same moves change each scene in its own way.
 
-<table>
-  <tr><td><img src="media/previews/input/original.webp" alt="Original reacting to the controller" width="100%"></td><td><img src="media/previews/input/mirror_tide.webp" alt="Mirror Tide reacting to the controller" width="100%"></td></tr>
-  <tr><td><img src="media/previews/input/astra.webp" alt="Astra reacting to the controller" width="100%"></td><td><img src="media/previews/input/heart_grid.webp" alt="Heart Grid reacting to the controller" width="100%"></td></tr>
-</table>
+![A controller lights up its left stick, then A and X, while three scenes react](media/previews/input/you-play-it.webp)
 
 ## Install
 
