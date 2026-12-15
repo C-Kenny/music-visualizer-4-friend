@@ -146,6 +146,16 @@ Prefer animated WebP: GitHub plays it like a GIF at about a quarter of the
 size (1.5 MB instead of 6+ MB), in full colour. Previews never show song
 names or artists: look at the frames before committing.
 
+The "You play it too" clips show a scene reacting to the controller. A
+scripted pad (`MV_DEMO_SCRIPT` in `DemoInputDriver.pde`) moves the left stick
+up, then left, then taps A and X, while a small badge shows which input is
+live:
+
+```bash
+scripts/dev/input-clip.sh capture OriginalScene,AstraScene   # headless, ~1 min a scene
+scripts/dev/input-clip.sh clip OriginalScene media/previews/input/original.webp
+```
+
 Older scenes draw their own debug text in the corners; the README previews
 crop it off with `-vf crop=814:458:73:62,scale=480:-1` (from 960x540 frames).
 

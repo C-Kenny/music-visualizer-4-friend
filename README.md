@@ -14,14 +14,24 @@ visualizer is dedicated to him, using his Halo 3 emblem as inspiration.
 
 ## Scenes
 
-| | |
-|---|---|
-| ![Astra](media/previews/astra.webp) | ![Mirror Tide](media/previews/mirror_tide.webp) |
-| ![Meridian](media/previews/meridian.webp) | ![Glass Choir](media/previews/glass_choir.webp) |
-| ![Original](media/previews/original.webp) | ![Heart Grid](media/previews/heart_grid.webp) |
-| ![Dot Mandala](media/previews/dot_mandala.webp) | ![NZ Reef](media/previews/nz_reef.webp) |
+<table>
+  <tr><td><img src="media/previews/astra.webp" alt="Astra" width="100%"></td><td><img src="media/previews/mirror_tide.webp" alt="Mirror Tide" width="100%"></td></tr>
+  <tr><td><img src="media/previews/meridian.webp" alt="Meridian" width="100%"></td><td><img src="media/previews/glass_choir.webp" alt="Glass Choir" width="100%"></td></tr>
+  <tr><td><img src="media/previews/original.webp" alt="Original" width="100%"></td><td><img src="media/previews/heart_grid.webp" alt="Heart Grid" width="100%"></td></tr>
+  <tr><td><img src="media/previews/dot_mandala.webp" alt="Dot Mandala" width="100%"></td><td><img src="media/previews/nz_reef.webp" alt="NZ Reef" width="100%"></td></tr>
+</table>
 
-Plus 60 more: [see them all](documentation/scene_list.md).
+[See all scenes](documentation/scene_list.md)
+
+## You play it too
+
+It doesn't just react to the music, it reacts to you. The same four moves in
+four scenes: left stick up, left stick left, press A, press X.
+
+<table>
+  <tr><td><img src="media/previews/input/original.webp" alt="Original reacting to the controller" width="100%"></td><td><img src="media/previews/input/mirror_tide.webp" alt="Mirror Tide reacting to the controller" width="100%"></td></tr>
+  <tr><td><img src="media/previews/input/astra.webp" alt="Astra reacting to the controller" width="100%"></td><td><img src="media/previews/input/heart_grid.webp" alt="Heart Grid reacting to the controller" width="100%"></td></tr>
+</table>
 
 ## Install
 
@@ -53,15 +63,14 @@ Everything else: [all controls](documentation/controls.md).
 
 ## Phone control
 
-No controller? Anyone in the room can play from their phone. Open the
-address shown in the bottom-left corner of the screen (same WiFi), enter the
-venue PIN and take a turn: a touch gamepad, live sliders for the current
-scene, and a dashboard for whoever runs the show. Guests queue up and get a
-few minutes each, and the admin page can lock it down.
+No controller? Anyone in the room can join from their phone, no app to
+install. Open the address shown in the bottom-left corner of the screen
+(same WiFi), enter the venue PIN and take a turn: a full gamepad, plus live
+sliders for the scene on screen. Guests queue up and get a few minutes each.
 
-![Phone control: touch gamepad, live scene sliders, operator dashboard](media/readme/phone-ui.webp)
+![Phone control: a touch gamepad in landscape and live scene sliders](media/readme/phone-ui.webp)
 
-Setting it up at a venue: [venue guide](documentation/guide_venue_admin.md).
+Running it at a venue (PIN, lockdown, operator dashboard): [venue guide](documentation/guide_venue_admin.md).
 
 ## Guides
 
