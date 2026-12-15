@@ -1,0 +1,137 @@
+# Working together: the process for every agent
+
+Several agents work on this repo at the same time. This file is the process that keeps
+them from overwriting each other. Read it before your first edit. Project facts (how to
+run, scenes, audio) are in `CLAUDE.md`.
+
+## Roles
+
+- **User**: decides what gets built, does visual checks on the real screen, approves pushes.
+- **Lead**: one agent at a time. Hands out tasks, creates worktrees, and is the **only one who
+  merges into `develop`**. Works in the main folder.
+- **Worker**: any other agent. Works only inside its own worktree, on its own branch.
+
+## Branches vs worktrees (short version)
+
+A **branch** is a line of commits. A **worktree** is an extra folder holding a checkout of
+the same repo. One repo can have many worktrees, each with a different branch checked out at
+the same time. They share one history: a commit made in any worktree is visible to all of
+them at once, no push or pull needed.
+
+Without worktrees, all agents share one folder, so switching branches or editing a file
+changes it for everyone. With one worktree per agent, every agent has its own files, and git
+merges the branches afterwards.
+
+```
+music-visualizer-4-friend/            main folder, branch develop    (lead only)
+music-visualizer-4-friend/.worktrees/
+    astra/                            branch scene/astra             (worker "astra")
+    hud-rects/                        branch fix/hud-rects           (worker "hud-rects")
+```
+
+Rule of git: a branch can be checked out in only one worktree at a time.
+
+## The rules
+
+1. **One worker, one worktree, one branch.** Never edit files in the main folder or in
+   another agent's worktree. Read them if you like.
+2. **Only the lead merges into `develop`.** Workers never `git merge` into, commit to, or
+   reset `develop`, and never push. The user approves every push.
+3. **Commit early and often on your own branch.** Uncommitted work can't be merged and is
+   lost if a worktree is removed. A small commit beats a big pile at the end.
+4. **Shared files need a claim.** These files are touched by many tasks:
+   `Music_Visualizer_CK/Music_Visualizer_CK.pde`, `src/core/SceneRegistry.pde`,
+   `src/core/Config.pde`, `CLAUDE.md`, `AGENTS.md`, `CHANGELOG.md`, `run.sh`, `show.sh`,
+   `scripts/docker.sh`. Before editing one, post a claim on the board
+   (`--task "claim: Config.pde for X"`) and keep the change small. A new scene needs none of
+   them except its one registry line (see "Adding a New Scene" in `CLAUDE.md`).
+5. **Never use `git stash`.** The stash list is shared by all worktrees, so you could pop
+   another agent's work. To set work aside, make a WIP commit on your branch.
+6. **No sketch window while the user is at the main monitor.** Use the headless Docker
+   checks (`scripts/docker.sh ...`). Only run `./run.sh` when the user asks for a visual check.
+7. **No song names, artists or personal data** in commits, screenshots, logs or board posts.
+8. **No em dashes** in code, docs or strings. Use a plain hyphen.
+
+## Starting a task
+
+The lead (or the user) creates the worktree:
+
+```bash
+scripts/dev/new-worktree.sh <name> <type>      # e.g. scripts/dev/new-worktree.sh astra scene
+```
+
+That makes `.worktrees/<name>` on a new branch `<type>/<name>` from the current `develop`,
+and copies the gitignored dev settings (`.devvolume` etc.). Without `.devvolume` a sketch
+plays at full volume. Branch types: `scene`, `feat`, `fix`, `perf`, `docs`, `tool`.
+
+Then the worker:
+
+```bash
+cd .worktrees/<name>      # do all work from here, with absolute paths or from this folder
+agent-hub post --project music-visualizer --agent <name> --parent lead --state working \
+  --task "starting: <one line>" --eta 1h
+```
+
+The status board (http://127.0.0.1:8765) and its rules are in
+`/home/xdd/Documents/code/agent-hub/AGENTS.md`: post at least every 15 minutes and on
+every state change; `blocked` alerts the user's desktop.
+
+## Commits
+
+- Conventional prefix and scope: `fix(worm): ...`, `feat(astra): ...`, `perf(hud): ...`.
+- Subject under 200 characters, saying what changed and why. No co-author lines.
+- One topic per commit. Don't mix a scene change with a core change.
+
+## Staying up to date
+
+`develop` moves while you work. Before handing off, and whenever another branch you depend
+on lands, bring it into your branch:
+
+```bash
+git merge develop          # from your worktree; fix any conflicts in your own branch
+```
+
+Resolving conflicts in your branch means the lead's merge is clean.
+
+## Handing off ("done")
+
+1. All checks pass in your worktree (headless, safe on the main monitor):
+   ```bash
+   python3 scripts/check_reserved_names.py
+   scripts/docker.sh compile
+   scripts/docker.sh smoke --scenes <YourScene>      # or plain smoke for core changes
+   scripts/docker.sh speed <YourScene>               # scene changes
+   scripts/docker.sh lint
+   ```
+2. Everything is committed (`git status` is clean) and `develop` is merged in.
+3. Post `--state done --task "ready to merge: <branch> @ <short sha>, <one-line summary>"`.
+   Say what the user should look at visually, if anything.
+
+## Merging (lead only)
+
+In the main folder, one branch at a time:
+
+```bash
+git merge --no-ff <branch>           # --no-ff keeps the branch visible as one unit in history
+python3 scripts/check_reserved_names.py && scripts/docker.sh compile && scripts/docker.sh smoke
+```
+
+If a check fails after a merge, `git reset --hard ORIG_HEAD` undoes the merge (only valid
+right after the merge, before any other commit) and the worker fixes it on its branch.
+After a merge, post on the board so other workers can `git merge develop`.
+
+## Cleaning up
+
+When a branch is merged:
+
+```bash
+git worktree remove .worktrees/<name>
+git branch -d <type>/<name>          # -d refuses if the branch is not merged: good
+```
+
+`git worktree list` shows every worktree and its branch.
+
+## Releases
+
+Release steps (git flow, tags, changelog) are in `CLAUDE.md` under "Releasing". Only the lead
+does them, with the user's approval.

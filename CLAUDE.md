@@ -4,6 +4,8 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 
 > **CRITICAL RULE**: ALWAYS run visualizer using `./run.sh` after finishing new feature or bug fix, so user can confirm visually.
 
+> **Several agents work here at once.** Before your first edit, read `AGENTS.md`: one worktree and branch per agent, only the lead merges into `develop`, no `git stash`, status posts every 15 minutes.
+
 ## Running the Visualizer
 
 ```bash
@@ -66,13 +68,20 @@ Scene cycling order defined in `SCENE_ORDER[]`. LB/RB bumpers step through it; n
 
 ### Adding a New Scene
 
-1. Create `Music_Visualizer_CK/src/scenes/MyScene.pde` (any folder under `src/` works: `scripts/build/flatten-sketch.sh` flattens it for Processing; `.pde` names must be unique) with class implementing:
-   - `void drawScene()` - required
-   - `void applyController(Controller c)` - optional
-   - `String[] getCodeLines()` - optional, for `` ` `` code overlay
-2. Add instance variable in main file, instantiate in `setup()`
-3. Add `case N:` in `draw()` switch block
-4. Add `N` to `SCENE_ORDER[]`
+Scenes live in one registry (`src/core/SceneRegistry.pde`), so parallel scene work doesn't collide:
+
+1. Create `Music_Visualizer_CK/src/scenes/MyScene.pde` (any folder under `src/` works: `scripts/build/flatten-sketch.sh` flattens it for Processing; `.pde` names must be unique) with a class implementing `IScene`:
+   - `void drawScene(PGraphics pg)` - required
+   - `void applyController(Controller c)`, `String[] getCodeLines()` - optional
+2. Add **one line** to `registerNewScenes()` in `SceneRegistry.pde`, **in alphabetical order of class name**: `r.add(new MyScene());`. Alphabetical keeps two people's additions on different lines, so git merges them cleanly.
+3. Optional overrides, **in the scene's own file** (defaults in `IScene.pde`): `inRotation()` (default true), `sceneGroup()` (web picker folder), `claimsDpad()`, `claimsKey()`.
+
+Never: add a `SceneIds` constant (closed list of the original scenes' fixed numbers), edit `SCENE_COUNT`/`SCENE_ORDER`/`SceneGroups`, or add a `config.STATE == ...` special case in the main file. New scenes get numbers automatically, and saved files store them by class name, so their numbers may change.
+
+**Done means** (headless, safe while the user is on the main monitor):
+- `rendersEveryFrame()` returns true and all motion uses elapsed time (`frameClock.frameSeconds`, `ease()`, `beatOnce()`; see `documentation/frame_rate_independence.md`). 144 Hz is the venue minimum.
+- `python3 scripts/check_reserved_names.py`, `scripts/docker.sh compile`, `scripts/docker.sh smoke --scenes MyScene`, `scripts/docker.sh speed MyScene` (PASS) and `scripts/docker.sh lint` (0 findings).
+- Heavy first frame: implement `needsWarmUp()`/`warmUp(pg)`.
 
 ### Audio
 
@@ -120,7 +129,7 @@ Two overlay styles - don't mix both in same scene (causes double-HUD):
 
 ### Crossfade
 
-Transitions capture outgoing frame with `get()` into `crossfadeSnapshot`, composite over new scene with decaying alpha for `CROSSFADE_DURATION` frames. **Always call `blendMode(BLEND)` before composite step** - scenes using `ADD` or other modes corrupt overlay otherwise.
+Transitions copy the outgoing scene picture on the GPU into `crossfadeBuffer` (`beginCrossfade()`; never `get()`, a full-window readback hitch), composite over new scene with decaying alpha for `CROSSFADE_SECONDS` (time, not frames). **Always call `blendMode(BLEND)` before composite step** - scenes using `ADD` or other modes corrupt overlay otherwise.
 
 ### Performance Notes
 
