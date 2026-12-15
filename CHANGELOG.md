@@ -3,6 +3,37 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.1.0 - 2026-12-15
+
+New scenes, and smooth motion on fast screens.
+
+**New**
+- Astra: the original heart comes back in faceted glass, with four diamonds
+  and wings that open to the music.
+- Meridian: glowing sand pours into an hourglass, which flips on a drop.
+- Mirror Tide: the reef crew above water, with a moon you can move and
+  ripples on the surface.
+- Glass Choir: three glowing ribbons weave around the beat.
+
+**Improved**
+- Smooth on 144 Hz screens and projectors: every scene now moves at the same
+  speed whatever the refresh rate, instead of running fast or stuttering.
+- Scene changes no longer pause for a moment while the old picture is saved.
+- Fewer small hitches during long shows: several scenes create much less
+  memory garbage, so the Java cleanup pauses that dropped frames are rarer.
+- Venue checks (`./preflight.sh`) now also check the screen refresh rate,
+  the graphics card and power settings.
+
+**Fixed**
+- Strobe safety really holds the limit of 3 flashes a second, at any frame
+  rate. Before, it could let more through.
+- Switching scenes no longer starts some scenes twice. This could open a second
+  sound output in the instrument lab or leave the song muted after Math Wave.
+- Particle trails in Particle Fountain were twice as bright on fast screens.
+- Striped lines in Lissajous Knot, and table tennis games that played
+  differently on fast screens.
+- The startup loading screen is no longer reported as a frozen scene.
+
 ## 3.0.0 - 2026-12-14
 
 A tidier download and visuals that react the same at any volume.

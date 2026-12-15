@@ -2,7 +2,7 @@
 
 Guidance for Claude Code (claude.ai/code) when working with this repo.
 
-> Follow the headless checks in `AGENTS.md`. Launch `./run.sh` only for a requested visual check coordinated with the user.
+> **CRITICAL RULE**: after a new feature or bug fix, ask the user for a visual check with `./run.sh`, so they can confirm it. Run the headless checks in `AGENTS.md` first, and only start `./run.sh` when the user says so (agents share one monitor).
 
 > **Several agents work here at once.** Before your first edit, read `AGENTS.md`: one worktree and branch per agent, only the lead merges into `develop`, no `git stash`, status posts every 15 minutes.
 
