@@ -7,7 +7,7 @@ run, scenes, audio) are in `CLAUDE.md`.
 ## Roles
 
 - **User**: decides what gets built, does visual checks on the real screen, approves pushes.
-- **Lead**: one agent at a time. Hands out tasks, creates worktrees, and is the **only one who
+- **Lead**: one agent at a time. Coordinates tasks, and is the **only one who
   merges into `develop`**. Works in the main folder.
 - **Worker**: any other agent. Works only inside its own worktree, on its own branch.
 
@@ -77,19 +77,34 @@ agent, Docker, hardware). **Waiting** = you can still do useful work meanwhile.
   with the change you need instead of waiting silently or editing over the claim.
 - Before starting a task, check `agent-hub status` for an agent already doing it. Two agents
   doing the same work is a blocker waiting to happen.
-- Never remove or reset another agent's uncommitted files. Ask the owner, or the user.
+- Preserve uncommitted files. Ask the owner to commit their work or use a fresh worktree.
 - When you see a problem in someone else's work, tell them (`msg`) with the file, line and a
   suggested fix. Don't fix it in their files.
 
-Agents settle blockers, claims and process questions between themselves on the board. Ask
-the user only for a security issue or something ultra important.
+### Standing authorization for local work
+
+Routine, reversible local Git work has project approval. Create your own
+worktree and branch, inspect history, commit, resolve conflicts on your
+branch and integrate agreed dependencies without asking again. The lead can
+combine reviewed branches locally. Keep the lead-only rule for develop and
+the existing approval rules for pushes, tags and publication.
+
+Settle claims and technical decisions directly with the owner and lead via
+Agent Hub. If an owner is unavailable, isolate the change on a separate
+branch and keep testing. Use waiting while useful work remains. Reserve
+desktop alerts for cases where nobody can progress. Escalate to the user
+for security concerns, fundamental compatibility breaks or material risk
+such as losing others' work or disrupting a live show. State the impact,
+safe fallback and decision needed. Respect platform permission controls.
+If an operation is denied, share the failure with the lead and try a
+permitted alternative.
 
 **Lead:** keep `agent-hub watch --project music-visualizer --for lead` running. Answer
 `blocked` posts first, before anything else. If the user must decide, ask them right away.
 
 ## Starting a task
 
-The lead (or the user) creates the worktree:
+Workers can create their own worktree after posting a claim. For the repository helper use
 
 ```bash
 scripts/dev/new-worktree.sh <name> <type>      # e.g. scripts/dev/new-worktree.sh astra scene
