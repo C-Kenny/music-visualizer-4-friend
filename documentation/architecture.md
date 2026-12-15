@@ -30,15 +30,17 @@ Music_Visualizer_CK/
 
 ## Scene state machine
 
-`config.STATE` is the active scene integer. The `draw()` function is a `switch(config.STATE)` block.
+`config.STATE` is the active scene number, an index into `scenes[]`. `draw()` calls `scenes[config.STATE].drawScene(sceneBuffer)`.
 
-Scene cycling uses `SCENE_ORDER`:
-```java
-final int[] SCENE_ORDER = {1, 3, 9, 8, 2, 4, 5, 6, 7};
-```
+All scenes are listed in `src/core/SceneRegistry.pde`, which builds `scenes[]`, `SCENE_COUNT` and `SCENE_ORDER` at the start of `setup()`:
+- **Original scenes** keep fixed numbers (`SceneIds.pde`, a closed list), because setlists, saved preferences, MIDI and phone clients use them.
+- **New scenes** are one line each in `registerNewScenes()`, in alphabetical order (so parallel additions merge without conflicts), and are numbered after the original ones. Saved files (`.scene_prefs`, `session_state.txt`) store new scenes by class name (`sceneKey()` / `sceneIdFromKey()`), since their numbers can change.
+- A scene describes itself through `IScene` defaults: `inRotation()`, `sceneGroup()` (web picker folder), `claimsDpad()`, `claimsKey()`.
+
+Scene cycling uses `SCENE_ORDER` = `CURATED_SCENE_ORDER` (original scenes, hand-ordered in the main file) followed by every new scene whose `inRotation()` is true:
 - `LB` → `prevActiveScene()` - steps backward through SCENE_ORDER
 - `RB` → `nextActiveScene()` - steps forward through SCENE_ORDER
-- Number keys 1–9 → `SCENE_ORDER[key - 1]`
+- Number keys 1–9, 0 → `SCENE_ORDER[0..9]`
 
 ## Controls overlay (HUD)
 
@@ -51,7 +53,7 @@ Two HUD systems exist:
 
 ## Crossfade
 
-When switching scenes, a snapshot (`get()`) of the old scene is stored. For N frames, the old scene image is composited over the new scene using `tint(255, alpha); image(crossfadeSnapshot, 0, 0)`.
+When switching scenes, `beginCrossfade()` copies the old scene's last picture into `crossfadeBuffer` on the GPU (no `get()` readback). For `CROSSFADE_SECONDS` (0.75 s at any frame rate) it is composited over the new scene using `tint(255, alpha); image(crossfadeBuffer, 0, 0, width, height)`.
 
 **Critical:** call `blendMode(BLEND)` before the tint/image call. Scenes that use `blendMode(ADD)` or other modes will cause crossfade artifacts (flickering or wrong compositing) if the blend mode is not reset first.
 

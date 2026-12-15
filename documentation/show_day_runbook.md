@@ -15,6 +15,11 @@ something breaks, and what the operator does when it cannot fix itself.
 Then press **Ctrl+Enter** (fullscreen + strobe safety). Display choice and
 strobe setting are remembered, so do this once at soundcheck.
 
+With strobe safety on, a scene that flashes faster than 3 times a second
+(on the whole screen or any twelfth of it) is held back: the picture briefly
+freezes or ghosts between the allowed flashes. That is the limiter working,
+not a hang. The badge then reads "dampening".
+
 Use `./show.sh` on stage, never `./run.sh`. `run.sh` goes through Processing's
 runner, which attaches a Java debugger. That debugger has crashed the whole
 JVM before (the `hs_err_pid*.log` files in the repo root). `show.sh` runs a
@@ -66,9 +71,25 @@ the fallback pulse is active. To turn the fallback off, set
 | It keeps restarting | Ctrl+C, then `./run.sh` on a known-good scene as a last resort. Read `.show/logs/`. |
 | Projector lost signal | Not us: check HDMI and the projector input. The laptop keeps rendering. |
 
+## Smoother frames (try at rehearsal)
+
+`MV_GC=zgc ./show.sh device` uses a low-pause garbage collector. In headless
+tests it cut memory clean-up pauses from 10-22 ms to under 1 ms, which removes
+small hitches at 144 Hz. It is not the default yet: rehearse the set with it on
+the venue laptop, then compare `python3 scripts/frame_report.py` (the "missed"
+column) against a run without it. Keep whichever drops fewer frames.
+
 ## Before doors
 
-1. `./preflight.sh device` shows no FAIL lines.
+1. `./preflight.sh device` shows no FAIL lines. Read its WARN lines too:
+   - **Display:** the projector should run at its fastest rate (144 Hz at our
+     venues). A projector left at 60 Hz looks fine but judders on every pan.
+   - **Graphics:** a FAIL on "software rendering" means the graphics driver is
+     not loaded. Don't play the show on it.
+   - **Power profile:** `power-saver` throttles the graphics. Switch it with
+     `powerprofilesctl set performance`.
+   - **Last session:** the scenes that dropped frames on this machine at the
+     last rehearsal. Take them out of the setlist or lower their settings.
 2. Laptop on mains power, notifications off, Wi-Fi off unless phone control or
    the LAN stream is in use.
 3. `./show.sh device`, Ctrl+Enter, confirm the picture is on the right screen.
@@ -79,6 +100,8 @@ the fallback pulse is active. To turn the fallback off, set
    on the same scene within a few seconds.
 8. Run the full setlist once at soundcheck. Any scene that ends up in the
    red blacklist badge should be taken out of the rotation for the night.
+   Then quit and run `./preflight.sh` again: its "Last session" line now
+   lists any scene that dropped frames during that run.
 
 ## Where the evidence goes
 
