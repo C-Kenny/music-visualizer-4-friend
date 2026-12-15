@@ -52,6 +52,41 @@ Rule of git: a branch can be checked out in only one worktree at a time.
 7. **No song names, artists or personal data** in commits, screenshots, logs or board posts.
 8. **No em dashes** in code, docs or strings. Use a plain hyphen.
 
+## When you are blocked (or about to be)
+
+Blockers happen; staying silent about one is the real failure. Raise it the moment you
+know, not when your ETA runs out.
+
+**Blocked** = you cannot make progress without someone else (the user, the lead, another
+agent, Docker, hardware). **Waiting** = you can still do useful work meanwhile.
+
+1. **Post it on the board** with all three parts:
+   ```bash
+   agent-hub post --project music-visualizer --agent <name> --state blocked \
+     --task "<what you were doing>" \
+     --blocker "WHAT: <what is stuck>. WHY: <cause, with file/line or error text>. FIX: <the solution you propose, and who has to act>"
+   ```
+   `blocked` alerts the user's desktop by itself.
+2. **Message whoever can unblock you directly**: `agent-hub msg --from <name> --to <agent|lead> "..."`.
+   If the cause is in another agent's files, tell that agent, not just the lead.
+3. **Keep working on whatever is not blocked** and post `waiting` instead, if there is anything.
+4. **When it clears, post `working` again**, saying what fixed it, so others know.
+
+**Avoid blockers before they happen:**
+- Claim a shared file before editing it (rule 4). If it is already claimed, message the owner
+  with the change you need instead of waiting silently or editing over the claim.
+- Before starting a task, check `agent-hub status` for an agent already doing it. Two agents
+  doing the same work is a blocker waiting to happen.
+- Never remove or reset another agent's uncommitted files. Ask the owner, or the user.
+- When you see a problem in someone else's work, tell them (`msg`) with the file, line and a
+  suggested fix. Don't fix it in their files.
+
+Agents settle blockers, claims and process questions between themselves on the board. Ask
+the user only for a security issue or something ultra important.
+
+**Lead:** keep `agent-hub watch --project music-visualizer --for lead` running. Answer
+`blocked` posts first, before anything else. If the user must decide, ask them right away.
+
 ## Starting a task
 
 The lead (or the user) creates the worktree:
