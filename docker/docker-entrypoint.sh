@@ -15,6 +15,8 @@
 #   export   Linux release build like CI (tar.gz + .deb) into /out; exit 0 = built
 #   smoke    Xvfb + dummy audio sink, full smoke test; exit 0 only if result is PASS
 #   speed    Xvfb + dummy audio sink, scripts/test/speed-test.sh <scenes>; exit 0 = all PASS
+#   alloc    Xvfb + dummy audio sink, scripts/test/alloc-profile.sh <scenes>|all; exit 0 = all measured
+#   soak     Xvfb + dummy audio sink, scripts/test/soak.sh (long run, leak check); exit 0 = PASS
 #   vnc      Xvfb + x11vnc on :5900, runs the visualizer for viewing over VNC
 #   host     uses the host X server ($DISPLAY + mounted socket), no Xvfb
 set -euo pipefail
@@ -283,6 +285,37 @@ run_speed() {
   return "$speed_status"
 }
 
+# ── alloc: memory allocated per drawn frame, per scene (Flight Recorder) ──────
+# ALLOC_OUT_NAME picks the results folder under .docker-out/ (default alloc),
+# so a before and an after run can sit side by side.
+run_alloc() {
+  stage_work_tree
+  start_dummy_audio
+  start_virtual_screen
+  cd "$WORK_DIR"
+  local alloc_status=0
+  [[ -n "${ALLOC_FPS:-}" ]] || unset ALLOC_FPS
+  [[ -n "${ALLOC_WINDOW:-}" ]] || unset ALLOC_WINDOW
+  [[ -n "${ALLOC_RESOLUTION:-}" ]] || unset ALLOC_RESOLUTION
+  [[ -n "${ALLOC_THROTTLE:-}" ]] || unset ALLOC_THROTTLE
+  [[ -n "${ALLOC_TOP:-}" ]] || unset ALLOC_TOP
+  ALLOC_OUT="$OUT_DIR/${ALLOC_OUT_NAME:-alloc}" JDK_BIN="$JDK_BIN" bash scripts/test/alloc-profile.sh "$@" || alloc_status=$?
+  hand_output_to_host_user
+  return "$alloc_status"
+}
+
+# ── soak: long run through every scene, memory / threads / files sampled ───
+run_soak() {
+  stage_work_tree
+  start_dummy_audio
+  start_virtual_screen
+  cd "$WORK_DIR"
+  local soak_status=0
+  SOAK_OUT="$OUT_DIR/soak" bash scripts/test/soak.sh || soak_status=$?
+  hand_output_to_host_user
+  return "$soak_status"
+}
+
 # ── interactive runs (vnc / host) ────────────────────────────────────────────
 run_visualizer() {
   stage_work_tree
@@ -304,7 +337,9 @@ case "$MODE" in
   export)  run_export ;;
   smoke)   run_smoke ;;
   speed)   run_speed "$@" ;;
+  alloc)   run_alloc "$@" ;;
+  soak)    run_soak ;;
   vnc|host) run_visualizer "$@" ;;
   shell)   exec bash "$@" ;;
-  *) echo "usage: mv-entrypoint compile|export|smoke|speed|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
+  *) echo "usage: mv-entrypoint compile|export|smoke|speed|alloc|soak|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
 esac

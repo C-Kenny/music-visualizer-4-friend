@@ -30,6 +30,12 @@ SEARCH_DIRS = [
 ]
 SLOW_SHARE_WARN = 0.02     # more than 2% slow frames: flag the scene
 P95_WARN_MS = 34           # 95th percentile slower than 30 fps: flag the scene
+# A hidden window or locked screen: the desktop throttles drawing to about
+# 1 fps while the CPU sits idle. Not a scene problem, so it is reported apart.
+HIDDEN_FRAME_MS_RANGE = (900, 1100)
+HIDDEN_CPU_SHARE = 0.05          # CPU busy for under 5% of such a frame
+HIDDEN_RUN_MIN_FRAMES = 10       # this many in a row before calling it hidden
+MISSED_SHARE_WARN = 0.01   # more than 1% missed refreshes: visible judder at 144 Hz, flag the scene
 
 
 def all_sessions(extra=None):
@@ -51,6 +57,25 @@ def load_slow_frames(summary_path):
         return list(csv.DictReader(f))
 
 
+def hidden_window_runs(slow, phases):
+    """Runs of consecutive ~1 s slow frames with an idle CPU: a throttled, hidden window."""
+    runs, current = [], []
+    for r in slow:
+        ms = float(r["interval_ms"])
+        cpu = sum(float(r[f"{p}_ms"]) for p in phases)
+        looks_hidden = HIDDEN_FRAME_MS_RANGE[0] <= ms <= HIDDEN_FRAME_MS_RANGE[1] and cpu < ms * HIDDEN_CPU_SHARE
+        if looks_hidden and current and current[-1]["name"] == r["name"]:
+            current.append(r)
+            continue
+        if len(current) >= HIDDEN_RUN_MIN_FRAMES:
+            runs.append(current)
+        current = [r] if looks_hidden else []
+    if len(current) >= HIDDEN_RUN_MIN_FRAMES:
+        runs.append(current)
+    return [(float(run[0]["seconds_into_session"]), float(run[-1]["seconds_into_session"]), len(run), run[0]["name"])
+            for run in runs]
+
+
 def report(summary_path, top):
     data = json.loads(summary_path.read_text())
     phases = data["phases"]
@@ -59,22 +84,34 @@ def report(summary_path, top):
           f"(slow = over {data['slow_ms']} ms, hitch = over {data['hitch_ms']} ms)")
     print(f"File: {summary_path}\n")
 
-    header = f"{'scene':<28}{'secs':>7}{'p50':>6}{'p95':>6}{'p99':>6}{'worst':>8}{'slow':>7}{'hitch':>6}  heaviest part"
+    header = (f"{'scene':<28}{'secs':>7}{'p50':>7}{'p95':>6}{'p99':>6}{'worst':>8}"
+              f"{'missed':>8}{'slow':>7}{'hitch':>6}  heaviest part")
     print(header)
     print("-" * len(header))
     for s in scenes:
         slow_share = s["slow"] / s["frames"] if s["frames"] else 0
-        flag = " !" if slow_share > SLOW_SHARE_WARN or s["p95_ms"] > P95_WARN_MS else ""
+        # Sessions recorded before "missed" existed have no such field.
+        missed = s.get("missed")
+        missed_share = missed / s["frames"] if missed is not None and s["frames"] else 0
+        flag = " !" if (slow_share > SLOW_SHARE_WARN or s["p95_ms"] > P95_WARN_MS
+                        or missed_share > MISSED_SHARE_WARN) else ""
+        typical = s.get("typical_ms", s["p50_ms"])
+        missed_text = "-" if missed is None else str(missed)
         phase_ms = s["avg_phase_ms"]
         heaviest = max(range(len(phases)), key=lambda i: phase_ms[i])
-        print(f"{s['name'][:27]:<28}{s['seconds']:>7.0f}{s['p50_ms']:>6.0f}{s['p95_ms']:>6.0f}{s['p99_ms']:>6.0f}"
-              f"{s['worst_ms']:>8.0f}{s['slow']:>7}{s['hitches']:>6}  {phases[heaviest]} {phase_ms[heaviest]:.1f} ms{flag}")
-    print("\n(! = more than 2% slow frames, or 95th percentile slower than 30 fps)")
+        print(f"{s['name'][:27]:<28}{s['seconds']:>7.0f}{typical:>7.1f}{s['p95_ms']:>6.0f}{s['p99_ms']:>6.0f}"
+              f"{s['worst_ms']:>8.0f}{missed_text:>8}{s['slow']:>7}{s['hitches']:>6}  {phases[heaviest]} {phase_ms[heaviest]:.1f} ms{flag}")
+    print("\n(p50 = typical frame: 6.9 ms holds 144 Hz, 16.7 ms holds 60 Hz."
+          "\n missed = frames over 1.5x the typical frame, a dropped refresh."
+          "\n ! = more than 1% missed, more than 2% slow frames, or 95th percentile slower than 30 fps)")
 
     slow = load_slow_frames(summary_path)
     if not slow:
         print("\nNo slow frames logged.")
         return
+    for start, end, count, name in hidden_window_runs(slow, phases):
+        print(f"\nNote: {count} frames of about 1 s from {start:.0f}s to {end:.0f}s on {name}, with an idle CPU:"
+              f"\n  the window was probably hidden or the screen locked, not a scene problem.")
     after_switch = sum(1 for r in slow if r["after_switch"] == "switch")
     print(f"\n{len(slow)} slow frames logged, {after_switch} right after a scene switch.")
     print(f"\nSlowest {min(top, len(slow))} frames:")

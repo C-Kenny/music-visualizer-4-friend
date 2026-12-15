@@ -7,6 +7,9 @@
 #   scripts/docker.sh smoke [--full] [--scenes a,b]   headless smoke test (default QUICK, like CI;
 #                                        --scenes: only those scenes, names or numbers)
 #   scripts/docker.sh speed <scene>[,<scene>...]       same scene at pretend 60 and 144 fps, compared
+#   scripts/docker.sh alloc <scene>[,...]|all          memory allocated per drawn frame, per scene (JFR)
+#   scripts/docker.sh soak [--minutes N] [--cycles N] [--dwell S] [--scenes a,b]
+#                                        long run through every scene: memory / thread / file leaks
 #   scripts/docker.sh lint [--warn] [files]            frame-lint: frame-tied code in opted-in scenes (no Docker)
 #   scripts/docker.sh shell              bash inside the toolchain, tree at /src (read-only)
 #
@@ -31,14 +34,18 @@ EXPORT_TIMEOUT_SECONDS=1200
 SMOKE_INNER_TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-900}"
 SMOKE_OUTER_MARGIN_SECONDS=120
 SPEED_TIMEOUT_SECONDS_PER_SCENE=1200   # two runs of up to 600 s each, see speed-test.sh
+ALLOC_TIMEOUT_SECONDS_PER_SCENE=600    # one run, see alloc-profile.sh
+ALLOC_SETUP_TIMEOUT_SECONDS=300        # the one plain build for line numbers
 SHELL_TIMEOUT_SECONDS=14400
+SOAK_DEFAULT_MINUTES=30
+SOAK_OUTER_MARGIN_SECONDS=600   # startup, clean exit and the report, past the planned run
 EXIT_USAGE=64
 
 # Git Bash on Windows rewrites /src-style arguments into Windows paths.
 export MSYS_NO_PATHCONV=1
 
 usage() {
-  sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 require_image() {
@@ -139,6 +146,40 @@ case "$command_name" in
       -e SPEED_CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-}" -e SPEED_RESOLUTION="${SPEED_RESOLUTION:-}" \
       -e SPEED_THRESHOLD="${SPEED_THRESHOLD:-}" -e MV_FORCE_EVERY_FRAME="${MV_FORCE_EVERY_FRAME:-}" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" speed "$@"
+    ;;
+  alloc)
+    require_image
+    [[ $# -ge 1 ]] || { echo "usage: scripts/docker.sh alloc <scene>[,<scene>...] | all" >&2; exit "$EXIT_USAGE"; }
+    if [[ "$*" == "all" ]]; then
+      scene_count="$(bash "$REPO_ROOT/scripts/test/scene-count.sh" "$REPO_ROOT")"
+    else
+      scene_count=$(echo "$*" | tr ',' '\n' | grep -c .)
+    fi
+    run_in_container "$((ALLOC_SETUP_TIMEOUT_SECONDS + scene_count * ALLOC_TIMEOUT_SECONDS_PER_SCENE))" \
+      -e ALLOC_FPS="${ALLOC_FPS:-}" -e ALLOC_WINDOW="${ALLOC_WINDOW:-}" -e ALLOC_RESOLUTION="${ALLOC_RESOLUTION:-}" \
+      -e ALLOC_THROTTLE="${ALLOC_THROTTLE:-}" -e ALLOC_TOP="${ALLOC_TOP:-}" -e ALLOC_OUT_NAME="${ALLOC_OUT_NAME:-}" \
+      -e ALLOC_JAVA_OPTIONS="${ALLOC_JAVA_OPTIONS:-}" \
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" alloc "$@"
+    ;;
+  soak)
+    require_image
+    soak_minutes="$SOAK_DEFAULT_MINUTES"; soak_cycles=""; soak_dwell=""; soak_scenes=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --minutes) soak_minutes="${2:?--minutes needs a number}"; shift ;;
+        --cycles)  soak_cycles="${2:?--cycles needs a number}"; shift ;;
+        --dwell)   soak_dwell="${2:?--dwell needs seconds}"; shift ;;
+        --scenes)  soak_scenes="${2:?--scenes needs a list, e.g. --scenes worm,reef}"; shift ;;
+        *) usage >&2; exit "$EXIT_USAGE" ;;
+      esac
+      shift
+    done
+    soak_limit_seconds=$(python3 -c "print(int(float('$soak_minutes') * 60) + $SOAK_OUTER_MARGIN_SECONDS)")
+    run_in_container "$soak_limit_seconds" \
+      -e SOAK_MINUTES="$soak_minutes" -e SOAK_CYCLES="$soak_cycles" -e SOAK_DWELL="$soak_dwell" \
+      -e SOAK_SCENES="$soak_scenes" -e SOAK_RESOLUTION="${SOAK_RESOLUTION:-}" \
+      -e SOAK_REPORT_ARGS="${SOAK_REPORT_ARGS:-}" \
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" soak
     ;;
   lint)
     # Plain Python on the host: no image needed.
