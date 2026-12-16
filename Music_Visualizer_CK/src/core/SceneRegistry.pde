@@ -119,6 +119,7 @@ void registerNewScenes(SceneRegistry r) {
   r.add(new AstraScene());
   r.add(new GhostBandScene());
   r.add(new GlassChoirScene());
+  r.add(new SeedlightScene());
   r.add(new MeridianScene());
   r.add(new MirrorTideScene());
 }
