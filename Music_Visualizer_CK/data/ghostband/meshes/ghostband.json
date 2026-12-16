@@ -1,0 +1,762 @@
+{
+ "version": 1,
+ "units": "m",
+ "up": "+Y",
+ "audience": "+Z",
+ "right": "+X",
+ "floor_y": 0.0,
+ "generator": "tools/ghost_band.py",
+ "format": "documentation/blender/ghost_band/mesh_format.md",
+ "bake": {
+  "samples": 256,
+  "exposure": 0.1446
+ },
+ "parts": {
+  "kick_shell": {
+   "file": "kick_shell.obj",
+   "triangles": 1256,
+   "vertices": 1639,
+   "bounds_min": [
+    -0.4069,
+    -0.3005,
+    -0.222
+   ],
+   "bounds_max": [
+    0.4069,
+    0.295,
+    0.2668
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -1.2,
+    0.3,
+    -0.8
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "kick_skin": {
+   "file": "kick_skin.obj",
+   "triangles": 640,
+   "vertices": 596,
+   "bounds_min": [
+    -0.275,
+    -0.275,
+    -0.004
+   ],
+   "bounds_max": [
+    0.275,
+    0.275,
+    -0.0
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": [
+    1.0,
+    0.2,
+    0.85
+   ],
+   "pivot": [
+    -1.2,
+    0.3,
+    -0.6
+   ],
+   "radius": 0.275,
+   "motion": {
+    "type": "bulge",
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "max_bulge": 0.03
+   }
+  },
+  "kick_pedal": {
+   "file": "kick_pedal.obj",
+   "triangles": 120,
+   "vertices": 253,
+   "bounds_min": [
+    -0.06,
+    -0.09,
+    -0.3082
+   ],
+   "bounds_max": [
+    0.06,
+    0.015,
+    0.08
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -1.2,
+    0.09,
+    -1.1
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "kick_beater": {
+   "file": "kick_beater.obj",
+   "triangles": 100,
+   "vertices": 196,
+   "bounds_min": [
+    -0.032,
+    -0.01,
+    -0.025
+   ],
+   "bounds_max": [
+    0.032,
+    0.252,
+    0.025
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -1.2,
+    0.09,
+    -1.1
+   ],
+   "rest_rotation": {
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "degrees": -25.0
+   },
+   "motion": {
+    "type": "swing",
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "strike_degrees": 44.932
+   }
+  },
+  "snare_shell": {
+   "file": "snare_shell.obj",
+   "triangles": 824,
+   "vertices": 1258,
+   "bounds_min": [
+    -0.189,
+    -0.158,
+    -0.189
+   ],
+   "bounds_max": [
+    0.189,
+    0.013,
+    0.189
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -0.75,
+    0.62,
+    -1.1
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "snare_skin": {
+   "file": "snare_skin.obj",
+   "triangles": 576,
+   "vertices": 861,
+   "bounds_min": [
+    -0.17,
+    -0.004,
+    -0.17
+   ],
+   "bounds_max": [
+    0.17,
+    0.0,
+    0.17
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": [
+    0.2,
+    0.95,
+    1.0
+   ],
+   "pivot": [
+    -0.75,
+    0.62,
+    -1.1
+   ],
+   "radius": 0.17,
+   "motion": {
+    "type": "bulge",
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "max_bulge": 0.012
+   },
+   "strike": {
+    "point": [
+     -0.75,
+     0.62,
+     -1.1
+    ],
+    "normal": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point_local": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal_local": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   }
+  },
+  "snare_stand": {
+   "file": "snare_stand.obj",
+   "triangles": 296,
+   "vertices": 483,
+   "bounds_min": [
+    -0.2144,
+    0.0,
+    -0.1657
+   ],
+   "bounds_max": [
+    0.2453,
+    0.4703,
+    0.2631
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -0.75,
+    0.0,
+    -1.1
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "hihat_stand": {
+   "file": "hihat_stand.obj",
+   "triangles": 368,
+   "vertices": 578,
+   "bounds_min": [
+    -0.292,
+    0.0,
+    -0.3291
+   ],
+   "bounds_max": [
+    0.189,
+    1.11,
+    0.2754
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -0.35,
+    0.0,
+    -1.2
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "hihat_bottom": {
+   "file": "hihat_bottom.obj",
+   "triangles": 800,
+   "vertices": 952,
+   "bounds_min": [
+    -0.18,
+    0.0,
+    -0.18
+   ],
+   "bounds_max": [
+    0.18,
+    0.046,
+    0.18
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -0.35,
+    0.88,
+    -1.2
+   ],
+   "radius": 0.18,
+   "motion": {
+    "type": "static"
+   }
+  },
+  "hihat_top": {
+   "file": "hihat_top.obj",
+   "triangles": 840,
+   "vertices": 1035,
+   "bounds_min": [
+    -0.18,
+    -0.04,
+    -0.18
+   ],
+   "bounds_max": [
+    0.18,
+    0.04,
+    0.18
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": [
+    1.0,
+    0.8,
+    0.35
+   ],
+   "pivot": [
+    -0.35,
+    0.996,
+    -1.2
+   ],
+   "radius": 0.18,
+   "motion": {
+    "type": "slide",
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "closed_offset": -0.03
+   },
+   "strike": {
+    "point": [
+     -0.35,
+     0.9638,
+     -1.353
+    ],
+    "normal": [
+     -0.0108,
+     0.9904,
+     -0.1376
+    ],
+    "point_local": [
+     0.0,
+     -0.0323,
+     -0.153
+    ],
+    "normal_local": [
+     -0.0108,
+     0.9904,
+     -0.1376
+    ]
+   }
+  },
+  "crash_stand": {
+   "file": "crash_stand.obj",
+   "triangles": 436,
+   "vertices": 700,
+   "bounds_min": [
+    -0.2269,
+    0.0,
+    -0.2548
+   ],
+   "bounds_max": [
+    0.3286,
+    1.348,
+    0.3184
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    -1.8,
+    0.0,
+    -1.05
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "crash": {
+   "file": "crash.obj",
+   "triangles": 800,
+   "vertices": 1145,
+   "bounds_min": [
+    -0.23,
+    -0.04,
+    -0.23
+   ],
+   "bounds_max": [
+    0.23,
+    0.006,
+    0.23
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": [
+    1.0,
+    0.8,
+    0.35
+   ],
+   "pivot": [
+    -1.8,
+    1.35,
+    -1.05
+   ],
+   "rest_rotation": {
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "degrees": 14.0
+   },
+   "radius": 0.23,
+   "motion": {
+    "type": "wobble",
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "max_degrees": 10
+   },
+   "strike": {
+    "point": [
+     -1.8,
+     1.366,
+     -1.2475
+    ],
+    "normal": [
+     -0.0085,
+     0.9907,
+     0.1357
+    ],
+    "point_local": [
+     0.0,
+     -0.0323,
+     -0.1955
+    ],
+    "normal_local": [
+     -0.0085,
+     0.9941,
+     -0.1081
+    ]
+   }
+  },
+  "speaker_cabinet": {
+   "file": "speaker_cabinet.obj",
+   "triangles": 1024,
+   "vertices": 1200,
+   "bounds_min": [
+    -0.316,
+    0.0,
+    -0.2575
+   ],
+   "bounds_max": [
+    0.316,
+    0.9,
+    0.2575
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "instances": [
+    {
+     "pivot": [
+      2.4,
+      0.0,
+      -1.2
+     ],
+     "rest_rotation": {
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "degrees": -12.0
+     }
+    },
+    {
+     "pivot": [
+      2.4,
+      0.9,
+      -1.2
+     ],
+     "rest_rotation": {
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "degrees": -12.0
+     }
+    }
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "speaker_cone": {
+   "file": "speaker_cone.obj",
+   "triangles": 504,
+   "vertices": 586,
+   "bounds_min": [
+    -0.18,
+    -0.18,
+    -0.0
+   ],
+   "bounds_max": [
+    0.18,
+    0.18,
+    0.028
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": [
+    0.2,
+    0.95,
+    1.0
+   ],
+   "instances": [
+    {
+     "pivot": [
+      2.348,
+      0.24,
+      -0.9555
+     ],
+     "rest_rotation": {
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "degrees": -12.0
+     }
+    },
+    {
+     "pivot": [
+      2.348,
+      0.64,
+      -0.9555
+     ],
+     "rest_rotation": {
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "degrees": -12.0
+     }
+    },
+    {
+     "pivot": [
+      2.348,
+      1.14,
+      -0.9555
+     ],
+     "rest_rotation": {
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "degrees": -12.0
+     }
+    },
+    {
+     "pivot": [
+      2.348,
+      1.54,
+      -0.9555
+     ],
+     "rest_rotation": {
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "degrees": -12.0
+     }
+    }
+   ],
+   "radius": 0.18,
+   "motion": {
+    "type": "pump",
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "travel": 0.015
+   }
+  },
+  "mic_stand": {
+   "file": "mic_stand.obj",
+   "triangles": 340,
+   "vertices": 500,
+   "bounds_min": [
+    -0.13,
+    0.0,
+    -0.13
+   ],
+   "bounds_max": [
+    0.13,
+    1.46,
+    0.13
+   ],
+   "in_static": true,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    0.6,
+    0.0,
+    0.45
+   ],
+   "motion": {
+    "type": "static"
+   }
+  },
+  "mic_head": {
+   "file": "mic_head.obj",
+   "triangles": 404,
+   "vertices": 766,
+   "bounds_min": [
+    -0.028,
+    -0.06,
+    -0.028
+   ],
+   "bounds_max": [
+    0.028,
+    0.166,
+    0.028
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": [
+    0.45,
+    1.0,
+    0.9
+   ],
+   "pivot": [
+    0.6,
+    1.46,
+    0.45
+   ],
+   "rest_rotation": {
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "degrees": -65.0
+   },
+   "motion": {
+    "type": "glow"
+   },
+   "head_centre": [
+    0.6,
+    1.5183,
+    0.3249
+   ],
+   "head_centre_local": [
+    0.0,
+    0.138,
+    0.0
+   ]
+  },
+  "stage_floor": {
+   "file": "stage_floor.obj",
+   "triangles": 4112,
+   "vertices": 2545,
+   "bounds_min": [
+    -3.5,
+    -0.25,
+    -2.5
+   ],
+   "bounds_max": [
+    3.5,
+    0.0,
+    1.5
+   ],
+   "in_static": false,
+   "emissive": false,
+   "glow_color": null,
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "motion": {
+    "type": "static"
+   },
+   "optional": true
+  },
+  "static": {
+   "file": "static.obj",
+   "triangles": 6488,
+   "vertices": 8749,
+   "in_static": false,
+   "emissive": false,
+   "pivot": [
+    0,
+    0,
+    0
+   ],
+   "motion": {
+    "type": "static"
+   },
+   "glow_color": null,
+   "bounds_min": [
+    -2.0269,
+    -0.0005,
+    -1.5291
+   ],
+   "bounds_max": [
+    2.7543,
+    1.8,
+    0.58
+   ]
+  },
+  "neon": {
+   "file": "neon.obj",
+   "triangles": 864,
+   "vertices": 960,
+   "in_static": false,
+   "emissive": true,
+   "pivot": [
+    0,
+    0,
+    0
+   ],
+   "motion": {
+    "type": "glow"
+   },
+   "glow_color": null,
+   "bounds_min": [
+    -1.502,
+    -0.002,
+    -1.0129
+   ],
+   "bounds_max": [
+    2.618,
+    1.771,
+    0.587
+   ]
+  }
+ },
+ "drawn_triangles": 12728
+}
