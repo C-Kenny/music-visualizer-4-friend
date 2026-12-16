@@ -202,6 +202,14 @@ void main() {
   lit = min(lit + extra, vec3(1.0));
   lit += (1.0 - lit) * glint;
 
+  if (u_mode > 1.5 && !eye) {
+    float foil = dot(n, toCamera);
+    float sweep = sin(8.0*foil + 4.0*vLocal.x/u_fishSize + u_time*2.2);
+    vec3 enamel = mix(vec3(.40,.015,.58), vec3(1.0,.035,.45), .5+.5*sweep);
+    lit = mix(lit, enamel*(.56+.44*sun), .72);
+    lit += vec3(.32,.53,.61) * pow(max(0.0, sweep), 18.0);
+  }
+
   if (u_caustics > 0.0 && !eye) {
     // Trace back to the surface along the sun direction so a moving
     // ribbon of light wraps from a fish's back onto its flank.

@@ -459,6 +459,7 @@ class Reef3DView {
                     f.x, f.y, f.z, yawFor(f.vx, f.vz), -f.pitch, f.roll, 1.0 + reef.BAND_SWELL * reef.bandLevelFor(f.group));
     }
     if (reef.lureOn) {
+      worldShader.set("u_mode", 2.0);  // iridescent lure
       drawFishShape(pg, meshes.lureShape, reef.lureLook, reef.LURE_SIZE, reef.lureWiggle, 1.0, reef.lureX, reef.lureY, reef.lureZ,
                     yawFor(reef.lureVX, reef.lureVZ), pitchFor(reef.lureVX, reef.lureVY, reef.lureVZ), 0, 1.0);
     }
@@ -916,7 +917,7 @@ class Reef3DView {
   void drawCrew(PGraphics pg, int colour) {
     pg.noStroke();
     pg.fill(colour);
-    float kick = reef.beatKick;
+    float kick = reef.crewPulse;
     for (int i = 0; i < RAVER_COUNT; i++) {
       float along = lerp(RAVER_FIRST_ALONG, RAVER_LAST_ALONG, i / (float) max(1, RAVER_COUNT - 1));
       float wander = sin(reef.time * 0.4 + i * 2.1) * RAVER_SIDE_SPREAD * BOAT_BEAM;
@@ -1005,14 +1006,12 @@ class Reef3DView {
     if (portal.busy()) portal.drawHalo(pg);
 
     // The lure's glow on each beat.
-    if (reef.lureOn && reef.lureGlow > 0.02) {
+    if (reef.lureOn) {
       pg.pushMatrix();
       pg.translate(reef.lureX, reef.lureY, reef.lureZ);
       pg.rotateY(faceCamera(reef.lureX, reef.lureZ));
       pg.noStroke();
-      pg.fill(255, 240, 180, 90 * reef.lureGlow);
-      float glow = reef.LURE_SIZE * (1.6 + reef.lureGlow);
-      pg.ellipse(0, 0, glow, glow);
+      reef.lureHalo(pg, 0, 0);
       pg.popMatrix();
     }
 

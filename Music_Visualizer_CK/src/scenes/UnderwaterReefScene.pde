@@ -350,7 +350,7 @@ class UnderwaterReefScene implements IScene {
   float lureTargetX, lureTargetY, lureTargetZ, lureSpeedX, lureSpeedY, lureSpeedZ;
   float boatX, boatZ, boatHeading, lastLureTarget = -10;
   float beatInterval = 0.5, lastBeatTime = -10;
-  FishLook lureLook;
+  FishLook lureLook, orcaLook, dolphinLook, copperLook;
 
   SceneParam pSpeed = new SceneParam("speed", "Swim Speed", 0.3, 2.0, 1.0);
   SceneParam pSway  = new SceneParam("sway",  "Kelp Sway",  0.0, 2.0, 1.0);
@@ -382,7 +382,7 @@ class UnderwaterReefScene implements IScene {
       configure();
       configured = true;
     }
-    lureLook = new FishLook(0.20, 0.50, 0.60, 0.26, 0.22, 0xFFE8D060, 0xFFFFF4C0, 0xFFD03030);
+    lureLook = new FishLook(0.20, 0.50, 0.60, 0.26, 0.22, 0xFFD80883, 0xFFFF93D9, 0xFF7418B7);
     sprites.lit = true;
     if (view3D == null) view3D = new Reef3DView(this);
     view3D.portal.sceneEntered();
@@ -839,12 +839,17 @@ class UnderwaterReefScene implements IScene {
 
   // The boat wanders over the middle of the reef along a slow, never-repeating loop
   // (two sine waves per axis at unrelated speeds), pointing the way it drifts.
-  void updateBoat() {
+  float crewPulse, crewDrive;
+  void updateBoat(float dt) {
     float t = time * BOAT_DRIFT_SPEED * TWO_PI;
     float spanX = worldWidth * (0.5 - BOAT_MARGIN), spanZ = WORLD_DEPTH * (0.5 - BOAT_MARGIN);
     float x = worldWidth * 0.5 + spanX * (0.7 * sin(t) + 0.3 * sin(t * 2.3 + 1.0));
     float z = WORLD_DEPTH * 0.5 + spanZ * (0.7 * sin(t * 0.8 + 2.0) + 0.3 * sin(t * 1.9));
-    if (dist(x, z, boatX, boatZ) > 0.01) boatHeading = atan2(z - boatZ, x - boatX);
+    // Steer along the analytic tangent, including at very small frame intervals.
+    float dx = spanX * (.7*cos(t) + .69*cos(t*2.3 + 1));
+    float dz = spanZ * (.56*cos(t*.8 + 2) + .57*cos(t*1.9));
+    float turn = atan2(dz, dx) - boatHeading;
+    boatHeading += constrain(atan2(sin(turn), cos(turn)), -dt*.65, dt*.65);
     boatX = x;
     boatZ = z;
   }
@@ -858,8 +863,21 @@ class UnderwaterReefScene implements IScene {
     lastLureTarget = time;
   }
 
+  void lureHalo(PGraphics pg, float x, float y) {
+    float pulse = .18 + .82 * lureGlow;
+    for (int ring = 10; ring > 0; ring--) {
+      float radius = ring * .1;
+      float diameter = LURE_SIZE * (.24 + radius * (1.12 + .42*pulse));
+      pg.fill(255, 24 + 64*(1-radius), 162 + 60*(1-radius), 12*pulse*(1-radius*radius));
+      pg.ellipse(x, y, diameter, diameter);
+    }
+  }
+
   void updateLure(float dt) {
-    updateBoat();
+    updateBoat(dt);
+    // Two damped stages keep both the pose and its velocity continuous on a beat.
+    crewDrive = lerp(crewDrive, beatKick, 1-exp(-18*dt));
+    crewPulse = lerp(crewPulse, crewDrive, 1-exp(-13*dt));
     if (!lureStarted) {
       lureX = boatX;
       lureY = LURE_START_Y;
@@ -1237,10 +1255,7 @@ class UnderwaterReefScene implements IScene {
     pg.noStroke();
     pg.fill(235, 245, 255, 150);
     sprites.ribbon(pg, xs, ys, LURE_LINE_WIDTH, LURE_LINE_WIDTH);
-    if (lureGlow > 0.02) {
-      pg.fill(255, 240, 180, 90 * lureGlow);
-      pg.ellipse(lureX, lureY, LURE_SIZE * (1.6 + lureGlow), LURE_SIZE * (1.6 + lureGlow));
-    }
+    lureHalo(pg, lureX, lureY);
     pg.pushMatrix();
     pg.translate(lureX, lureY);
     sprites.lightAmount = sunlightAt(lureY);
@@ -1414,19 +1429,24 @@ class NZReefScene extends UnderwaterReefScene {
     fanColours = new int[] { 0xFFE8502A, 0xFFD8D0C0, 0xFFC03040 };       // red and white gorgonians
     spongeColours = new int[] { 0xFFE8B030, 0xFFD87038, 0xFF9A5AA0 };
 
+    FishLook moki = new FishLook(.39, .61, .62, .20, .24, 0xFFB55837, 0xFFFFCC96, 0xFF963425);
+    moki.stripes = 6;
+    moki.finHeight = .32;
     FishLook snapper = new FishLook(0.30, 0.55, 0.75, 0.28, 0.28, 0xFFD9707A, 0xFFF4CFC4, 0xFFC4545F);
     FishLook perch   = new FishLook(0.26, 0.50, 0.70, 0.26, 0.24, 0xFFF2894A, 0xFFFFD1A0, 0xFFD0602A);
     FishLook blueCod = new FishLook(0.22, 0.50, 0.60, 0.22, 0.20, 0xFF5E7FA0, 0xFFB5C6D6, 0xFF456482);
     FishLook king    = new FishLook(0.14, 0.50, 0.55, 0.24, 0.20, 0xFF6F8FA6, 0xFFE8EFF4, 0xFFE6C84A);
     king.finHeight = 0.9;
-    FishLook dolphin = new FishLook(0.20, 0.45, 0.50, 0.20, 0.28, 0xFF98A6B2, 0xFFE9EEF2, 0xFF7A8794);
-    dolphin.finHeight = 0.9;
+    FishLook dolphin = new FishLook(0.20, 0.45, 0.50, 0.20, 0.28, 0xFF77848D, 0xFFF6F7FF, 0xFF162231);
+    dolphinLook = dolphin;
+    dolphin.finHeight = .58;
 
     //        name,                look,   count, size, speed, yLow, yHigh, school, predator, band,      lureInterest
+    addGroup("Red moki", moki, 6, 106, 46, 360, 675, true, false, BAND_MID, .35).dance = DANCE_BOB;
     addGroup("Blue cod",            blueCod,  4,  96,  38, 640, 800, false, false, BAND_BASS, 0.3).dance = DANCE_HOP;
     addGroup("Butterfly perch",     perch,   16,  48,  62, 250, 560, true,  false, BAND_HIGH, 0.6).dance = DANCE_DART;
     addGroup("Snapper",             snapper, 14,  66,  78, 300, 640, true,  false, BAND_MID,  1.0).dance = DANCE_BOB;
-    addGroup("Hector's dolphin",    dolphin,  1, 190,  90, 180, 520, false, false, BAND_HIGH, 0.4).dance = DANCE_ARC;
+    addGroup("Hector's dolphin",    dolphin,  3, 220,  90, 180, 520, false, false, BAND_HIGH, 0.4).dance = DANCE_ARC;
     addGroup("Yellowtail kingfish", king,     1, 170, 100, 260, 600, false, true,  BAND_BASS, 1.0).dance = DANCE_LUNGE;
 
     addForest(34, 380, 620);
@@ -1455,18 +1475,24 @@ class CanadaReefScene extends UnderwaterReefScene {
     fanColours = new int[] { 0xFFF0A0B8, 0xFFE8E0D8, 0xFFE07050 };       // pink and white soft corals
     spongeColours = new int[] { 0xFFE8D8A0, 0xFFE0A040, 0xFFC86848 };
 
+    FishLook copper = new FishLook(.36, .65, .42, .16, .21, 0xFF79532D, 0xFFFFBD66, 0xFFC78035);
+    copperLook = copper;
+    copper.bodyWidth = .63;
+    copper.finHeight = .43;
     FishLook salmon  = new FishLook(0.18, 0.50, 0.55, 0.24, 0.20, 0xFF8EA6B4, 0xFFE6EEF2, 0xFF5E7686);
     FishLook herring = new FishLook(0.14, 0.50, 0.60, 0.26, 0.20, 0xFF9CB8C8, 0xFFEAF2F6, 0xFF6C8898);
     FishLook rock    = new FishLook(0.30, 0.55, 0.90, 0.24, 0.25, 0xFFE0782C, 0xFFF3C58E, 0xFFB45614);
     rock.stripes = 3;
     FishLook orca    = new FishLook(0.20, 0.50, 0.60, 0.18, 0.30, 0xFF14181E, 0xFFF2F4F6, 0xFF0C0F14);
-    orca.finHeight = 1.7;
+    orcaLook = orca;
+    orca.finHeight = 1.23;
 
     //        name,                look,    count, size, speed, yLow, yHigh, school, predator, band,      lureInterest
+    addGroup("Copper rockfish", copper, 5, 116, 35, 420, 740, false, false, BAND_BASS, .22).dance = DANCE_HOP;
     addGroup("Yelloweye rockfish", rock,      4,  88,  36, 600, 800, false, false, BAND_BASS, 0.3).dance = DANCE_HOP;
     addGroup("Pacific herring",    herring,  26,  38,  70, 240, 600, true,  false, BAND_HIGH, 0.5).dance = DANCE_DART;
     addGroup("Pacific salmon",     salmon,   12,  74,  80, 300, 620, true,  false, BAND_MID,  1.0).dance = DANCE_BOB;
-    addGroup("Orca",               orca,      1, 360,  96, 220, 560, false, true,  BAND_BASS, 0.1).dance = DANCE_LUNGE;
+    addGroup("Orca",               orca,      2, 390,  96, 220, 560, false, true,  BAND_BASS, 0.1).dance = DANCE_LUNGE;
 
     addForest(38, 420, 700);
     for (int i = 0; i < 9; i++) addCritter(CRITTER_STAR, (i + random(0.2, 0.8)) / 9, random(70, 110),

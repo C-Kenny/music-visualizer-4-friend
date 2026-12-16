@@ -10,7 +10,7 @@
 //     window edge: up = cos(48.6 degrees) = 0.66
 //
 // RIPPLES
-//   The same moving cell-border net as the caustics, so the surface shimmers.
+//   Crossing swells bend the edge of the sky and break up its reflection.
 //
 // FADE
 //   Far away the surface fades a little into the haze, but less than the reef
@@ -35,45 +35,29 @@ const float WINDOW_SOFTNESS = 0.08;
 const float SKY_BRIGHTNESS = 0.9;
 const float MIRROR_BRIGHTNESS = 1.25;    // the mirrored water, lighter than the water itself
 const float MIRROR_SILVER = 0.35;        // and mixed this much toward the sunlight: a silvery sheet
-const float RIPPLE_SIZE = 240.0;         // world units one ripple cell spans
-const float RIPPLE_SPEED = 0.5;
-const float RIPPLE_LINE_WIDTH = 0.2;
-const float RIPPLE_IN_WINDOW = 0.35;
-const float RIPPLE_IN_MIRROR = 0.3;
 const float OPACITY = 0.9;
 
-vec2 hash2(vec2 p) {
-  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-  return fract(sin(p) * 43758.5453);
-}
-
-float cellBorders(vec2 p, float t) {
-  vec2 cell = floor(p), inside = fract(p);
-  float nearest = 8.0, secondNearest = 8.0;
-  for (int j = -1; j <= 1; j++) {
-    for (int i = -1; i <= 1; i++) {
-      vec2 neighbour = vec2(float(i), float(j));
-      vec2 seed = hash2(cell + neighbour);
-      vec2 point = neighbour + 0.5 + 0.45 * sin(t + 6.2831 * seed);
-      float d = length(point - inside);
-      if (d < nearest) { secondNearest = nearest; nearest = d; }
-      else if (d < secondNearest) { secondNearest = d; }
-    }
-  }
-  float line = 1.0 - smoothstep(0.0, RIPPLE_LINE_WIDTH, secondNearest - nearest);
-  return line * line;
-}
-
 void main() {
-  vec3 toSurface = vWorld - u_cameraWorld;
-  float distance = length(toSurface);
-  float up = -toSurface.y / distance;            // y is down, so looking up is negative y
+  vec3 ray = vWorld - u_cameraWorld;
+  float distance = max(length(ray), 0.001);
+  vec2 p = vWorld.xz / 95.0;
+  float t = u_time;
+  // Long swells travel obliquely. Short wind ripples bend round their crests.
+  float a = dot(p, vec2(1.17, .46)) - .87*t;
+  float b = dot(p, vec2(-.65, 1.94)) + 1.22*t;
+  float c = 4.8*p.y + 1.6*sin(a) + .85*sin(b) - 1.7*t;
+  float d = 9.3*p.y - 3.1*p.x + 1.5*sin(c) + 2.1*t;
+  float detail = 1.0 - smoothstep(.45, 2.2, fwidth(d));
+  vec2 slope = vec2(.095,.042)*cos(a) + vec2(-.056,.137)*cos(b)
+             + vec2(.028,.085)*cos(c) + vec2(-.021,.049)*cos(d)*detail;
+  vec3 normal = normalize(vec3(slope.x, -1.0, slope.y));
+  float up = dot(ray / distance, normal);
   float window = smoothstep(WINDOW_EDGE - WINDOW_SOFTNESS, WINDOW_EDGE + WINDOW_SOFTNESS, up);
-
-  float ripple = cellBorders(vWorld.xz / RIPPLE_SIZE, u_time * RIPPLE_SPEED);
-  vec3 sky = mix(u_lightColour, vec3(1.0), 0.3) * SKY_BRIGHTNESS * (1.0 + RIPPLE_IN_WINDOW * (ripple - 0.3));
-  vec3 mirror = mix(u_waterTop * MIRROR_BRIGHTNESS, u_lightColour, MIRROR_SILVER) + u_lightColour * ripple * RIPPLE_IN_MIRROR;
+  float sheen = .5 + .5*sin(c + .75*sin(b) + .44*sin(d)*detail);
+  vec3 sky = mix(u_lightColour, vec3(1.0), .25) * SKY_BRIGHTNESS * (.83 + .18*sheen + slope.y*.58);
+  vec3 mirror = mix(u_waterTop*MIRROR_BRIGHTNESS, u_lightColour, MIRROR_SILVER + .17*sin(a) + slope.y);
   vec3 colour = mix(mirror, sky, window);
+  colour += u_lightColour * (.13*pow(sheen, 6.0)*detail + .11*exp(-32.0*abs(up-WINDOW_EDGE)));
 
   float fog = (1.0 - exp(-pow(distance / u_fogDistance, u_fogCurve))) * u_fogShare;
   gl_FragColor = vec4(colour, OPACITY * (1.0 - fog));
