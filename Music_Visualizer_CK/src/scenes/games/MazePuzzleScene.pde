@@ -732,7 +732,6 @@ class MazePuzzleScene implements IScene {
     if (max(abs(lx),abs(ly)) > ANALOG_MOVE_THRESHOLD)
       stickRoll = abs(lx) > abs(ly) ? (lx > 0 ? 2 : -2) : (ly < 0 ? 1 : -1);
     if (stickRoll != latchedStick && stickRoll != 0) {
-      chord.clear();
       chord.press("moveFwd");
       stickIntent = stickRoll;
     }
