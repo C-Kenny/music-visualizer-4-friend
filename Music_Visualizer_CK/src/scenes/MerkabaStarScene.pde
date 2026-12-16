@@ -33,6 +33,7 @@
  *   Y - trigger manual beat
  */
 class MerkabaStarScene implements IScene {
+  PlasmaOrb orb = new PlasmaOrb();
 
   // ── Off-screen 3D buffer ───────────────────────────────────────────────────
   PGraphics buf;
@@ -98,6 +99,7 @@ class MerkabaStarScene implements IScene {
 
   // ── IScene lifecycle ───────────────────────────────────────────────────────
   void onEnter() {
+    orb.prepare();
     // onEnter() can run again without an onExit() in between, so keep a
     // buffer that is already the right size and free one that is not:
     // replacing it unfreed would leave a full-screen GPU buffer behind.
@@ -312,7 +314,8 @@ class MerkabaStarScene implements IScene {
       setVertexColor(b, isA, glow, 0.85);
       b.pushMatrix();
       b.translate(vtx[0]*sr, vtx[1]*sr, vtx[2]*sr);
-      b.sphere(vr);
+      if (colorMode == 1) orb.drawOrb(b, vr, rotX*3, sBeat, false);
+      else b.sphere(vr);
       b.popMatrix();
     }
   }

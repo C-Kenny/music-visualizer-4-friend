@@ -33,6 +33,7 @@ Paths are under `Music_Visualizer_CK/src/`.
 | `core/ShaderCanvas.pde` | Plumbing for a full-screen shader scene: most of a new scene is then one `.glsl` file. |
 | `core/LaneShapes.pde` | Small versions of the familiar shapes, one per instrument lane (kick ring, bass rose, ...). |
 | `core/MathSprites.pde` | Sea creatures from equations: one function, a whole family; no image files. |
+| `core/PlasmaOrb.pde` | Glass sphere with a refracted plasma core. Call prepare() on entry, then drawOrb(pg, radius, phase, energy, charged) with no stroke and a ribbon fill. |
 | `core/ProceduralSkybox.pde` | Copyright-free generated skyboxes, plus the venue's own packs. Always load through `loadSkyboxByName()`. |
 | `scenes/GarbageFreeBezierFill.pde` | Filled bezier outlines without Processing's tessellator garbage (GC stutter). |
 | `core/HudRoundRect.pde` | Rounded HUD boxes without per-frame garbage. |

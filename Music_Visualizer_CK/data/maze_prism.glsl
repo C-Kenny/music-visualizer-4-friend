@@ -37,5 +37,5 @@ void main() {
   vec3 shell = mix(vertColor.rgb,gem*(1.1+energy),ribbon);
   shell += 0.38*exp(-18.0*abs(r.y-0.35)) + 1.3*glint;
   shell += rim*mix(vec3(0.4,0.9,1.0),vec3(1.0,0.5,0.12),charge);
-  gl_FragColor = vec4(shell,1.0);
+  gl_FragColor = vec4(shell,vertColor.a);
 }

@@ -88,8 +88,7 @@ class MazePuzzleScene implements IScene {
   final int[][] prisms = {{-2,0,1}, {0,0,4}, {4,0,4}};
   final int[][] shields = {{2,0,1}, {0,0,-3}, {-2,0,4}};
   Skybox sky = new Skybox();
-  PShader glass;
-  PShape marble;
+  PlasmaOrb orb = new PlasmaOrb();
   boolean unlocked, protectedBall, shieldTaken;
   float burst;
   final float AUTO_THINK_DOT_PERIOD = 15;
@@ -242,11 +241,7 @@ class MazePuzzleScene implements IScene {
   }
 
   void onEnter() {
-    if (glass == null) {
-      glass = loadShader("maze_prism.glsl", "maze_prism.vert");
-      marble = createShape(SPHERE, BALL_RADIUS);
-      marble.disableStyle();
-    }
+    orb.prepare();
     setupLevel(0);
     levelComplete = false;
     levelCompleteTimer = 0;
@@ -710,12 +705,7 @@ class MazePuzzleScene implements IScene {
     pg.rotateX(smoothRoll);
     pg.rotateY(ballSpin);
     pg.fill(autoMode ? 130 : 185,165,255);
-    glass.set("phase",u_time*0.7);
-    glass.set("energy",pulse);
-    glass.set("charge",protectedBall ? 1.0 : 0.0);
-    pg.shader(glass);
-    pg.shape(marble);
-    pg.resetShader();
+    orb.drawOrb(pg, BALL_RADIUS, u_time*0.7, pulse, protectedBall);
     pg.popMatrix();
   }
 

@@ -9,7 +9,7 @@ varying vec4 vertColor;
 void main() {
   gl_Position = transform * position;
   surface = normalize(position.xyz);
-  // Inverse rigid transform of the camera origin, in ball radii.
-  eye = -modelview[3].xyz * mat3(modelview) / length(position.xyz);
+  // Inverse uniformly scaled transform of the camera origin, in ball radii.
+  eye = -modelview[3].xyz * mat3(modelview) / (length(position.xyz) * dot(modelview[0].xyz,modelview[0].xyz));
   vertColor = color;
 }
