@@ -1002,7 +1002,7 @@ class Reef3DView {
       pg.popMatrix();
     }
     reef.sprites.fogAmount = 0;
-    portal.drawHalo(pg);
+    if (portal.busy()) portal.drawHalo(pg);
 
     // The lure's glow on each beat.
     if (reef.lureOn && reef.lureGlow > 0.02) {
@@ -1174,7 +1174,8 @@ class Reef3DView {
       drawFish(pg);
       drawLure(pg);
     }
-    portal.drawRing(pg);
+    // Keep the forest visible between trips, including the centre of the orbit.
+    if (portal.busy()) portal.drawRing(pg);
     drawSeeThrough(pg);
     if (reef.showNames) findNames(pg);
     reef.sprites.fogAmount = 0;

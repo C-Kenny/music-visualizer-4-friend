@@ -1393,7 +1393,7 @@ class UnderwaterReefScene implements IScene {
       new ControllerLayout("A", "Startle the reef"),
       new ControllerLayout("X", "Lure on / off (B)"),
       new ControllerLayout("Y", "Show / hide names (E)"),
-      new ControllerLayout("B", "Camera: orbit / snorkel / side (V)"),
+      new ControllerLayout("B", "Camera: orbit / snorkel / side / macro (V)"),
       new ControllerLayout("RStick", "Turn / tilt camera, click: dive into the portal (T)"),
       new ControllerLayout("WASD", "Swim (keyboard), left-drag mouse to look")
     };
