@@ -8,4 +8,21 @@ class GlassChoirScene extends PerformanceShaderScene {
       new SceneParam("lens", "Ribbon width", 0.35, 2.4, 1)
     }, "Resonate", "Six petals", "Prism echoes");
   }
+
+  float bassFlow, midFlow, highFlow, beatFlow;
+
+  void onEnter() {
+    super.onEnter();
+    bassFlow = midFlow = highFlow = beatFlow = 0;
+  }
+
+  // A second low pass rounds the attack, including the canvas beat impulse.
+  void setSceneInputs(float dt) {
+    float follow = 1-exp(-6*dt);
+    bassFlow = lerp(bassFlow, canvas.smoothBass, follow);
+    midFlow = lerp(midFlow, canvas.smoothMid, follow);
+    highFlow = lerp(highFlow, canvas.smoothHigh, 1-exp(-10*dt));
+    beatFlow = lerp(beatFlow, canvas.beatPulse, 1-exp(-12*dt));
+    program.set("flow", bassFlow, midFlow, highFlow, beatFlow);
+  }
 }
