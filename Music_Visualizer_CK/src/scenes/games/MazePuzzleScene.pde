@@ -36,6 +36,9 @@ class MazePuzzleScene implements IScene {
 
   float ballRoll = 0;
   float rollDistance = 0;
+  int keyRoll, stickRoll;
+  PVector smoothPos = new PVector();
+  float smoothRoll;
   float ballSpin = 0;
 
   // Audio physics
@@ -51,7 +54,7 @@ class MazePuzzleScene implements IScene {
   final float ANALOG_MOVE_THRESHOLD = 0.6;
   final float ANALOG_FORWARD_JUMP_THRESHOLD = 0.35;
   final float ANALOG_CAMERA_THRESHOLD = 0.2;
-  final float MOVE_ANIMATION_SPEED = 0.12;
+  final float MOVE_ANIMATION_SPEED = 1.0 / 13;
   final float JUMP_ANIMATION_SPEED = 0.04;
   final float JUMP_HEIGHT = 0.5;
   final float ANIMATION_COMPLETE_FRACTION = 1.0;
@@ -233,6 +236,9 @@ class MazePuzzleScene implements IScene {
     autoBeatCooldown = 0;
     stickTurnLatched = false;
     stickMoveLatched = false;
+    keyRoll = stickRoll = 0;
+    smoothPos.set(pos);
+    smoothRoll = 0;
     chord.clear();
     idleFrames = 0;
     autoPath.clear(); autoPathIdx = 0;
@@ -260,6 +266,10 @@ class MazePuzzleScene implements IScene {
     pg.colorMode(HSB, 360, 255, 255);
 
     updateLogic();
+    // Filter translation and spin together. The collision grid stays exact.
+    float follow = ease(0.34);
+    smoothPos.lerp(state == MazeState.FALLING ? pos : PVector.lerp(animStartPos, animEndPos, animTimer), follow);
+    smoothRoll = lerp(smoothRoll, ballRoll, follow);
     setupCamera(pg);
     pg.colorMode(RGB, 255);
     loadSkyboxByName(sky, skies[currentLevel]);
@@ -401,9 +411,13 @@ class MazePuzzleScene implements IScene {
       return;  // freeze movement during transition
     }
 
+    boolean rolling = state == MazeState.MOVING;
+    float remainder = 0;
     if (state != MazeState.STATIONARY && state != MazeState.FALLING) {
       float speed = (state == MazeState.JUMPING) ? JUMP_ANIMATION_SPEED : MOVE_ANIMATION_SPEED;
-      float progress = min(1-animTimer, stepAt60(speed));
+      float step = stepAt60(speed);
+      float progress = min(1-animTimer, step);
+      remainder = step-progress;
       animTimer += progress;
       if (state == MazeState.MOVING || state == MazeState.JUMPING)
         ballRoll += progress*rollDistance/BALL_RADIUS;
@@ -434,13 +448,21 @@ class MazePuzzleScene implements IScene {
         protectedBall = shieldTaken = true;
         burst = 1;
       }
-      // Goal check - standing on a goal block?
-      int floorX = round(pos.x - up.x);
-      int floorY = round(pos.y - up.y);
-      int floorZ = round(pos.z - up.z);
-      if (unlocked && !levelComplete && hasGoalAt(floorX, floorY, floorZ)) {
+      if (unlocked && onExit(round(pos.x),round(pos.y),round(pos.z),round(up.y))) {
         levelComplete = true;
         levelCompleteTimer = LEVEL_COMPLETE_FRAMES;
+      } else if (rolling && !autoMode && transitionFrac >= 1) {
+        // Carry fractional frame time across flat joins. A fresh press is
+        // required to commit to a gravity change or an unsafe landing.
+        int dir = keyRoll != 0 ? keyRoll : stickRoll;
+        PVector next = PVector.add(pos,PVector.mult(forward,dir));
+        if (dir != 0 && hasSupportBelow(next) && !isSolidCell(next)
+            && (protectedBall || !hasSpikeAtPosition(next))) {
+          tryMove(dir);
+          animTimer = min(1,remainder);
+          ballRoll += animTimer*rollDistance/BALL_RADIUS;
+          idleFrames = 0;
+        }
       }
     }
 
@@ -498,7 +520,7 @@ class MazePuzzleScene implements IScene {
   void setupCamera(PGraphics pg) {
     PVector curUp = PVector.lerp(oldUp, targetUp, transitionFrac).normalize();
     PVector curFwd = getCameraForward(curUp);
-    PVector vPos = state == MazeState.FALLING ? pos : PVector.lerp(animStartPos, animEndPos, animTimer);
+    PVector vPos = smoothPos;
 
     PVector right = curUp.cross(curFwd).normalize();
     PVector rotFwd = PVector.add(PVector.mult(curFwd, cos(camAngle)), PVector.mult(right, sin(camAngle)));
@@ -656,7 +678,7 @@ class MazePuzzleScene implements IScene {
   }
 
   void drawBall(PGraphics pg) {
-    PVector vPos = state == MazeState.FALLING ? pos : PVector.lerp(animStartPos, animEndPos, animTimer);
+    PVector vPos = smoothPos;
     PVector vFwd = PVector.lerp(animStartFwd, animEndFwd, animTimer).normalize();
     pg.pushMatrix();
     pg.translate(vPos.x*BLOCK_SIZE,vPos.y*BLOCK_SIZE,vPos.z*BLOCK_SIZE);
@@ -679,7 +701,7 @@ class MazePuzzleScene implements IScene {
       if (burst>0) halo(pg,45+100*(1-burst),5);
       pg.popMatrix();
     }
-    pg.rotateX(ballRoll);
+    pg.rotateX(smoothRoll);
     pg.rotateY(ballSpin);
     pg.fill(autoMode ? 130 : 185,165,255);
     glass.set("phase",u_time*0.7);
@@ -701,6 +723,8 @@ class MazePuzzleScene implements IScene {
         || c.lbJustPressed || c.rbJustPressed || c.startJustPressed || c.backJustPressed
         || abs(lx) > IDLE_RESET_STICK || abs(ly) > IDLE_RESET_STICK
         || abs(rx) > IDLE_RESET_STICK || abs(ry) > IDLE_RESET_STICK;
+    stickRoll = abs(ly) > ANALOG_MOVE_THRESHOLD ? (ly < 0 ? 1 : -1) : 0;
+    if (stickRoll == 0) stickMoveLatched = false;
     if (anyInput) idleFrames = 0;
     if (autoMode) {
       if (anyInput) { autoMode = false; autoPath.clear(); }
@@ -759,8 +783,18 @@ class MazePuzzleScene implements IScene {
     return "wasdWASD uUnNrR".indexOf(k) >= 0;
   }
 
+  void handleKeyReleased(char k) {
+    k = Character.toLowerCase(k);
+    if ((k == 'w' && keyRoll == 1) || (k == 's' && keyRoll == -1)) keyRoll = 0;
+  }
+
   void handleKey(char k) {
     k = Character.toLowerCase(k);
+    if (k == 'w' || k == 's') {
+      int dir = k == 'w' ? 1 : -1;
+      if (keyRoll == dir) return;
+      keyRoll = dir;
+    }
     if ("wasd ".indexOf(k) >= 0) {
       autoMode = false;
       autoPath.clear();
@@ -934,9 +968,13 @@ class MazePuzzleScene implements IScene {
     for (int i = rev.size() - 1; i >= 0; i--) autoPath.add(rev.get(i));
   }
 
+  boolean onExit(int x, int y, int z, int upY) {
+    return upY == 1 && hasGoalAt(x,y-1,z);
+  }
+
   boolean isGoalState(int[] s, int[] targetCell) {
     if (targetCell == prisms[currentLevel] && s[4] != 1) return false;
-    if (targetCell == null) return hasGoalAt(s[0]-s[3], s[1]-s[4], s[2]-s[5]);
+    if (targetCell == null) return onExit(s[0],s[1],s[2],s[4]);
     // standing on targetCell means pos == targetCell + up (i.e. floor below = targetCell)
     return s[0]-s[3] == targetCell[0] && s[1]-s[4] == targetCell[1] && s[2]-s[5] == targetCell[2];
   }
