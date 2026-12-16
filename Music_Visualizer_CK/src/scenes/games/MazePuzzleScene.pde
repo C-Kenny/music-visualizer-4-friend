@@ -703,7 +703,7 @@ class MazePuzzleScene implements IScene {
         || abs(rx) > IDLE_RESET_STICK || abs(ry) > IDLE_RESET_STICK;
     if (anyInput) idleFrames = 0;
     if (autoMode) {
-      if (anyInput) autoMode = false;
+      if (anyInput) { autoMode = false; autoPath.clear(); }
       return;
     }
     if ((state != MazeState.STATIONARY && state != MazeState.TURNING) || transitionFrac < 1.0) return;
@@ -754,7 +754,17 @@ class MazePuzzleScene implements IScene {
     }
   }
 
+  // Keep W, S and N from also switching scenes or controlling playback.
+  boolean claimsKey(char k) {
+    return "wasdWASD uUnNrR".indexOf(k) >= 0;
+  }
+
   void handleKey(char k) {
+    k = Character.toLowerCase(k);
+    if ("wasd ".indexOf(k) >= 0) {
+      autoMode = false;
+      autoPath.clear();
+    }
     if (levelComplete) return;
     idleFrames = 0;
     if ((state != MazeState.STATIONARY && state != MazeState.TURNING) || transitionFrac < 1.0) return;
@@ -768,6 +778,7 @@ class MazePuzzleScene implements IScene {
     }
 
     if (k == 'u' || k == 'U') {
+      autoPath.clear();
       autoMode = !autoMode;
       autoThinkTimer = 0;
       return;
