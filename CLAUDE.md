@@ -83,6 +83,8 @@ Never: add a `SceneIds` constant (closed list of the original scenes' fixed numb
 - `python3 scripts/check_reserved_names.py`, `scripts/docker.sh compile`, `scripts/docker.sh smoke --scenes MyScene`, `scripts/docker.sh speed MyScene` (PASS) and `scripts/docker.sh lint` (0 findings).
 - Heavy first frame: implement `needsWarmUp()`/`warmUp(pg)`.
 
+**3D assets (Blender):** read `documentation/blender_pipeline.md` first. Every mesh ships with a headless generator script in `tools/` (see `tools/heart_crown.py`, `tools/ghost_band.py`), exports Y-up triangles with no UVs, loads in `warmUp()`, and stays inside the laptop triangle budget given there. Processing's `loadShape` drops OBJ vertex colours, so baked lighting needs the scene's own loader (see `GhostBandRig.pde`).
+
 ### Audio
 
 ```java
