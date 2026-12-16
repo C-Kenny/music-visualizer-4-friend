@@ -7,8 +7,60 @@ class SeedlightScene implements IScene {
   final SceneParam[] knobs = {
     new SceneParam("period", "Cycle seconds", 20, 80, 32),
     new SceneParam("offset", "Angle offset (degrees)", -0.5, 0.5, 0),
-    new SceneParam("twist", "Spiral distortion", 0, 2, 1)
+    new SceneParam("twist", "Spiral distortion", 0, 2, 1),
+    new SceneParam("shape", "Shape (0 auto, 1 round, 5 line)", 0, 5, 0)
   };
+  // Corresponding perimeter points let each seed change silhouette in place.
+  final int steps = 24;
+  final float[][] gx = new float[5][steps], gy = new float[5][steps];
+  SeedlightScene() {
+    // OriginalScene.drawBezierFins control points, recentered and traced
+    // clockwise. The final segment traverses the inner edge in reverse.
+    float[] px = {-36,-36,32,68, 68,20,-22,-22, -22,-10,-36,-36};
+    float[] py = {-126,-126,-118,-52, -52,-74,-52,-52, -52,-88,-126,-126};
+    for (int j=0;j<steps;j++) {
+      float a = TWO_PI*j/steps-2.15;
+      gx[0][j] = .5*cos(a);
+      gy[0][j] = .5*sin(a);
+      for (int type=1;type<=2;type++) {
+        int sides = type==1 ? 4 : 3;
+        float pos = j*sides/(float)steps;
+        float start = floor(pos)*TWO_PI/sides-2.15;
+        float endAngle = start+TWO_PI/sides;
+        gx[type][j] = .69*lerp(cos(start),cos(endAngle),pos-floor(pos));
+        gy[type][j] = .69*lerp(sin(start),sin(endAngle),pos-floor(pos));
+      }
+      int k = j/8*4;
+      float u = (j%8)/8.0;
+      gx[3][j] = (bezierPoint(px[k],px[k+1],px[k+2],px[k+3],u)-3)/74;
+      gy[3][j] = (bezierPoint(py[k],py[k+1],py[k+2],py[k+3],u)+78)/74;
+      gx[4][j] = 1.12*cos(a);
+      gy[4][j] = .078*sin(a);
+    }
+  }
+  void drawSeed(PGraphics pg, int i, float d, int ink, float shapeMix, float turn) {
+    float x = sx[i], y = sy[i];
+    pg.fill(ink,38*(1-min(1,shapeMix)));
+    if (shapeMix<1) pg.ellipse(x,y,d*1.7,d*1.7);
+    pg.fill(ink);
+    if (shapeMix<=0) pg.ellipse(x,y,d,d);
+    else {
+      int from = min(3,floor(shapeMix));
+      float blend = shapeMix-from;
+      float c = d*cos(turn), s = d*sin(turn);
+      pg.beginShape();
+      for (int j=0;j<steps;j++) {
+        float u = lerp(gx[from][j],gx[from+1][j],blend);
+        float v = lerp(gy[from][j],gy[from+1][j],blend);
+        pg.vertex(x+c*u-s*v,y+s*u+c*v);
+      }
+      pg.endShape(CLOSE);
+    }
+    if (shapeMix<1) {
+      pg.fill(#FFFBDD,180*(1-shapeMix));
+      pg.ellipse(x-d*.14,y-d*.19,d*.3,d*.3);
+    }
+  }
   double phase;
   float pulse, glint;
   public SceneParam[] getParams() { return knobs; }
@@ -105,12 +157,15 @@ class SeedlightScene implements IScene {
       int ocean = lerpColor(#11698B,#55FFE7,light);
       int ink = lerpColor(amber,ocean,ramp(.04,.85,f));
       ink = lerpColor(ink,lerpColor(#E835B7,#95FFFF,light),dream);
-      pg.fill(ink,38);
-      pg.ellipse(sx[i],sy[i],d*1.7,d*1.7);
-      pg.fill(ink);
-      pg.ellipse(sx[i],sy[i],d,d);
-      pg.fill(#FFFBDD,180);
-      pg.ellipse(sx[i]-d*.14,sy[i]-d*.19,d*.3,d*.3);
+      // A wave of shapes travels from the heart to the tips.
+      float local = t-1.8*f;
+      float morph = ramp(9,11,local)+ramp(12,14,local)+ramp(15,17,local)
+                  + ramp(20,22,local)-ramp(23,25,local)-3*ramp(25,29,local);
+      // Ease out of the automatic cycle so small idle knob drift cannot snap every seed to round.
+      morph = lerp(morph,max(0,knobs[3].value-1),ramp(0,1,knobs[3].value));
+      float bearing = atan2(sy[i],sx[i]);
+      float turn = bearing+spin*2+f*3+pulse*.75;
+      drawSeed(pg,i,d,ink,constrain(morph,0,4),turn);
     }
     pg.popStyle();
     pg.popMatrix();
