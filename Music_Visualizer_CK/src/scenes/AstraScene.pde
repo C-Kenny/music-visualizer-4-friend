@@ -66,7 +66,7 @@ class AstraScene implements IScene {
     if (vault == null) vault = loadShader("shaders/astra_stage.glsl");
     if (gem == null) gem = loadShader("shaders/astra_gem.frag","shaders/astra_gem.vert");
     stage.restartClock();
-    stage.beatPulse = heat = kick = 0;
+    stage.beatPulse = beatEnvelope = heat = kick = flightStep = 0;
     age = 2;
     dropDirection = analyzer.rotDir;
     lastMs = millis();
@@ -75,6 +75,20 @@ class AstraScene implements IScene {
 
   void strike() {
     if (age >= 2) age = 0;
+  }
+
+  // Integrate travel from every audio sample. A 30 Hz frame spans two ticks
+  // and a kick on the first one would otherwise disappear before the draw.
+  float beatEnvelope, tickFlight, flightStep;
+  void onAudioTick() {
+    float dt = 1.0 / TUNED_AT_FPS;
+    float energy = constrain(.7*analyzer.bass+.3*analyzer.mid,0,1);
+    heat = lerp(heat,energy,1-exp(-dt*(energy>heat ? 12 : 4)));
+    kick = lerp(kick,beatEnvelope,1-exp(-dt*17));
+    beatEnvelope = analyzer.isBeat ? 1 : beatEnvelope*stage.BEAT_FADE_PER_FRAME;  // fps-ok: onAudioTick runs once per logic tick, including catch-up ticks.
+    direction = lerp(direction,reverse ? -1 : 1,1-exp(-6*dt));
+    flightStep = dt*direction*knobs[3].value*(.67+1.4*heat+.45*kick);
+    tickFlight += flightStep;
   }
 
   void drawScene(PGraphics pg) {
@@ -87,11 +101,7 @@ class AstraScene implements IScene {
       dropDirection = analyzer.rotDir;
       strike();
     }
-    float energy = constrain(.7*analyzer.bass+.3*analyzer.mid,0,1);
-    heat = lerp(heat,energy,1-exp(-dt*(energy>heat ? 12 : 4)));
-    kick = lerp(kick,stage.beatPulse,1-exp(-dt*17));
-    direction = lerp(direction,reverse ? -1 : 1,ease);
-    flight += dt*direction*knobs[3].value*(.67+1.4*heat+.45*kick);
+    flight = tickFlight + flightStep*tickProgress();
     yaw = lerp(yaw,knobs[0].value,ease);
     pitch = lerp(pitch,knobs[1].value,ease);
     light = lerp(light,knobs[5].value,ease);
