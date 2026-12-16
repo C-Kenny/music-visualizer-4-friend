@@ -90,6 +90,7 @@ float bump(float t, float rise) {
 void main() {
   vec4 p = position;
   vLocal = position.xyz;
+  vec3 localNormal = normal;
 
   // 1. Move.
   if (u_mode < 0.5) {
@@ -105,6 +106,10 @@ void main() {
       open += push;
     }
     lean *= strength * pow(bendWeight, LEAN_CURVE);
+    // A swell passes through neighbouring plants together. The existing
+    // faster wave still gives each blade its own flutter.
+    float surge = dot(p.xz, vec2(0.003, 0.0017)) - 0.68 * u_kelpPhase;
+    p.xz += plantHeight * bendWeight * u_sway * vec2(0.52, 0.23) * sin(surge);
     p.x += plantHeight * (bendWeight * u_sway * sin(wave - u_kelpPhase) + lean * cos(direction));
     p.z += plantHeight * (bendWeight * u_sway * 0.5 * sin(wave * 1.3 - u_kelpPhase * 0.8) + lean * sin(direction));
     p.xyz += normal * motion.w * min(open, 1.0) * strength;
@@ -112,7 +117,14 @@ void main() {
     vPlant = plantHeight > 0.0 ? 1.0 : 0.0;
   } else {
     float u = p.x / u_fishSize + 0.5;
-    p.z += u_fishAmplitude * u * u * sin(u_fishWaves * TAU * u - u_fishPhase);
+    float frequency = u_fishWaves * TAU;
+    float phase = frequency * u - u_fishPhase;
+    p.z += u_fishAmplitude * u * u * sin(phase);
+    // Transform normals by the inverse transpose of the swim bend.
+    // Reflections now travel along the flank with the tail stroke.
+    float slope = u_fishAmplitude / u_fishSize *
+                  (2.0 * u * sin(phase) + frequency * u * u * cos(phase));
+    localNormal.x -= slope * normal.z;
     vRoot = motion.x;
     vPlant = 0.0;
   }
@@ -120,7 +132,7 @@ void main() {
   // 2. Where this corner is in the world, and which way it faces.
   vec4 eye = modelviewMatrix * p;
   vWorld = (u_viewToWorld * eye).xyz;
-  vNormal = mat3(u_viewToWorld) * (mat3(modelviewMatrix) * normal);
+  vNormal = mat3(u_viewToWorld) * (mat3(modelviewMatrix) * localNormal);
   if (u_mode < 0.5) vLocal = vWorld;
 
   // 3. Fog.
