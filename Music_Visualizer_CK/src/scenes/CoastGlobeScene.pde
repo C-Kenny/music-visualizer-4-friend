@@ -16,11 +16,11 @@
  * Controls:
  *   A / f    turn to face the next coast and stay there
  *   B / r    go back to spinning
- *   Y / u    show or hide the caption
+ *   Y / u    dive off the facing coast into its reef
  *   knobs    spin speed, tilt, camera distance, plankton and jellyfish
  *
- * The scene only does what a shader cannot: it adds up the spin angle
- * (a shader has no memory between frames) and runs the caption.
+ * The scene drives the camera approach and adds up the spin angle
+ * (a shader has no memory between frames).
  */
 class CoastGlobeScene implements IScene {
   PShader shader;
@@ -36,16 +36,14 @@ class CoastGlobeScene implements IScene {
   final float FOCUS_EASE_PER_FRAME = 0.04;
   // Longest slice of time we add up, so a hiccup cannot spin the globe wildly.
   final float MAX_FRAME_SECONDS    = 0.1;
-  // The caption shows one biology note for this long before the next.
-  final float CAPTION_NOTE_SECONDS = 9.0;
-  final float CAPTION_FADE_SECONDS = 1.2;
-
   float spin = 0;                 // how far the globe has turned, in radians
   int   focusedCoast = -1;        // -1 = free spinning, otherwise a coast number
-  boolean showCaption = true;
+  int diveTarget = -1;
+  float diveTime, startSpin, turnToWater, waterTilt;
+  final float DIVE_SECONDS = 3.6;
 
   SceneParam pSpin  = new SceneParam("spin",     "Spin Speed",             0.0, 3.0, 1.0);
-  SceneParam pTilt  = new SceneParam("tilt",     "Tilt (degrees)",       -30.0, 60.0, 18.0);
+  SceneParam pTilt  = new SceneParam("tilt",     "Tilt (degrees)",       -30.0, 60.0, 0.0);
   SceneParam pDist  = new SceneParam("distance", "Camera Distance",        2.0, 6.0, 3.2);
   SceneParam pLife  = new SceneParam("life",     "Jellyfish and Plankton", 0.0, 2.0, 1.0);
   SceneParam[] params = { pSpin, pTilt, pDist, pLife };
@@ -62,10 +60,11 @@ class CoastGlobeScene implements IScene {
       atlasReady = true;
       if (!atlas.coasts.isEmpty()) spin = -radians(atlas.coasts.get(0).globeLon);
     }
+    canvas.pinnedStep = 0;  // Preserve island detail at display resolution.
     canvas.restartClock();
   }
 
-  void onExit() {}
+  void onExit() { diveTarget = -1; }
 
   boolean rendersEveryFrame() { return true; }
 
@@ -76,18 +75,37 @@ class CoastGlobeScene implements IScene {
     // FrameClock measures the frame in nanoseconds: whole milliseconds
     // would flip between 6 and 7 at 144 fps and make the spin stutter.
     float frameSeconds = min(frameClock.frameSeconds, MAX_FRAME_SECONDS);
-    advanceSpin(frameSeconds);
-
     float tilt = radians(pTilt.value);
+    float distance = pDist.value;
+    float dive = 0;
+    if (diveTarget < 0) {
+      advanceSpin(frameSeconds);
+    } else {
+      diveTime += frameSeconds;
+      dive = min(1, diveTime / DIVE_SECONDS);
+      // Turn while still in orbit, then close the remaining altitude exponentially.
+      float align = smoothRamp(min(1, dive / .76));
+      spin = startSpin + turnToWater * align;
+      tilt = lerp(tilt, waterTilt, align);
+      float approach = smoothRamp(max(0, (dive - .22) / .78));
+      distance = 1 + exp(lerp(log(distance - 1), log(.012), approach));
+    }
+    shader.set("u_dive", dive);
     shader.set("u_spin", cos(spin), sin(spin));
     shader.set("u_tilt", cos(tilt), sin(tilt));
-    shader.set("u_camDist", pDist.value);
+    shader.set("u_camDist", distance);
     atlas.applyTo(shader);
 
     pg.background(0);
     canvas.draw(pg, shader, shaderParams);
 
-    if (showCaption) drawCaption(pg);
+    if (dive >= 1 && pendingScene < 0) {
+      switchScene(diveTarget);
+      // The descent already set the timing. Let the post-draw queue take
+      // its usual snapshot this frame, even on a silent input.
+      if (pendingScene == diveTarget) pendingFrameCount = MAX_BEAT_WAIT;
+      diveTarget = -1;
+    }
   }
 
   // Speed test only (MV_FIXED_FPS): the coast maps are built on a background
@@ -117,43 +135,35 @@ class CoastGlobeScene implements IScene {
       float shortestWay = atan2(sin(target - spin), cos(target - spin));
       spin += shortestWay * ease(FOCUS_EASE_PER_FRAME);
     } else {
-      spin += frameSeconds * pSpin.value * (BASE_SPIN_PER_SECOND + BASS_SPIN_BOOST * canvas.smoothBass);
+      float dwell = .34 + 1.7 * sq(sin(spin));
+      spin += dwell * frameSeconds * pSpin.value * (BASE_SPIN_PER_SECOND + BASS_SPIN_BOOST * canvas.smoothBass);
     }
   }
 
-  // Name of the coast facing us, and one of its biology notes that fades
-  // in and out. Notes advance with the clock, so the caption never needs
-  // to remember anything between frames.
-  void drawCaption(PGraphics pg) {
-    int coastNumber = atlas.facingCoast(spin);
-    if (coastNumber < 0) return;
-    Coast coast = atlas.coasts.get(coastNumber);
-    if (coast.notes.isEmpty()) return;
+  float smoothRamp(float t) { return t*t*(3-2*t); }
 
-    float seconds = millis() / 1000.0;
-    int noteNumber = int(seconds / CAPTION_NOTE_SECONDS) % coast.notes.size();
-    float secondsIntoNote = seconds % CAPTION_NOTE_SECONDS;
-    float fadeIn  = constrain(secondsIntoNote / CAPTION_FADE_SECONDS, 0, 1);
-    float fadeOut = constrain((CAPTION_NOTE_SECONDS - secondsIntoNote) / CAPTION_FADE_SECONDS, 0, 1);
-    float visible = min(fadeIn, fadeOut);
-
-    float margin = pg.height * 0.04;
-    float nameSize = pg.height * 0.032;
-    float noteSize = pg.height * 0.022;
-    pg.pushStyle();
-    pg.textAlign(LEFT, TOP);
-    pg.textSize(nameSize);
-    pg.fill(0, 0, 0, 160);
-    pg.text(coast.name, margin + 2, margin + 2);
-    pg.fill(235, 245, 255, 230);
-    pg.text(coast.name, margin, margin);
-    pg.textSize(noteSize);
-    float noteWidth = pg.width * 0.46;
-    pg.fill(0, 0, 0, 140 * visible);
-    pg.text(coast.notes.get(noteNumber), margin + 1, margin + nameSize * 1.3 + 1, noteWidth, noteSize * 3.2);
-    pg.fill(220, 235, 250, 220 * visible);
-    pg.text(coast.notes.get(noteNumber), margin, margin + nameSize * 1.3, noteWidth, noteSize * 3.2);
-    pg.popStyle();
+  void startDive() {
+    if (diveTarget >= 0 || pendingScene >= 0 || SMOKE_TEST_MODE) return;
+    int index = focusedCoast >= 0 ? focusedCoast : atlas.facingCoast(spin);
+    if (index < 0) return;
+    Coast coast = atlas.coasts.get(index);
+    int target = sceneIdFromKey(coast.reefScene);
+    if (target < 0 || !(scenes[target] instanceof UnderwaterReefScene)
+        || (sceneGuard != null && sceneGuard.isBlacklisted(target))) return;
+    if (config.HEADACHE_FREE_MODE || (strobeSafety != null && strobeSafety.enabled)) {
+      switchScene(target);
+      return;
+    }
+    float x = coast.diveX * sin(coast.patchRadians);
+    float y = coast.diveY * sin(coast.patchRadians);
+    float z = sqrt(max(0, 1-x*x-y*y));
+    float lat = radians(coast.globeLat);
+    waterTilt = asin(constrain(y*cos(lat)+z*sin(lat), -1, 1));
+    float goal = -radians(coast.globeLon) - atan2(x, z*cos(lat)-y*sin(lat));
+    startSpin = spin;
+    turnToWater = atan2(sin(goal-spin), cos(goal-spin));
+    diveTime = 0;
+    diveTarget = target;
   }
 
   void focusNextCoast() {
@@ -165,15 +175,17 @@ class CoastGlobeScene implements IScene {
   SceneParam[] getParams() { return params; }
 
   void applyController(Controller c) {
+    if (diveTarget >= 0) return;
     if (c.aJustPressed) focusNextCoast();
     if (c.bJustPressed) focusedCoast = -1;
-    if (c.yJustPressed) showCaption = !showCaption;
+    if (c.yJustPressed) startDive();
   }
 
   void handleKey(char k) {
+    if (diveTarget >= 0) return;
     if (k == 'f' || k == 'F') focusNextCoast();
     else if (k == 'r' || k == 'R') focusedCoast = -1;
-    else if (k == 'u' || k == 'U') showCaption = !showCaption;
+    else if (k == 'u' || k == 'U') startDive();
   }
 
   String[] getCodeLines() {
@@ -193,7 +205,7 @@ class CoastGlobeScene implements IScene {
     return new ControllerLayout[] {
       new ControllerLayout("A Button", "Face the next coast"),
       new ControllerLayout("B Button", "Spin freely again"),
-      new ControllerLayout("Y Button", "Show / hide caption")
+      new ControllerLayout("Y Button", "Dive into reef")
     };
   }
 }
