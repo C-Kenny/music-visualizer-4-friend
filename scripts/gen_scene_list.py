@@ -146,7 +146,7 @@ def build_doc():
         "The remaining rotation scenes (and anything outside the rotation entirely) "
         "are reached via **`Tab`** (visual scene picker), LB/RB cycling, or "
         "`.devscene` (accepts a state number or a scene class name - see the "
-        "[README](../README.md#dev-overrides))."
+        "[development guide](development.md#dev-overrides))."
     )
     if hotkey_only:
         lines.append(

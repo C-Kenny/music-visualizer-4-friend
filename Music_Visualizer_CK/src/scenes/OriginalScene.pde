@@ -370,6 +370,9 @@ class OriginalScene implements IScene {
 
     // Pillarbox: paint black over anything plasma/polar-plasma drew outside
     // the square. Keeps the original-emblem aspect on widescreen stages.
+    // Depth test off: P3D draws strokes slightly toward the camera, so with
+    // it on the fin outlines won the depth test and showed through the bars.
+    pg.hint(DISABLE_DEPTH_TEST);
     pg.pushStyle();
     pg.noStroke();
     pg.rectMode(CORNER);
@@ -384,6 +387,7 @@ class OriginalScene implements IScene {
       pg.rect(0, s1OffsetY + s1Size, pg.width, pg.height - s1OffsetY - s1Size);
     }
     pg.popStyle();
+    pg.hint(ENABLE_DEPTH_TEST);
 
     // ── top-left HUD (outside the square translate so it sits at canvas coords) ──
     sceneHUD(pg, "Mandala", new String[]{
