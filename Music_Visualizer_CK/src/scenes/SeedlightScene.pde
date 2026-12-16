@@ -8,8 +8,11 @@ class SeedlightScene implements IScene {
     new SceneParam("period", "Cycle seconds", 20, 80, 32),
     new SceneParam("offset", "Angle offset (degrees)", -0.5, 0.5, 0),
     new SceneParam("twist", "Spiral distortion", 0, 2, 1),
-    new SceneParam("shape", "Shape (0 auto, 1 round, 5 line)", 0, 5, 0)
+    new SceneParam("shape", "Shape (0 auto, 1 round, 5 line)", 0, 5, 0),
+    new SceneParam("zoom", "Zoom", .55, 2.2, 1),
+    new SceneParam("turn", "Rotation", -PI, PI, 0)
   };
+  final SceneParam[] sticks = {knobs[5], knobs[4], knobs[2], knobs[3], knobs[0]};
   // Corresponding perimeter points let each seed change silhouette in place.
   final int steps = 24;
   final float[][] gx = new float[5][steps], gy = new float[5][steps];
@@ -62,14 +65,29 @@ class SeedlightScene implements IScene {
     }
   }
   double phase;
-  float pulse, glint;
+  float pulse, glint, mids, rotation, zoom, twist, beatAge;
   public SceneParam[] getParams() { return knobs; }
   public boolean rendersEveryFrame() { return true; }
-  public void onEnter() { phase = 0; pulse = glint = 0; }
+  public void onEnter() { phase = 0; pulse = glint = mids = 0;
+    rotation = knobs[5].value;
+    zoom = knobs[4].value;
+    twist = knobs[2].value;
+    beatAge = 2; }
   public void onExit() {}
   public void handleKey(char k) {}
-  public void applyController(Controller c) {}
-  public ControllerLayout[] getControllerLayout() { return null; }
+  public void applyController(Controller c) {
+    routeParamsToSticks(c, sticks, false);
+    if (c.aJustPressed) beatAge = 0;
+    if (c.bJustPressed) for (SceneParam knob : knobs) knob.reset();
+  }
+  public ControllerLayout[] getControllerLayout() { return new ControllerLayout[] {
+    new ControllerLayout("LStick","Rotate / zoom"),
+    new ControllerLayout("RStick","Twist / shape"),
+    new ControllerLayout("LT","Shorter cycle"),
+    new ControllerLayout("RT","Longer cycle"),
+    new ControllerLayout("A","Send wave"),
+    new ControllerLayout("B","Reset controls")
+  }; }
   public String[] getCodeLines() { return new String[] {
     "Seedlight", "radius = spacing * sqrt(n)", "golden angle = 180 * (3 - sqrt(5))"
   }; }
@@ -82,18 +100,24 @@ class SeedlightScene implements IScene {
     float t = (float)phase*32;
     pulse = lerp(pulse,constrain(analyzer.bass,0,1),ease(.14));
     glint = lerp(glint,constrain(analyzer.high,0,1),ease(.18));
+    mids = lerp(mids,constrain(analyzer.mid,0,1),ease(.11));
+    rotation = lerp(rotation,knobs[5].value,ease(.15));
+    zoom = lerp(zoom,knobs[4].value,ease(.15));
+    twist = lerp(twist,knobs[2].value,ease(.14));
+    beatAge = beatOnce() ? 0 : min(2,beatAge+frameClock.frameSeconds);
     float unfold = ramp(2,10,t)*(1-ramp(28,32,t));
     float flower = ramp(8,13,t)*(1-ramp(25,30,t));
     float dream = ramp(17,22,t)*(1-ramp(24,29,t));
     float spin = TWO_PI*t/32;
     float stepAngle = lerp(135,180*(3-sqrt(5)),unfold)+knobs[1].value;
-    float size = (1+.065*pulse)*(1+.37*dream);
+    float size = (1+.18*pulse)*(1+.37*dream);
     pg.pushMatrix();
     pg.pushStyle();
     pg.colorMode(RGB,255);
     pg.background(#030916);
     pg.translate(pg.width*.5,pg.height*.5);
-    pg.scale(min(pg.height/720.0,pg.width/760.0));
+    pg.rotate(rotation);
+    pg.scale(zoom*min(pg.height/720.0,pg.width/760.0));
     pg.ellipseMode(CENTER);
     pg.noStroke();
     for (int i=36;i>0;i--) {
@@ -112,7 +136,7 @@ class SeedlightScene implements IScene {
       for (int layer=2;layer>=0;layer--) {
         for (int i=0;i<34;i++) {
           float a = TWO_PI*(i+layer*.39)/34+spin+.11*sin(3*spin+layer)*dream;
-          float length = (60+layer*39+18*sin(5*a-3*spin))*flower;
+          float length = (60+layer*39+18*sin(5*a-3*spin))*flower*(1+.38*mids);
           float root = 196*size;
           float tip = root+length*size;
           float bend = a+.12*sin(3*a+spin)*dream;
@@ -132,7 +156,7 @@ class SeedlightScene implements IScene {
       float r = sqrt(f)*219*size;
       float a = spin+(i*stepAngle%360)*PI/180;
       float ripple = sin(6*a+f*9-spin*8);
-      float distortion = dream*knobs[2].value;
+      float distortion = dream*twist+.65*(twist-1)+.32*mids;
       a += distortion*(1.4*f+.06*ripple);
       r *= 1+.095*distortion*ripple;
       sx[i] = r*cos(a);
@@ -152,7 +176,10 @@ class SeedlightScene implements IScene {
     for (int i=0;i<count;i++) {
       float f = i/(float)count;
       float light = .5+.5*cos(22*sqrt(f)-spin*12);
-      float d = size*(4+6*unfold+3*light+2*glint);
+      // A soft crest crosses the disk in 360 ms, independent of cycle speed.
+      float distanceToWave = (sqrt(f)+.24-2.8*beatAge)*4;
+      float wave = exp(-distanceToWave*distanceToWave);
+      float d = size*(4+6*unfold+3*light+4*glint)*(1+.48*wave);
       int amber = lerpColor(#FF9B39,#FFF6B7,light);
       int ocean = lerpColor(#11698B,#55FFE7,light);
       int ink = lerpColor(amber,ocean,ramp(.04,.85,f));
@@ -165,7 +192,26 @@ class SeedlightScene implements IScene {
       morph = lerp(morph,max(0,knobs[3].value-1),ramp(0,1,knobs[3].value));
       float bearing = atan2(sy[i],sx[i]);
       float turn = bearing+spin*2+f*3+pulse*.75;
-      drawSeed(pg,i,d,ink,constrain(morph,0,4),turn);
+      morph = constrain(morph,0,4);
+      // Selected seeds open into opposing leaves around a luminous core.
+      float bloom = ramp(.12,.85,mids+.85*wave);
+      if (i%5==0 && bloom>.01) {
+        pg.pushMatrix();
+        pg.translate(sx[i],sy[i]);
+        pg.rotate(turn);
+        pg.fill(lerpColor(ink,#8E6AFF,.5),190*bloom);
+        for (int side=0;side<2;side++) {
+          pg.rotate(PI);
+          float span = d*bloom;
+          pg.triangle(.3*d,0,.7*d,-.42*span,.45*d+.95*span,.22*span);
+        }
+        pg.popMatrix();
+      }
+      drawSeed(pg,i,d,lerpColor(ink,#FFFDE2,.8*wave),morph,turn);
+      if (i%5==0 && bloom>.01) {
+        pg.fill(#FFFDE2,235*bloom);
+        pg.ellipse(sx[i],sy[i],.38*d,.38*d);
+      }
     }
     pg.popStyle();
     pg.popMatrix();
