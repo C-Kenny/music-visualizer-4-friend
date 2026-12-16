@@ -38,7 +38,9 @@ class MazePuzzleScene implements IScene {
   float rollDistance = 0;
   int keyRoll, stickRoll;
   PVector smoothPos = new PVector();
-  float smoothRoll;
+  float smoothRoll, sideRoll, smoothSide, sideDistance;
+  int pendingStep, pendingLeap;
+  int latchedStick;
   float ballSpin = 0;
 
   // Audio physics
@@ -52,7 +54,6 @@ class MazePuzzleScene implements IScene {
   final int TURN_RIGHT = 1;
   final int TURN_LEFT = -1;
   final float ANALOG_MOVE_THRESHOLD = 0.6;
-  final float ANALOG_FORWARD_JUMP_THRESHOLD = 0.35;
   final float ANALOG_CAMERA_THRESHOLD = 0.2;
   final float MOVE_ANIMATION_SPEED = 1.0 / 13;
   final float JUMP_ANIMATION_SPEED = 0.04;
@@ -105,8 +106,6 @@ class MazePuzzleScene implements IScene {
   float camDist = 550;
   float targetCamAngle = 0;
   float targetCamPitch = 0.4;
-  int camIdleFrames = 0;
-  final int SNAP_BACK_DELAY = 60;
 
   PVector oldUp, targetUp;
   PVector oldForward, targetForward;
@@ -121,8 +120,7 @@ class MazePuzzleScene implements IScene {
   final float AUTO_BEAT_MOVE_DELAY = 12; // frames between beat-triggered moves
   final float AUTO_NO_BEAT_FALLBACK = 240; // 4 s without beat → step anyway
   int autoBeatCooldown = 0;
-  boolean stickTurnLatched = false;
-  boolean stickMoveLatched = false;
+  int stickIntent;
 
   InputChord chord = new InputChord(3);  // ~50ms window @60fps
 
@@ -231,14 +229,12 @@ class MazePuzzleScene implements IScene {
     animTimer = 1.0; transitionFrac = 1.0;
     jumpY = 0; jumpVel = 0; ballRoll = 0; ballSpin = 0;
     camAngle = 0; camPitch = 0.4; targetCamAngle = 0; targetCamPitch = 0.4;
-    camIdleFrames = 0;
     autoThinkTimer = 0;
     autoBeatCooldown = 0;
-    stickTurnLatched = false;
-    stickMoveLatched = false;
     keyRoll = stickRoll = 0;
     smoothPos.set(pos);
-    smoothRoll = 0;
+    smoothRoll = sideRoll = smoothSide = 0;
+    pendingStep = pendingLeap = latchedStick = 0;
     chord.clear();
     idleFrames = 0;
     autoPath.clear(); autoPathIdx = 0;
@@ -269,6 +265,7 @@ class MazePuzzleScene implements IScene {
     // Filter translation and spin together. The collision grid stays exact.
     float follow = ease(0.34);
     smoothPos.lerp(state == MazeState.FALLING ? pos : PVector.lerp(animStartPos, animEndPos, animTimer), follow);
+    smoothSide = lerp(smoothSide, sideRoll, follow);
     smoothRoll = lerp(smoothRoll, ballRoll, follow);
     setupCamera(pg);
     pg.colorMode(RGB, 255);
@@ -419,8 +416,10 @@ class MazePuzzleScene implements IScene {
       float progress = min(1-animTimer, step);
       remainder = step-progress;
       animTimer += progress;
-      if (state == MazeState.MOVING || state == MazeState.JUMPING)
+      if (state == MazeState.MOVING || state == MazeState.JUMPING) {
         ballRoll += progress*rollDistance/BALL_RADIUS;
+        sideRoll += progress*sideDistance/BALL_RADIUS;
+      }
       if (state == MazeState.JUMPING) jumpY = sin(animTimer * PI) * JUMP_HEIGHT;
       if (animTimer >= ANIMATION_COMPLETE_FRACTION) completeAction();
     }
@@ -451,15 +450,22 @@ class MazePuzzleScene implements IScene {
       if (unlocked && onExit(round(pos.x),round(pos.y),round(pos.z),round(up.y))) {
         levelComplete = true;
         levelCompleteTimer = LEVEL_COMPLETE_FRAMES;
+      } else if (!autoMode && transitionFrac >= 1 && pendingLeap != 0) {
+        tryJump(pendingLeap == 3 ? new PVector() : viewStep(pendingLeap));
+        pendingLeap = pendingStep = 0;
+      } else if (!autoMode && transitionFrac >= 1 && pendingStep != 0) {
+        rollAlong(viewStep(pendingStep));
+        pendingStep = 0;
       } else if (rolling && !autoMode && transitionFrac >= 1) {
         // Carry fractional frame time across flat joins. A fresh press is
         // required to commit to a gravity change or an unsafe landing.
         int dir = keyRoll != 0 ? keyRoll : stickRoll;
-        PVector next = PVector.add(pos,PVector.mult(forward,dir));
+        PVector next = PVector.add(pos,viewStep(dir));
         if (dir != 0 && hasSupportBelow(next) && !isSolidCell(next)
             && (protectedBall || !hasSpikeAtPosition(next))) {
-          tryMove(dir);
+          rollAlong(viewStep(dir));
           animTimer = min(1,remainder);
+          sideRoll += animTimer*sideDistance/BALL_RADIUS;
           ballRoll += animTimer*rollDistance/BALL_RADIUS;
           idleFrames = 0;
         }
@@ -475,8 +481,8 @@ class MazePuzzleScene implements IScene {
 
     if (newTick()) updateTickCounters();
 
-    // Camera snapback
-    if (camIdleFrames > SNAP_BACK_DELAY) {
+    // Preserve manual framing until autoplay resumes.
+    if (autoMode) {
       camAngle = lerp(camAngle, targetCamAngle, ease(CAMERA_SNAP_LERP));
       camPitch = lerp(camPitch, targetCamPitch, ease(CAMERA_SNAP_LERP));
     }
@@ -502,7 +508,6 @@ class MazePuzzleScene implements IScene {
       }
     }
 
-    camIdleFrames++;
   }
 
   void completeAction() {
@@ -701,6 +706,7 @@ class MazePuzzleScene implements IScene {
       if (burst>0) halo(pg,45+100*(1-burst),5);
       pg.popMatrix();
     }
+    pg.rotateZ(-smoothSide);
     pg.rotateX(smoothRoll);
     pg.rotateY(ballSpin);
     pg.fill(autoMode ? 130 : 185,165,255);
@@ -723,94 +729,68 @@ class MazePuzzleScene implements IScene {
         || c.lbJustPressed || c.rbJustPressed || c.startJustPressed || c.backJustPressed
         || abs(lx) > IDLE_RESET_STICK || abs(ly) > IDLE_RESET_STICK
         || abs(rx) > IDLE_RESET_STICK || abs(ry) > IDLE_RESET_STICK;
-    stickRoll = abs(ly) > ANALOG_MOVE_THRESHOLD ? (ly < 0 ? 1 : -1) : 0;
-    if (stickRoll == 0) stickMoveLatched = false;
-    if (anyInput) idleFrames = 0;
-    if (autoMode) {
-      if (anyInput) { autoMode = false; autoPath.clear(); }
-      return;
+    if (anyInput) {
+      idleFrames = 0;
+      if (autoMode) { autoMode = false; autoPath.clear(); }
     }
-    if ((state != MazeState.STATIONARY && state != MazeState.TURNING) || transitionFrac < 1.0) return;
-
-    float dy = -map(c.ly, 0, height, -1, 1);
-    float dx = map(c.lx, 0, width, -1, 1);
-
-    if (state == MazeState.TURNING) {
-      if (c.aJustPressed) {
-        completeAction();
-        tryJump(isForwardJumpHeld(dy));
-      }
-      return;
-    }
-
-    if (abs(dx) < ANALOG_MOVE_THRESHOLD * 0.5) stickTurnLatched = false;
-    if (abs(dy) < ANALOG_MOVE_THRESHOLD * 0.5) stickMoveLatched = false;
-
-    // Push edge events into chord buffer.
-    if (c.aJustPressed) chord.press("jumpUp");
-    if (dy > ANALOG_MOVE_THRESHOLD && !stickMoveLatched) {
-      chord.press("moveFwd"); stickMoveLatched = true;
-    } else if (dy < -ANALOG_MOVE_THRESHOLD && !stickMoveLatched) {
-      chord.press("moveBack"); stickMoveLatched = true;
-    }
-
-    // Turns fire immediate (no chord pairings).
-    if (dx > ANALOG_MOVE_THRESHOLD && !stickTurnLatched) {
-      tryTurn(TURN_RIGHT); stickTurnLatched = true;
-    } else if (dx < -ANALOG_MOVE_THRESHOLD && !stickTurnLatched) {
-      tryTurn(TURN_LEFT); stickTurnLatched = true;
-    }
-
-    // Resolve buffered intents (chord matches + expired singles).
-    for (String intent : chord.resolve()) {
-      if (intent.equals("jumpFwd"))      tryJump(true);
-      else if (intent.equals("jumpUp"))  tryJump(dy > ANALOG_FORWARD_JUMP_THRESHOLD);
-      else if (intent.equals("moveFwd"))  tryMove(MOVE_FORWARD);
-      else if (intent.equals("moveBack")) tryMove(MOVE_BACKWARD);
-      if (state != MazeState.STATIONARY) break;
-    }
-
-    // A higher orbit looks down at the player. Stick up lowers the orbit.
-    if (abs(rx) > ANALOG_CAMERA_THRESHOLD || abs(ry) > ANALOG_CAMERA_THRESHOLD) {
-      camAngle += rx * CAMERA_ROTATION_SPEED;
+    if (autoMode) return;
+    if (abs(rx) > ANALOG_CAMERA_THRESHOLD) camAngle += rx * CAMERA_ROTATION_SPEED;
+    if (abs(ry) > ANALOG_CAMERA_THRESHOLD)
       camPitch = constrain(camPitch + ry * CAMERA_PITCH_SPEED, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
-      camIdleFrames = 0;
+
+    stickRoll = 0;
+    if (max(abs(lx),abs(ly)) > ANALOG_MOVE_THRESHOLD)
+      stickRoll = abs(lx) > abs(ly) ? (lx > 0 ? 2 : -2) : (ly < 0 ? 1 : -1);
+    if (stickRoll != latchedStick && stickRoll != 0) {
+      chord.clear();
+      chord.press("moveFwd");
+      stickIntent = stickRoll;
+    }
+    latchedStick = stickRoll;
+    if (c.aJustPressed) chord.press("jumpUp");
+    for (String intent : chord.resolve()) {
+      if (intent.equals("jumpFwd")) pendingLeap = stickIntent;
+      else if (intent.equals("jumpUp")) pendingLeap = stickRoll == 0 ? 3 : stickRoll;
+      else if (state != MazeState.MOVING) pendingStep = stickIntent;
     }
   }
 
-  // Keep W, S and N from also switching scenes or controlling playback.
+  // Signed 1 is forward/back, signed 2 is right/left in the view plane.
+  PVector viewStep(int dir) {
+    if (dir == 0) return new PVector();
+    int quarter = (round(camAngle/HALF_PI) + (abs(dir)==2 ? 1 : 0)) & 3;
+    PVector axis = (quarter & 1)==0 ? forward.copy() : up.cross(forward);
+    return axis.mult((dir < 0 ? -1 : 1) * (quarter >= 2 ? -1 : 1));
+  }
+
+  int keyDirection(char k) {
+    return k=='w' ? 1 : k=='s' ? -1 : k=='d' ? 2 : k=='a' ? -2 : 0;
+  }
+
   boolean claimsKey(char k) {
-    return "wasdWASD uUnNrR".indexOf(k) >= 0;
+    return "wasdjl unr".indexOf(Character.toLowerCase(k)) >= 0;
   }
 
   void handleKeyReleased(char k) {
-    k = Character.toLowerCase(k);
-    if ((k == 'w' && keyRoll == 1) || (k == 's' && keyRoll == -1)) keyRoll = 0;
+    if (keyDirection(Character.toLowerCase(k)) == keyRoll) keyRoll = 0;
   }
 
   void handleKey(char k) {
+    if (levelComplete || !claimsKey(k)) return;
     k = Character.toLowerCase(k);
-    if (k == 'w' || k == 's') {
-      int dir = k == 'w' ? 1 : -1;
-      if (keyRoll == dir) return;
-      keyRoll = dir;
-    }
-    if ("wasd ".indexOf(k) >= 0) {
+    idleFrames = 0;
+    if ("wasdjl ".indexOf(k) >= 0) {
       autoMode = false;
       autoPath.clear();
-    }
-    if (levelComplete) return;
-    idleFrames = 0;
-    if ((state != MazeState.STATIONARY && state != MazeState.TURNING) || transitionFrac < 1.0) return;
-
-    if (state == MazeState.TURNING) {
-      if (k == ' ' || k == 'x' || k == 'X') {
-        completeAction();
-        tryJump(k == ' ');
+      int dir = keyDirection(k);
+      if (dir != 0 && keyRoll != dir) {
+        keyRoll = dir;
+        pendingStep = dir;
       }
+      if (k == ' ') pendingLeap = keyRoll == 0 ? 1 : keyRoll;
+      if (k == 'j' || k == 'l') camAngle += k == 'j' ? -HALF_PI : HALF_PI;
       return;
     }
-
     if (k == 'u' || k == 'U') {
       autoPath.clear();
       autoMode = !autoMode;
@@ -818,9 +798,6 @@ class MazePuzzleScene implements IScene {
       return;
     }
     if (autoMode && k != 'r' && k != 'R' && k != 'n' && k != 'N') return;
-    if (k == 'w') tryMove(MOVE_FORWARD); if (k == 's') tryMove(MOVE_BACKWARD);
-    if (k == 'a') tryTurn(TURN_LEFT); if (k == 'd') tryTurn(TURN_RIGHT);
-    if (k == ' ') tryJump(true);
     if (k == 'n' || k == 'N') {
       // Debug: skip to next level
       int next = (currentLevel + 1) % LEVEL_COUNT;
@@ -830,8 +807,13 @@ class MazePuzzleScene implements IScene {
   }
 
   void tryMove(int moveDir) {
+    rollAlong(PVector.mult(forward,moveDir));
+  }
+
+  void rollAlong(PVector fwd) {
+    float moveDir = forward.dot(fwd);
     rollDistance = moveDir*BLOCK_SIZE;
-    PVector fwd = PVector.mult(forward, moveDir);
+    sideDistance = up.cross(forward).dot(fwd)*BLOCK_SIZE;
     PVector target = PVector.add(pos, fwd);
 
     int floorX = round(target.x - up.x);
@@ -853,18 +835,18 @@ class MazePuzzleScene implements IScene {
       animEndPos = PVector.add(target, fwd);
       animTimer = 0;
       state = MazeState.MOVING;
-      startGravityShift(fwd, PVector.mult(up.copy(), moveDir));
+      startGravityShift(fwd, moveDir == 0 ? forward.copy() : PVector.mult(up, moveDir));
       return;
     }
 
     PVector curFloor = PVector.sub(pos, up);
     animStartPos = pos.copy();
-    PVector rollDirVec = PVector.mult(forward, moveDir);
+    PVector rollDirVec = fwd;
     animEndPos = PVector.add(curFloor, rollDirVec);
     animTimer = 0;
     state = MazeState.MOVING;
     PVector newUp = rollDirVec.copy();
-    PVector newFwd = PVector.mult(up, -moveDir);
+    PVector newFwd = moveDir == 0 ? forward.copy() : PVector.mult(up, -moveDir);
     startGravityShift(newUp, newFwd);
     return;
   }
@@ -1113,10 +1095,6 @@ class MazePuzzleScene implements IScene {
     return canMoveInDirection(dir) || canMoveInDirection(PVector.mult(dir, -1)) || canJumpInDirection(dir);
   }
 
-  boolean isForwardJumpHeld(float dy) {
-    return dy > ANALOG_FORWARD_JUMP_THRESHOLD;
-  }
-
   int chooseAutoMove(ArrayList<Integer> moves) {
     PVector goal = getGoalPosition();
     if (goal == null) return (int)random(moves.size());
@@ -1147,15 +1125,18 @@ class MazePuzzleScene implements IScene {
   }
 
   void tryJump(boolean jumpForward) {
-    PVector target = pos.copy();
-    if (jumpForward) {
-      target = PVector.add(pos, PVector.mult(forward, 2));
-      if (!hasSupportBelow(target) || isSolidCell(target)) return;
-    }
+    tryJump(jumpForward ? forward : new PVector());
+  }
+
+  void tryJump(PVector dir) {
+    PVector target = PVector.add(pos,PVector.mult(dir,2));
+    if (!hasSupportBelow(target) || isSolidCell(target)) return;
     state = MazeState.JUMPING;
     animStartPos = pos.copy();
-    animEndPos = target.copy();
-    animTimer = 0; rollDistance = jumpForward ? 2*BLOCK_SIZE : 0;
+    animEndPos = target;
+    animTimer = 0;
+    rollDistance = 2*BLOCK_SIZE*forward.dot(dir);
+    sideDistance = 2*BLOCK_SIZE*up.cross(forward).dot(dir);
   }
 
   boolean hasSupportBelow(PVector target) {
@@ -1182,7 +1163,7 @@ class MazePuzzleScene implements IScene {
     oldForward = forward.copy(); targetForward = nFwd.copy();
     up = targetUp; forward = targetForward;
     animStartFwd = forward.copy(); animEndFwd = forward.copy();
-    transitionFrac = 0.0; camIdleFrames = SNAP_BACK_DELAY + 1;
+    transitionFrac = 0.0;
   }
 
   String[] getCodeLines() {
@@ -1192,24 +1173,24 @@ class MazePuzzleScene implements IScene {
       "",
       "Prism opens the gold gate",
       "",
-      "WASD: Move / Turn",
-      "L-Stick Up: Roll forward",
-      "L-Stick Left/Right: Turn",
+      "WASD: Roll relative to view",
+      "J / L: Rotate view",
+      "L-Stick: Roll in view",
       "A: Jump up",
-      "Hold forward + A: Jump forward",
+      "Direction + A: Leap",
       "Space: Leap two tiles",
       "U: Toggle Auto / Manual",
       "Auto can jump gaps on beat",
-      "R-Stick: Look / Auto-Snap",
+      "R-Stick: Orbit camera",
       "N: Skip level  R: Restart",
     };
   }
 
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[]{
-      new ControllerLayout("L-Stick", "Up rolls, left/right turns"),
-      new ControllerLayout("A",       "Jump up / hold forward to leap"),
-      new ControllerLayout("R-Stick", "Look / Auto-Snap"),
+      new ControllerLayout("L-Stick", "Roll relative to view"),
+      new ControllerLayout("A",       "Jump / direction to leap"),
+      new ControllerLayout("R-Stick", "Orbit camera"),
       new ControllerLayout("U",       "Toggle Auto / Manual"),
     };
   }
