@@ -1,5 +1,9 @@
 # Architecture Overview
 
+> **Diagrams:** [`documentation/architecture/`](architecture/README.md) has
+> Mermaid pictures of the whole system: big picture, build pipeline, sound to
+> numbers (with a worked example), the frame loop, and phones/network.
+
 ## Technology
 
 - **Processing 4** - Java-based creative coding environment
@@ -12,21 +16,17 @@
 ```
 Music_Visualizer_CK/
   Music_Visualizer_CK.pde   Main sketch: setup(), draw(), input, crossfade, globals
-  Config.pde                 Config class: SONG_NAME, STATE, SHOW_CODE, etc.
-  Audio.pde                  Audio wrapper: FFT, beat detection, player
-  Controller.pde             Controller wrapper: stick/button state, just_pressed logic
-  WormScene.pde              Scene 3 - Worm Colony
-  FFTWormScene.pde           Scene 9 - FFT Worm
-  TableTennisScene.pde       Scene 6 - Table Tennis ball physics
-  CatsCradleScene.pde        Scene 4 - String/anchor rotation
-  OscilloscopeScene.pde      Scene 5 - Audio waveform
-  PrismCodexScene.pde        Scene 7 - Rotating prism geometry
-  ParticleFountainScene.pde  Scene 8 - Particle fountain
-  Halo2LogoScene.pde         Scene (unused in SCENE_ORDER) - Logo mask
-  data/
-    images/                  Logo assets (halo2_logo.gif, etc.)
-    fonts/                   Mono font for HUD overlays
+  src/core/                  Engine: Config, Audio, AudioAnalyser, Controller,
+                             SceneRegistry, PostFXStack, web servers, ...
+  src/scenes/                One file per scene (plus helpers)
+  src/fractals/              Fractal renderers used by fractal scenes
+  data/                      Fonts, images, shaders
+  libraries/                 Bundled library zips
 ```
+
+Processing needs every `.pde` in one folder, so `scripts/build/flatten-sketch.sh`
+copies `src/**` flat before each build. See
+[02 Build pipeline](architecture/02_build_pipeline.md).
 
 ## Scene state machine
 
