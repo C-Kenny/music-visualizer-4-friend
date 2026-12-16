@@ -116,6 +116,13 @@ if command -v flock >/dev/null 2>&1; then
   fi
 fi
 
+# Record this show as running and needed (scripts/dev/procs.py lists it as
+# "YES - live show, never stop"; agents' procs.py stop refuses it).
+export MV_AGENT="${MV_AGENT:-user}"
+if command -v python3 >/dev/null 2>&1 && [[ -f "$REPO_DIR/scripts/dev/procs.py" ]]; then
+  python3 "$REPO_DIR/scripts/dev/procs.py" register --pid $$ --kind show --purpose "live show" || true
+fi
+
 if [[ "$DO_BUILD" == 1 ]]; then
   if ! build_app; then
     if [[ -x "$LAUNCHER" ]]; then

@@ -135,6 +135,12 @@ Options: `SPEED_CAPTURE_SECONDS=1,3,5`, `SPEED_RESOLUTION=960x540`,
 `SPEED_THRESHOLD=25`, and `MV_FORCE_EVERY_FRAME=1` to draw the scene on every
 frame even if it has not opted in (shows what converting it would need).
 
+For slower machines run `SPEED_PROFILE=laptop scripts/docker.sh speed AstraScene`.
+This compares 30 and 60 FPS at 2.2, 4.2 and 6.2 seconds, all exact frame
+boundaries at both rates. The default comparison remains 60 and 144 FPS.
+Both profiles use the same difference threshold. A simulated comparison
+checks motion consistency. Verify actual frame times on the target hardware.
+
 Calibration (worst score of the four moments, 640x360):
 
 | Scene | Run | Score |

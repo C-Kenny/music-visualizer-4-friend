@@ -75,7 +75,7 @@ run_in_container() {
   [[ -t 0 && -t 1 ]] && terminal_flags=(-it)
   mkdir -p "$OUT_DIR"
   CONTAINER_NAME="mv-toolchain-$$"
-  timeout "$time_limit" docker run --rm --init --name "$CONTAINER_NAME" \
+  timeout "$time_limit" docker run --rm --init --name "$CONTAINER_NAME" "${OWNER_LABELS[@]}" \
     --platform "$PLATFORM" \
     "${terminal_flags[@]}" \
     -v "$REPO_ROOT:/src:ro" \
@@ -86,6 +86,15 @@ run_in_container() {
 
 command_name="${1:-help}"
 [[ $# -gt 0 ]] && shift
+
+# Owner labels on every container, so scripts/dev/procs.py can say whose it is
+# and why it runs (AGENTS.md, "Processes"). MV_AGENT unset = the user.
+OWNER_LABELS=(
+  --label "mv.agent=${MV_AGENT:-user}"
+  --label "mv.purpose=docker.sh $command_name $*"
+  --label "mv.worktree=$REPO_ROOT"
+  --label "mv.started=$(date '+%Y-%m-%d %H:%M:%S')"
+)
 
 case "$command_name" in
   build)
@@ -113,7 +122,7 @@ case "$command_name" in
     [[ -n "$release_version" ]] || release_version="0.0.0-$(date +%Y%m%d)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
     mkdir -p "$OUT_DIR"
     CONTAINER_NAME="mv-toolchain-$$"
-    run_with_progress export timeout "$EXPORT_TIMEOUT_SECONDS" docker run --rm --init --name "$CONTAINER_NAME" \
+    run_with_progress export timeout "$EXPORT_TIMEOUT_SECONDS" docker run --rm --init --name "$CONTAINER_NAME" "${OWNER_LABELS[@]}" \
       --platform "$PLATFORM" \
       -v "$CLEAN_TREE:/src:ro" \
       -v "$OUT_DIR:/out" \
@@ -146,6 +155,7 @@ case "$command_name" in
     [[ $# -ge 1 ]] || { echo "usage: scripts/docker.sh speed <scene>[,<scene>...]" >&2; exit "$EXIT_USAGE"; }
     scene_count=$(echo "$*" | tr ',' '\n' | grep -c .)
     run_with_progress speed run_in_container "$((scene_count * SPEED_TIMEOUT_SECONDS_PER_SCENE))" \
+      -e SPEED_PROFILE="${SPEED_PROFILE:-standard}" \
       -e SPEED_CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-}" -e SPEED_RESOLUTION="${SPEED_RESOLUTION:-}" \
       -e SPEED_THRESHOLD="${SPEED_THRESHOLD:-}" -e MV_FORCE_EVERY_FRAME="${MV_FORCE_EVERY_FRAME:-}" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" speed "$@"

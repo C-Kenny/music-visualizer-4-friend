@@ -42,6 +42,60 @@ class TableTennis3DScene extends TableTennisScene {
   float spinZ   = 0;
   float magnusZ = 0.05;
   float leftPaddleVZ, rightPaddleVZ;   // per-frame paddle Z velocity (for side-spin)
+  // ── Bat as a solid round face ─────────────────────────────────────────────
+  // The face is a disc facing the net: BAT_FACE_RADIUS across, PADDLE_D thick.
+  // Its centre sits a little above the paddle's Y (the handle hangs below).
+  final float BAT_FACE_RADIUS = PADDLE_Z * 0.46;
+  final float BAT_FACE_RAISE  = PADDLE_H * 0.08;
+  final int   CONTACT_NONE = 0, CONTACT_FACE = 1, CONTACT_RIM = 2;
+  // A ball pushed into the face without a stroke (a volley fault, the coast
+  // after a point) bounces off dead: it keeps this much of its speed.
+  final float BAT_DEAD_BOUNCE = 0.35;
+  // A ball glancing off the bat's rim keeps this much of its speed.
+  final float RIM_BOUNCE_KEPT = 0.6;
+  float tickStartBallX;   // ball X before this tick's move, to catch a fast ball passing through
+
+  // ── Legal serve (ITTF 2.6) ────────────────────────────────────────────────
+  // The ball rests in front of the bat's face, is tossed up at least 16 cm,
+  // and is struck on the way down. The table is 274 cm long.
+  final float TABLE_LENGTH_CM   = 274;
+  final float TOSS_MIN_CM       = 16, TOSS_MAX_CM = 24;
+  final float SERVE_BALL_GAP    = 4;    // px between the ball and the bat face at the start
+  final float SERVE_BACKSWING   = 46;   // px the bat draws back during the toss
+  final float BACKSWING_EASE    = 0.12; // per tick, toward the full backswing
+  final float SERVE_FOLLOW_THROUGH = 9; // px past the contact point (less than the ball's first step)
+
+  // ── Bat tilt at contact (visual only) ─────────────────────────────────────
+  // Closed face for topspin, open for backspin, turned for sidespin; then it
+  // relaxes back to square. Capped so the tilted edge stays clear of the ball.
+  final float TILT_PER_SPIN     = 1.1;   // radians per unit of spin
+  final float MAX_BAT_TILT      = 0.32;  // about 18 degrees
+  final float SERVE_OPEN_TILT   = 0.22;  // open face while drawing back for a serve
+  final float TILT_RELAX_PER_TICK = 0.93;
+  final float TILT_FOLLOW       = 0.25;  // per frame at 60 fps, eased by elapsed time
+  float leftTiltTarget, rightTiltTarget, leftTurnTarget, rightTurnTarget;   // set on ticks
+  float leftTiltShown,  rightTiltShown,  leftTurnShown,  rightTurnShown;    // eased per frame
+
+  // The table's grip takes some sidespin off on each bounce.
+  final float SIDESPIN_KEPT_AFTER_BOUNCE = 0.7;
+  // Score at the top of the screen: margin above the points, in UI units.
+  final float SCORE_TOP_MARGIN = 62;
+  // Seam ring drawn just outside the ball so it isn't hidden by the sphere.
+  final float SEAM_RADIUS_SCALE = 1.04;
+  final int   SEAM_POINTS = 24;
+
+  // Sidespin kicks the ball across the table on the bounce, on top of the
+  // parent's topspin/backspin kick.
+  void applySpinKick() {
+    ballSpin.kickOnBounce(ballVX, ballVY, ballVZ, spin, spinZ);
+    ballVX = ballSpin.kickedForward;
+    ballVY = ballSpin.kickedUp;
+    ballVZ = ballSpin.kickedSide;
+    spinZ *= SIDESPIN_KEPT_AFTER_BOUNCE;   // fps-ok: once per table bounce, on a logic tick
+  }
+
+  float scoreY(PGraphics pg) { return SCORE_TOP_MARGIN * uiScale(); }
+  boolean flashesNetOnPoint() { return false; }   // the net is not at a fixed screen spot in 3D
 
   // ── Out-of-bounds 2-bounce rule ───────────────────────────────────────────
   // Ball can go past the paddle. Only scored when it bounces twice on the floor
@@ -275,6 +329,8 @@ class TableTennis3DScene extends TableTennisScene {
     movePaddles();
     updateZPhysics();   // Z first so paddle Z is fresh when collision fires
     float netSafetyPrevX = ballX;     // capture before parent moves ballX
+    tickStartBallX = ballX;
+    if (inServeDrop) drawBackForServe();
     boolean wasServeDrop = inServeDrop;
     updatePhysics();
 
@@ -283,7 +339,10 @@ class TableTennis3DScene extends TableTennisScene {
     // right by the bat and arcs steeply up. Reshape to a flatter, controlled
     // trajectory whose first bounce lands well inside the server's half toward
     // the net.
-    if (wasServeDrop && !inServeDrop) reshapeServeLaunch();
+    if (wasServeDrop && !inServeDrop) {
+      reshapeServeLaunch();
+      strikeServe();
+    }
 
     // ── Physical table-top collision (after parent physics) ─────────────────
     // PURE physical constraint - NO rally/escape/pause/serve state gates. The
@@ -313,6 +372,11 @@ class TableTennis3DScene extends TableTennisScene {
         ballVY *= 0.3;
       }
     }
+
+    // Bats are solid too, at all times (rally, serve, the coast after a point).
+    keepBallOutOfBat(true);
+    keepBallOutOfBat(false);
+    relaxBatTilt();
 
     trail3D.add(new PVector(ballX, ballY, ballZ));
     if (trail3D.size() > MAX_TRAIL) trail3D.remove(0);
@@ -379,10 +443,11 @@ class TableTennis3DScene extends TableTennisScene {
 
   void updateZPhysics() {
     if (inServeDrop) {
-      ballZ        = lerp(ballZ, 0, 0.06);
-      ballVZ      *= 0.88;
-      leftPaddleZ  = lerp(leftPaddleZ,  0, 0.08);
-      rightPaddleZ = lerp(rightPaddleZ, 0, 0.08);
+      // The toss goes straight up: the ball keeps its depth and the server's
+      // bat stays lined up behind it. The receiver drifts to the middle.
+      ballVZ = 0;
+      if (leftServes) { leftPaddleZ = ballZ; rightPaddleZ = lerp(rightPaddleZ, 0, 0.08); }
+      else            { rightPaddleZ = ballZ; leftPaddleZ = lerp(leftPaddleZ, 0, 0.08); }
       prevRallyCount = 0;
       return;
     }
@@ -445,6 +510,88 @@ class TableTennis3DScene extends TableTennisScene {
     rightPaddleVZ = rightPaddleZ - prevRZ;
   }
 
+  // ── Solid bat ─────────────────────────────────────────────────────────────
+
+  // A proper stroke needs the ball to meet the face itself. A ball at the rim
+  // is not returned as a shot; keepBallOutOfBat glances it off the edge.
+  boolean paddleTouchesBall(boolean isLeft, float paddleX, float paddleY) {
+    float pz = isLeft ? leftPaddleZ : rightPaddleZ;
+    return batContact(paddleX, paddleY, pz) == CONTACT_FACE;
+  }
+
+  // Where the ball touches a bat whose face centre is above (batX, batY, batZ).
+  // Face: the ball's centre is within the disc and the ball overlaps the
+  // disc's thickness, or passed right through it this tick. Rim: the ball
+  // overlaps the disc's round edge (a thin ring).
+  int batContact(float batX, float batY, float batZ) {
+    float faceY  = batY - BAT_FACE_RAISE;
+    float reachX = PADDLE_D / 2 + BALL_RADIUS;
+    float dx = ballX - batX, startDx = tickStartBallX - batX;
+    float dy = ballY - faceY, dz = ballZ - batZ;
+    float fromCentre = sqrt(dy * dy + dz * dz);
+    if (fromCentre <= BAT_FACE_RADIUS) {
+      boolean overlaps   = abs(dx) <= reachX;
+      boolean passedThru = (startDx > reachX && dx < -reachX) || (startDx < -reachX && dx > reachX);
+      if (overlaps || passedThru) return CONTACT_FACE;
+    }
+    float beyondRim = fromCentre - BAT_FACE_RADIUS;   // in the face's plane
+    if (beyondRim > -BALL_RADIUS && sqrt(dx * dx + beyondRim * beyondRim) <= BALL_RADIUS) return CONTACT_RIM;
+    return CONTACT_NONE;
+  }
+
+  // The ball can never be inside a bat. Face: put it back on the side it came
+  // from, and bounce it off dead if it is still moving into the face. Rim:
+  // push it out of the edge and reflect it off the edge's curve.
+  void keepBallOutOfBat(boolean isLeft) {
+    float batX = isLeft ? leftPaddleX + leftLungeX : rightPaddleX - rightLungeX;
+    float batY = isLeft ? leftPaddleY : rightPaddleY;
+    float batZ = isLeft ? leftPaddleZ : rightPaddleZ;
+    int contact = batContact(batX, batY, batZ);
+    if (contact == CONTACT_NONE) return;
+
+    if (contact == CONTACT_FACE) {
+      float side = tickStartBallX >= batX ? 1 : -1;
+      ballX = batX + side * (PADDLE_D / 2 + BALL_RADIUS);
+      if (ballVX * side < 0) ballVX = -ballVX * BAT_DEAD_BOUNCE;
+      return;
+    }
+
+    // Rim: the nearest point of the edge, then out along the line to the ball.
+    float faceY = batY - BAT_FACE_RAISE;
+    float dy = ballY - faceY, dz = ballZ - batZ;
+    float fromCentre = max(sqrt(dy * dy + dz * dz), 0.001);
+    float rimY = faceY + dy / fromCentre * BAT_FACE_RADIUS;
+    float rimZ = batZ  + dz / fromCentre * BAT_FACE_RADIUS;
+    float nx = ballX - batX, ny = ballY - rimY, nz = ballZ - rimZ;
+    float gap = max(sqrt(nx * nx + ny * ny + nz * nz), 0.001);
+    nx /= gap; ny /= gap; nz /= gap;
+    ballX = batX + nx * BALL_RADIUS;
+    ballY = rimY + ny * BALL_RADIUS;
+    ballZ = rimZ + nz * BALL_RADIUS;
+    float intoRim = ballVX * nx + ballVY * ny + ballVZ * nz;
+    if (intoRim < 0) {
+      ballVX = (ballVX - 2 * intoRim * nx) * RIM_BOUNCE_KEPT;
+      ballVY = (ballVY - 2 * intoRim * ny) * RIM_BOUNCE_KEPT;
+      ballVZ = (ballVZ - 2 * intoRim * nz) * RIM_BOUNCE_KEPT;
+    }
+  }
+
+  // ── Bat tilt ──────────────────────────────────────────────────────────────
+
+  // Face angle for the spin just put on the ball: topspin closes the face over
+  // the ball, backspin opens it, sidespin turns it.
+  void setBatTiltFromSpin(boolean isLeft) {
+    float tilt = constrain(spin * TILT_PER_SPIN, -MAX_BAT_TILT, MAX_BAT_TILT);
+    float turn = constrain(spinZ * TILT_PER_SPIN, -MAX_BAT_TILT, MAX_BAT_TILT);
+    if (isLeft) { leftTiltTarget = tilt;  leftTurnTarget = turn; }
+    else        { rightTiltTarget = tilt; rightTurnTarget = turn; }
+  }
+
+  void relaxBatTilt() {
+    leftTiltTarget  *= TILT_RELAX_PER_TICK;  rightTiltTarget *= TILT_RELAX_PER_TICK;
+    leftTurnTarget  *= TILT_RELAX_PER_TICK;  rightTurnTarget *= TILT_RELAX_PER_TICK;
+  }
+
   void checkPaddleCollision(boolean isLeft, float paddleX, float paddleY) {
     float pz = isLeft ? leftPaddleZ : rightPaddleZ;
     if (abs(ballZ - pz) > PADDLE_Z / 2.0 + BALL_RADIUS) return;
@@ -457,6 +604,7 @@ class TableTennis3DScene extends TableTennisScene {
       // the paddle in Z both contribute side-spin. Magnus then curves the path.
       float hitZ = constrain((ballZ - pz) / (PADDLE_Z / 2.0), -1, 1);
       spinZ = constrain(paddleVZ * 0.035 + hitZ * 0.06 + gameRandom(-0.02, 0.02), -0.4, 0.4);
+      setBatTiltFromSpin(isLeft);
     }
   }
 
@@ -529,11 +677,34 @@ class TableTennis3DScene extends TableTennisScene {
     // unmistakable; the parent auto-hits when it falls back to paddle height,
     // and reshapeServeLaunch() then sets the actual (flat, controlled) launch.
     // ballVY ≈ -8 rises ~115px under g=0.28 - an obvious, legal toss every time.
+    // The bat starts where the parent's AI holds it during the serve (rest
+    // height), lined up with the ball's depth; the ball rests just in front of
+    // the face, at face height, then is tossed up 16-24 cm.
     float netX = sceneBuffer.width / 2.0;
     float toNetSign = (netX > paddleX) ? 1 : -1;
-    ballY  = tableY - 60 + gameRandom(-6, 6);
-    ballVY = gameRandom(-9, -7);                    // clear vertical toss (~88–145px rise)
-    ballVX = toNetSign * gameRandom(0.2, 0.5);      // minimal drift; launch handles aim
+    float restY = tableY - 120;
+    if (leftServes) { leftPaddleY = restY; leftTargetY = restY; leftPaddleZ = ballZ; leftLungeX = 0; }
+    else            { rightPaddleY = restY; rightTargetY = restY; rightPaddleZ = ballZ; rightLungeX = 0; }
+    ballX  = paddleX + toNetSign * (PADDLE_D / 2 + BALL_RADIUS + SERVE_BALL_GAP);
+    ballY  = restY - BAT_FACE_RAISE;
+    float pixelsPerCm = sceneBuffer.width * 0.88 / TABLE_LENGTH_CM;   // table drawn 0.88 of the width
+    float tossPx = gameRandom(TOSS_MIN_CM, TOSS_MAX_CM) * pixelsPerCm;
+    ballVY = -sqrt(2 * gravity * tossPx);           // rises exactly tossPx
+    ballVX = 0;                                     // straight up; the strike sets the launch
+  }
+
+  // During the toss the server's bat draws back, face slightly open.
+  void drawBackForServe() {
+    if (leftServes) { leftLungeX  = lerp(leftLungeX,  -SERVE_BACKSWING, BACKSWING_EASE); leftTiltTarget  = -SERVE_OPEN_TILT; }
+    else            { rightLungeX = lerp(rightLungeX, -SERVE_BACKSWING, BACKSWING_EASE); rightTiltTarget = -SERVE_OPEN_TILT; }
+  }
+
+  // The serve is struck: the bat swings through the ball's spot, face set by
+  // the serve's spin.
+  void strikeServe() {
+    if (leftServes) leftLungeX  = SERVE_FOLLOW_THROUGH;
+    else            rightLungeX = SERVE_FOLLOW_THROUGH;
+    setBatTiltFromSpin(leftServes);
   }
 
   // Reshape the serve the moment the parent's auto-hit launches it.
@@ -923,30 +1094,44 @@ class TableTennis3DScene extends TableTennisScene {
       pg.lights();
     }
 
+    float follow = ease(TILT_FOLLOW);
+    leftTiltShown  = lerp(leftTiltShown,  leftTiltTarget,  follow);
+    rightTiltShown = lerp(rightTiltShown, rightTiltTarget, follow);
+    leftTurnShown  = lerp(leftTurnShown,  leftTurnTarget,  follow);
+    rightTurnShown = lerp(rightTurnShown, rightTurnTarget, follow);
+
+    // The left bat faces +X, the right bat -X, so the same "closed" tilt is a
+    // rotation the other way round for the right bat.
     pg.fill(200, 35, 35);
-    drawRacket(pg, lx, leftPaddleY, lpz, faceR);
+    drawRacket(pg, lx, leftPaddleY, lpz, leftTiltShown, leftTurnShown);
 
     pg.fill(35, 35, 200);
-    drawRacket(pg, rx, rightPaddleY, rpz, faceR);
+    drawRacket(pg, rx, rightPaddleY, rpz, -rightTiltShown, -rightTurnShown);
 
     pg.popStyle();
   }
 
-  void drawRacket(PGraphics pg, float px, float py, float pz, float faceR) {
-    float faceY   = py - PADDLE_H * 0.08;
+  // The bat turns about its face centre: tilt about Z (closes/opens the face),
+  // turn about Y (sidespin). Drawn with the same fixed face radius the
+  // collision uses, so the ball never looks like it enters the bat.
+  void drawRacket(PGraphics pg, float px, float py, float pz, float tilt, float turn) {
+    float faceR   = BAT_FACE_RADIUS;
     float handleH = PADDLE_H * 0.50;
     float handleW = PADDLE_Z * 0.21;
-    float handleY = faceY + faceR + handleH * 0.52 + 3;
+    float handleDrop = faceR + handleH * 0.52 + 3;   // handle centre below the face centre
 
     pg.pushMatrix();
-    pg.translate(px, faceY, pz);
+    pg.translate(px, py - BAT_FACE_RAISE, pz);
+    pg.rotateY(turn);
+    pg.rotateZ(tilt);
+
+    pg.pushMatrix();
     pg.scale(PADDLE_D * 0.5 / faceR, 1.0, 1.0);
     pg.sphere(faceR);
     pg.popMatrix();
 
     pg.fill(135, 78, 28);
-    pg.pushMatrix();
-    pg.translate(px, handleY, pz);
+    pg.translate(0, handleDrop, 0);
     pg.box(PADDLE_D, handleH, handleW);
     pg.popMatrix();
   }
@@ -998,6 +1183,7 @@ class TableTennis3DScene extends TableTennisScene {
     pg.pushMatrix();
     pg.translate(ballX, ballY, ballZ);
     pg.sphere(BALL_RADIUS);
+    drawSpinSeam(pg);
     pg.popMatrix();
 
     pg.colorMode(RGB, 255);
@@ -1005,6 +1191,38 @@ class TableTennis3DScene extends TableTennisScene {
   }
 
   // ── 3D trail ──────────────────────────────────────────────────────────────
+
+  // A seam ring around the ball that turns about the spin axis, so the spin
+  // is visible: topspin/backspin turn it about the table's depth axis (Z),
+  // sidespin about the vertical (Y). Called inside drawBall's translate.
+  void drawSpinSeam(PGraphics pg) {
+    ballSpin.turnSeam(spin, spinZ, frameClock.frameSeconds);
+    float travel = ballVX >= 0 ? 1 : -1;
+    float axisY = spinZ, axisZ = spin * travel;
+    float axisLength = sqrt(axisY * axisY + axisZ * axisZ);
+    if (axisLength < 0.02) return;   // flat ball: no seam
+    axisY /= axisLength; axisZ /= axisLength;
+    // The ring passes through both ends of the axis, tilted about the axis by
+    // the seam angle, so it visibly sweeps round. Two directions perpendicular
+    // to the axis: X = (1,0,0) and axis x X = (0, axisZ, -axisY).
+    float across = cos(ballSpin.seamAngle), around = sin(ballSpin.seamAngle);
+    float r = BALL_RADIUS * SEAM_RADIUS_SCALE;
+    pg.noLights();
+    pg.noFill();
+    pg.stroke((int)ballHue, 255, 120);
+    pg.strokeWeight(2);
+    pg.beginShape();
+    for (int i = 0; i <= SEAM_POINTS; i++) {
+      float t = TWO_PI * i / SEAM_POINTS;
+      float alongAxis = cos(t), offAxis = sin(t);
+      pg.vertex(r * offAxis * across,
+                r * (alongAxis * axisY + offAxis * around * axisZ),
+                r * (alongAxis * axisZ - offAxis * around * axisY));
+    }
+    pg.endShape();
+    pg.noStroke();
+    pg.lights();
+  }
 
   void drawTrail(PGraphics pg) {
     if (trail3D.size() < 2) return;
@@ -1114,7 +1332,7 @@ class TableTennis3DScene extends TableTennisScene {
   // ── HUD (override to add shader style line) ───────────────────────────────
 
   void drawHUD(PGraphics pg) {
-    String sp = spin > 0.05 ? "topspin" : spin < -0.05 ? "backspin" : "flat";
+    String sp = ballSpin.describe(spin, spinZ);
     String[] playerLabels = {"AI vs AI", "YOU (left/red)", "YOU (right/blue)"};
     sceneHUD(pg, "Table Tennis 3D", new String[]{
       "Spin: " + sp + " (" + nf(spin,1,2) + ")",

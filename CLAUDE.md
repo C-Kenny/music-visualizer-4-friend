@@ -83,6 +83,8 @@ Never: add a `SceneIds` constant (closed list of the original scenes' fixed numb
 - `python3 scripts/check_reserved_names.py`, `scripts/docker.sh compile`, `scripts/docker.sh smoke --scenes MyScene`, `scripts/docker.sh speed MyScene` (PASS) and `scripts/docker.sh lint` (0 findings).
 - Heavy first frame: implement `needsWarmUp()`/`warmUp(pg)`.
 
+**3D assets (Blender):** read `documentation/blender_pipeline.md` first. Every mesh ships with a headless generator script in `tools/` (see `tools/heart_crown.py`, `tools/ghost_band.py`), exports Y-up triangles with no UVs, loads in `warmUp()`, and stays inside the laptop triangle budget given there. Processing's `loadShape` drops OBJ vertex colours, so baked lighting needs the scene's own loader (see `GhostBandRig.pde`).
+
 ### Audio
 
 ```java
@@ -146,7 +148,7 @@ Versions are bare `X.Y.Z` tags; the tag is the only version source. Pushing a ta
 
 1. `git flow release start X.Y.Z` (or `hotfix start` from master).
 2. Write the `CHANGELOG.md` entry by hand for people downloading the app: a short headline and a few plain-words bullets (Improved / Fixed / Moved), no scopes, file names or jargon. `python3 scripts/gen_changelog.py` prints the commits since the last tag as raw notes; it never edits the file. Commit `CHANGELOG.md`.
-3. `scripts/docker.sh smoke` and `scripts/docker.sh export` (the pre-push hook runs both on a tag push), plus a visual check with `./run.sh`.
+3. `scripts/docker.sh smoke` and `scripts/docker.sh export` (the pre-push hook runs both on a tag push), plus a visual check with `./run.sh`. If any page in `documentation/architecture/` changed, `python3 scripts/render_diagrams.py` and commit the PNGs (the hook and `release.yml` refuse stale ones).
 4. `git flow release finish -m "X.Y.Z - summary" X.Y.Z`, then one push: `git push origin master develop X.Y.Z`.
 5. Watch the Release Build; every job (both builds, both mirrors) should be green.
 
@@ -154,7 +156,7 @@ CI uses Processing **4.5.2**, newer local installs differ: `scripts/check_reserv
 
 ## Library Dependencies
 
-Install via Processing's Contribution Manager:
+Bundled as zips in `Music_Visualizer_CK/libraries/` (upstream download links rotted). Install into the sketchbook with `bash scripts/build/ci-install-libs.sh`; the Docker image already has them. Attribution: `Music_Visualizer_CK/libraries/THIRD_PARTY_LICENSES.md`.
 - **Minim** - audio analysis (FFT, beat detection, playback)
 - **Game Control Plus v1.2.2** - Xbox 360 controller
 - **Handy** - hand-drawn line aesthetic

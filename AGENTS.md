@@ -151,11 +151,102 @@ Example board handoff (substitute real values):
     ready | branch@SHA | base SHA | depends on SHA or none | claims released
     changed paths | checks and results | untested hardware | rollback unit
 
+## Processes: who owns what is running
+
+Every visualizer launch is recorded with its owner, so nobody has to ask whose
+a process is. Set your board name on **every** command that runs the sketch:
+
+```bash
+export MV_AGENT=<your-name>          # once per shell; unset means "user"
+MV_PURPOSE="preview Astra for the user" ./run.sh
+scripts/docker.sh smoke              # containers are labelled with MV_AGENT too
+scripts/dev/procs.py                 # list everything running, with owner and purpose
+```
+
+`procs.py` lists desktop runs (`run.sh`), live shows (`show.sh`) and Docker
+containers, each with OWNER, NEEDED and PURPOSE:
+
+| NEEDED | Meaning | Who may stop it |
+|---|---|---|
+| until its owner closes it | a desktop preview (`run.sh`) | its owner; anyone else with `--force` |
+| YES - live show, never stop | `show.sh` on stage | its owner only |
+| no - exits by itself | a Docker check, removed when it ends | its owner; anyone else with `--force` |
+
+Rules:
+
+- **Stop only your own**: `scripts/dev/procs.py stop <PID|container>`. For someone
+  else's it refuses; `--force` stops it and tells the owner on the board. Use
+  that only when it is in your way and the owner has not answered.
+- **One desktop visualizer at a time** (they fight over the audio device and the
+  controller). `run.sh` replaces only its owner's earlier run. If another
+  owner's is running it stops and names them. Use the headless Docker checks
+  instead, or `MV_REPLACE=1 ./run.sh` (the owner is told).
+- **Never `pkill`/`kill` a visualizer by pattern.** Patterns match other agents'
+  and the user's runs. Use `procs.py stop` with the exact PID or container.
+- "unregistered (probably the user)" means it was started outside these
+  scripts: treat it as the user's.
+- Docker checks run side by side without clashing, so they need no claim.
+
+The registry lives in `~/.local/state/music-visualizer/procs/` (shared by all
+worktrees; dead entries are cleaned up on every call).
+
 ## Commits
 
-- Conventional prefix and scope: `fix(worm): ...`, `feat(astra): ...`, `perf(hud): ...`.
-- Subject under 200 characters, saying what changed and why. No co-author lines.
-- One topic per commit. Don't mix a scene change with a core change.
+**While you work, commit as messily as you like.** WIP commits are your
+safety net (see "Handing over and taking over"). **Before you post "done",
+tidy the branch** into a few logical commits, so develop's history reads as a
+list of decisions, not of attempts.
+
+### Messages say why
+
+The code shows *what* changed. Git is the only place that remembers *why*,
+and most of what is not in the code lives there: what the user asked for,
+the business decision behind it, what was rejected, what is still unknown.
+
+```
+fix(table-tennis-3d): serve from in front of the bat, never through it
+
+The user saw the ball start inside the bat on every serve, which is not a
+legal serve. Real rules: ball rests on the open palm, is tossed at least
+16 cm, and is struck on the way down. The toss is now 16-24 cm and the
+bat swings back first, so the strike reads as a hit.
+
+The bat is solid now: face and rim both collide. Rejected: a proper
+physics engine (too heavy for a visualizer; faking it looks the same).
+Untested: physical controller in serve-receive mode.
+```
+
+- **Subject**: a conventional prefix and scope (`fix(worm):`, `feat(astra):`,
+  `perf(hud):`), then what changed, short enough to read in `git log --oneline`.
+- **Body** (skip it only when the why is obvious): why the change is needed,
+  who asked for it, the decision and what was rejected, what is unknown or
+  untested. Wrap at about 72 characters.
+- **One topic per commit.** A scene change and a core change are two commits.
+- No co-author lines, no song names, no em dashes.
+
+### Tidying a branch before "done"
+
+Squash the attempts into logical commits. Rebase needs an editor, which most
+agents do not have, so reset and recommit instead:
+
+```bash
+git fetch -q; git merge develop                 # first, so the tidy branch is current
+git tag tidy-backup-<name>                      # a safety net: the messy history stays reachable
+git reset --soft "$(git merge-base HEAD develop)"   # keep every change, drop the commits
+git restore --staged .                          # unstage, then commit in logical groups:
+git add <files for topic 1> && git commit       # message with a why body
+git add <files for topic 2> && git commit
+git diff tidy-backup-<name>                     # must print nothing: same code as before
+```
+
+Delete the tag once the lead has merged. If the messy branch was already
+pushed, push the tidy one under a new name (`<branch>-tidy`) and name it in
+your "done" post, rather than force-pushing. **Never rewrite develop or
+master**: once something is merged its history is shared.
+
+The lead merges with `--no-ff`, so each branch appears in develop as one
+merge with its tidy commits under it. The merge message says what the
+branch delivers.
 
 ## Staying up to date
 
@@ -178,9 +269,83 @@ Resolving conflicts in your branch means the lead's merge is clean.
    scripts/docker.sh speed <YourScene>               # scene changes
    scripts/docker.sh lint
    ```
-2. Everything is committed (`git status` is clean) and `develop` is merged in.
+2. Everything is committed (`git status` is clean), `develop` is merged in, and the
+   branch is tidied into logical commits with why-messages (see "Commits").
 3. Post `--state done --task "ready to merge: <branch> @ <short sha>, <one-line summary>"`.
    Say what the user should look at visually, if anything.
+
+## Handing over and taking over
+
+Any agent can stop at any moment: out of tokens, out of budget, a crash, the
+user switching models. Another agent, maybe from another company, picks the
+work up with only what is written down: commits, the board, files in the
+repo. Private memory (Claude's memory folder, Codex's notes) is invisible to
+everyone else, so anything the next agent needs goes in the repo.
+
+### Leave work so a stranger can continue it
+
+Write the handover you would want to inherit if the author were unreachable
+for two months. The test: could someone with none of your context take the
+next step within ten minutes, without repeating a dead end?
+
+- **Commit small and often**, WIP commits included (`wip: half-done X, Y not
+  wired yet`). You will rarely know when you are about to stop.
+- **Every 15-minute board post is a mini-handover**: done, half done, next.
+- **Keep `HANDOFF.md` on your branch**: `scripts/dev/handoff.py` writes it.
+  It fills in the facts (commits, changed and uncommitted files, your running
+  processes, your last post) and leaves you nine questions: goal, state, next
+  steps, how to check it, decisions and why, dead ends, traps and unknowns,
+  blockers, reuse. Refresh and commit it at each natural break, and whenever
+  your budget runs low. `handoff.py --check` says which sections are empty.
+- **Say what you did not test** ("physical controller untested", "never seen
+  at 144 Hz"). Unknown unknowns are the expensive part of picking up work.
+- **Write down rejected approaches**, so the next agent does not "fix" a
+  deliberate choice back into a bug.
+- If you notice you are near your limit: stop starting things, commit, run
+  `handoff.py`, fill it in, commit, post `--state done --task "handing over:
+  <branch> @ <sha>, see HANDOFF.md"`.
+
+The lead's own state (what waits on the user, what to merge next) is in
+`documentation/handoff/lead.md`; the lead updates it before stopping.
+
+### Taking over someone else's branch
+
+1. **Check it is really stopped**: its last post says so, or it has been
+   silent past 15 minutes and does not answer a message (`hub.py msg`).
+2. **Ask the lead to reassign the claim** (the lead may decide alone).
+3. **Read first**: `HANDOFF.md`, the board history, `git log -p develop..`.
+4. **Branch from its tip, do not commit onto it**:
+   `scripts/dev/new-worktree.sh <name> <type> <their-branch>`. If the
+   original agent comes back, nothing of theirs is overwritten.
+5. **Uncommitted work in its worktree**: copy it out (`git diff > file`,
+   copy new files) and commit it on your branch. Never reset, clean or remove
+   another agent's worktree; the lead does that after the work is safe.
+6. Post that you took over, and from which commit.
+
+### Continue, or start again?
+
+Picking up someone else's half-finished work is sometimes slower than
+writing it yourself: another style, another approach, things they knew and
+did not write down. Stakes here are low, so decide quickly:
+
+- **Continue** when the handover is clear, the checks pass or nearly pass,
+  and the approach is one you would defend.
+- **Start again** when you cannot explain how it works after reading it for a
+  while, or you would change the approach anyway. Then keep what is good:
+  their tests, their notes on dead ends, the shared modules they wrote.
+  Say on the board that you are restarting and why; nobody takes offence.
+- Either way, **read their dead ends first**: they are the cheapest part to
+  reuse.
+
+### Build things others can reuse
+
+The swarm pays off when agents build on each other. Before writing something
+new, look in `documentation/shared_modules.md`. When you write a piece another
+scene could use (a physics trick, a drawing helper, an audio signal), give it
+its own file with a plain-words header, add it to that list, and mention it
+in your handoff. Project lessons that are not in any one file (traps, gotchas)
+go in `documentation/known_issues_and_learnings.md`, never only in your own
+memory.
 
 ## Merging (lead only)
 
@@ -195,6 +360,9 @@ Test a proposed batch in an isolated integration worktree first. Never
 reset a shared checkout to undo a failed test. Leave the failed candidate
 intact for diagnosis and start a fresh candidate from the last green SHA
 with the failed change and its dependents omitted.
+If the branch has a `HANDOFF.md`, remove it in the merge (`git rm HANDOFF.md`
+before committing the merge): it describes a branch, and develop is not one.
+Move anything still true into the docs first.
 After a merge, post on the board so other workers can `git merge develop`.
 
 ## Cleaning up

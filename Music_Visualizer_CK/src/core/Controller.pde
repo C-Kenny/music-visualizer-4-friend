@@ -42,6 +42,7 @@ class Controller {
   boolean backButton, startButton;
   boolean lbButton, rbButton;
   boolean dpadUpHeld, dpadDownHeld, dpadLeftHeld, dpadRightHeld;
+  final StickClicks stickClicks = new StickClicks();
   boolean leftStickClickButton, rightStickClickButton;
 
   // Rising Edge (Just Pressed)
@@ -240,6 +241,7 @@ class Controller {
   }
 
   private void resetInputState() {
+    stickClicks.reset();
     lx = width * 0.5; ly = height * 0.5; rx = width * 0.5; ry = height * 0.5;
     lt = 0; rt = 0;
     aButton = bButton = xButton = yButton = false;
@@ -351,6 +353,7 @@ class Controller {
   }
 
   void read() {
+    stickClicks.toggle = false;
     boolean nativePollFailedThisFrame = false;
     if (stick == null) {
       if (hardResetCooldown > 0) { hardResetCooldown--; return; }
@@ -395,8 +398,12 @@ class Controller {
     rbButton = getButtonState("rb", "Right Thumb") || getButtonState("Button 5", "");
     backButton  = getButtonState("back", "Select") || getButtonState("Button 6", "");
     startButton = getButtonState("start", "Unknown") || getButtonState("Mode") || getButtonState("Button 7", "");
-    leftStickClickButton = getButtonState("lstickclick", "Left Thumb 3") || getButtonState("Button 8", "");
-    rightStickClickButton = getButtonState("rstickclick", "Right Thumb 3") || getButtonState("Button 9", "");
+    boolean rawLeftClick = getButtonState("lstickclick", "Left Thumb 3") || getButtonState("Button 8", "");
+    boolean rawRightClick = getButtonState("rstickclick", "Right Thumb 3") || getButtonState("Button 9", "");
+
+    int clicks = stickClicks.poll(rawLeftClick, rawRightClick, millis());
+    leftStickClickButton = (clicks & StickClicks.LEFT) != 0;
+    rightStickClickButton = (clicks & StickClicks.RIGHT) != 0;
 
     try {
       ControlHat hat = stick.getHat("cooliehat: pov");

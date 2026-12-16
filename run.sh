@@ -2,6 +2,17 @@
 # run.sh - Stages a flattened build for Processing and runs it.
 set -euo pipefail
 
+# Who owns this run, so anyone can see it with scripts/dev/procs.py (AGENTS.md,
+# "Processes"). Agents set MV_AGENT to their board name; unset = the user.
+export MV_AGENT="${MV_AGENT:-user}"
+HAVE_PROCS=0
+command -v python3 >/dev/null 2>&1 && [[ -f scripts/dev/procs.py ]] && HAVE_PROCS=1
+# Only one desktop visualizer at a time (audio device, controller). Never
+# replace someone else's without saying so: this stops with the owner's name.
+if (( HAVE_PROCS )); then
+  python3 scripts/dev/procs.py claim-desktop || exit 1
+fi
+
 # Kill any lingering sketch processes so two visualizers don't fight over the
 # audio device / controller. Quiet - most runs have nothing to kill.
 pkill -f "Music_Visualizer_CK Music_Visualizer_CK" 2>/dev/null || true
@@ -10,6 +21,7 @@ pkill -f "Music_Visualizer_CK Music_Visualizer_CK" 2>/dev/null || true
 # this line the old sketch survives and two visualizers run at once.
 pkill -f "sketch-path=.*/\.build/Music_Visualizer_CK " 2>/dev/null || true
 pkill -f "Processing cli --sketch=.build/Music_Visualizer_CK" 2>/dev/null || true
+(( HAVE_PROCS )) && python3 scripts/dev/procs.py register --pid $$ --kind desktop || true
 
 run_processing() {
   # Prefer snap when the processing snap is actually installed (not just when

@@ -2,9 +2,28 @@
 
 You're driving this in front of people. This guide is workflow-first: what to
 set up before doors, what to touch during the set, and what to hit if
-something goes wrong. Full hotkey reference lives in the
-[README](../README.md#controls) - this is the "what order do I actually do
+something goes wrong. Full hotkey reference lives in
+[controls.md](controls.md) - this is the "what order do I actually do
 things in" version.
+
+## What's built in for shows
+
+- **Crash resilience** - a scene that throws is logged to `crash_log.txt`,
+  skipped after 3 failures, and frame stalls are detected.
+- **Kill switch** - `Esc` (controller: Back + Start) fades to black.
+- **Fullscreen + display** - `F11`, `Ctrl+1..9`, or `Ctrl+Enter` for showtime
+  (fullscreen + strobe safety). Remembered between runs.
+- **Strobe safety** - `F12`; on by itself in fullscreen. Caps flashes at 3 a second.
+- **Tap tempo** - `\` four times to lock the BPM, `|` to clear.
+- **Setlist** - `]` `[` `}` `{`: next, previous, auto-advance, reload.
+- **MIDI** - `F4`; pad notes pick scenes.
+- **Text overlay** - `F3` for a DJ name or track title.
+- **Recording** - `F5` to an mp4. **LAN stream** - `F6`/`F7` to phones and TVs.
+- **Phone control** - touch controller over WiFi, with PIN and admin lockdown.
+- **Sit-back modes** - `F9` auto-switcher, `:` knob autopilot.
+- **Headache-free mode** - calmer palette for long sets (`featureflags.json` or the admin page).
+
+Still open: [production readiness](production_readiness_for_live_shows.md).
 
 ## Before doors
 
@@ -57,7 +76,7 @@ GravityStringsScene
 
 **4. Get on the right screen.**
 
-- **`F11`** toggles fullscreen on whatever display the window is currently on.
+- **F11** or **L3 + R3** toggles fullscreen on the current display. Click both sticks together and release both before toggling again. Single clicks still control the scene.
 - **`Ctrl+1`..`Ctrl+9`** moves the window to display N first, if you're
   running multi-monitor and need it on the projector/LED wall specifically.
 - **`Ctrl+Enter`** - "showtime" macro, does fullscreen + strobe safety in one

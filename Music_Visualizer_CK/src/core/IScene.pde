@@ -11,6 +11,9 @@ interface IScene {
    */
   void drawScene(PGraphics pg);
 
+  // Called after each 60 Hz analysis update, including catch-up ticks on slow displays.
+  default void onAudioTick() {}
+
   /**
    * Called once when the application switches TO this scene.
    * Use for resetting state or initializing transients.

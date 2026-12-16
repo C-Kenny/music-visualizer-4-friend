@@ -1,0 +1,110 @@
+{
+  "mermaid_cli": "11.17.1",
+  "diagrams": {
+    "01_big_picture--everything-on-one-page": {
+      "page": "01_big_picture.md",
+      "heading": "Everything on one page",
+      "sha256": "621e578edad19143563ec2342ae153ab0967aee684d457cc46557c480644e079"
+    },
+    "01_big_picture--the-three-singletons": {
+      "page": "01_big_picture.md",
+      "heading": "The three singletons",
+      "sha256": "66cc8bb83d73f0d20dc4feabb2ea6bf6613565341598cc0c4df0065d993f2b2c"
+    },
+    "01_big_picture--where-the-scenes-come-from": {
+      "page": "01_big_picture.md",
+      "heading": "Where the scenes come from",
+      "sha256": "0de0f4d1f499f405746af77e93894f47aaccf1054f0f78cc7380e83d1cbcfdad"
+    },
+    "02_build_pipeline--the-four-ways-it-gets-built": {
+      "page": "02_build_pipeline.md",
+      "heading": "The four ways it gets built",
+      "sha256": "7f0d92f66edb51bbcdee898aae6b9a2fcda72a5da0525e690f825779b7a8fa8c"
+    },
+    "02_build_pipeline--the-short-version": {
+      "page": "02_build_pipeline.md",
+      "heading": "The short version",
+      "sha256": "e293b1b27fc745763cf68e3d94effb8206e3eec7dc5fc4473d4ae1115c816458"
+    },
+    "02_build_pipeline--what-is-inside-the-deb": {
+      "page": "02_build_pipeline.md",
+      "heading": "What is inside the `.deb`",
+      "sha256": "363e2cb670efe761ad09f60a7f03896fbd64a4bf3f4aba1e140d2f4c26e57586"
+    },
+    "03_sound_to_numbers--step-3-40-log-bands": {
+      "page": "03_sound_to_numbers.md",
+      "heading": "Step 3: 40 log bands",
+      "sha256": "719418a1cded3932f3860d2e58c19a47b9919a3a8d8cbd5bf0404a250d75b991"
+    },
+    "03_sound_to_numbers--step-4-normalise-so-quiet-and-loud-songs-both-lo": {
+      "page": "03_sound_to_numbers.md",
+      "heading": "Step 4: normalise, so quiet and loud songs both look lively",
+      "sha256": "288513e3c9933d3bfd8eb8466de3bf5eec11c4283f36c6d4f97d375462621acd"
+    },
+    "03_sound_to_numbers--step-5-instrument-lanes-closer-to-how-musicians-": {
+      "page": "03_sound_to_numbers.md",
+      "heading": "Step 5: instrument lanes, closer to how musicians think",
+      "sha256": "70ac95794c4ba3c0b08e274193b14a7bf739dd8cce9824213157de2bc302e032"
+    },
+    "03_sound_to_numbers--step-6-the-beat": {
+      "page": "03_sound_to_numbers.md",
+      "heading": "Step 6: the beat",
+      "sha256": "1b1c511cb3d3a744d9d7877c6eec91703a65b60c89efe0c2f21e9fe356f1c613"
+    },
+    "03_sound_to_numbers--step-6-the-beat-2": {
+      "page": "03_sound_to_numbers.md",
+      "heading": "Step 6: the beat",
+      "sha256": "4a28a3a77f5f7ee7ce0e2af654af74d9318a9b9a1024b2faa0014181da7921c4"
+    },
+    "03_sound_to_numbers--the-whole-path": {
+      "page": "03_sound_to_numbers.md",
+      "heading": "The whole path",
+      "sha256": "087dba1e4470d3c2e9297bd7f972eacbccef1dc58e621e65d683fd41ae57dc52"
+    },
+    "03_sound_to_numbers--what-a-scene-does-with-the-numbers": {
+      "page": "03_sound_to_numbers.md",
+      "heading": "What a scene does with the numbers",
+      "sha256": "130af64ba098216e8453ac6b9310f9a116bd147db03cb5df3e8c29c46f8a15b5"
+    },
+    "04_frame_loop--one-frame-top-to-bottom": {
+      "page": "04_frame_loop.md",
+      "heading": "One frame, top to bottom",
+      "sha256": "788e174093c46b08e3c00843809afc550fa23afc6326bb6ecd19bae3650a3a15"
+    },
+    "04_frame_loop--the-buffers": {
+      "page": "04_frame_loop.md",
+      "heading": "The buffers",
+      "sha256": "db763122d68256d25546912b897d13cbf23bcd7d7b7818277a5d3c15ded20340"
+    },
+    "04_frame_loop--when-a-scene-breaks": {
+      "page": "04_frame_loop.md",
+      "heading": "When a scene breaks",
+      "sha256": "1441e2a024e053785a5cd941f2f3e0789b8bc508d6924b4283dd36c99398c600"
+    },
+    "04_frame_loop--why-logic-runs-at-a-fixed-60-hz": {
+      "page": "04_frame_loop.md",
+      "heading": "Why logic runs at a fixed 60 Hz",
+      "sha256": "c90a01928d6c6ad577d04fba0496ccae911dffdb2032b886a477ebc1c3d48be6"
+    },
+    "05_phones_and_network--a-phone-joining-and-driving": {
+      "page": "05_phones_and_network.md",
+      "heading": "A phone joining and driving",
+      "sha256": "6b815128f71162ee45010457ed80dbf24434dcaf944df7fd6eeb41cd741290f5"
+    },
+    "05_phones_and_network--how-many-phones-become-one-controller": {
+      "page": "05_phones_and_network.md",
+      "heading": "How many phones become one controller",
+      "sha256": "03ea8d120a1382e47daf6dcbcba3157288c1cffc207aec6b35e23d7a0bd5082b"
+    },
+    "05_phones_and_network--watching-the-show-on-a-phone-or-tv": {
+      "page": "05_phones_and_network.md",
+      "heading": "Watching the show on a phone or TV",
+      "sha256": "e250dd0d0537b8d01c8d8829fc3c77b5f541369b31565fc33aec6dd304a74ded"
+    },
+    "05_phones_and_network--what-listens-on-which-port": {
+      "page": "05_phones_and_network.md",
+      "heading": "What listens on which port",
+      "sha256": "9768687d48172a33e730ff43c0daf0b1c407d4f39c1c6b44bb87eb857cc36407"
+    }
+  }
+}

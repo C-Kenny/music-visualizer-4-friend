@@ -67,3 +67,84 @@ Several beat effects were too intense and were removed/reduced:
 - Head flash on beat → **removed**
 - Glow aura: kept but very faint (`glowR = r * 1.7 + high * 0.4`, alpha `lerp(20, 5, t) + high * 0.6`)
 - Beat response: only body thickness pulse + hue jolt remain
+
+## Lessons that used to live only in one agent's memory
+
+Moved here so every agent and model sees them, not just the one that learned
+them.
+
+### New worktree without `.devvolume` plays at full volume
+The dev overrides (`.devvolume`, `.devsong`, `.devscene`, `.devmode`,
+`.resolution`) are gitignored, so a fresh worktree has none of them and the
+sketch plays the song at full volume. `scripts/dev/new-worktree.sh` copies
+them from the main folder; if you make a worktree any other way, copy them
+yourself before the first run.
+
+### Volume changes what the analysis hears
+Minim runs effects (our volume control included) *before* it fills the player
+buffers that FFT and beat detection read. At 5% volume `analyzer.master`
+dropped below every scene's thresholds and scenes felt dead.
+`Audio.heardAtFullVolume()` undoes the volume for analysis. Any new analysis
+of the player buffers must go through it.
+
+### P3D: `strokeWeight` scales with `scale()`
+In P3D a stroke wider than 1 is drawn as geometry in model space, so
+`pg.scale(367)` turns a 1 px line into a 400 px bar. Multiply the vertex
+coordinates by the size yourself and keep the matrix to translate and rotate.
+Also batch many `point()` calls into one `beginShape(POINTS)`: each separate
+call is its own draw.
+
+### Scenes must use `pg.width`/`pg.height`, but most use `width`/`height`
+A smaller scene buffer (the old low-power mode, 2.5.4) put every scene's
+picture in the wrong place, because scenes centre on the window size, not the
+buffer size. The buffer is the window size again since 2.5.6. Do not make it
+smaller again until every scene uses `pg.width`/`pg.height` (and P3D cameras
+and `RENDER_SCALE` loops are checked).
+
+### Snap Processing: "Could not determine a temporary executable directory"
+A snap update shipped `jspawnhelper` without its execute bit, so Java could
+not start child processes and JOGL failed first. `run.sh` and `show.sh` set
+`-Djdk.lang.Process.launchMechanism=FORK`, which avoids it. Fallback:
+`sudo snap revert processing`.
+
+### Scripts must never change the computer's audio setup
+`pactl set-default-*`, `systemctl`, killing sound servers: none of these in
+project scripts. They persist past reboot and once left the user's audio
+broken. Route only the visualizer's own stream (see `core/PulseRouting.pde`).
+When the audio stack misbehaves, check the system logs before blaming our
+code. Any `pactl` call from the sketch goes through `core/TimedShell.pde`.
+
+### Must run on integrated graphics
+The venue laptop class is a ThinkPad with Intel graphics. Design the cheap
+path first (simple shaders, little overdraw), and offer a quality setting
+for the expensive one, rather than assuming a gaming GPU.
+
+### No song names anywhere public
+Songs are copyrighted and private: no song or artist names in commits, board
+posts, docs or screenshots. Capture screenshots with no song loaded and the
+HUD hidden, then look at every image before committing.
+
+### Skyboxes never ship
+We may not hold the copyright on downloaded skybox packs. Releases use the
+generated ones (`core/ProceduralSkybox.pde`); venues drop their own into the
+user data folder. See `documentation/skybox_assets.md`.
+
+### Venue network: bring your own router
+The phone stream is LAN only, no internet. Venue Wi-Fi usually blocks
+phone-to-laptop traffic (client isolation), so bring a travel router.
+See `documentation/venue_network_setup.md`.
+
+### Same speed at 60 and 144 Hz: watch out for per-frame state you did not write
+The speed test once failed on a scene whose own code was fine: it read
+`analyzer.spectrum`, whose peak tracking updates every frame, so the game
+took different decisions at 60 and 144 fps. If a scene's logic ticks read an
+audio value, check that value is itself computed per tick, or use a constant.
+
+## Missed beats when a frame spans multiple audio ticks
+
+A display running at 30 FPS can draw after two 60 Hz analysis ticks. Reading
+only the latest kick in drawScene can lose the first tick's impulse. Multiplying
+the last value by elapsed time cannot reconstruct it. Integrate cumulative
+motion in onAudioTick, then interpolate with tickProgress in drawScene.
+Use `SPEED_PROFILE=laptop scripts/docker.sh speed AstraScene` as an example.
+The comparison checks simulated motion, not the device's actual frame rate.

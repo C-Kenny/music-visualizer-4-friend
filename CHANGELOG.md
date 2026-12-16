@@ -3,6 +3,36 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.1.1 - 2026-12-16
+
+Ghost Band, better beat tracking on live music, and a refreshed README.
+
+**New**
+- Ghost Band: a neon stage where a drum kit, speakers and a mic play
+  themselves, and two ghost hands with drumsticks join in. The ghosts
+  listen and nod first, count in with their sticks once they have found
+  the beat, then play along. Brightness is adjustable.
+
+**Improved**
+- Live music (`./run.sh live`) now follows the right tempo. Before, every
+  song read about a third too slow on live input, so beat-driven effects
+  drifted off the beat.
+- The beat locks on sooner at the start of a song and learns the new
+  tempo again after a DJ moves to the next track.
+- Kick, snare, hats and bass are told apart better, so the bass no longer
+  sets off the kick as often and bass-driven effects follow the bass line.
+- Astra stays in time with the music even when the computer drops frames.
+- Table tennis: the ball now spins, skids and kicks on the bounce, and the
+  serve follows the rules.
+- Controller: press both sticks (L3 and R3) together to toggle fullscreen.
+- New README with scene previews, clearer controls and a guide for phone
+  control. New diagrams explain how the app fits together.
+
+**Fixed**
+- Original: outlines no longer show through the black bars at the sides.
+- Maze: pushing the right stick up now looks up.
+- Sim Lab: the ball no longer falls through the table.
+
 ## 3.1.0 - 2026-12-15
 
 New scenes, and smooth motion on fast screens.
@@ -14,6 +44,11 @@ New scenes, and smooth motion on fast screens.
 - Mirror Tide: the reef crew above water, with a moon you can move and
   ripples on the surface.
 - Glass Choir: three glowing ribbons weave around the beat.
+
+  <table>
+    <tr><td><img src="media/previews/astra.webp" alt="Astra" width="100%"></td><td><img src="media/previews/meridian.webp" alt="Meridian" width="100%"></td></tr>
+    <tr><td><img src="media/previews/mirror_tide.webp" alt="Mirror Tide" width="100%"></td><td><img src="media/previews/glass_choir.webp" alt="Glass Choir" width="100%"></td></tr>
+  </table>
 
 **Improved**
 - Smooth on 144 Hz screens and projectors: scenes now move by the time that

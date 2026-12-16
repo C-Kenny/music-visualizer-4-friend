@@ -8,6 +8,8 @@
 #   3. smoke test, QUICK     (~1-2 min, same as the Smoke Test workflow)
 #   4. release export        (~45 s, only when pushing a tag: tar.gz + .deb
 #                             exactly as the Release Build workflow makes them)
+#   5. architecture diagrams (seconds, only on a tag: diagrams name real code,
+#                             their PNG copies match the Mermaid source)
 # Without Docker it falls back to the old local smoke run (opens a window).
 # Skip in an emergency: git push --no-verify
 set -uo pipefail
@@ -24,6 +26,14 @@ pushing_tag=0
 while read -r local_ref _local_sha _remote_ref _remote_sha; do
   [[ "$local_ref" == refs/tags/* ]] && pushing_tag=1
 done
+
+# Releases ship docs too: diagrams must match the code, and their PNG copies
+# (documentation/architecture/images/) must match the diagrams. Text checks
+# only, no browser; fix with: python3 scripts/render_diagrams.py
+if [[ $pushing_tag -eq 1 ]]; then
+  python3 scripts/check_architecture_docs.py >/dev/null || block "architecture diagrams name missing code: python3 scripts/check_architecture_docs.py"
+  python3 scripts/render_diagrams.py --check >/dev/null || block "diagram PNGs are stale: python3 scripts/render_diagrams.py"
+fi
 
 if command -v docker >/dev/null 2>&1 && docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
   echo "[pre-push] compile (Docker, Processing 4.5.2)..."

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture diagrams</title>
+<style>
+  body { margin: 0; background: #f4f5f0; color: #1d2433;
+         font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { margin: 0 0 .3rem; }
+  p.note { color: #5b6475; margin: 0 0 2rem; }
+  h2 { border-bottom: 1px solid #d9dccf; padding-bottom: .3rem; margin-top: 2.5rem; }
+  a.src { font-size: .8rem; font-weight: normal; color: #0b6e4f; margin-left: .6rem; }
+  figure { margin: 1.2rem 0 2rem; }
+  figcaption { font-weight: 600; margin-bottom: .4rem; }
+  img { max-width: 100%; height: auto; background: white;
+        border: 1px solid #d9dccf; border-radius: 6px; }
+</style></head><body><main>
+<h1>Architecture diagrams</h1>
+<p class="note">Pictures rendered from the Mermaid in documentation/architecture/
+by scripts/render_diagrams.py. Edit the .md page, not these files.
+Click a picture for full size.</p>
+<section><h2>Big picture <a class="src" href="../01_big_picture.md">01_big_picture.md</a></h2>
+<figure><figcaption>Everything on one page</figcaption><a href="01_big_picture--everything-on-one-page.png"><img src="01_big_picture--everything-on-one-page.png" width="1430" alt="Everything on one page" loading="lazy"></a></figure>
+<figure><figcaption>The three singletons</figcaption><a href="01_big_picture--the-three-singletons.png"><img src="01_big_picture--the-three-singletons.png" width="860" alt="The three singletons" loading="lazy"></a></figure>
+<figure><figcaption>Where the scenes come from</figcaption><a href="01_big_picture--where-the-scenes-come-from.png"><img src="01_big_picture--where-the-scenes-come-from.png" width="1262" alt="Where the scenes come from" loading="lazy"></a></figure>
+</section>
+<section><h2>Build pipeline <a class="src" href="../02_build_pipeline.md">02_build_pipeline.md</a></h2>
+<figure><figcaption>The short version</figcaption><a href="02_build_pipeline--the-short-version.png"><img src="02_build_pipeline--the-short-version.png" width="1967" alt="The short version" loading="lazy"></a></figure>
+<figure><figcaption>The four ways it gets built</figcaption><a href="02_build_pipeline--the-four-ways-it-gets-built.png"><img src="02_build_pipeline--the-four-ways-it-gets-built.png" width="1535" alt="The four ways it gets built" loading="lazy"></a></figure>
+<figure><figcaption>What is inside the `.deb`</figcaption><a href="02_build_pipeline--what-is-inside-the-deb.png"><img src="02_build_pipeline--what-is-inside-the-deb.png" width="1256" alt="What is inside the `.deb`" loading="lazy"></a></figure>
+</section>
+<section><h2>Sound to numbers <a class="src" href="../03_sound_to_numbers.md">03_sound_to_numbers.md</a></h2>
+<figure><figcaption>The whole path</figcaption><a href="03_sound_to_numbers--the-whole-path.png"><img src="03_sound_to_numbers--the-whole-path.png" width="1436" alt="The whole path" loading="lazy"></a></figure>
+<figure><figcaption>Step 3: 40 log bands</figcaption><a href="03_sound_to_numbers--step-3-40-log-bands.png"><img src="03_sound_to_numbers--step-3-40-log-bands.png" width="481" alt="Step 3: 40 log bands" loading="lazy"></a></figure>
+<figure><figcaption>Step 4: normalise, so quiet and loud songs both look lively</figcaption><a href="03_sound_to_numbers--step-4-normalise-so-quiet-and-loud-songs-both-lo.png"><img src="03_sound_to_numbers--step-4-normalise-so-quiet-and-loud-songs-both-lo.png" width="700" alt="Step 4: normalise, so quiet and loud songs both look lively" loading="lazy"></a></figure>
+<figure><figcaption>Step 5: instrument lanes, closer to how musicians think</figcaption><a href="03_sound_to_numbers--step-5-instrument-lanes-closer-to-how-musicians-.png"><img src="03_sound_to_numbers--step-5-instrument-lanes-closer-to-how-musicians-.png" width="1174" alt="Step 5: instrument lanes, closer to how musicians think" loading="lazy"></a></figure>
+<figure><figcaption>Step 6: the beat</figcaption><a href="03_sound_to_numbers--step-6-the-beat.png"><img src="03_sound_to_numbers--step-6-the-beat.png" width="1095" alt="Step 6: the beat" loading="lazy"></a></figure>
+<figure><figcaption>Step 6: the beat</figcaption><a href="03_sound_to_numbers--step-6-the-beat-2.png"><img src="03_sound_to_numbers--step-6-the-beat-2.png" width="700" alt="Step 6: the beat" loading="lazy"></a></figure>
+<figure><figcaption>What a scene does with the numbers</figcaption><a href="03_sound_to_numbers--what-a-scene-does-with-the-numbers.png"><img src="03_sound_to_numbers--what-a-scene-does-with-the-numbers.png" width="698" alt="What a scene does with the numbers" loading="lazy"></a></figure>
+</section>
+<section><h2>Frame loop <a class="src" href="../04_frame_loop.md">04_frame_loop.md</a></h2>
+<figure><figcaption>One frame, top to bottom</figcaption><a href="04_frame_loop--one-frame-top-to-bottom.png"><img src="04_frame_loop--one-frame-top-to-bottom.png" width="1255" alt="One frame, top to bottom" loading="lazy"></a></figure>
+<figure><figcaption>Why logic runs at a fixed 60 Hz</figcaption><a href="04_frame_loop--why-logic-runs-at-a-fixed-60-hz.png"><img src="04_frame_loop--why-logic-runs-at-a-fixed-60-hz.png" width="997" alt="Why logic runs at a fixed 60 Hz" loading="lazy"></a></figure>
+<figure><figcaption>The buffers</figcaption><a href="04_frame_loop--the-buffers.png"><img src="04_frame_loop--the-buffers.png" width="1055" alt="The buffers" loading="lazy"></a></figure>
+<figure><figcaption>When a scene breaks</figcaption><a href="04_frame_loop--when-a-scene-breaks.png"><img src="04_frame_loop--when-a-scene-breaks.png" width="622" alt="When a scene breaks" loading="lazy"></a></figure>
+</section>
+<section><h2>Phones and network <a class="src" href="../05_phones_and_network.md">05_phones_and_network.md</a></h2>
+<figure><figcaption>What listens on which port</figcaption><a href="05_phones_and_network--what-listens-on-which-port.png"><img src="05_phones_and_network--what-listens-on-which-port.png" width="1886" alt="What listens on which port" loading="lazy"></a></figure>
+<figure><figcaption>A phone joining and driving</figcaption><a href="05_phones_and_network--a-phone-joining-and-driving.png"><img src="05_phones_and_network--a-phone-joining-and-driving.png" width="1839" alt="A phone joining and driving" loading="lazy"></a></figure>
+<figure><figcaption>How many phones become one controller</figcaption><a href="05_phones_and_network--how-many-phones-become-one-controller.png"><img src="05_phones_and_network--how-many-phones-become-one-controller.png" width="1080" alt="How many phones become one controller" loading="lazy"></a></figure>
+<figure><figcaption>Watching the show on a phone or TV</figcaption><a href="05_phones_and_network--watching-the-show-on-a-phone-or-tv.png"><img src="05_phones_and_network--watching-the-show-on-a-phone-or-tv.png" width="1512" alt="Watching the show on a phone or TV" loading="lazy"></a></figure>
+</section>
+</main></body></html>
