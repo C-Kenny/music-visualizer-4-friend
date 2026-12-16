@@ -38,6 +38,14 @@ class AudioAnalyser {
   float beatPhase = 0;
   float bpm = 0;
   boolean hasTempo = false;
+  // Lock (BeatClock.pde): play along with the grid only while tempoLocked.
+  // tempoConfidence 0..1 = how well recent onsets fit the grid; tempoChanges
+  // +1 whenever a new tempo takes over (DJ transition): back off, re-listen;
+  // secondsLocked = seconds since the lock last switched on (0 = unlocked).
+  float tempoConfidence = 0;
+  boolean tempoLocked = false;
+  int tempoChanges = 0;
+  float secondsLocked = 0;
 
   // Full spectrum of normalized averages for complex scenes
   float[] spectrum;
@@ -86,10 +94,17 @@ class AudioAnalyser {
       hasTempo = clock.hasTempo();
       bpm = (float) clock.beatsPerMinute();
       beatPhase = (float) clock.beatPhase();
+      tempoConfidence = (float) clock.tempoConfidence();
+      tempoLocked = clock.isLocked();
+      tempoChanges = clock.tempoChanges();
+      secondsLocked = (float) clock.secondsLocked();
     } else {
       hasTempo = false;
       bpm = 0;
       beatPhase = 0;
+      tempoConfidence = 0;
+      tempoLocked = false;
+      secondsLocked = 0;
     }
     lanes.update(audio);
     if (lanes.newSamples != null) {

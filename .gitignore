@@ -73,8 +73,12 @@ Music_Visualizer_CK/live_shader.glsl.bak
 Music_Visualizer_CK/live_code.java
 Music_Visualizer_CK/live_code.java.bak
 
-# Developer-local profiling tools (async-profiler install)
-tools/
+# Developer-local profiling tools (async-profiler install). Only those:
+# tools/ also holds Blender generator scripts that must be committed.
+tools/async-profiler-*
+tools/__pycache__/
+# Blender's automatic backup copies
+*.blend1
 
 # Profiling output (transient flame graphs)
 flame.html

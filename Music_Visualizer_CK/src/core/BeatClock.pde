@@ -42,6 +42,9 @@ class BeatClock {
   // Switching to exactly double or half the tempo is the most visible jump
   // (every other flash vanishes, or doubles), so it needs more checks.
   int octaveSwitchChecks = 3;
+  // While unlocked nobody trusts the grid yet, so a new tempo may take over
+  // after fewer checks (faster start-up and re-lock after a DJ transition).
+  int unlockedSwitchChecks = 3;
   final double OCTAVE_RATIO_TOLERANCE = 0.08;
   final double TEMPO_REFINE_SHARE = 0.3;
 
@@ -71,6 +74,8 @@ class BeatClock {
   final double FLUX_AVERAGE_SMOOTHING = 0.01;
   final double LOG_COMPRESSION = 10;
   final int FINGERPRINT_SAMPLES = 32;
+  // Two fingerprints closer than this (share of their size) are the same block.
+  final double SAME_FINGERPRINT_SHARE = 1e-4;
 
   // State.
   float sampleRate;
@@ -80,6 +85,7 @@ class BeatClock {
   double[] previousLogMagnitude;
   int kickFirstBin, kickLastBin, broadLastBin;
   double kickFluxAverage = 0, broadFluxAverage = 0;
+  long blocksAveraged = 0;
   double smoothedLevel = 0;
 
   double[] onsetHistory;   // ring buffer, one value per audio block
@@ -96,6 +102,36 @@ class BeatClock {
   double nextTempoCheckTime = 0;
   boolean beatThisCall = false;
 
+  // ── Lock: can a scene trust the grid? ─────────────────────────────────────
+  // The clock always has a best guess, but a guess made from 2.5 s of music,
+  // or in the middle of a DJ crossfade, is often wrong. Every tempo check
+  // scores the grid on two things, each 0..1:
+  //   tempo agreement   the newest tempo measurement matches the tempo in use;
+  //   phase steadiness  the newest beat-position measurement lands where the
+  //                     running grid already expected it (a wrong grid keeps
+  //                     needing corrections; a right one barely moves).
+  // Their smoothed product is the confidence. Measured on the tempo bench,
+  // steadiness sorts good grids from bad ones best; "onsets bunch up on the
+  // grid lines" (pulse contrast) scored worse and was left out.
+  // Locked switches on after the confidence stays at or above lockAbove for
+  // lockAfterChecks checks, and off only when it stays below unlockBelow for
+  // unlockAfterChecks (two thresholds = no flicker), or at once when a
+  // different tempo takes over (tempoChanges counts those).
+  double confidenceSmoothing = 0.35;    // share of each check's score taken in
+  double lockAbove = 0.8;
+  double unlockBelow = 0.5;
+  int lockAfterChecks = 3;                     // 1.5 s of good checks
+  int unlockAfterChecks = 2;                   // 1 s of bad checks
+  double phaseSteadyLimitShare = 0.25;  // phase error (share of a beat) that scores 0
+  double tempoAgreement = 0, phaseSteadiness = 0;
+  double confidence = 0;
+  boolean locked = false;
+  int goodChecksInARow = 0, badChecksInARow = 0;
+  int tempoChangeCount = 0;
+  double lockedSinceSeconds = -1;
+  double lastPhaseErrorShare = 1;   // newest raw phase error, share of a beat (before any cap)
+  double lastMeasuredPeriod = 0;    // newest raw tempo measurement (seconds per beat)
+
   BeatClock(float sampleRate) {
     this.sampleRate = sampleRate;
   }
@@ -103,6 +139,14 @@ class BeatClock {
   boolean isBeat() { return beatThisCall; }
   boolean hasTempo() { return beatPeriodSeconds > 0; }
   double beatsPerMinute() { return beatPeriodSeconds > 0 ? 60 / beatPeriodSeconds : 0; }
+  // 0..1: how well the recent onsets fit the current grid (0 without a tempo).
+  double tempoConfidence() { return confidence; }
+  // True while the grid is trustworthy enough to play along with.
+  boolean isLocked() { return locked; }
+  // +1 every time a different tempo takes over (the first one found too).
+  int tempoChanges() { return tempoChangeCount; }
+  // Seconds since the lock last switched on (0 while unlocked).
+  double secondsLocked(double nowSeconds) { return locked ? Math.max(0, nowSeconds - lockedSinceSeconds) : 0; }
 
   // Call once per logic tick with the latest audio block and the time now
   // (seconds, any steady clock). The same block may arrive twice.
@@ -112,7 +156,7 @@ class BeatClock {
     if (block.length != blockSize) setUpFor(block.length);
 
     double fingerprint = fingerprintOf(block);
-    if (fingerprint != previousFingerprint) {
+    if (!(Math.abs(fingerprint - previousFingerprint) <= SAME_FINGERPRINT_SHARE * Math.abs(fingerprint))) {
       previousFingerprint = fingerprint;
       addBlock(block, nowSeconds);
     }
@@ -151,11 +195,21 @@ class BeatClock {
     newestBlockTime = -1;
   }
 
+  // Says whether this tick's block is new or the one already counted. Live
+  // input runs through an automatic gain that changes every tick, so the SAME
+  // block can come back slightly louder or quieter. Dividing by the block's
+  // own size makes the fingerprint ignore loudness. (Comparing raw samples
+  // counted every tick as a new block: 60 a second instead of 43, and every
+  // tempo read about 0.7x too slow on live input.)
   double fingerprintOf(float[] block) {
-    double sum = 0;
+    double sum = 0, size = 0;
     int step = block.length / FINGERPRINT_SAMPLES;
-    for (int i = 0; i < FINGERPRINT_SAMPLES; i++) sum = sum * 1.000001 + block[i * step] * (i + 1);
-    return sum;
+    for (int i = 0; i < FINGERPRINT_SAMPLES; i++) {
+      double sample = block[i * step];
+      sum += sample * (i + 1);
+      size += Math.abs(sample) * (i + 1);
+    }
+    return size > 0 ? sum / size : 0;
   }
 
   void addBlock(float[] block, double nowSeconds) {
@@ -187,8 +241,14 @@ class BeatClock {
     broadFlux /= broadLastBin;
     // Each range is measured against its own running average, so loud and
     // quiet songs (and the two ranges) compare fairly.
-    kickFluxAverage += (kickFlux - kickFluxAverage) * FLUX_AVERAGE_SMOOTHING;
-    broadFluxAverage += (broadFlux - broadFluxAverage) * FLUX_AVERAGE_SMOOTHING;
+    // Start-up: a plain average of the blocks so far, until there are enough
+    // for the slow running average. (Starting the running average at 0 made
+    // the first ~2 s of onsets 10-100x too big; they ruled the tempo search
+    // until they left the 8 s history, so every song took ~10 s to lock.)
+    blocksAveraged++;
+    double averageShare = Math.max(FLUX_AVERAGE_SMOOTHING, 1.0 / blocksAveraged);
+    kickFluxAverage += (kickFlux - kickFluxAverage) * averageShare;
+    broadFluxAverage += (broadFlux - broadFluxAverage) * averageShare;
     double tiny = 1e-9;
     pushOnset(kickFlux / (kickFluxAverage + tiny) + broadWeight * broadFlux / (broadFluxAverage + tiny));
   }
@@ -212,11 +272,38 @@ class BeatClock {
 
   void checkTempoAndPhase(double nowSeconds) {
     if (blockSeconds <= 0 || historyCount * blockSeconds < MINIMUM_HISTORY_SECONDS) return;
-    if (smoothedLevel < SILENCE_LEVEL) return;
+    if (smoothedLevel < SILENCE_LEVEL) { scoreLock(0, 0, nowSeconds); return; }
     double measuredPeriod = strongestPeriodSeconds();
-    if (measuredPeriod <= 0) return;
+    lastMeasuredPeriod = measuredPeriod;
+    if (measuredPeriod <= 0) { scoreLock(0, 0, nowSeconds); return; }
+    int changesBefore = tempoChangeCount;
     acceptTempo(measuredPeriod);
+    boolean agrees = Math.abs(measuredPeriod / beatPeriodSeconds - 1) < SAME_TEMPO_FRACTION;
+    if (tempoChangeCount != changesBefore) unlock();
     alignPhase(nowSeconds);
+    double steadiness = Math.max(0, 1 - lastPhaseErrorShare / phaseSteadyLimitShare);
+    scoreLock(agrees ? 1 : 0, steadiness, nowSeconds);
+  }
+
+  void scoreLock(double agreement, double steadiness, double nowSeconds) {
+    tempoAgreement += (agreement - tempoAgreement) * confidenceSmoothing;
+    phaseSteadiness += (steadiness - phaseSteadiness) * confidenceSmoothing;
+    confidence = tempoAgreement * phaseSteadiness;
+    if (confidence >= lockAbove) { goodChecksInARow++; badChecksInARow = 0; }
+    else if (confidence < unlockBelow) { badChecksInARow++; goodChecksInARow = 0; }
+    else { goodChecksInARow = 0; badChecksInARow = 0; }
+    if (!locked && goodChecksInARow >= lockAfterChecks) {
+      locked = true;
+      lockedSinceSeconds = nowSeconds;
+    } else if (locked && badChecksInARow >= unlockAfterChecks) {
+      unlock();
+    }
+  }
+
+  void unlock() {
+    locked = false;
+    goodChecksInARow = 0;
+    lockedSinceSeconds = -1;
   }
 
   // Autocorrelation of the onset history, averaged over recent checks so one
@@ -225,7 +312,7 @@ class BeatClock {
   // lines up with its own bars; a triplet or swing pattern (2/3 or 3/2 of
   // the beat) does not. A mild preference for preferredBpm breaks ties.
   final int COMB_TEETH = 4;
-  final double REPEAT_AVERAGE_SHARE = 0.25;
+  double repeatAverageShare = 0.25;
   double[] averagedRepeat;
 
   double strongestPeriodSeconds() {
@@ -252,7 +339,7 @@ class BeatClock {
     if (averagedRepeat == null || averagedRepeat.length != repeat.length) {
       averagedRepeat = repeat;
     } else {
-      for (int lag = 1; lag <= widestLag; lag++) averagedRepeat[lag] += (repeat[lag] - averagedRepeat[lag]) * REPEAT_AVERAGE_SHARE;
+      for (int lag = 1; lag <= widestLag; lag++) averagedRepeat[lag] += (repeat[lag] - averagedRepeat[lag]) * repeatAverageShare;
     }
 
     double[] score = new double[longestLag + 2];
@@ -287,6 +374,7 @@ class BeatClock {
   void acceptTempo(double measuredPeriod) {
     if (beatPeriodSeconds <= 0) {
       beatPeriodSeconds = measuredPeriod;
+      tempoChangeCount++;
       return;
     }
     if (Math.abs(measuredPeriod / beatPeriodSeconds - 1) < SAME_TEMPO_FRACTION) {
@@ -302,9 +390,11 @@ class BeatClock {
     }
     double ratio = pendingPeriodSeconds / beatPeriodSeconds;
     boolean octaveJump = Math.abs(ratio - 2) < 2 * OCTAVE_RATIO_TOLERANCE || Math.abs(ratio - 0.5) < 0.5 * OCTAVE_RATIO_TOLERANCE;
-    if (pendingPeriodWins >= (octaveJump ? octaveSwitchChecks : tempoSwitchChecks)) {
+    int checksNeeded = locked ? (octaveJump ? octaveSwitchChecks : tempoSwitchChecks) : unlockedSwitchChecks;
+    if (pendingPeriodWins >= checksNeeded) {
       beatPeriodSeconds = pendingPeriodSeconds;
       pendingPeriodWins = 0;
+      tempoChangeCount++;
     }
   }
 
@@ -324,6 +414,7 @@ class BeatClock {
       }
       if (fit > bestFit) { bestFit = fit; bestOffset = offset; }
     }
+    lastPhaseErrorShare = 1;
     if (bestFit <= 0) return;
     double lead = blockSeconds * 0.5 + analysisLeadSeconds;
     double measuredBeat = newestBlockTime - bestOffset * blockSeconds - lead;
@@ -341,6 +432,7 @@ class BeatClock {
     while (nextBeatTime <= nowSeconds - dueAllowance) nextBeatTime += beatPeriodSeconds;
     double error = measuredNext - nextBeatTime;
     error -= beatPeriodSeconds * Math.round(error / beatPeriodSeconds);  // nearest beat, +-half a period
+    lastPhaseErrorShare = Math.abs(error) / beatPeriodSeconds;
     // An error near half a beat is ambiguous (early or late?); a big jump the
     // wrong way drops a beat, so each correction is capped.
     double correctionLimit = beatPeriodSeconds * maxCorrectionShare;

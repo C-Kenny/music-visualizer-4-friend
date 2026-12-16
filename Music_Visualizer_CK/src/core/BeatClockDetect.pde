@@ -68,4 +68,9 @@ class BeatClockDetect extends BeatDetect {
     return Math.max(0, Math.min(1, phase));
   }
   boolean hasTempo() { return clock.hasTempo(); }
+  // Lock (see BeatClock.pde): can a scene play along with the grid right now?
+  double tempoConfidence() { return clock.tempoConfidence(); }
+  boolean isLocked() { return clock.isLocked(); }
+  int tempoChanges() { return clock.tempoChanges(); }
+  double secondsLocked() { return clock.secondsLocked(secondsSinceStart()); }
 }
