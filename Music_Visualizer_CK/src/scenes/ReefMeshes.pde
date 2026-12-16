@@ -84,6 +84,7 @@ class MeshBuilder {
 }
 
 class ReefMeshes {
+  ReefSpecimen specimen;
   UnderwaterReefScene reef;
   Reef3DView view;
   MathSprites sp;
@@ -118,6 +119,8 @@ class ReefMeshes {
     this.reef = reef;
     this.view = view;
     this.sp = reef.sprites;
+    if (reef instanceof NZReefScene) specimen=new ReefSpecimen("kina.txt",false);
+    if (reef instanceof CanadaReefScene) specimen=new ReefSpecimen("anemone.txt",true);
   }
 
   // Golden-ratio steps spread consecutive things evenly over 0..1, so neighbours differ.
@@ -243,6 +246,11 @@ class ReefMeshes {
 
   void critter(MeshBuilder still, MeshBuilder sway, int kind, float x, float z, float size, float seed, int a, int b, int c) {
     float ground = view.groundAt(x, z);
+    if (specimen!=null && specimen.faces!=null &&
+        kind==(specimen.plume ? CRITTER_ANEMONE : CRITTER_URCHIN)) {
+      specimen.place(specimen.plume ? sway : still,x,ground+size*.035,z,size,seed);
+      return;
+    }
     if (kind == CRITTER_STAR)         starfish(still, x, ground - 2, z, size, seed, a, b);
     else if (kind == CRITTER_URCHIN)  urchin(still, x, ground - size * 0.12, z, size, seed, a, b);
     else if (kind == CRITTER_ANEMONE) anemone(still, sway, x, ground, z, size, seed, a, b, c);

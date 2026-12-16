@@ -226,7 +226,28 @@ class Reef3DView {
     float targetX, targetY, targetZ, targetLookX, targetLookY, targetLookZ;
     float centreX = reef.worldWidth * 0.5, centreZ = reef.WORLD_DEPTH * 0.5;
 
-    if (view == reef.VIEW_ORBIT) {
+    // Look at one of the actual animals planted by this regional scene.
+    // Use the normal water, fog, shadows, and beat shader at close range.
+    ReefCritter focusAnimal=null;
+    if (view == reef.VIEW_MACRO) {
+      int wantedKind=reef instanceof NZReefScene ? CRITTER_URCHIN : CRITTER_ANEMONE;
+      for (ReefCritter animal : reef.critters) {
+        if (animal.kind==wantedKind && (focusAnimal==null ||
+            abs(animal.xFraction-.5)<abs(focusAnimal.xFraction-.5))) focusAnimal=animal;
+      }
+    }
+    if (focusAnimal!=null) {
+      orbitAngle+=dt*(.095*drift + STICK_TURN_RATE*stickTurn);
+      float span=focusAnimal.size;
+      float reach=span*(1.76+.13*sin(t*.35));
+      targetLookX=focusAnimal.xFraction*reef.worldWidth;
+      targetLookZ=focusAnimal.zFraction*reef.WORLD_DEPTH;
+      float bed=groundAt(targetLookX,targetLookZ);
+      targetLookY=bed-span*(focusAnimal.kind==CRITTER_URCHIN?.31:.46);
+      targetX=targetLookX+reach*sin(orbitAngle);
+      targetZ=targetLookZ+reach*cos(orbitAngle);
+      targetY=min(bed-span*(1.08-.45*stickTiltEased),groundAt(targetX,targetZ)-.4*span);
+    } else if (view == reef.VIEW_ORBIT) {
       orbitAngle += dt * (ORBIT_SPEED * drift * (1.0 + ORBIT_BASS_BOOST * reef.smoothBass) + STICK_TURN_RATE * stickTurn);
       float radius = ORBIT_RADIUS + ORBIT_BREATH * sin(t * ORBIT_BREATH_RATE) - ORBIT_DROP_PUSH * reef.dropKick;
       targetX = centreX + radius * sin(orbitAngle);
@@ -1122,6 +1143,11 @@ class Reef3DView {
     pg.hint(DISABLE_DEPTH_TEST);
     boolean shaded = !reef.shadersFailed && reef.drawShaderWater(pg);
     if (!shaded) reef.drawWater(pg);
+    pg.flush();
+    // The flat water backdrop must never occlude 3D animals.
+    PGL depthGL = pg.beginPGL();
+    depthGL.clear(PGL.DEPTH_BUFFER_BIT);
+    pg.endPGL();
     pg.hint(ENABLE_DEPTH_TEST);
 
     pg.perspective(FIELD_OF_VIEW, pg.width / (float) pg.height, NEAR_CLIP, FAR_CLIP);

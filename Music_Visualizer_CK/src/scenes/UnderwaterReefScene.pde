@@ -34,7 +34,7 @@
  *   beat  a burst of swimming speed and a jelly squeeze
  *
  * Keys: f = startle (predators lunge, schools scatter), e = show names,
- *       b = fishing lure on or off, v = camera: orbit, snorkel or side view,
+ *       b = fishing lure on or off, v = camera: orbit, snorkel, side or macro view,
  *       t = dive into the portal (3D views; see ReefPortal).
  *       (Controller: A, Y, X, and B for the camera; right stick turns it.)
  *
@@ -361,8 +361,8 @@ class UnderwaterReefScene implements IScene {
 
   // How the reef is shown: a camera circling it, a snorkeller floating
   // through it (both drawn by Reef3DView), or the flat side view.
-  final int VIEW_ORBIT = 0, VIEW_SNORKEL = 1, VIEW_SIDE = 2;
-  final String[] VIEW_NAMES = { "orbit", "snorkel", "side" };
+  final int VIEW_ORBIT = 0, VIEW_SNORKEL = 1, VIEW_SIDE = 2, VIEW_MACRO = 3;
+  final String[] VIEW_NAMES = { "orbit", "snorkel", "side", "macro" };
   int view = VIEW_ORBIT;
   Reef3DView view3D;
   // In 3D the seabed carries its own caustics, so the screen-wide ones are lighter.
