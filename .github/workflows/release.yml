@@ -9,7 +9,21 @@ on:
   workflow_dispatch:   # manual trigger from Actions tab
 
 jobs:
+  # ── Docs gate: no release with stale architecture diagrams ───────────────
+  # Text checks only (seconds, no browser). The PNG copies are rendered and
+  # committed locally with scripts/render_diagrams.py; this only confirms
+  # they match the Mermaid source, and that the diagrams name real code.
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Diagrams name existing files, classes and methods
+        run: python3 scripts/check_architecture_docs.py
+      - name: Diagram PNGs match their Mermaid source
+        run: python3 scripts/render_diagrams.py --check
+
   build:
+    needs: diagrams
     strategy:
       fail-fast: false
       matrix:
