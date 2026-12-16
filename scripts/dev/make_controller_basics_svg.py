@@ -31,8 +31,11 @@ face=P(438,212)   # centre of the A B X Y diamond
 ACC="#7ee787"; TXT="#e6edf3"; BG="#0d1117"
 F='font-family="Segoe UI, Helvetica, Arial, sans-serif"'
 def label(x,y,key,action,anchor):
-    return (f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="{anchor}" {F} font-size="21" font-weight="700" fill="{ACC}">{key}</text>'
-            f'<text x="{x:.0f}" y="{y+26:.0f}" text-anchor="{anchor}" {F} font-size="20" fill="{TXT}">{action}</text>')
+    # action=None: the key name alone (LT/RT need no "left trigger" spelled out).
+    key_text = f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="{anchor}" {F} font-size="21" font-weight="700" fill="{ACC}">{key}</text>'
+    if not action:
+        return key_text
+    return key_text + f'<text x="{x:.0f}" y="{y+26:.0f}" text-anchor="{anchor}" {F} font-size="20" fill="{TXT}">{action}</text>'
 def line(pts, hidden=False):
     # Dashed = the button is on the back of the pad (technical-drawing "hidden line").
     dash=' stroke-dasharray="7 5"' if hidden else ''
@@ -51,9 +54,9 @@ LETTER_SIZE = 25
 BUTTON_FACE_RADIUS = 16   # dark button face inside the drawing's 18.8-unit ring
 letters = "".join(f'<circle cx="{x}" cy="{y}" r="{BUTTON_FACE_RADIUS}" fill="#1b1f24"/><text x="{x}" y="{y + LETTER_SIZE * 0.36:.1f}" text-anchor="middle" {F} font-size="{LETTER_SIZE}" font-weight="800" fill="{c}">{t}</text>'
                   for t, x, y, c in FACE_LETTERS)
-# Triggers sit on the back: dashed lines, and a "behind" note instead of an action.
-o+= [line([lt,(lt[0]-30,128),(225,128)], hidden=True), label(215,122,"LT","left trigger","end")]
-o+= [line([rt,(rt[0]+30,128),(775,128)], hidden=True), label(785,122,"RT","right trigger","start")]
+# Triggers sit on the back: dashed lines and just their names, LT and RT.
+o+= [line([lt,(lt[0]-30,128),(225,128)], hidden=True), label(215,122,"LT",None,"end")]
+o+= [line([rt,(rt[0]+30,128),(775,128)], hidden=True), label(785,122,"RT",None,"start")]
 o+= [line([lb,(225,lb[1])]), label(215,lb[1]-4,"LB","previous scene","end")]
 o+= [line([rb,(775,rb[1])]), label(785,rb[1]-4,"RB","next scene","start")]
 o+= [line([back,(back[0]-28,back[1]-70),(back[0]-28,52),(395,52)]), label(385,46,"BACK","stop song","end")]
@@ -70,7 +73,7 @@ o.append(f'<text x="{W/2:.0f}" y="{H-28}" text-anchor="middle" {F} font-size="19
 # Ghosted triggers, drawn before the controller so its shoulders cover their lower half.
 TRIGGERS=('<g fill="#c9d1d9" fill-opacity="0.35" stroke="#c9d1d9" stroke-width="2.5" stroke-dasharray="8 6">'
           '<rect x="92" y="52" width="88" height="70" rx="22"/><rect x="400" y="52" width="88" height="70" rx="22"/></g>')
-svg=f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Controller basics: LB and RB change scene, Back and Start stop and play the song, click both sticks for fullscreen; D-pad changes the background, right stick moves the camera, A B X Y and the triggers shape the scene. Press i for the current scene's controls.">
+svg=f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Controller basics: LB and RB change scene, Back and Start stop and play the song, click both sticks for fullscreen; D-pad changes the background, right stick moves the camera, A B X Y, LT and RT shape the scene. Press i for the current scene's controls.">
 <rect width="{W}" height="{H}" rx="18" fill="{BG}"/>
 <g transform="translate({OX},{OY}) scale({K})">{TRIGGERS}<g fill="#c9d1d9">{inner}</g>{letters}</g>
 {"".join(o)}
