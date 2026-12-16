@@ -26,9 +26,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."   # repo root (this file lives in scripts/test/)
 
 SKETCH_NAME="Music_Visualizer_CK"
-LOW_FPS=60
-HIGH_FPS=144
-CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-2.25,4.25,6.25,8.25}"
+# Both rates must land on the same sample times, between beats.
+case "${SPEED_PROFILE:-standard}" in
+  standard) LOW_FPS=60; HIGH_FPS=144; moments=2.25,4.25,6.25,8.25 ;;
+  laptop)   LOW_FPS=30; HIGH_FPS=60;  moments=2.2,4.2,6.2 ;;
+  *) echo "SPEED_PROFILE must be standard or laptop" >&2; exit 2 ;;
+esac
+CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-$moments}"
 RESOLUTION="${SPEED_RESOLUTION:-640x360}"
 OUT_ROOT="${SPEED_OUT:-$(pwd)/.docker-out/speed}"
 RUN_TIMEOUT_SECONDS="${SPEED_RUN_TIMEOUT_SECONDS:-600}"
