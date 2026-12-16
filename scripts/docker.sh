@@ -155,6 +155,7 @@ case "$command_name" in
     [[ $# -ge 1 ]] || { echo "usage: scripts/docker.sh speed <scene>[,<scene>...]" >&2; exit "$EXIT_USAGE"; }
     scene_count=$(echo "$*" | tr ',' '\n' | grep -c .)
     run_with_progress speed run_in_container "$((scene_count * SPEED_TIMEOUT_SECONDS_PER_SCENE))" \
+      -e SPEED_PROFILE="${SPEED_PROFILE:-standard}" \
       -e SPEED_CAPTURE_SECONDS="${SPEED_CAPTURE_SECONDS:-}" -e SPEED_RESOLUTION="${SPEED_RESOLUTION:-}" \
       -e SPEED_THRESHOLD="${SPEED_THRESHOLD:-}" -e MV_FORCE_EVERY_FRAME="${MV_FORCE_EVERY_FRAME:-}" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" speed "$@"

@@ -1910,6 +1910,16 @@ void drawFrame() {
     if (dropChoreographer != null && audio.player != null) {
       dropChoreographer.update(audio.player.position());
     }
+    // Several analysis ticks can precede one draw. Contain a scene error
+    // here so it cannot skip controller polling or the rest of this tick.
+    if (!sceneGuard.isRecovering() && !sceneGuard.isBlacklisted(config.STATE)
+        && config.STATE >= 0 && config.STATE < SCENE_COUNT && scenes[config.STATE] != null) {
+      try {
+        scenes[config.STATE].onAudioTick();
+      } catch (Throwable t) {
+        sceneGuard.recordFailure(config.STATE, t);
+      }
+    }
     if (frameBudget != null) frameBudget.end();
 
     if (frameBudget != null) frameBudget.begin(FrameBudget.P_INPUT);

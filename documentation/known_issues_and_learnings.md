@@ -139,3 +139,12 @@ The speed test once failed on a scene whose own code was fine: it read
 `analyzer.spectrum`, whose peak tracking updates every frame, so the game
 took different decisions at 60 and 144 fps. If a scene's logic ticks read an
 audio value, check that value is itself computed per tick, or use a constant.
+
+## Missed beats when a frame spans multiple audio ticks
+
+A display running at 30 FPS can draw after two 60 Hz analysis ticks. Reading
+only the latest kick in drawScene can lose the first tick's impulse. Multiplying
+the last value by elapsed time cannot reconstruct it. Integrate cumulative
+motion in onAudioTick, then interpolate with tickProgress in drawScene.
+Use `SPEED_PROFILE=laptop scripts/docker.sh speed AstraScene` as an example.
+The comparison checks simulated motion, not the device's actual frame rate.
