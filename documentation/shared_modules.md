@@ -13,6 +13,7 @@ Paths are under `Music_Visualizer_CK/src/`.
 | Module | What it gives you |
 |---|---|
 | `core/FrameClock.pde` | `ease(k)`, `decay(k)` (frame-rate-independent `lerp` and `*=`), `newTick()` (true on 60 Hz logic ticks), `beatOnce()` (a beat, once, on a tick), `frameClock.frameSeconds`. See `documentation/frame_rate_independence.md`. |
+| `core/IScene.pde` | Override `onAudioTick()` for motion that needs every 60 Hz analysis update, including multiple updates before one draw. Keep drawing in `drawScene()`. See AstraScene for interpolation with `tickProgress()`. |
 | `core/SceneParam.pde` | A named, bounded knob. The controller, keyboard and phone/web UI all drive the same object; `ParamAutoPilot` drifts it when nobody is playing. |
 
 ## Listening to the music
