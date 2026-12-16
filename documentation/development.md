@@ -148,14 +148,15 @@ names or artists: look at the frames before committing.
 
 The "You play it too" grid shows three scenes reacting to the controller. A
 scripted pad (`MV_DEMO_SCRIPT` in `DemoInputDriver.pde`) moves the left stick
-up, then left, then taps A and X; a big controller in the first cell lights
-up the same input at the same moment. It is one animated file, so the cells
-can't drift apart:
+up, then left, then taps A and X; one see-through controller laid over
+the middle of the four scenes lights up the same input at the same moment.
+It is one animated file (Markdown can't layer images, so the layering is
+baked in), so nothing can drift apart:
 
 ```bash
-scripts/dev/input-clip.sh capture OriginalScene,MirrorTideScene,AstraScene   # headless, ~1 min a scene
+scripts/dev/input-clip.sh capture OriginalScene,MirrorTideScene,AstraScene,MeridianScene   # headless, ~1 min a scene
 scripts/dev/input-clip.sh grid .docker-out/capture/OriginalScene .docker-out/capture/MirrorTideScene \
-  .docker-out/capture/AstraScene media/previews/input/you-play-it.webp
+  .docker-out/capture/AstraScene .docker-out/capture/MeridianScene media/previews/input/you-play-it.webp
 ```
 
 Older scenes draw their own debug text in the corners; the README previews

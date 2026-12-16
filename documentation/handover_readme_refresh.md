@@ -29,7 +29,7 @@ music), and **phone control**.
 | Live-show list | moved to the VJ guide | `documentation/guide_vj.md` |
 | Scene previews | animated WebP (about 1/4 the size of GIF), headless capture | `media/previews/*.webp` |
 | Controller picture | all inputs labelled, coloured A B X Y, triggers shown "behind" with dashed lines | `media/readme/controller-basics.svg`, `scripts/dev/make_controller_basics_svg.py` |
-| Input demo | one synced 2x2 animation: lit-up controller + Original, Mirror Tide, Astra | `media/previews/input/you-play-it.webp`, `scripts/dev/input-clip.sh`, `scripts/dev/make_input_overlays.py` |
+| Input demo | one synced animation: four scenes (Original, Mirror Tide, Astra, Meridian) in a 2x2 grid, one see-through lit-up controller, a third of the width, over the middle | `media/previews/input/you-play-it.webp`, `scripts/dev/input-clip.sh`, `scripts/dev/make_input_overlays.py` |
 | Scripted pad | `MV_DEMO_SCRIPT="3:lup,5.5:lleft,8:a,10.5:x"`, on scene time, off unless set | `Music_Visualizer_CK/src/core/DemoInputDriver.pde` |
 | Phone picture | real pages from a headless sketch in two phone frames | `media/readme/phone-ui.webp` |
 | Changelog | 3.1.0 entry shows the four new scenes | `CHANGELOG.md` |
@@ -66,10 +66,10 @@ music), and **phone control**.
 ```bash
 cd .worktrees/readme && git merge develop        # pick up anything new
 python3 scripts/dev/make_controller_basics_svg.py   # edit labels at the bottom, rerun
-scripts/dev/input-clip.sh capture OriginalScene,MirrorTideScene,AstraScene
+scripts/dev/input-clip.sh capture OriginalScene,MirrorTideScene,AstraScene,MeridianScene
 scripts/dev/input-clip.sh grid .docker-out/capture/OriginalScene \
   .docker-out/capture/MirrorTideScene .docker-out/capture/AstraScene \
-  media/previews/input/you-play-it.webp
+  .docker-out/capture/MeridianScene media/previews/input/you-play-it.webp
 ```
 
 Static scene previews and the phone screenshots: recipes in

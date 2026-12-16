@@ -28,7 +28,7 @@ visualizer is dedicated to him, using his Halo 3 emblem as inspiration.
 It doesn't just react to the music, it reacts to you. Watch the controller:
 the same moves change each scene in its own way.
 
-![A controller lights up its left stick, then A and X, while three scenes react](media/previews/input/you-play-it.webp)
+![One controller over four scenes: its left stick, then A and X, light up while every scene reacts](media/previews/input/you-play-it.webp)
 
 ## Install
 

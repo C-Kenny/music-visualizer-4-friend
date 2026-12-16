@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""make_input_overlays.py - controller panels for the README "You play it too" grid.
+"""make_input_overlays.py - controller panels for the README "You play it too" clip.
 
 One 960x540 SVG per scripted action (see MV_DEMO_SCRIPT in DemoInputDriver.pde):
-a big controller with the active input glowing, and no text. The grid recipe in
-scripts/dev/input-clip.sh shows them next to the scenes, timed by the same script.
+a big controller with the active input glowing, and no text. The recipe in
+scripts/dev/input-clip.sh lays them over four scenes, timed by the same script.
 
-    python3 scripts/dev/make_input_overlays.py OUT_DIR
+    python3 scripts/dev/make_input_overlays.py OUT_DIR             # see-through, for laying over scenes
+    python3 scripts/dev/make_input_overlays.py OUT_DIR --opaque    # dark background, a grid cell of its own
 """
 import re
 import sys
@@ -17,9 +18,12 @@ source_text = SOURCE.read_text(encoding="iso-8859-1")
 outline = re.sub(r"\s+", " ", source_text[source_text.index("<g>"):source_text.rindex("</svg>")])
 
 PANEL_W, PANEL_H = 960, 540
-PAD_SCALE = 1.08                       # 580-unit drawing -> 626 px wide
-PAD_X = (PANEL_W - 580 * PAD_SCALE) / 2
-PAD_Y = PANEL_H / 2 - 287 * PAD_SCALE  # 287 = vertical middle of the silhouette
+PAD_SCALE_OPAQUE = 1.08               # 580-unit drawing -> 626 px wide, fills its cell
+PAD_SCALE_OVERLAY = 0.55              # -> 320 px of 960, a third: scenes stay the main subject
+DRAWING_WIDTH, DRAWING_MIDDLE_Y = 580, 287   # silhouette width, vertical middle
+SHADOW_OPACITY = 0.35                 # light dark halo: keeps the edge readable, scenes still show
+SHADOW_BLUR = 12
+BODY_OPACITY_OVERLAY = 0.5            # scenes show clearly through the pad body
 GLOW = "#7ee787"
 BG = "#0d1117"
 FONT = 'font-family="Segoe UI, Helvetica, Arial, sans-serif"'
@@ -67,21 +71,36 @@ def stick(action):
             f'{tip[0] + back_x - side_x},{tip[1] + back_y - side_y}"/></g>')
 
 
-def panel(action):
+def panel(action, opaque):
     pressed = action if action in FACE else None
+    scale = PAD_SCALE_OPAQUE if opaque else PAD_SCALE_OVERLAY
+    pad_x = (PANEL_W - DRAWING_WIDTH * scale) / 2
+    pad_y = PANEL_H / 2 - DRAWING_MIDDLE_Y * scale
+    if opaque:
+        backdrop = f'<rect width="{PANEL_W}" height="{PANEL_H}" fill="{BG}"/>'
+        shadow = ""
+    else:
+        # See-through page; a blurred dark copy of the silhouette sits behind it.
+        backdrop = (f'<defs><filter id="halo" x="-30%" y="-30%" width="160%" height="160%">'
+                    f'<feGaussianBlur stdDeviation="{SHADOW_BLUR}"/></filter></defs>')
+        shadow = (f'<g fill="{BG}" fill-opacity="{SHADOW_OPACITY}" stroke="{BG}" stroke-width="40" '
+                  f'stroke-opacity="{SHADOW_OPACITY}" filter="url(#halo)">{outline}</g>')
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{PANEL_W}" height="{PANEL_H}" viewBox="0 0 {PANEL_W} {PANEL_H}">
-<rect width="{PANEL_W}" height="{PANEL_H}" fill="{BG}"/>
-<g transform="translate({PAD_X:.1f},{PAD_Y:.1f}) scale({PAD_SCALE})"><g fill="#c9d1d9">{outline}</g>{face_buttons(pressed)}{stick(action)}</g>
+<style>html, body {{ background: transparent; }}</style>
+{backdrop}
+<g transform="translate({pad_x:.1f},{pad_y:.1f}) scale({scale})">{shadow}<g fill="#c9d1d9" fill-opacity="{1 if opaque else BODY_OPACITY_OVERLAY}">{outline}</g>{face_buttons(pressed)}{stick(action)}</g>
 </svg>
 '''
 
 
 def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+    arguments = [a for a in sys.argv[1:] if not a.startswith("--")]
+    opaque = "--opaque" in sys.argv[1:]
+    out = Path(arguments[0] if arguments else ".")
     out.mkdir(parents=True, exist_ok=True)
     for action in ACTIONS:
-        (out / f"{action}.svg").write_text(panel(action))
-    print(f"Wrote {len(ACTIONS)} panels to {out}")
+        (out / f"{action}.svg").write_text(panel(action, opaque))
+    print(f"Wrote {len(ACTIONS)} {'opaque' if opaque else 'see-through'} panels to {out}")
 
 
 if __name__ == "__main__":
