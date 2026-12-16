@@ -24,6 +24,12 @@ DRAWING_WIDTH, DRAWING_MIDDLE_Y = 580, 287   # silhouette width, vertical middle
 SHADOW_OPACITY = 0.35                 # light dark halo: keeps the edge readable, scenes still show
 SHADOW_BLUR = 12
 BODY_OPACITY_OVERLAY = 0.5            # scenes show clearly through the pad body
+# The small overlay pad shrinks the glow too; grow only the soft halo round a
+# pressed input (buttons keep their size) so it still catches the eye.
+FACE_HALO_RADIUS = 42                 # drawing units, at full size
+HALO_GROW_OVERLAY = 1.7
+HALO_OPACITY = 0.4
+HALO_OPACITY_OVERLAY = 0.55
 GLOW = "#7ee787"
 BG = "#0d1117"
 FONT = 'font-family="Segoe UI, Helvetica, Arial, sans-serif"'
@@ -39,11 +45,11 @@ LETTER_SIZE = 25
 ACTIONS = ["idle", "lup", "lleft", "ldown", "lright", "a", "b", "x", "y"]
 
 
-def face_buttons(pressed):
+def face_buttons(pressed, halo_grow=1.0, halo_opacity=HALO_OPACITY):
     parts = []
     for letter, (x, y, colour) in FACE.items():
         if letter == pressed:
-            parts.append(f'<circle cx="{x}" cy="{y}" r="42" fill="{colour}" fill-opacity="0.4"/>'
+            parts.append(f'<circle cx="{x}" cy="{y}" r="{FACE_HALO_RADIUS * halo_grow:.0f}" fill="{colour}" fill-opacity="{halo_opacity}"/>'
                          f'<circle cx="{x}" cy="{y}" r="{BUTTON_FACE_RADIUS + 9}" fill="{colour}"/>'
                          f'<text x="{x}" y="{y + LETTER_SIZE * 0.36:.1f}" text-anchor="middle" {FONT} '
                          f'font-size="{LETTER_SIZE}" font-weight="800" fill="{BG}">{letter.upper()}</text>')
@@ -54,7 +60,7 @@ def face_buttons(pressed):
     return "".join(parts)
 
 
-def stick(action):
+def stick(action, halo_grow=1.0, halo_opacity=0.35):
     if action not in ARROWS:
         return ""
     dx, dy = ARROWS[action]
@@ -63,7 +69,7 @@ def stick(action):
     # Arrow head: two short strokes back from the tip.
     back_x, back_y = -dx * 22, -dy * 22
     side_x, side_y = -dy * 18, dx * 18
-    return (f'<circle cx="{cx}" cy="{cy}" r="{STICK_RING + 10}" fill="{GLOW}" fill-opacity="0.35"/>'
+    return (f'<circle cx="{cx}" cy="{cy}" r="{(STICK_RING + 10) * halo_grow:.0f}" fill="{GLOW}" fill-opacity="{halo_opacity}"/>'
             f'<circle cx="{cx}" cy="{cy}" r="{STICK_RING - 6}" fill="{GLOW}"/>'
             f'<g stroke="{GLOW}" stroke-width="13" stroke-linecap="round" fill="none">'
             f'<line x1="{cx}" y1="{cy}" x2="{tip[0]}" y2="{tip[1]}"/>'
@@ -74,6 +80,7 @@ def stick(action):
 def panel(action, opaque):
     pressed = action if action in FACE else None
     scale = PAD_SCALE_OPAQUE if opaque else PAD_SCALE_OVERLAY
+    halo = (1.0, HALO_OPACITY) if opaque else (HALO_GROW_OVERLAY, HALO_OPACITY_OVERLAY)
     pad_x = (PANEL_W - DRAWING_WIDTH * scale) / 2
     pad_y = PANEL_H / 2 - DRAWING_MIDDLE_Y * scale
     if opaque:
@@ -88,7 +95,7 @@ def panel(action, opaque):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{PANEL_W}" height="{PANEL_H}" viewBox="0 0 {PANEL_W} {PANEL_H}">
 <style>html, body {{ background: transparent; }}</style>
 {backdrop}
-<g transform="translate({pad_x:.1f},{pad_y:.1f}) scale({scale})">{shadow}<g fill="#c9d1d9" fill-opacity="{1 if opaque else BODY_OPACITY_OVERLAY}">{outline}</g>{face_buttons(pressed)}{stick(action)}</g>
+<g transform="translate({pad_x:.1f},{pad_y:.1f}) scale({scale})">{shadow}<g fill="#c9d1d9" fill-opacity="{1 if opaque else BODY_OPACITY_OVERLAY}">{outline}</g>{face_buttons(pressed, *halo)}{stick(action, *halo)}</g>
 </svg>
 '''
 
