@@ -47,14 +47,17 @@ class RadialFFTScene implements IScene {
     }
 
     // ── Audio ──────────────────────────────────────────────────────────────
-    int   N       = analyzer.spectrum.length;
+    // The analyser reserves 48 slots, but the FFT can supply fewer.
+    int N = analyzer.spectrum.length;
+    if (audio != null && audio.fft != null) N = min(N, audio.fft.avgSize());
     float rawBass = analyzer.bass;
     float rawMid  = analyzer.mid;
     float rawHigh = analyzer.high;
 
+    float smoothing = ease(0.25);
     for (int i = 0; i < N; i++) {
       float raw = analyzer.spectrum[i];
-      smoothAmp[i] = lerp(smoothAmp[i], raw * scaleMult, ease(0.25));
+      smoothAmp[i] = lerp(smoothAmp[i], raw * scaleMult, smoothing);
     }
 
     boolean isBeat = beatOnce();
@@ -73,96 +76,85 @@ class RadialFFTScene implements IScene {
     pg.colorMode(HSB, 360, 255, 255, 255);
     pg.noStroke();
     float cx = pg.width / 2.0, cy = pg.height / 2.0;
-    float maxR = min(pg.width, pg.height) * 0.62;
-    for (int r = 5; r >= 1; r--) {
-      float rad = maxR * r * 0.22;
-      pg.fill(240, 180, 30, 8 + r * 3 + rawBass * 2);
-      pg.ellipse(cx, cy, rad * 2, rad * 2);
-    }
-
-    // ── Draw bars ──────────────────────────────────────────────────────────
-    float innerR = min(pg.width, pg.height) * (0.12 * spread);
-    float outerR = min(pg.width, pg.height) * 0.46;
-    float burstOff = beatPulse * min(pg.width, pg.height) * 0.04;
+    float sizePx = min(pg.width, pg.height);
+    float innerR = sizePx * 0.12 * spread;
+    float inner = innerR + beatPulse * sizePx * 0.04;
+    float reach = sizePx * 0.46 - innerR;
+    float halfW = TWO_PI / N * 0.42;
+    float treble = constrain(rawHigh, 0, 1);
+    float coreHue = getBarHue(0);
 
     pg.pushMatrix();
     pg.translate(cx, cy);
+    // Soft light falls away continuously behind the mirrored spectrum.
+    radialLight(pg, sizePx * 0.68, 240, 120, 50 + rawBass * 20);
+    radialLight(pg, inner * 1.65, coreHue, 190, 48 + treble * 44);
 
+    pg.rotate(rotation);
+    pg.beginShape(TRIANGLES);
     for (int i = 0; i < N; i++) {
-      float ang    = TWO_PI * i / N + rotation;
-      float amp    = constrain(smoothAmp[i], 0, 28);
-      float barLen = map(amp, 0, 14, 0, outerR - innerR);
-      float inner  = innerR + burstOff;
-      float outer  = inner + barLen;
+      float ang = TWO_PI * i / N;
+      float gain = smoothAmp[i];
+      // Use linear gain up to half height, then roll off so even
+      // maximum stick gain leaves room for the beat at the screen edge.
+      if (gain > 0.5) gain = 1 - 0.25 / gain;
+      float barLen = reach * gain;
+      float outer = inner + barLen;
+      float mirror = max(inner * 0.32, inner - barLen * 0.45);
+      float hue = getBarHue((float)i / max(1, N - 1));
+      float sat = 200 + treble * 55;
+      float x1 = cos(ang - halfW) * inner, y1 = sin(ang - halfW) * inner;
+      float x2 = cos(ang + halfW) * inner, y2 = sin(ang + halfW) * inner;
+      float dx = cos(ang), dy = sin(ang);
 
-      // Half-width angle of the base of the spike
-      float halfW  = (TWO_PI / N) * 0.42;
-
-      // Hue based on position in spectrum
-      float t = (float)i / (N - 1);
-      float hue = getBarHue(t, amp);
-      float sat = 200 + rawHigh * 5;
-      float bri = 180 + amp * 3.5;
-      float alpha = 180 + amp * 4;
-
-      pg.fill(hue, constrain(sat, 0, 255), constrain(bri, 0, 255), constrain(alpha, 0, 255));
-
-      // Outer spike (tapered triangle pointing outward)
-      pg.beginShape(TRIANGLES);
-        pg.vertex(cos(ang - halfW) * inner, sin(ang - halfW) * inner);
-        pg.vertex(cos(ang + halfW) * inner, sin(ang + halfW) * inner);
-        pg.vertex(cos(ang)         * outer, sin(ang)         * outer);
-      pg.endShape();
-
-      // Mirror spike pointing inward (inner ring)
-      float mirrorLen = barLen * 0.45;
-      float mirrorInner = inner - mirrorLen;
-      if (mirrorInner > 0) {
-        float mAlpha = alpha * 0.5;
-        pg.fill(hue, sat, constrain(bri * 0.7, 0, 255), constrain(mAlpha, 0, 255));
-        pg.beginShape(TRIANGLES);
-          pg.vertex(cos(ang - halfW) * inner,       sin(ang - halfW) * inner);
-          pg.vertex(cos(ang + halfW) * inner,       sin(ang + halfW) * inner);
-          pg.vertex(cos(ang)         * mirrorInner, sin(ang)         * mirrorInner);
-        pg.endShape();
-      }
+      // A bright ridge at the shared base fades to saturated tips.
+      pg.fill(hue, 100 - beatPulse * 55, 255, 215);
+      pg.vertex(x1, y1);
+      pg.vertex(x2, y2);
+      pg.fill(hue, sat, 185 + gain * 70, 210);
+      pg.vertex(dx * outer, dy * outer);
+      pg.fill(hue, sat, 215, 170);
+      pg.vertex(x1, y1);
+      pg.vertex(x2, y2);
+      pg.fill(hue, sat, 120, 55);
+      pg.vertex(dx * mirror, dy * mirror);
     }
+    pg.endShape();
 
-    // ── Central glow disc ──────────────────────────────────────────────────
-    float glowR = innerR * 0.7 + rawBass * 1.2 + beatPulse * innerR * 0.12;
-    // Outer glow halo (soft, barely visible)
-    pg.fill((hueShift + 20) % 360, 140, 255, 10 + beatPulse * 28);
-    pg.ellipse(0, 0, glowR * 2.4, glowR * 2.4);
-    // Core disc (toned down, less opaque on beat)
-    pg.fill((hueShift) % 360, 180, 255, 55 + beatPulse * 35);
-    pg.ellipse(0, 0, glowR * 1.4, glowR * 1.4);
-    // Bright centre (small pinpoint)
-    pg.fill(0, 0, 255, 130 + beatPulse * 50);
-    pg.ellipse(0, 0, glowR * 0.45, glowR * 0.45);
+    float glowR = innerR * (0.70 + constrain(rawBass, 0, 1) * 0.15 + beatPulse * 0.12);
+    radialLight(pg, glowR, coreHue, 165, 125 + beatPulse * 55);
+    radialLight(pg, glowR * 0.42, coreHue, 35, 240);
 
     pg.popMatrix();
 
     pg.colorMode(RGB, 255);
 
     // ── HUD ────────────────────────────────────────────────────────────────
-    String[] palNames = {"Spectrum", "Heat", "Ice", "Mono"};
-    pg.pushStyle();
-      float ts = 11 * uiScale(), lh = ts * 1.3, mg = 4 * uiScale();
-      pg.fill(0, 160); pg.noStroke(); pg.rectMode(CORNER);
-      pg.rect(8, 8, 310 * uiScale(), mg + lh * 5);
-      pg.fill(255, 180, 80); pg.textSize(ts); pg.textAlign(LEFT, TOP);
-      pg.text("Radial FFT  (" + N + " bands)",                          12, 8 + mg);
-      pg.fill(255, 220, 180);
-      pg.text("Palette: " + palNames[palette] + "  (Y cycle)",          12, 8 + mg + lh);
-      pg.text("Scale: "   + nf(scaleMult, 1, 2) + "  (L ↕)",           12, 8 + mg + lh * 2);
-      pg.text("Spin: "    + nf(rotSpeed, 1, 4)  + "  (R ↕ | r=reverse)", 12, 8 + mg + lh * 3);
-      pg.text("Spread: "  + nf(spread, 1, 2)    + "  (R ↔)   A=burst", 12, 8 + mg + lh * 4);
-    pg.popStyle();
+    sceneHUD(pg, "Radial FFT (" + N + " bands)", new String[]{
+      "Palette: " + palNames[palette] + " (Y cycle)",
+      "Scale: " + nf(scaleMult, 1, 2) + " (L up/down)",
+      "Spin: " + nf(rotSpeed, 1, 4) + " (R up/down, r reverse)",
+      "Spread: " + nf(spread, 1, 2) + " (R left/right, A burst)"
+    });
 
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
   }
 
-  float getBarHue(float t, float amp) {
+  final String[] palNames = {"Spectrum", "Heat", "Ice", "Mono"};
+
+  void radialLight(PGraphics pg, float radius, float hue, float sat, float opacity) {
+    pg.beginShape(TRIANGLE_FAN);
+    pg.fill(hue, sat, 255, opacity);
+    pg.vertex(0, 0);
+    pg.fill(hue, sat, 255, 0);
+    for (int i = 0; i <= 64; i++) {
+      float angle = TWO_PI * i / 64;
+      pg.vertex(radius * cos(angle), radius * sin(angle));
+    }
+    pg.endShape();
+  }
+
+  float getBarHue(float t) {
     switch (palette) {
       case 1:  return map(t, 0, 1, 0,   55);   // heat: red→yellow
       case 2:  return map(t, 0, 1, 175, 255);  // ice: cyan→violet
