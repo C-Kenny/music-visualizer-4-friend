@@ -20,6 +20,7 @@ class AstraScene implements IScene {
   PShape heart;
   PShader vault, gem;
   float diamond = 1;
+  float idlePoseSeconds, lastTurn, lastTilt;
   float vocals, shimmer, flight, clockTime, heat, kick, yaw, pitch, hue, light = .75;
   float mode, wings = 1, direction = 1, age = 2;
   boolean alternate, folded, reverse;
@@ -66,6 +67,7 @@ class AstraScene implements IScene {
     if (vault == null) vault = loadShader("shaders/astra_stage.glsl");
     if (gem == null) gem = loadShader("shaders/astra_gem.frag","shaders/astra_gem.vert");
     stage.restartClock();
+    idlePoseSeconds = 0;
     stage.beatPulse = beatEnvelope = heat = kick = flightStep = 0;
     age = 2;
     dropDirection = analyzer.rotDir;
@@ -102,6 +104,18 @@ class AstraScene implements IScene {
       strike();
     }
     flight = tickFlight + flightStep*tickProgress();
+    // Watch the shared knobs so keyboard, web and controller all interrupt the return.
+    if (knobs[0].value != lastTurn || knobs[1].value != lastTilt) idlePoseSeconds = 0;
+    else idlePoseSeconds += dt;
+    if (idlePoseSeconds >= 10) {
+      float decay = exp(-1.35*dt);
+      for (int axis = 0; axis < 2; axis++) {
+        float angle = knobs[axis].value * decay;
+        knobs[axis].set(abs(angle) < .001 ? 0 : angle);
+      }
+    }
+    lastTurn = knobs[0].value;
+    lastTilt = knobs[1].value;
     yaw = lerp(yaw,knobs[0].value,ease);
     pitch = lerp(pitch,knobs[1].value,ease);
     light = lerp(light,knobs[5].value,ease);
@@ -214,6 +228,8 @@ class AstraScene implements IScene {
 
   SceneParam[] getParams() { return knobs; }
   void applyController(Controller c) {
+    // A held stick still counts when the angle has reached its limit.
+    if (abs(c.lx-width*.5) > width*.06 || abs(c.ly-height*.5) > height*.06) idlePoseSeconds = 0;
     routeParamsToSticks(c,knobs,false);
     if (c.aJustPressed) strike();
     if (c.bJustPressed) folded = !folded;
