@@ -43,6 +43,7 @@ def import_wave(source):
     fields = dict(nwavemode=0, fwavealpha=0.5, fwavescale=1, zoom=1.01,
                   rot=0, wave_r=1, wave_g=1, wave_b=1)
     seen = set()
+    versions = set()
     header = False
     for number, line in enumerate(source.splitlines(), 1):
         line = line.strip()
@@ -53,6 +54,16 @@ def import_wave(source):
             continue
         key, sep, value = line.partition("=")
         key = key.strip().lower()
+        if not header and sep and key in {
+                "milkdrop_preset_version", "psversion", "psversion_warp", "psversion_comp"}:
+            if key in versions or not re.fullmatch(r"[0-9]{1,4}", value.strip()):
+                raise ValueError(f"line {number}: duplicate or invalid {key}")
+            versions.add(key)
+            print(f"line {number}: metadata discarded {key}={value.strip()}", file=sys.stderr)
+            continue
+        if header and re.fullmatch(r"(?:per_frame_[0-9]{1,6}|wavecode_[0-9]{1,6}_)", line.lower()):
+            print(f"line {number}: discarded incomplete statement {key}", file=sys.stderr)
+            continue
         if not header or not sep or not re.fullmatch(r"[a-z0-9_]{1,100}", key):
             raise ValueError(f"expected [preset00] then assignments at line {number}")
         if key not in fields:
@@ -61,7 +72,10 @@ def import_wave(source):
         if key in seen or not re.fullmatch(r"[+\-]?[0-9.eE+\-]{1,40}", value.strip()):
             raise ValueError(f"line {number}: duplicate or invalid {key}")
         seen.add(key)
-        fields[key] = float(value)
+        try:
+            fields[key] = float(value)
+        except ValueError:
+            raise ValueError(f"line {number}: invalid number for {key}") from None
         if not math.isfinite(fields[key]):
             raise ValueError(f"line {number}: non-finite {key}")
     if not seen:
@@ -101,7 +115,13 @@ def main():
             raise ValueError("input exceeds 1 MiB or contains NUL")
         print("Approximation only. Geometry, audio mapping, saturation and brightness "
               "will change. Player compatibility unverified.", file=sys.stderr)
-        result = convert(data.decode("utf-8-sig"))
+        # Preserve invalid bytes as surrogates only in .milk. All recognized
+        # tokens use ASCII validation; unsupported values never reach JSON.
+        errors = "surrogateescape" if convert is import_wave else "strict"
+        source = data.decode("utf-8-sig", errors=errors)
+        if re.search(r"[\udc80-\udcff]", source):
+            print("Non-UTF-8 bytes detected, only ASCII controls can be used.", file=sys.stderr)
+        result = convert(source)
         if not args.allow_lossy:
             parser.error("review diagnostics and pass --allow-lossy to write")
         with tempfile.NamedTemporaryFile(dir=args.output.parent) as temp:
