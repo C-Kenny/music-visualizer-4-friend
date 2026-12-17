@@ -15,8 +15,8 @@ class LabTest {
   int RGB, CORNER;
   LabTest audio=this;
   float[] analysisSamples(){return new float[512];}
-  class PImage {int[] pixels=new int[640*360]; void updatePixels(){}}
-  PImage createImage(int w,int h,int kind){return new PImage();}
+  class PImage {int[] pixels; void updatePixels(){}}
+  PImage createImage(int w,int h,int kind){PImage img=new PImage(); img.pixels=new int[w*h]; return img;}
   class PGraphics { int pixelWidth,pixelHeight,width,height;
     void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} }
   class PShader { void set(String id, float... v){} }
@@ -50,7 +50,11 @@ cat <<'JAVA'
       assert scene.pipe != null;
       for(int pass=0;pass<2;pass++){
         long start=System.nanoTime();
-        while(!scene.drawMilk(target) && System.nanoTime()-start<6000000000L) Thread.sleep(5);
+        while(!scene.showingMilk && System.nanoTime()-start<6000000000L) {
+          boolean painted=scene.drawMilk(target);
+          if(pass==1) assert painted;
+          Thread.sleep(5);
+        }
         assert scene.showingMilk && scene.milkSlot==pass+1;
         int lit=0;
         for(int pixel:scene.milkFrame.pixels) if((pixel&0xffffff)!=0) lit++;

@@ -1,7 +1,9 @@
 // One disposable worker per preset. The sketch thread only exchanges buffers.
 // Neither pipe I/O nor process startup holds the buffer lock.
 class MilkFramePipe extends Thread {
-  final int cols = 640, rows = 360;
+  final String sizeSetting = System.getenv("MV_MILK_SIZE");
+  final int cols = "1280x720".equals(sizeSetting) ? 1280 : "960x540".equals(sizeSetting) ? 960 : 640;
+  final int rows = cols * 9 / 16;
   final String binary;
   final java.nio.file.Path file;
   final byte[] pending = new byte[1024];
@@ -9,6 +11,8 @@ class MilkFramePipe extends Thread {
   boolean requested, fresh;
   volatile boolean stopped;
   volatile Process child;
+  volatile String failure = "Renderer timed out";
+  volatile int frameCount;
   volatile long lastFrame = System.nanoTime();
 
   MilkFramePipe(String path, java.nio.file.Path source) {
@@ -49,6 +53,7 @@ class MilkFramePipe extends Thread {
   public void run() {
     try {
       ProcessBuilder builder = new ProcessBuilder(binary, file.toAbsolutePath().toString());
+      builder.environment().put("MV_MILK_SIZE", cols + "x" + rows);
       builder.environment().put("EGL_PLATFORM", "surfaceless");
       builder.redirectError(ProcessBuilder.Redirect.DISCARD);
       child = builder.start();
@@ -67,7 +72,10 @@ class MilkFramePipe extends Thread {
           }
           output.write(pcm);
           output.flush();
-          if (input.readInt() != 0x4d4c4b31) break;
+          if (input.readInt() != 0x4d4c4b31) {
+            failure = "Bad frame header. Rebuild helper";
+            break;
+          }
           input.readFully(raw);
           pixels.rewind();
           for (int row = rows-1; row >= 0; row--) pixels.get(back, row*cols, cols);
@@ -75,13 +83,16 @@ class MilkFramePipe extends Thread {
             int[] recycle = ready;
             ready = back;
             back = recycle;
+            frameCount++;
             fresh = true;
             lastFrame = System.nanoTime();
           }
         }
       }
-    } catch (IOException | InterruptedException unavailable) {
-      // The scene recovers on its next draw, including on short reads.
+    } catch (IOException unavailable) {
+      failure = child == null ? "Cannot start renderer" : "Renderer stopped or returned a short frame";
+    } catch (InterruptedException cancelled) {
+      // Scene exit or preset change.
     } finally {
       shutdown();
     }

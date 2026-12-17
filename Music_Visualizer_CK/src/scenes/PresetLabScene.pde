@@ -39,7 +39,7 @@ class PresetLabScene implements IScene {
 
   MilkFramePipe pipe;
   PImage milkFrame;
-  boolean showingMilk;
+  boolean showingMilk, holdingMilk;
   int milkSlot = 1;
   long nextSample;
 
@@ -48,7 +48,7 @@ class PresetLabScene implements IScene {
   void stopMilk() {
     if (pipe != null) pipe.shutdown();
     pipe = null;
-    showingMilk = false;
+    showingMilk = holdingMilk = false;
   }
 
   void startMilk(int direction) {
@@ -64,7 +64,9 @@ class PresetLabScene implements IScene {
       if (!java.nio.file.Files.isRegularFile(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
       long size = f.toFile().length();
       if (size < 1 || size > 1048576) continue;
+      boolean keepLast = showingMilk || holdingMilk;
       stopMilk();
+      holdingMilk = keepLast;
       milkSlot = id;
       nextSample = System.nanoTime();
       pipe = new MilkFramePipe(path, f);
@@ -78,8 +80,9 @@ class PresetLabScene implements IScene {
   boolean drawMilk(PGraphics pg) {
     if (pipe == null) return false;
     if (pipe.unhealthy()) {
+      String reason = pipe.failure;
       stopMilk();
-      report("Renderer unavailable. Restored JSON preset");
+      report(reason + ". Restored JSON preset");
       return false;
     }
     long now = System.nanoTime();
@@ -92,12 +95,13 @@ class PresetLabScene implements IScene {
       milkFrame.updatePixels();
       if (!showingMilk) report("Playing " + milkSlot + ".milk");
       showingMilk = true;
+      holdingMilk = false;
     }
-    if (showingMilk) {
+    if (showingMilk || holdingMilk) {
       pg.imageMode(CORNER);
       pg.image(milkFrame, 0, 0, pg.width, pg.height);
     }
-    return showingMilk;
+    return showingMilk || holdingMilk;
   }
 
   void drawScene(PGraphics pg) {
@@ -181,7 +185,8 @@ class PresetLabScene implements IScene {
   }
 
   String[] getCodeLines() {
-    if (pipe != null) return new String[] { "projectM | J/K browse   R reload   B return", status };
+    if (pipe != null) return new String[] { "projectM | J/K browse   R reload   B return",
+      pipe.cols + "x" + pipe.rows + " | Frames " + pipe.frameCount, status };
     SceneParam active = knobs[constrain(selectedParamIndex, 0, knobs.length-1)];
     return new String[] { "Preset Lab | " + (preset.alternate ? "Silk" : "Vault"),
       "B projectM   J/K browse   R reload   U save copy   Y switch mode",
