@@ -13,7 +13,15 @@ class MilkFramePipe extends Thread {
   volatile Process child;
   volatile String failure = "Renderer timed out";
   volatile int frameCount;
-  volatile long lastFrame = System.nanoTime();
+  // A paused host can go arbitrarily long without asking for another frame.
+  long pendingSince;
+  boolean outstanding;
+
+  void requestFrame() {
+    if (!outstanding) pendingSince = System.nanoTime();
+    outstanding = requested = true;
+    notifyAll();
+  }
 
   MilkFramePipe(String path, java.nio.file.Path source) {
     binary = path;
@@ -24,15 +32,13 @@ class MilkFramePipe extends Thread {
   synchronized void submit(float[] samples) {
     encode(samples, 0);
     System.arraycopy(pending, 0, pending, 1024, 1024);
-    requested = true;
-    notifyAll();
+    requestFrame();
   }
 
   synchronized void submitStereo(AudioBuffer left, AudioBuffer right) {
     encodeChannel(left != null ? left : right, 0);
     encodeChannel(right != null ? right : left, 1024);
-    requested = true;
-    notifyAll();
+    requestFrame();
   }
 
   void encodeChannel(AudioBuffer source, int offset) {
@@ -58,8 +64,8 @@ class MilkFramePipe extends Thread {
     return true;
   }
 
-  boolean unhealthy() {
-    return stopped || System.nanoTime() - lastFrame > 5000000000L;
+  synchronized boolean unhealthy() {
+    return stopped || (outstanding && System.nanoTime() - pendingSince > 5000000000L);
   }
 
   void shutdown() {
@@ -105,7 +111,8 @@ class MilkFramePipe extends Thread {
             back = recycle;
             frameCount++;
             fresh = true;
-            lastFrame = System.nanoTime();
+            outstanding = requested;
+            if (requested) pendingSince = System.nanoTime();
           }
         }
       }

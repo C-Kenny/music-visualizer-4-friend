@@ -87,7 +87,15 @@ cat <<'JAVA'
       assert !scene.drawMilk(target) && scene.pipe==null;
       scene.handleKey('B');
       worker=scene.pipe;
-      worker.lastFrame-=6000000000L;
+      synchronized(worker) {
+        worker.pendingSince=System.nanoTime()-6000000000L;
+        assert !worker.unhealthy();
+        worker.submit(null);
+        worker.pendingSince-=6000000000L;
+        worker.submit(null);
+        assert worker.unhealthy();
+        assert !scene.drawMilk(target) && scene.pipe==null;
+      }
       assert !scene.drawMilk(target) && scene.pipe==null;
       worker.join(2000);
       assert !worker.isAlive();
