@@ -59,14 +59,20 @@ overlay shows status. Only add trusted files, numbered 1.milk through
 downloaded executable. Separate processes give crash isolation, no sandbox.
 The child can access the same files and GPU as the host.
 
-The worker sends 512 signed little-endian 16-bit samples from the current
-mono analysis buffer per request, duplicated to stereo in projectM. This
-samples windows at approximately 60 Hz, so continuous PCM and stereo
-separation are not preserved. Each reply is MLK1 plus 640x360 bottom-up
-BGRA, about 55 MB/s at 60 Hz. Java flips rows and retains the latest
+Rebuild after updating. The sketch invokes the helper with the preset
+path and `--stereo`. Each request carries 512 signed little-endian 16-bit
+samples from the left channel followed by 512 from the right. File input
+uses separate channels. Device input duplicates the gain-adjusted analysis
+signal to preserve player filtering and idle behavior. These windows are
+sampled roughly 60 times a second and may skip or repeat samples.
+
+Each reply is MLK1 plus bottom-up BGRA. Default 640x360 uses about
+55 MB/s at 60 Hz. Set `MV_MILK_SIZE=960x540` or `MV_MILK_SIZE=1280x720`
+before launch to try higher resolutions. See [measured costs](performance.md).
+Java flips rows and retains the latest
 frame. Processing stretches it to the scene. The host can redraw the
 same frame at higher refresh rates. No shared GL context is required.
-Each switch replaces the renderer. Worker exit, broken framing or five
+Switches keep the last frame visible until the new renderer responds. Worker exit, broken framing or five
 seconds without a complete reply returns to the JSON scene. Blank but
 well-formed frames cannot be diagnosed automatically. No texture pack
 resolution, full MilkDrop compatibility or guaranteed show throughput.
@@ -76,3 +82,42 @@ Java harness uses the real scene and pipe with stub graphics, switches
 slots and tests termination and timeout recovery. Docker smoke and speed
 exercise the default JSON path. Check actual native display, latency and
 scene transitions on the target machine before show use.
+
+## Browse a collection
+
+Run these commands from the repository root. Replace the directory and ID
+with a trusted local collection and an ID printed by the first command.
+
+```sh
+python3 tools/milkplay/library.py /path/to/presets --search tunnel --page 1
+python3 tools/milkplay/library.py /path/to/presets --install 0123456789abcdef
+```
+
+The scanner reads local files each time. It searches all relative paths
+case-insensitively, shows 20 unique SHA-256 prefixes per page and skips
+symlinks, binary, empty and oversized files. No shaders run during a scan.
+The same bytes keep their ID after a rename. An install copies only the
+preset, checks its hash and takes the first unused numbered .milk slot.
+Use `--slot 17` to request one specific free slot or `--folder DIR` to
+target an installed app's preset-lab directory. The destination must
+support hard links. Never assume that an ID or a successful scan means
+that the preset is safe to execute. Texture dependencies stay external.
+
+## Reproduce the display checks
+
+```sh
+export MV_AGENT=your-board-name
+bash scripts/test/milk-p3d.sh
+bash scripts/test/milk-p3d.sh --native
+python3 tools/milkplay/test_library.py
+python3 tools/milkplay/preview.py "$MV_MILK_RENDERER" preview.mp4 tools/milkplay/orbit.milk
+```
+
+The first Docker check uses known quadrants to verify color channels
+and orientation in real Processing P3D. The second connects the container
+to the host's hardware GL helper through private FIFOs. It checks the
+reference shape moves and grows under a synthetic bass pulse, then exits
+the scene and verifies cleanup. The separate preview command uses FFmpeg
+to record four seconds per trusted preset at 960x540, 60 fps. It accepts
+multiple files and writes a silent video. This is an offscreen renderer
+capture with generated PCM, independent of desktop display speed.
