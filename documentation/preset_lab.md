@@ -1,0 +1,74 @@
+# Preset Lab
+
+Select **New scenes > Preset Lab** in the web picker or set the development
+override `Music_Visualizer_CK/.devscene` to `PresetLabScene`. This scene
+stays outside automatic rotation. It starts with a procedural tunnel.
+Press Shift+Y for the silk ribbons. Both respond to bass, mids and treble.
+
+## Make a preset
+
+1. Open Tweaks on the phone or use the left stick for speed and hue, right
+   stick for density and twist, triggers for glow. A resets the five knobs
+   to the last loaded values. The existing autopilot may move idle knobs.
+2. On a keyboard, press the backtick for the code overlay. Comma and period
+   select a knob, minus and plus adjust it. The overlay shows the current
+   value, mode and most recent file operation.
+3. Shift+U saves a new copy in the first free slot from 1.json to 99.json.
+   It never replaces an existing file. Shift+J and Shift+K browse saved
+   files in number order. Shift+R reads the current slot again.
+4. Edit a file externally, then reload it. A successful load replaces all
+   five controls and mode together. A rejected file leaves the picture
+   running with the previous settings. Switching presets keeps motion
+   continuous. Save changes before switching or leaving the scene.
+   Re-entry restarts travel and tries the current slot. A fresh process
+   starts at slot 1.
+
+The folder is `preset-lab` under the [user data directory](../Music_Visualizer_CK/src/core/UserPaths.pde).
+With run.sh it is `Music_Visualizer_CK/preset-lab/`. To install the
+[two examples](../examples/preset_lab) from the checkout root without
+overwriting local work, run
+
+```sh
+mkdir -p Music_Visualizer_CK/preset-lab
+cp -n examples/preset_lab/*.json Music_Visualizer_CK/preset-lab/
+```
+
+Use a flat UTF-8 object up to 4096 bytes. Spell all seven fields literally,
+once each. Use integer version 1, mode "tunnel" or "alternate" and numeric
+speed 0 to 3, hue 0 to 1, density 2 to 24, twist -3 to 3 and glow 0 to 2.
+Speed zero stops travel while sound still shapes the picture.
+
+```json
+{"version":1,"mode":"alternate","speed":0.7,"hue":0.85,"density":7,"twist":-1.7,"glow":0.75}
+```
+
+## Bring in a MilkDrop idea
+
+After creating the folder, try the supplied example with an unused slot.
+Run without the flag first to preview losses. That dry run exits 2.
+
+```sh
+python3 tools/preset_exchange.py examples/preset_exchange/orbit.milk Music_Visualizer_CK/preset-lab/3.json --allow-lossy
+python3 tools/preset_exchange.py Music_Visualizer_CK/preset-lab/3.json remix.milk --allow-lossy
+```
+
+Browse to slot 3. The [converter](preset_exchange.md) maps static controls
+to one of [two original effects](preset_demo.md). Equations, custom shapes,
+textures and shader code do not run in the sketch. The result will look
+different. The [native playback experiment](../tools/milkplay/README.md)
+runs only in a separate test process with its own fixtures.
+
+## Next experiments
+
+- Compare the exported wave with the same file on Windows MilkDrop 2 and
+  projectM. Record geometry, color and motion differences before adding mappings.
+- Test isolated playback with resize and repeated scene transitions, GPU
+  resource tracking, startup without libraries and recovery from renderer
+  failure. Keep it out of the show process while crashes remain unresolved.
+- For more authoring freedom, add a versioned list of bounded layers with
+  individual audio mappings. Give each saved composition a stable identity
+  before allowing it in setlists. Today a cue selects only the scene class.
+
+Regression checks use `bash scripts/test/preset-lab.sh` with JDK 17+ and
+`python3 tools/test_preset_exchange.py`. Use the repository Docker checks
+for rendering.
