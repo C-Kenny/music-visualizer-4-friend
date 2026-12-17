@@ -11,6 +11,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <fcntl.h>
+#ifdef NDEBUG
+#error "This benchmark requires active GL and IPC assertions"
+#endif
 #include <cassert>
 #include <cmath>
 #include <chrono>

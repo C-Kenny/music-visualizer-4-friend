@@ -68,7 +68,12 @@ sampled roughly 60 times a second and may skip or repeat samples.
 
 Each reply is MLK1 plus bottom-up BGRA. Default 640x360 uses about
 55 MB/s at 60 Hz. Set `MV_MILK_SIZE=960x540` or `MV_MILK_SIZE=1280x720`
-before launch to try higher resolutions. See [measured costs](performance.md).
+before launch to try higher resolutions. Rebuild the helper before using
+the experimental 1920x1080, 2560x1440 or 3840x2160 settings. Each still
+uses the CPU pipe and the scene requests at most about 60 frames/s.
+The larger sizes are useful for inspection and benchmarking. They cannot
+sustain 144 Hz in this implementation. See [GPU comparison](gpu-comparison.md)
+and [earlier measurements](performance.md).
 Java flips rows and retains the latest
 frame. Processing stretches it to the scene. The host can redraw the
 same frame at higher refresh rates. No shared GL context is required.
