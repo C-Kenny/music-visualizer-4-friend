@@ -7,6 +7,81 @@ They exclude window presentation, live audio analysis, controller and HUD
 work, and the rest of Processing. An offscreen pass is a prerequisite for
 a live test. It cannot establish display refresh or prove a show is safe.
 
+## What limits a smooth picture?
+
+At 144 Hz the monitor starts a refresh every 6.94 ms. Imagine the drummer
+hits a snare. The program samples the audio, updates the scene, draws the
+image and hands it to the display. A fast drawing step leaves time for
+the other steps. A single long wait can still make the screen repeat an
+image. Look at missed deadlines alongside the average.
+
+The host and the preset can run at different rates. A 144 Hz desktop
+can show the same 30 fps preset frame for four or five refreshes while
+the controls keep responding. Lower the preset rate to reduce work.
+Lower its resolution to reduce the work per frame. These settings belong
+to the machine, so sharing the artwork does not change a friend's settings.
+
+### Where the pixels go
+
+- **Current bridge.** The helper draws on the GPU. It copies pixels back
+  to system memory, sends them through a pipe to Java, then Processing
+  uploads them for display. At 2560 x 1440 with four bytes per pixel a
+  single frame is 14.75 MB. At 144 fps just one copy would move about
+  2.12 GB each second. Waiting for a copy can cost time even on a laptop
+  where the CPU and GPU share physical memory.
+- **Shared texture.** The helper passes a handle to GPU memory. Both
+  processes must agree when drawing has finished and when that memory
+  can be reused. This keeps a separate helper that can be restarted.
+  It still depends on driver support and a working GPU.
+- **Direct rendering.** projectM draws into an image owned by the host
+  (a framebuffer attachment). There is less coordination, but a native
+  crash could take the visualizer down with it.
+- **Native shaders.** Our own effects run on the GPU. We choose what
+  controls are exposed to presets. Porting an effect by hand means
+  recreating its behavior, including any use of the previous frame.
+
+### How to read the tests
+
+A p99 of 2 ms means about 99 of every 100 measured frames finished in
+2 ms or less. The slowest frames still matter. A late frame took longer
+than the interval from its scheduled start to the next refresh. These
+short tests can rule out an approach for a given workload. They cannot
+guarantee an uninterrupted performance.
+
+For now, use the built-in JSON effects by default. For trusted original
+files keep the optional helper and try [laptop settings](../../documentation/preset_lab.md)
+first on integrated graphics. The next desktop experiment should test
+sharing a texture with Processing behind an opt-in switch. Keep the pipe
+available when importing a texture fails. Test a stalled helper, repeated
+switches and recovery with live audio before selecting any new default.
+Measure delivered frames during a long set on both the desktop and an
+integrated GPU, including power-saving mode on the laptop.
+
+## Measured deadlines
+
+| Run | Method | Resolution | Hz | Late / total | Worst case p99 (ms) |
+|---|---|---|---:|---:|---:|
+| [Concurrent checks](gpu-144.csv) | direct | 1440p | 144 | 0 / 3600 | 1.358 |
+| [Concurrent checks](gpu-144.csv) | direct | 2160p | 144 | 1 / 3600 | 2.411 |
+| [Concurrent checks](gpu-144.csv) | share | 1440p | 144 | 18 / 3600 | 6.374 |
+| [Concurrent checks](gpu-144.csv) | share | 2160p | 144 | 9 / 3600 | 5.898 |
+| [Concurrent checks](gpu-144.csv) | shader | 1440p | 144 | 0 / 2160 | 1.761 |
+| [Concurrent checks](gpu-144.csv) | shader | 2160p | 144 | 0 / 2160 | 0.997 |
+| [Solo repeat](gpu-repeat.csv) | share | 1440p | 144 | 0 / 3600 | 2.226 |
+| [Solo repeat](gpu-repeat.csv) | share | 2160p | 144 | 4 / 3600 | 4.019 |
+| [Earlier stretch test](gpu-240.csv) | direct | 2160p | 240 | 1 / 3600 | 2.147 |
+| [Earlier stretch test](gpu-240.csv) | share | 2160p | 240 | 8 / 3600 | 3.829 |
+| [Earlier stretch test](gpu-240.csv) | shader | 2160p | 240 | 0 / 2160 | 1.541 |
+
+The first 144 Hz sweep overlapped headless Docker checks. The shared
+texture test missed 18 deadlines at 1440p. After those checks ended,
+the same ten shared cases missed zero at 1440p and four at 4K.
+Background work is a possible cause, but these runs cannot isolate it.
+Methods ran sequentially and experienced different loads. Each p99 in
+the table is the highest individual preset p99 for that row. Shader
+cases use different artwork. The 240 Hz data came from the previous
+session. We have no 244 Hz measurements.
+
 ## Test design
 
 Hardware was an RX 6750 XT with the radeonsi driver, Mesa 25.0.7, desktop
@@ -88,6 +163,7 @@ unchanged while running.
 ```bash
 samples=( "$PWD"/Music_Visualizer_CK/preset-lab/{3,4,5,6}.milk )
 python3 tools/milkplay/compare.py "${samples[@]}" > /tmp/bench-144.csv
+MV_BENCH_PACED=1 MV_BENCH_HZ=144 MV_BENCH_FRAMES=720 bash tools/milkplay/share/run.sh "${samples[@]}"
 python3 tools/milkplay/compare.py --hz 240 --only-4k "${samples[@]}" > /tmp/bench-240.csv
 flock /tmp/preset-lab-gpu.lock bash tools/milkplay/bench-pipe.sh \
     "$PWD/tools/milkplay/orbit.milk" "${samples[0]}"
