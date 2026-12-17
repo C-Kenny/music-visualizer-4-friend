@@ -18,6 +18,29 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(json.loads(scene)["twist"], -0.8)
         self.assertEqual(scene, import_wave(export_wave(scene)))
 
+    def test_exact_controls(self):
+        for mode in ("alternate", "tunnel"):
+            for hue in (0, 1, 0.123456789123):
+                scene = dict(version=1, mode=mode, hue=hue, speed=0.000000001,
+                             twist=-2.123456789123, glow=2, density=24)
+                wave = export_wave(json.dumps(scene))
+                self.assertEqual(json.loads(import_wave(wave.replace("\n", "\r\n"))), scene)
+
+    def test_wave_edits_override_comment(self):
+        wave = export_wave(import_wave(EXAMPLE.read_text()))
+        edited = wave.replace("zoom=1.012", "zoom=1.03")
+        self.assertEqual(json.loads(import_wave(edited))["speed"], 3)
+        self.assertEqual(json.loads(import_wave(wave.replace("zoom=1.012", "")))["speed"], 1)
+
+    def test_bad_metadata_falls_back(self):
+        scene = dict(version=1, mode="alternate", hue=1, speed=1, twist=0, glow=1, density=8)
+        wave = export_wave(json.dumps(scene))
+        body, comment = wave.rsplit("//", 1)
+        expected = import_wave(body)
+        for bad in (wave + "//" + comment, wave.replace('"hue":1', '"hue":true'),
+                    wave.replace('"hue":1', '"hue":1,"hue":1'), wave + " // PresetLab-v1 garbage"):
+            self.assertEqual(import_wave(bad), expected)
+
     def test_version_metadata(self):
         meta = ("MILKDROP_PRESET_VERSION=201\nPSVERSION=3\n"
                 "PSVERSION_WARP=2\nPSVERSION_COMP=3\n")

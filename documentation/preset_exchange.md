@@ -36,3 +36,21 @@ all of those features, along with the original geometry and audio response.
 Keep the original for playback. The exported wave is unverified in projectM
 and MilkDrop 2. Output requires a filesystem supporting hard links so a
 concurrent save cannot overwrite another file.
+
+## Returning to Preset Lab
+
+Export a saved Preset Lab v1 JSON file and import the resulting wave again.
+
+```sh
+python3 tools/preset_exchange.py 1.json share.milk --allow-lossy
+python3 tools/preset_exchange.py share.milk restored.json --allow-lossy
+```
+
+The exporter appends a single `// PresetLab-v1` comment containing the
+validated mode and five values. This preserves fine adjustments and the
+distinction between hue 0 and 1, which both produce red. Import checks
+the comment against all eight mapped wave fields. If a mapped value
+changes, a field disappears or the comment is invalid, duplicated or
+stripped by a player, import uses the ordinary approximate mapping for
+the whole file. Unmapped equations still have no effect. The comment
+restores controls only. Other players still see a static wave remix.

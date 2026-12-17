@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 BOUNDS = dict(speed=(0, 3), hue=(0, 1), density=(2, 24), twist=(-3, 3), glow=(0, 2))
+MARKER = "// PresetLab-v1 "
 LIMIT = 1024 * 1024
 
 
@@ -20,7 +21,7 @@ def unique(pairs):
     return result
 
 
-def export_wave(source):
+def read_scene(source):
     scene = json.loads(source, object_pairs_hook=unique)
     if not isinstance(scene, dict) or scene.keys() != set(BOUNDS) | {"version", "mode"}:
         raise ValueError("expected version, mode, speed, hue, density, twist, glow")
@@ -31,12 +32,23 @@ def export_wave(source):
     for key, (low, high) in BOUNDS.items():
         if type(scene[key]) not in (int, float) or not low <= scene[key] <= high:
             raise ValueError(f"expected {key} in [{low}, {high}]")
+    return scene
+
+
+def wave_fields(scene):
     rgb = colorsys.hsv_to_rgb(scene["hue"], 0.85, 1)
     fields = dict(nWaveMode=0 if scene["mode"] == "tunnel" else 6,
                   fWaveAlpha=scene["glow"] / 2, fWaveScale=scene["density"] / 8,
                   zoom=1 + scene["speed"] / 100, rot=scene["twist"] / 100,
                   wave_r=rgb[0], wave_g=rgb[1], wave_b=rgb[2])
-    return "[preset00]\n" + "".join(f"{k}={v:.10g}\n" for k, v in fields.items())
+    return {k: format(v, ".10g") for k, v in fields.items()}
+
+
+def export_wave(source):
+    scene = read_scene(source)
+    body = "".join(f"{k}={v}\n" for k, v in wave_fields(scene).items())
+    # RGB alone cannot distinguish hue 0 from hue 1.
+    return "[preset00]\n" + body + MARKER + json.dumps(scene, separators=(",", ":")) + "\n"
 
 
 def import_wave(source):
@@ -45,8 +57,12 @@ def import_wave(source):
     seen = set()
     versions = set()
     header = False
+    metadata = None
     for number, line in enumerate(source.splitlines(), 1):
         line = line.strip()
+        if line.startswith(MARKER):
+            metadata = line[len(MARKER):] if metadata is None else ""
+            continue
         if not line or line.startswith(("//", ";")):
             continue
         if not header and line.lower() == "[preset00]":
@@ -80,6 +96,19 @@ def import_wave(source):
             raise ValueError(f"line {number}: non-finite {key}")
     if not seen:
         raise ValueError("no supported static wave or motion controls")
+    if metadata is not None:
+        # Restore precision only when all mapped assignments still agree.
+        try:
+            if len(metadata) > 4096:
+                raise ValueError("oversized metadata")
+            original = read_scene(metadata)
+            if seen == fields.keys() and all(fields[k.lower()] == float(v)
+                                             for k, v in wave_fields(original).items()):
+                print("Restored Preset Lab controls from comment.", file=sys.stderr)
+                return json.dumps(original, indent=2, allow_nan=False) + "\n"
+        except (ValueError, RecursionError):
+            pass
+        print("Ignored invalid or stale Preset Lab comment.", file=sys.stderr)
     for key in fields.keys() - seen:
         print(f"default {key}={fields[key]}", file=sys.stderr)
 
