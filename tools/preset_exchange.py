@@ -1,0 +1,116 @@
+"""Remix static MilkDrop wave controls into Preset Lab JSON, or vice versa."""
+import argparse
+import colorsys
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+BOUNDS = dict(speed=(0, 3), hue=(0, 1), density=(2, 24), twist=(-3, 3), glow=(0, 2))
+LIMIT = 1024 * 1024
+
+
+def unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate field")
+    return result
+
+
+def export_wave(source):
+    scene = json.loads(source, object_pairs_hook=unique)
+    if not isinstance(scene, dict) or scene.keys() != set(BOUNDS) | {"version", "mode"}:
+        raise ValueError("expected version, mode, speed, hue, density, twist, glow")
+    if type(scene["version"]) is not int or scene["version"] != 1:
+        raise ValueError("expected integer version 1")
+    if scene["mode"] not in ("tunnel", "alternate"):
+        raise ValueError("invalid mode")
+    for key, (low, high) in BOUNDS.items():
+        if type(scene[key]) not in (int, float) or not low <= scene[key] <= high:
+            raise ValueError(f"expected {key} in [{low}, {high}]")
+    rgb = colorsys.hsv_to_rgb(scene["hue"], 0.85, 1)
+    fields = dict(nWaveMode=0 if scene["mode"] == "tunnel" else 6,
+                  fWaveAlpha=scene["glow"] / 2, fWaveScale=scene["density"] / 8,
+                  zoom=1 + scene["speed"] / 100, rot=scene["twist"] / 100,
+                  wave_r=rgb[0], wave_g=rgb[1], wave_b=rgb[2])
+    return "[preset00]\n" + "".join(f"{k}={v:.10g}\n" for k, v in fields.items())
+
+
+def import_wave(source):
+    fields = dict(nwavemode=0, fwavealpha=0.5, fwavescale=1, zoom=1.01,
+                  rot=0, wave_r=1, wave_g=1, wave_b=1)
+    seen = set()
+    header = False
+    for number, line in enumerate(source.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith(("//", ";")):
+            continue
+        if not header and line.lower() == "[preset00]":
+            header = True
+            continue
+        key, sep, value = line.partition("=")
+        key = key.strip().lower()
+        if not header or not sep or not re.fullmatch(r"[a-z0-9_]{1,100}", key):
+            raise ValueError(f"expected [preset00] then assignments at line {number}")
+        if key not in fields:
+            print(f"line {number}: unsupported, discarded {key}", file=sys.stderr)
+            continue
+        if key in seen or not re.fullmatch(r"[+\-]?[0-9.eE+\-]{1,40}", value.strip()):
+            raise ValueError(f"line {number}: duplicate or invalid {key}")
+        seen.add(key)
+        fields[key] = float(value)
+        if not math.isfinite(fields[key]):
+            raise ValueError(f"line {number}: non-finite {key}")
+    if not seen:
+        raise ValueError("no supported static wave or motion controls")
+    for key in fields.keys() - seen:
+        print(f"default {key}={fields[key]}", file=sys.stderr)
+
+    def bounded(key, value, low, high):
+        if not low <= value <= high:
+            print(f"clipped {key} to [{low}, {high}]", file=sys.stderr)
+        return min(high, max(low, value))
+
+    rgb = [bounded(k, fields[k], 0, 1) for k in ("wave_r", "wave_g", "wave_b")]
+    scene = dict(version=1, mode="tunnel" if fields["nwavemode"] == 0 else "alternate",
+                 speed=(fields["zoom"] - 1) * 100, twist=fields["rot"] * 100,
+                 density=fields["fwavescale"] * 8, glow=fields["fwavealpha"] * 2,
+                 hue=colorsys.rgb_to_hsv(*rgb)[0])
+    for key, limits in BOUNDS.items():
+        scene[key] = round(bounded(key, scene[key], *limits), 8)
+    return json.dumps(scene, indent=2, allow_nan=False) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--allow-lossy", action="store_true", help="write a new approximate remix")
+    args = parser.parse_args()
+    converters = {(".milk", ".json"): import_wave, (".json", ".milk"): export_wave}
+    convert = converters.get((args.source.suffix.lower(), args.output.suffix.lower()))
+    if not convert or not args.source.is_file():
+        parser.error("expected a regular file and opposite .milk / .json extensions")
+    try:
+        with args.source.open("rb") as stream:
+            data = stream.read(LIMIT + 1)
+        if len(data) > LIMIT or b"\0" in data:
+            raise ValueError("input exceeds 1 MiB or contains NUL")
+        print("Approximation only. Geometry, audio mapping, saturation and brightness "
+              "will change. Player compatibility unverified.", file=sys.stderr)
+        result = convert(data.decode("utf-8-sig"))
+        if not args.allow_lossy:
+            parser.error("review diagnostics and pass --allow-lossy to write")
+        with tempfile.NamedTemporaryFile(dir=args.output.parent) as temp:
+            temp.write(result.encode())
+            temp.flush()
+            os.link(temp.name, args.output)
+    except (ValueError, OSError, RecursionError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
