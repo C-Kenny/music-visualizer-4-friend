@@ -92,3 +92,25 @@ the mono analysis signal. A monitor rehearsal with real audio is still due.
 Regression checks use `bash scripts/test/preset-lab.sh` with JDK 17+ and
 `python3 tools/test_preset_exchange.py`. Use the repository Docker checks
 for rendering.
+
+## Reduce native playback load on a laptop
+
+Create `playback.properties` alongside your numbered presets in the
+`preset-lab` folder. Leave and re-enter Preset Lab to apply changes.
+
+```properties
+size=640x360
+fps=30
+```
+
+This requests half as many new frames and audio snapshots as the default
+60 per second. The sketch reuses the latest frame between requests. Motion
+may look less smooth and audio response may change. The monitor refresh,
+JSON effects and other scenes are unaffected. Test on your own GPU before
+a show.
+
+Both keys are optional. Choose 30 or 60 for fps. Size accepts 640x360,
+960x540 or 1280x720 and overrides MV_MILK_SIZE. Without a size setting,
+the launch environment applies (normally 640x360). Unknown keys, invalid
+values or files over 1024 bytes discard the entire override. Delete the
+file to restore launch settings.
