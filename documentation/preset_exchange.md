@@ -24,8 +24,12 @@ integer version 1. The table describes our artistic mapping of
 | glow 0 to 2 | fWaveAlpha = glow / 2 | reverse and clip |
 | hue 0 to 1 | wave_r/g/b from HSV with saturation 0.85 and value 1 | RGB clipped to 0 to 1, grey gives hue 0 |
 
-Only UTF-8 files up to 1 MiB with a single [preset00] section and simple
-assignments are accepted for MilkDrop input. At least one mapped field
+MilkDrop input must fit within 1 MiB and use one [preset00] section
+with simple assignments. Numeric MILKDROP_PRESET_VERSION, PSVERSION,
+PSVERSION_WARP and PSVERSION_COMP metadata may precede the section.
+The importer reports and discards incomplete per_frame_N and wavecode_N_ lines. It warns on
+non-UTF-8 bytes, tolerating them in comments and discarded values only.
+Mapped controls must be ASCII numbers. JSON input remains UTF-8. At least one mapped field
 must exist. Review reported defaults and discarded lines. The converter
 never runs equations, loads textures or copies shader code. A remix loses
 all of those features, along with the original geometry and audio response.
