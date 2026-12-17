@@ -1,0 +1,48 @@
+#include <algorithm>
+// One trusted preset per process. Each 512-sample mono block requests one
+// bottom-up BGRA frame. Keep library diagnostics away from the binary pipe.
+#include <SDL2/SDL.h>
+#include <GL/gl.h>
+#include <libprojectM/projectM.hpp>
+#include <cstdio>
+#include <unistd.h>
+#include <sys/resource.h>
+#include <vector>
+
+int main(int argc, char** argv) {
+    constexpr int width = 640, height = 360;
+    rlimit noCore{0, 0};
+    setrlimit(RLIMIT_CORE, &noCore);
+    FILE* frames = fdopen(dup(STDOUT_FILENO), "wb");
+    if (!frames || dup2(STDERR_FILENO, STDOUT_FILENO) < 0 || argc != 2) return 2;
+    if (SDL_setenv("SDL_VIDEODRIVER", "offscreen", 1) || SDL_Init(SDL_INIT_VIDEO)) return 3;
+    auto window = SDL_CreateWindow("milkplay", 0, 0, width, height,
+                                   SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    if (!window || !SDL_GL_CreateContext(window)) return 4;
+    projectM::Settings settings;
+    settings.windowWidth = width;
+    settings.windowHeight = height;
+    settings.fps = 60;
+    settings.shuffleEnabled = false;
+    settings.datadir = ".";
+    projectM player(settings, projectM::FLAG_DISABLE_PLAYLIST_LOAD);
+    player.projectM_resetGL(width, height);
+    player.addPresetURL(argv[1], "local", {3, 3});
+    player.selectPreset(0, true);
+    player.setPresetLock(true);
+    unsigned selected = 0;
+    if (!player.selectedPresetIndex(selected) || player.getPresetURL(selected) != argv[1]
+        || player.getErrorLoadingCurrentPreset()) return 5;
+
+    short pcm[2][512];
+    std::vector<unsigned char> pixels(width * height * 4);
+    while (fread(pcm[0], sizeof(pcm[0]), 1, stdin) == 1) {
+        std::copy_n(pcm[0], 512, pcm[1]);
+        player.pcm()->addPCM16(pcm);
+        player.renderFrame();
+        glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data());
+        if (glGetError() != GL_NO_ERROR) return 6;
+        if (fwrite("MLK1", 4, 1, frames) != 1 ||
+            fwrite(pixels.data(), pixels.size(), 1, frames) != 1 || fflush(frames)) return 7;
+    }
+}
