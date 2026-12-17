@@ -200,3 +200,11 @@ cp -r examples/preset_lab "$tmp/preset-lab"
 for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
 (cd "$tmp" && javac LabTest.java && java -ea LabTest)
 python3 tools/preset_exchange.py "$tmp/output.json" "$tmp/output.milk" --allow-lossy
+if [[ -n "${MV_MILK_RENDERER:-}" ]]; then
+  # Exercise exported waves in projectM, including the precision comment.
+  for n in 1 2; do
+    python3 tools/preset_exchange.py "examples/preset_lab/$n.json" "$tmp/$n.milk" --allow-lossy
+  done
+  EGL_PLATFORM=surfaceless MV_MILK_SIZE=640x360 python3 tools/milkplay/test-frames.py \
+    "$MV_MILK_RENDERER" "$tmp/1.milk" "$tmp/2.milk"
+fi

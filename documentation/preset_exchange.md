@@ -33,8 +33,10 @@ Mapped controls must be ASCII numbers. JSON input remains UTF-8. At least one ma
 must exist. Review reported defaults and discarded lines. The converter
 never runs equations, loads textures or copies shader code. A remix loses
 all of those features, along with the original geometry and audio response.
-Keep the original for playback. The exported wave is unverified in projectM
-and MilkDrop 2. Output requires a filesystem supporting hard links so a
+Keep the original for playback. Both bundled JSON examples exported to moving waves in Debian
+projectM 3.1.12 at 640x360 using synthetic audio. Run the Preset Lab
+harness with MV_MILK_RENDERER set to repeat this check. It measures
+light and motion only. Visual fidelity and MilkDrop 2 remain unverified. Output requires a filesystem supporting hard links so a
 concurrent save cannot overwrite another file.
 
 ## Returning to Preset Lab

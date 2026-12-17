@@ -63,6 +63,9 @@ For local collections, [search and copy by content ID](../tools/milkplay/README.
 The optional [preview recorder](../tools/milkplay/README.md#reproduce-the-display-checks)
 can show several trusted presets in one silent MP4 with synthetic audio.
 
+For a beginner's guide to the [GPU measurements](../tools/milkplay/gpu-comparison.md),
+start with the frame budget and follow the pixels between processes.
+
 ## What was verified
 
 The Debian projectM data collection (3.1.12-4) contained 4,189 files

@@ -64,7 +64,7 @@ path and `--stereo`. Each request carries 512 signed little-endian 16-bit
 samples from the left channel followed by 512 from the right. File input
 uses separate channels. Device input duplicates the gain-adjusted analysis
 signal to preserve player filtering and idle behavior. These windows are
-sampled roughly 60 times a second and may skip or repeat samples.
+sampled roughly 60 times a second by default and may skip or repeat samples.
 
 Each reply is MLK1 plus bottom-up BGRA. Default 640x360 uses about
 55 MB/s at 60 Hz. Set `MV_MILK_SIZE=960x540` or `MV_MILK_SIZE=1280x720`
@@ -74,7 +74,8 @@ uses the CPU pipe and the scene requests at most about 60 frames/s.
 The larger sizes are useful for inspection and benchmarking. They cannot
 sustain 144 Hz in this implementation. See [GPU comparison](gpu-comparison.md)
 and [earlier measurements](performance.md).
-Java flips rows and retains the latest
+See [playback settings](../../documentation/preset_lab.md) for the optional
+30 fps laptop profile and size overrides. Java flips rows and retains the latest
 frame. Processing stretches it to the scene. The host can redraw the
 same frame at higher refresh rates. No shared GL context is required.
 Switches keep the last frame visible until the new renderer responds. Worker exit, broken framing or five
