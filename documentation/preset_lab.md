@@ -55,8 +55,9 @@ python3 tools/preset_exchange.py Music_Visualizer_CK/preset-lab/3.json remix.mil
 Browse to slot 3. The [converter](preset_exchange.md) maps static controls
 to one of [two original effects](preset_demo.md). Equations, custom shapes,
 textures and shader code do not run in the sketch. The result will look
-different. The [native playback experiment](../tools/milkplay/README.md)
-runs only in a separate test process with its own fixtures.
+different. For original files, enable the optional [Linux projectM bridge](../tools/milkplay/README.md#preset-lab-bridge).
+Press Shift+B to toggle playback, Shift+J/K to browse numbered .milk
+files and Shift+R to reload. The JSON controls apply to Vault and Silk only.
 
 ## Next experiments
 

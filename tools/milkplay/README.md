@@ -35,3 +35,44 @@ offscreen crashed on this system. Keep the backend isolated. Processing
 texture sharing, resize, exported builds, performance, Windows and projectM 4
 remain unverified. No libraries are bundled. Review projectM LGPL terms
 and transitive dependencies before redistribution.
+
+## Preset Lab bridge
+
+On Linux x86-64 use the same dependencies as the probe. Set PREFIX to
+the absolute extracted usr folder if the development files are local.
+From the repository root run
+
+```sh
+export MV_MILK_RENDERER="$(bash tools/milkplay/build.sh)"
+test -x "$MV_MILK_RENDERER"
+EGL_PLATFORM=surfaceless python3 tools/milkplay/test-frames.py "$MV_MILK_RENDERER" tools/milkplay/orbit.milk
+bash scripts/test/preset-lab.sh
+mkdir -p Music_Visualizer_CK/preset-lab
+cp -n tools/milkplay/orbit.milk Music_Visualizer_CK/preset-lab/1.milk
+```
+
+Keep the extracted libraries around for playback. Launch the normal
+visualizer from that shell. Select Preset Lab, press Shift+B, then use
+Shift+J/K to browse, Shift+R to reload or Shift+B to return. The backtick
+overlay shows status. Only add trusted files, numbered 1.milk through
+99.milk, up to 1 MiB each. Do not point the environment variable at a
+downloaded executable. Separate processes give crash isolation, no sandbox.
+The child can access the same files and GPU as the host.
+
+The worker sends 512 signed little-endian 16-bit samples from the current
+mono analysis buffer per request, duplicated to stereo in projectM. This
+samples windows at approximately 60 Hz, so continuous PCM and stereo
+separation are not preserved. Each reply is MLK1 plus 640x360 bottom-up
+BGRA, about 55 MB/s at 60 Hz. Java flips rows and retains the latest
+frame. Processing stretches it to the scene. The host can redraw the
+same frame at higher refresh rates. No shared GL context is required.
+Each switch replaces the renderer. Worker exit, broken framing or five
+seconds without a complete reply returns to the JSON scene. Blank but
+well-formed frames cannot be diagnosed automatically. No texture pack
+resolution, full MilkDrop compatibility or guaranteed show throughput.
+
+The Python check measures lit and changing frames on synthetic PCM. The
+Java harness uses the real scene and pipe with stub graphics, switches
+slots and tests termination and timeout recovery. Docker smoke and speed
+exercise the default JSON path. Check actual native display, latency and
+scene transitions on the target machine before show use.
