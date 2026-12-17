@@ -12,7 +12,13 @@ import java.nio.file.*;
 class LabTest {
   String userDataDir() { return "."; }
   interface IScene {}
-  class PGraphics { int pixelWidth,pixelHeight; void beginDraw(){} void endDraw(){} void background(int n){} }
+  int RGB, CORNER;
+  LabTest audio=this;
+  float[] analysisSamples(){return new float[512];}
+  class PImage {int[] pixels=new int[640*360]; void updatePixels(){}}
+  PImage createImage(int w,int h,int kind){return new PImage();}
+  class PGraphics { int pixelWidth,pixelHeight,width,height;
+    void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} }
   class PShader { void set(String id, float... v){} }
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;
@@ -32,11 +38,40 @@ class LabTest {
   int constrain(int v,int a,int b){return Math.max(a,Math.min(b,v));}
   float constrain(float v,float a,float b){return Math.max(a,Math.min(b,v));}
 JAVA
-cat Music_Visualizer_CK/src/{core/SceneParam,core/LabPreset,scenes/PresetLabScene}.pde
+cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
 cat <<'JAVA'
   public static void main(String[] args) throws Exception {
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
+    if (System.getenv("MV_MILK_RENDERER") != null) {
+      LabTest host = new LabTest();
+      PGraphics target = host.new PGraphics();
+      scene.handleKey('B');
+      assert scene.pipe != null;
+      for(int pass=0;pass<2;pass++){
+        long start=System.nanoTime();
+        while(!scene.drawMilk(target) && System.nanoTime()-start<6000000000L) Thread.sleep(5);
+        assert scene.showingMilk && scene.milkSlot==pass+1;
+        int lit=0;
+        for(int pixel:scene.milkFrame.pixels) if((pixel&0xffffff)!=0) lit++;
+        assert lit>100;
+        if(pass==0) scene.handleKey('K');
+      }
+      MilkFramePipe worker=scene.pipe;
+      worker.child.toHandle().destroyForcibly();
+      worker.submit(null);
+      worker.join(2000);
+      assert !scene.drawMilk(target) && scene.pipe==null;
+      scene.handleKey('B');
+      worker=scene.pipe;
+      worker.lastFrame-=6000000000L;
+      assert !scene.drawMilk(target) && scene.pipe==null;
+      worker.join(2000);
+      assert !worker.isAlive();
+      scene.handleKey('B');
+      scene.onExit();
+      assert scene.pipe==null;
+    }
     String first = scene.preset.encode();
     assert !scene.preset.alternate && scene.knobs[2].value == 12;
     scene.handleKey('K');
@@ -62,5 +97,6 @@ cat <<'JAVA'
 JAVA
 } >"$tmp/LabTest.java"
 cp -r examples/preset_lab "$tmp/preset-lab"
+for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
 (cd "$tmp" && javac LabTest.java && java -ea LabTest)
 python3 tools/preset_exchange.py "$tmp/output.json" "$tmp/output.milk" --allow-lossy

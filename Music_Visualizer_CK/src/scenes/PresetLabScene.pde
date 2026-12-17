@@ -37,8 +37,71 @@ class PresetLabScene implements IScene {
     loadSlot(slot, 0);
   }
 
-  void onExit() {}
+  MilkFramePipe pipe;
+  PImage milkFrame;
+  boolean showingMilk;
+  int milkSlot = 1;
+  long nextSample;
+
+  void onExit() { stopMilk(); }
+
+  void stopMilk() {
+    if (pipe != null) pipe.shutdown();
+    pipe = null;
+    showingMilk = false;
+  }
+
+  void startMilk(int direction) {
+    String path = System.getenv("MV_MILK_RENDERER");
+    if (path == null || !new File(path).isAbsolute() || !new File(path).canExecute()) {
+      report("Set MV_MILK_RENDERER to the optional helper");
+      return;
+    }
+    if (java.nio.file.Files.isSymbolicLink(folder())) return;
+    for (int n = 0; n < 99; n++) {
+      int id = 1 + (milkSlot - 1 + (direction == 0 ? n : (n+1)*direction) + 99) % 99;
+      java.nio.file.Path f = folder().resolve(id + ".milk");
+      if (!java.nio.file.Files.isRegularFile(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+      long size = f.toFile().length();
+      if (size < 1 || size > 1048576) continue;
+      stopMilk();
+      milkSlot = id;
+      nextSample = System.nanoTime();
+      pipe = new MilkFramePipe(path, f);
+      pipe.start();
+      report("Opening " + id + ".milk");
+      return;
+    }
+    report("No numbered .milk files");
+  }
+
+  boolean drawMilk(PGraphics pg) {
+    if (pipe == null) return false;
+    if (pipe.unhealthy()) {
+      stopMilk();
+      report("Renderer unavailable. Restored JSON preset");
+      return false;
+    }
+    long now = System.nanoTime();
+    if (now >= nextSample) {
+      pipe.submit(audio.analysisSamples());
+      nextSample = Math.max(now, nextSample + 16666667L);
+    }
+    if (milkFrame == null) milkFrame = createImage(pipe.cols, pipe.rows, RGB);
+    if (pipe.copyFrame(milkFrame.pixels)) {
+      milkFrame.updatePixels();
+      if (!showingMilk) report("Playing " + milkSlot + ".milk");
+      showingMilk = true;
+    }
+    if (showingMilk) {
+      pg.imageMode(CORNER);
+      pg.image(milkFrame, 0, 0, pg.width, pg.height);
+    }
+    return showingMilk;
+  }
+
   void drawScene(PGraphics pg) {
+    if (drawMilk(pg)) return;
     if (effect == null) effect = loadShader("preset_lab.glsl");
     travel += min(frameClock.frameSeconds, 0.1f) * knobs[0].value;
     pg.background(0);
@@ -96,8 +159,19 @@ class PresetLabScene implements IScene {
 
   SceneParam[] getParams() { return knobs; }
   void applyController(Controller c) { routeParamsToSticks(c, knobs); }
-  boolean claimsKey(char k) { return "JKRUY,.-+".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "BJKRUY,.-+".indexOf(k) >= 0; }
   void handleKey(char k) {
+    if (k == 'B') {
+      if (pipe == null) startMilk(0);
+      else { stopMilk(); report("Restored JSON preset"); }
+      return;
+    }
+    if (pipe != null) {
+      if (k == 'J') startMilk(-1);
+      if (k == 'K') startMilk(1);
+      if (k == 'R') startMilk(0);
+      return;
+    }
     if (k == 'J') loadSlot(slot == 1 ? 99 : slot-1, -1);
     else if (k == 'K') loadSlot(slot == 99 ? 1 : slot+1, 1);
     else if (k == 'R') loadSlot(slot, 0);
@@ -107,9 +181,10 @@ class PresetLabScene implements IScene {
   }
 
   String[] getCodeLines() {
+    if (pipe != null) return new String[] { "projectM | J/K browse   R reload   B return", status };
     SceneParam active = knobs[constrain(selectedParamIndex, 0, knobs.length-1)];
     return new String[] { "Preset Lab | " + (preset.alternate ? "Silk" : "Vault"),
-      "J/K browse   R reload   U save copy   Y switch mode",
+      "B projectM   J/K browse   R reload   U save copy   Y switch mode",
       ",/. select   -/+ adjust   " + active.label + " " + active.value, status };
   }
   ControllerLayout[] getControllerLayout() {
