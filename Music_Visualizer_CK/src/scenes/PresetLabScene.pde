@@ -87,7 +87,8 @@ class PresetLabScene implements IScene {
     }
     long now = System.nanoTime();
     if (now >= nextSample) {
-      pipe.submit(audio.analysisSamples());
+      if (audio.isDeviceInput()) pipe.submit(audio.analysisSamples());
+      else pipe.submitStereo(audio.left(), audio.right());
       nextSample = Math.max(now, nextSample + 16666667L);
     }
     if (milkFrame == null) milkFrame = createImage(pipe.cols, pipe.rows, RGB);

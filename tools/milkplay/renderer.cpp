@@ -1,17 +1,21 @@
-#include <algorithm>
 #include <cstdlib>
 #include <string>
-// One trusted preset per process. Each 512-sample mono block requests one
+// One trusted preset per process. Each 512-sample planar stereo block requests one
 // bottom-up BGRA frame. Keep library diagnostics away from the binary pipe.
 #include <SDL2/SDL.h>
 #include <GL/gl.h>
 #include <libprojectM/projectM.hpp>
 #include <cstdio>
 #include <unistd.h>
+#include <sys/prctl.h>
+#include <signal.h>
 #include <sys/resource.h>
 #include <vector>
 
 int main(int argc, char** argv) {
+    // A dead host cannot recover a renderer stuck in the GL driver.
+    const pid_t parent = getppid();
+    if (parent == 1 || prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) return 8;
     const char* requested = std::getenv("MV_MILK_SIZE");
     const std::string size = requested ? requested : "";
     const int width = size == "1280x720" ? 1280 : size == "960x540" ? 960 : 640;
@@ -19,7 +23,8 @@ int main(int argc, char** argv) {
     rlimit noCore{0, 0};
     setrlimit(RLIMIT_CORE, &noCore);
     FILE* frames = fdopen(dup(STDOUT_FILENO), "wb");
-    if (!frames || dup2(STDERR_FILENO, STDOUT_FILENO) < 0 || argc != 2) return 2;
+    if (!frames || dup2(STDERR_FILENO, STDOUT_FILENO) < 0 || argc != 3 ||
+        std::string(argv[2]) != "--stereo") return 2;
     if (SDL_setenv("SDL_VIDEODRIVER", "offscreen", 1) || SDL_Init(SDL_INIT_VIDEO)) return 3;
     auto window = SDL_CreateWindow("milkplay", 0, 0, width, height,
                                    SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
@@ -41,8 +46,7 @@ int main(int argc, char** argv) {
 
     short pcm[2][512];
     std::vector<unsigned char> pixels(width * height * 4);
-    while (fread(pcm[0], sizeof(pcm[0]), 1, stdin) == 1) {
-        std::copy_n(pcm[0], 512, pcm[1]);
+    while (fread(pcm, sizeof(pcm), 1, stdin) == 1) {
         player.pcm()->addPCM16(pcm);
         player.renderFrame();
         glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data());

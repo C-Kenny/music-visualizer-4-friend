@@ -6,7 +6,7 @@ class MilkFramePipe extends Thread {
   final int rows = cols * 9 / 16;
   final String binary;
   final java.nio.file.Path file;
-  final byte[] pending = new byte[1024];
+  final byte[] pending = new byte[2048];
   int[] ready = new int[cols * rows];
   boolean requested, fresh;
   volatile boolean stopped;
@@ -22,14 +22,33 @@ class MilkFramePipe extends Thread {
   }
 
   synchronized void submit(float[] samples) {
-    int count = samples == null ? 0 : Math.min(512, samples.length);
-    for (int i = 0; i < 512; i++) {
-      int v = i < count ? (int)(Math.max(-1f, Math.min(1f, samples[i])) * 32767) : 0;
-      pending[i*2] = (byte)v;
-      pending[i*2+1] = (byte)(v >> 8);
-    }
+    encode(samples, 0);
+    System.arraycopy(pending, 0, pending, 1024, 1024);
     requested = true;
     notifyAll();
+  }
+
+  synchronized void submitStereo(AudioBuffer left, AudioBuffer right) {
+    encodeChannel(left != null ? left : right, 0);
+    encodeChannel(right != null ? right : left, 1024);
+    requested = true;
+    notifyAll();
+  }
+
+  void encodeChannel(AudioBuffer source, int offset) {
+    int count = source == null ? 0 : Math.min(512, source.size());
+    for (int i = 0; i < 512; i++) encodeSample(i < count ? source.get(i) : 0, offset + i*2);
+  }
+
+  void encode(float[] samples, int offset) {
+    int count = samples == null ? 0 : Math.min(512, samples.length);
+    for (int i = 0; i < 512; i++) encodeSample(i < count ? samples[i] : 0, offset + i*2);
+  }
+
+  void encodeSample(float sample, int offset) {
+    int v = (int)(Math.max(-1f, Math.min(1f, sample)) * 32767);
+    pending[offset] = (byte)v;
+    pending[offset+1] = (byte)(v >> 8);
   }
 
   synchronized boolean copyFrame(int[] dest) {
@@ -52,12 +71,13 @@ class MilkFramePipe extends Thread {
 
   public void run() {
     try {
-      ProcessBuilder builder = new ProcessBuilder(binary, file.toAbsolutePath().toString());
+      // Older mono helpers require exactly one argument. Fail closed on mismatch.
+      ProcessBuilder builder = new ProcessBuilder(binary, file.toAbsolutePath().toString(), "--stereo");
       builder.environment().put("MV_MILK_SIZE", cols + "x" + rows);
       builder.environment().put("EGL_PLATFORM", "surfaceless");
       builder.redirectError(ProcessBuilder.Redirect.DISCARD);
       child = builder.start();
-      byte[] pcm = new byte[1024];
+      byte[] pcm = new byte[pending.length];
       byte[] raw = new byte[cols * rows * 4];
       int[] back = new int[cols * rows];
       java.nio.IntBuffer pixels = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
@@ -90,7 +110,7 @@ class MilkFramePipe extends Thread {
         }
       }
     } catch (IOException unavailable) {
-      failure = child == null ? "Cannot start renderer" : "Renderer stopped or returned a short frame";
+      failure = child == null ? "Cannot start renderer" : "Renderer stopped or short frame. Check helper version";
     } catch (InterruptedException cancelled) {
       // Scene exit or preset change.
     } finally {

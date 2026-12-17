@@ -14,6 +14,15 @@ class LabTest {
   interface IScene {}
   int RGB, CORNER;
   LabTest audio=this;
+  class AudioBuffer {
+    float sample;
+    AudioBuffer(float x){sample=x;}
+    int size(){return 1;}
+    float get(int i){return sample;}
+  }
+  boolean isDeviceInput(){return false;}
+  AudioBuffer left(){return new AudioBuffer(2);}
+  AudioBuffer right(){return new AudioBuffer(-2);}
   float[] analysisSamples(){return new float[512];}
   class PImage {int[] pixels; void updatePixels(){}}
   PImage createImage(int w,int h,int kind){PImage img=new PImage(); img.pixels=new int[w*h]; return img;}
@@ -43,6 +52,16 @@ cat <<'JAVA'
   public static void main(String[] args) throws Exception {
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
+    LabTest source=new LabTest();
+    MilkFramePipe test=source.new MilkFramePipe("",Path.of("."));
+    test.submitStereo(source.left(), source.right());
+    java.nio.ByteBuffer pcm=java.nio.ByteBuffer.wrap(test.pending).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+    assert pcm.getShort(0)==32767 && pcm.getShort(1024)==-32767;
+    assert pcm.getShort(2)==0 && pcm.getShort(1026)==0;
+    test.submitStereo(null,source.right());
+    assert pcm.getShort(0)==-32767 && pcm.getShort(1024)==-32767;
+    test.submit(new float[]{0.5f});
+    assert pcm.getShort(0)==16383 && pcm.getShort(1024)==16383;
     if (System.getenv("MV_MILK_RENDERER") != null) {
       LabTest host = new LabTest();
       PGraphics target = host.new PGraphics();

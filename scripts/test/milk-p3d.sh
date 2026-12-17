@@ -15,7 +15,7 @@ if [[ ${1:-} != --container ]]; then
     mkfifo "$bridge/pcm" "$bridge/frames"
     trap 'rm -f "$bridge/pcm" "$bridge/frames"; rmdir "$bridge"' EXIT
     timeout 110 bash -c 'export EGL_PLATFORM=surfaceless MV_MILK_SIZE=640x360
-      exec "$1" "$PWD/tools/milkplay/orbit.milk" <"$2/pcm" >"$2/frames"' _ "$helper" "$bridge" &
+      exec "$1" "$PWD/tools/milkplay/orbit.milk" --stereo <"$2/pcm" >"$2/frames"' _ "$helper" "$bridge" &
     child=$!
     scripts/docker.sh shell /src/scripts/test/milk-p3d.sh --container "/out/${bridge##*/}"
     wait "$child" || [[ $? == 141 ]] # Closing an in-flight frame may raise SIGPIPE.
@@ -36,10 +36,11 @@ cat >frames <<'PY'
 #!/usr/bin/env python3
 import os
 import sys
+assert sys.argv[2:] == ["--stereo"]
 if os.getenv("MILK_BRIDGE"):
     root = os.environ["MILK_BRIDGE"]
     with open(root+"/pcm","wb") as pcm, open(root+"/frames","rb") as frames:
-        while len(block := sys.stdin.buffer.read(1024)) == 1024:
+        while len(block := sys.stdin.buffer.read(2048)) == 2048:
             pcm.write(block)
             pcm.flush()
             frame = frames.read(4 + 640*360*4)
@@ -51,7 +52,8 @@ if os.getenv("MILK_BRIDGE"):
 top = bytes([0, 0, 255, 255]) * 320 + bytes([0, 255, 0, 255]) * 320
 bottom = bytes([255, 0, 0, 255]) * 320 + bytes([255, 255, 255, 255]) * 320
 frame = b"MLK1" + bottom * 180 + top * 180
-while len(sys.stdin.buffer.read(1024)) == 1024:
+while len(block := sys.stdin.buffer.read(2048)) == 2048:
+    assert block[:2] == b"\xff\x7f" and block[1024:1026] == b"\x01\x80"
     sys.stdout.buffer.write(frame)
     sys.stdout.buffer.flush()
 PY
@@ -70,7 +72,16 @@ class ShaderCanvas {
   void restartClock(){}
   void draw(PGraphics pg,PShader effect,SceneParam[] p){}
 }
+class AudioBuffer {
+  float sample;
+  AudioBuffer(float value){sample=value;}
+  int size(){return 512;}
+  float get(int i){return sample;}
+}
 class TestAudio {
+  boolean isDeviceInput(){return System.getenv("MILK_BRIDGE")!=null;}
+  AudioBuffer left(){return new AudioBuffer(1);}
+  AudioBuffer right(){return new AudioBuffer(-1);}
   float frameSeconds=0.016f;
   float[] analysisSamples(){
     float[] samples=new float[512];
