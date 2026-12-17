@@ -1,0 +1,34 @@
+# Remix static MilkDrop controls
+
+Run from the checkout root with Python 3. Review the diagnostics first.
+The first command exits with status 2 and writes nothing. The next two
+create new files. Use fresh names for another attempt.
+
+```sh
+python3 tools/preset_exchange.py examples/preset_exchange/orbit.milk orbit.json
+python3 tools/preset_exchange.py examples/preset_exchange/orbit.milk orbit.json --allow-lossy
+python3 tools/preset_exchange.py orbit.json remix.milk --allow-lossy
+python3 tools/test_preset_exchange.py
+```
+
+Edit the generated JSON to change the look. Keep all seven fields and
+integer version 1. The table describes our artistic mapping of
+[projectM static controls](https://github.com/projectM-visualizer/projectm/blob/master/src/libprojectM/MilkdropPreset/PresetState.cpp).
+
+| Preset Lab | Exported wave | Import |
+|---|---|---|
+| mode | tunnel gives nWaveMode 0, alternate gives 6 | any nonzero mode gives alternate |
+| speed 0 to 3 | zoom = 1 + speed / 100 | reverse and clip |
+| twist -3 to 3 | rot = twist / 100 | reverse and clip |
+| density 2 to 24 | fWaveScale = density / 8 | reverse and clip |
+| glow 0 to 2 | fWaveAlpha = glow / 2 | reverse and clip |
+| hue 0 to 1 | wave_r/g/b from HSV with saturation 0.85 and value 1 | RGB clipped to 0 to 1, grey gives hue 0 |
+
+Only UTF-8 files up to 1 MiB with a single [preset00] section and simple
+assignments are accepted for MilkDrop input. At least one mapped field
+must exist. Review reported defaults and discarded lines. The converter
+never runs equations, loads textures or copies shader code. A remix loses
+all of those features, along with the original geometry and audio response.
+Keep the original for playback. The exported wave is unverified in projectM
+and MilkDrop 2. Output requires a filesystem supporting hard links so a
+concurrent save cannot overwrite another file.
