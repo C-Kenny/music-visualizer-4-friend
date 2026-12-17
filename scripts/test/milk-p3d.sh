@@ -5,6 +5,22 @@
 set -euo pipefail
 if [[ ${1:-} != --container ]]; then
   cd "$(dirname "$0")/../.."
+  if [[ ${1:-} == --native ]]; then
+    # Keep hardware GL on the host, and the actual P3D sketch in Xvfb.
+    # The two private FIFOs carry only fixed-length PCM and frame bytes.
+    helper=${MV_MILK_RENDERER:?Set MV_MILK_RENDERER to the built helper}
+    [[ -x "$helper" ]]
+    mkdir -p .docker-out
+    bridge=$(mktemp -d .docker-out/milk-test-XXXXXX)
+    mkfifo "$bridge/pcm" "$bridge/frames"
+    trap 'rm -f "$bridge/pcm" "$bridge/frames"; rmdir "$bridge"' EXIT
+    timeout 110 bash -c 'export EGL_PLATFORM=surfaceless MV_MILK_SIZE=640x360
+      exec "$1" "$PWD/tools/milkplay/orbit.milk" <"$2/pcm" >"$2/frames"' _ "$helper" "$bridge" &
+    child=$!
+    scripts/docker.sh shell /src/scripts/test/milk-p3d.sh --container "/out/${bridge##*/}"
+    wait "$child" || [[ $? == 141 ]] # Closing an in-flight frame may raise SIGPIPE.
+    exit 0
+  fi
   exec scripts/docker.sh shell /src/scripts/test/milk-p3d.sh --container
 fi
 [[ -f /.dockerenv && -d /src/Music_Visualizer_CK ]]
@@ -18,7 +34,20 @@ cp /src/tools/milkplay/orbit.milk preset-lab/1.milk
 export MV_MILK_RENDERER="$tmp/frames"
 cat >frames <<'PY'
 #!/usr/bin/env python3
+import os
 import sys
+if os.getenv("MILK_BRIDGE"):
+    root = os.environ["MILK_BRIDGE"]
+    with open(root+"/pcm","wb") as pcm, open(root+"/frames","rb") as frames:
+        while len(block := sys.stdin.buffer.read(1024)) == 1024:
+            pcm.write(block)
+            pcm.flush()
+            frame = frames.read(4 + 640*360*4)
+            if len(frame) != 4 + 640*360*4:
+                sys.exit(1)
+            sys.stdout.buffer.write(frame)
+            sys.stdout.buffer.flush()
+    sys.exit()
 top = bytes([0, 0, 255, 255]) * 320 + bytes([0, 255, 0, 255]) * 320
 bottom = bytes([255, 0, 0, 255]) * 320 + bytes([255, 255, 255, 255]) * 320
 frame = b"MLK1" + bottom * 180 + top * 180
@@ -28,6 +57,7 @@ while len(sys.stdin.buffer.read(1024)) == 1024:
 PY
 chmod +x frames
 export MILK_TEST_HOME="$tmp"
+if [[ -n ${2:-} ]]; then export MILK_BRIDGE="$2"; fi
 cat >MilkTest/MilkTest.pde <<'PDE'
 interface IScene {}
 class Controller {}
@@ -42,7 +72,12 @@ class ShaderCanvas {
 }
 class TestAudio {
   float frameSeconds=0.016f;
-  float[] analysisSamples(){return new float[512];}
+  float[] analysisSamples(){
+    float[] samples=new float[512];
+    if(lab.pipe.frameCount>=18)
+      for(int i=0;i<512;i++) samples[i]=0.7f*sin(TWO_PI*i/128);
+    return samples;
+  }
 }
 TestAudio audio=new TestAudio(),frameClock=audio;
 String userDataDir(){return System.getenv("MILK_TEST_HOME");}
@@ -55,6 +90,8 @@ void setup(){
   lab.onEnter();
   lab.handleKey('B');
 }
+int observed,quietArea,peakArea;
+float firstCenter,maxTravel;
 void draw(){
   if(lab.pipe==null || frameCount>180) throw new RuntimeException("No helper frame");
   target.beginDraw();
@@ -62,7 +99,30 @@ void draw(){
   target.endDraw();
   if(!lab.showingMilk) return;
   image(target,0,0);
-  if(get(80,45)!=0xffff0000 || get(240,45)!=0xff00ff00 ||
+  if(System.getenv("MILK_BRIDGE")!=null){
+    int current=lab.pipe.frameCount;
+    if(observed==current) return;
+    observed=current;
+    loadPixels();
+    int area=0,totalX=0;
+    for(int i=0;i<pixels.length;i++){
+      int rgb=pixels[i];
+      if(((rgb>>8)&255)>180 && ((rgb>>16)&255)<40){
+        area++;
+        totalX+=i%pixelWidth;
+      }
+    }
+    if(area==0) throw new RuntimeException("No green shape");
+    float cx=totalX/(float)area;
+    if(quietArea==0) firstCenter=cx;
+    maxTravel=max(maxTravel,abs(cx-firstCenter));
+    if(current<15) quietArea=max(quietArea,area);
+    if(current>20) peakArea=max(peakArea,area);
+    if(current<40) return;
+    println("Native P3D quiet="+quietArea+" pulse="+peakArea+" travel="+maxTravel);
+    if(quietArea==0 || peakArea<quietArea*2 || maxTravel<40)
+      throw new RuntimeException("Expected motion and bass response");
+  } else if(get(80,45)!=0xffff0000 || get(240,45)!=0xff00ff00 ||
      get(80,135)!=0xff0000ff || get(240,135)!=0xffffffff)
     throw new RuntimeException("P3D quadrants wrong");
   MilkFramePipe worker=lab.pipe;
