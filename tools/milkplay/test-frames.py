@@ -15,12 +15,12 @@ def check(renderer, preset):
     width = {"960x540": 960, "1280x720": 1280}.get(size, 640)
     height = width * 9 // 16
     stride = width * height * 4 + 4
-    quiet = bytes(1024)
+    quiet = bytes(2048)
     pulse = struct.pack("<512h", *(int(20000 * math.sin(i * math.tau / 128)) for i in range(512)))
     start = time.perf_counter()
     timings = []
     grids = []
-    with subprocess.Popen([renderer, str(preset.resolve())], stdin=subprocess.PIPE,
+    with subprocess.Popen([renderer, str(preset.resolve()), "--stereo"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         watchdog = threading.Timer(15, proc.kill)
         watchdog.start()
@@ -28,7 +28,7 @@ def check(renderer, preset):
             frame = bytearray(stride)
             for i in range(frames):
                 tick = time.perf_counter()
-                proc.stdin.write(quiet if i % 30 < 15 else pulse)
+                proc.stdin.write(quiet if i % 30 < 15 else pulse + pulse)
                 proc.stdin.flush()
                 if proc.stdout.readinto(frame) != stride or frame[:4] != b"MLK1":
                     raise ValueError("short frame or sync lost")
