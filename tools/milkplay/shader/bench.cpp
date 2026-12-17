@@ -98,7 +98,7 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
         if(i>=30) cadence.begin();
         auto t=Clock::now();
         glUseProgram(effect);
-        set("frame",i); set("uTime",i/144.f); set("uBass",0.5+0.5*sin(i*0.12));
+        set("frame",i); set("uTime",float(i)/Cadence::hz()); set("uBass",0.5+0.5*sin(i*0.12));
         draw(effect,1-i%2,i%2);
         draw(copy,i%2,2);
         glFinish();
@@ -115,7 +115,7 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
     std::cout<<(mode<0?"Orbit":mode==0?"Vault":"Silk")<<" "<<w<<"x"<<h
              <<" fps="<<1000.*count/std::accumulate(times.begin(),times.end(),0.)
              <<" p50/p95/p99/max ms "<<times[(count*50-1)/100]<<" "<<times[(count*95-1)/100]<<" "<<times[(count*99-1)/100]<<" "<<times.back()
-             <<" late="<<(times.end()-std::upper_bound(times.begin(),times.end(),1000./144))
+             <<" late="<<(times.end()-std::upper_bound(times.begin(),times.end(),1000./Cadence::hz()))
              <<" changed="<<changed<<std::endl;
     cadence.report();
     glDeleteTextures(3,tex);
@@ -131,8 +131,10 @@ int main() {
     std::ifstream file("../../../Music_Visualizer_CK/data/preset_lab.glsl");
     std::string source((std::istreambuf_iterator<char>(file)),{});
     GLuint lab=program(source.c_str()),shape=program(orbit),copy=program(composite);
-    for(int h : {1440,2160})
+    for(int h : {1440,2160}) {
+        if(h==1440 && std::getenv("MV_BENCH_4K_ONLY")) continue;
         for(int mode : {-1,0,1}) bench(h*16/9,h,mode<0?shape:lab,copy,mode);
+    }
     SDL_GL_DeleteContext(ctx);
     SDL_DestroyWindow(win);
     SDL_Quit();

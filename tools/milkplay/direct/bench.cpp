@@ -12,34 +12,7 @@
 #include <numeric>
 #include <vector>
 
-static bool audit = false, feedbackOK = false;
-static int targetW, targetH;
-
-// 3.1.12 subtracts 16 pixels on each axis of these aligned feedback
-// targets. Request padding, but keep the composite in the host FBO.
-extern "C" void glViewport(GLint x, GLint y, GLsizei w, GLsizei h) {
-    static auto viewport = reinterpret_cast<decltype(&glViewport)>(dlsym(RTLD_NEXT,"glViewport"));
-    if (w==targetW+16 && h==targetH+16) {
-        w=targetW;
-        h=targetH;
-    }
-    viewport(x,y,w,h);
-}
-
-extern "C" void glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint dy,
-                                   GLint x, GLint y, GLsizei w, GLsizei h) {
-    static auto copy = reinterpret_cast<decltype(&glCopyTexSubImage2D)>(
-        dlsym(RTLD_NEXT, "glCopyTexSubImage2D"));
-    if (audit) {
-        GLint tw, th, viewport[4];
-        glGetTexLevelParameteriv(target, level, GL_TEXTURE_WIDTH, &tw);
-        glGetTexLevelParameteriv(target, level, GL_TEXTURE_HEIGHT, &th);
-        glGetIntegerv(GL_VIEWPORT, viewport);
-        feedbackOK |= w==targetW && h==targetH && tw==w && th==h && viewport[2]==w && viewport[3]==h;
-        printf("copy %dx%d into %dx%d viewport %dx%d\n", w,h,tw,th,viewport[2],viewport[3]);
-    }
-    copy(target,level,dx,dy,x,y,w,h);
-}
+#include "../feedback.hpp"
 
 int main(int argc, char** argv) {
     if (argc!=3) return 2;
@@ -57,7 +30,7 @@ int main(int argc, char** argv) {
     s.windowWidth=w+16;
     s.windowHeight=h+16;
     s.textureSize=w;
-    s.fps=144;
+    s.fps=Cadence::hz();
     s.shuffleEnabled=false;
     s.datadir=".";
     projectM player(s,projectM::FLAG_DISABLE_PLAYLIST_LOAD);
@@ -115,7 +88,7 @@ int main(int argc, char** argv) {
     }
     cadence.report();
     std::sort(ms.begin(),ms.end());
-    int misses=std::count_if(ms.begin(),ms.end(),[](double t){return t>1000./144;});
+    int misses=std::count_if(ms.begin(),ms.end(),[](double t){return t>1000./Cadence::hz();});
     printf("fps %.2f p50 %.3f p95 %.3f p99 %.3f max %.3f missed %d/%d\n",
            1000.*count/std::accumulate(ms.begin(),ms.end(),0.),ms[(count*50-1)/100],
            ms[(count*95-1)/100],ms[(count*99-1)/100],ms.back(),misses,count);

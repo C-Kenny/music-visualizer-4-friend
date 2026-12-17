@@ -24,14 +24,7 @@
 constexpr int warm = 30;
 int countFrames = 240;
 int w, h;
-// Benchmark-only workaround matching the direct projectM benchmark.
-// projectM 3 subtracts 16 from aligned feedback dimensions. Request 16
-// extra pixels and clamp the final pass to the actual shared surface.
-extern "C" void glViewport(GLint x,GLint y,GLsizei width,GLsizei height) {
-    static auto viewport=reinterpret_cast<decltype(&glViewport)>(dlsym(RTLD_NEXT,"glViewport"));
-    if(width==w+16 && height==h+16) viewport(x,y,w,h);
-    else viewport(x,y,width,height);
-}
+#include "../feedback.hpp"
 using Clock = std::chrono::steady_clock;
 
 int allocate(int &stride) {
@@ -94,8 +87,9 @@ void transfer(GLuint src,GLuint dst) {
 }
 
 void produce(int sock,GLuint fbo,const char *preset) {
+    targetW=w; targetH=h;
     projectM::Settings s;
-    s.textureSize=w; s.windowWidth=w; s.windowHeight=h; s.fps=144; s.shuffleEnabled=false;
+    s.textureSize=w; s.windowWidth=w; s.windowHeight=h; s.fps=Cadence::hz(); s.shuffleEnabled=false;
     s.datadir=".";
     projectM player(s,projectM::FLAG_DISABLE_PLAYLIST_LOAD);
     player.projectM_resetGL(w+16,h+16);
@@ -109,8 +103,15 @@ void produce(int sock,GLuint fbo,const char *preset) {
         assert(recv(sock,pcm,sizeof pcm,0)==sizeof pcm);
         glBindFramebuffer(GL_FRAMEBUFFER,fbo);
         player.pcm()->addPCM16(pcm);
+        audit=i==warm-1;
         player.renderFrame();
-        if(i==29){ GLint v[4]; glGetIntegerv(GL_VIEWPORT,v); assert(v[2]==w && v[3]==h); }
+        if(audit) {
+            GLint v[4],bound;
+            glGetIntegerv(GL_VIEWPORT,v);
+            glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&bound);
+            assert(feedbackOK && v[0]==0 && v[1]==0 && v[2]==w && v[3]==h && GLuint(bound)==fbo);
+            fflush(stdout);
+        }
         glFinish();
         assert(glGetError()==GL_NO_ERROR);
         assert(write(sock,"X",1)==1);
@@ -153,7 +154,7 @@ void consume(int sock,GLuint fbo) {
     std::cout<<"frames="<<countFrames<<" "<<glGetString(GL_RENDERER)<<" "<<w<<"x"<<h<<" lit="<<lit<<" changes="<<changes
       <<" fps="<<1000*times.size()/std::accumulate(times.begin(),times.end(),0.0)
       <<" p50="<<percentile(.50)<<" p95="<<percentile(.95)<<" p99="<<percentile(.99)<<" max="<<times.back()
-      <<" late="<<(times.end()-std::upper_bound(times.begin(),times.end(),1000.0/144))<<std::endl;
+      <<" late="<<(times.end()-std::upper_bound(times.begin(),times.end(),1000.0/Cadence::hz()))<<std::endl;
 }
 
 int main(int argc,char**argv){

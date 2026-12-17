@@ -15,6 +15,17 @@ class Cadence {
     Clock::time_point origin, target;
     std::vector<double> response;
 public:
+    static int hz() {
+        static const int rate = [] {
+            const char* value = std::getenv("MV_BENCH_HZ");
+            if (!value) return 144;
+            char* end;
+            long n = std::strtol(value, &end, 10);
+            if (*end || n < 60 || n > 480) std::exit(2);
+            return static_cast<int>(n);
+        }();
+        return rate;
+    }
     static int count() {
         const char *value = std::getenv("MV_BENCH_FRAMES");
         if (!value) return 240;
@@ -27,7 +38,7 @@ public:
     void begin() {
         if (!paced) return;
         if (response.empty()) origin = Clock::now();
-        target = origin + std::chrono::nanoseconds(response.size()*1000000000LL/144);
+        target = origin + std::chrono::nanoseconds(response.size()*1000000000LL/hz());
         std::this_thread::sleep_until(target);
     }
     void finish() {
@@ -37,8 +48,8 @@ public:
         if (!paced) return;
         std::sort(response.begin(), response.end());
         auto n = response.size();
-        auto late = response.end()-std::upper_bound(response.begin(), response.end(),1000./144);
-        std::printf("144Hz scheduled-to-complete p50=%.3f p95=%.3f p99=%.3f max=%.3f ms late=%td/%zu\n",
-            response[(50*n-1)/100], response[(95*n-1)/100], response[(99*n-1)/100], response.back(), late, n);
+        auto late = response.end()-std::upper_bound(response.begin(), response.end(),1000./hz());
+        std::printf("%dHz scheduled-to-complete p50=%.3f p95=%.3f p99=%.3f max=%.3f ms late=%td/%zu\n",
+            hz(), response[(50*n-1)/100], response[(95*n-1)/100], response[(99*n-1)/100], response.back(), late, n);
     }
 };
