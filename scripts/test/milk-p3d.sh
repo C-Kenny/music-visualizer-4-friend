@@ -8,16 +8,21 @@ if [[ ${1:-} != --container ]]; then
   if [[ ${1:-} == --native ]]; then
     # Keep hardware GL on the host, and the actual P3D sketch in Xvfb.
     # The two private FIFOs carry only fixed-length PCM and frame bytes.
+    export MV_MILK_SIZE=${MV_MILK_SIZE:-640x360}
+    case "$MV_MILK_SIZE" in
+      640x360|960x540|1280x720|1920x1080|2560x1440|3840x2160) ;;
+      *) echo "Unsupported renderer size" >&2; exit 2 ;;
+    esac
     helper=${MV_MILK_RENDERER:?Set MV_MILK_RENDERER to the built helper}
     [[ -x "$helper" ]]
     mkdir -p .docker-out
     bridge=$(mktemp -d .docker-out/milk-test-XXXXXX)
     mkfifo "$bridge/pcm" "$bridge/frames"
     trap 'rm -f "$bridge/pcm" "$bridge/frames"; rmdir "$bridge"' EXIT
-    timeout 110 bash -c 'export EGL_PLATFORM=surfaceless MV_MILK_SIZE=640x360
+    timeout 110 bash -c 'export EGL_PLATFORM=surfaceless
       exec "$1" "$PWD/tools/milkplay/orbit.milk" --stereo <"$2/pcm" >"$2/frames"' _ "$helper" "$bridge" &
     child=$!
-    scripts/docker.sh shell /src/scripts/test/milk-p3d.sh --container "/out/${bridge##*/}"
+    scripts/docker.sh shell /src/scripts/test/milk-p3d.sh --container "/out/${bridge##*/}" "$MV_MILK_SIZE"
     wait "$child" || [[ $? == 141 ]] # Closing an in-flight frame may raise SIGPIPE.
     exit 0
   fi
@@ -39,12 +44,14 @@ import sys
 assert sys.argv[2:] == ["--stereo"]
 if os.getenv("MILK_BRIDGE"):
     root = os.environ["MILK_BRIDGE"]
+    width, height = map(int, os.environ["MV_MILK_SIZE"].split("x"))
+    stride = 4 + width * height * 4
     with open(root+"/pcm","wb") as pcm, open(root+"/frames","rb") as frames:
         while len(block := sys.stdin.buffer.read(2048)) == 2048:
             pcm.write(block)
             pcm.flush()
-            frame = frames.read(4 + 640*360*4)
-            if len(frame) != 4 + 640*360*4:
+            frame = frames.read(stride)
+            if len(frame) != stride:
                 sys.exit(1)
             sys.stdout.buffer.write(frame)
             sys.stdout.buffer.flush()
@@ -59,7 +66,7 @@ while len(block := sys.stdin.buffer.read(2048)) == 2048:
 PY
 chmod +x frames
 export MILK_TEST_HOME="$tmp"
-if [[ -n ${2:-} ]]; then export MILK_BRIDGE="$2"; fi
+if [[ -n ${2:-} ]]; then export MILK_BRIDGE="$2" MV_MILK_SIZE="$3"; fi
 cat >MilkTest/MilkTest.pde <<'PDE'
 interface IScene {}
 class Controller {}
@@ -104,7 +111,7 @@ void setup(){
 int observed,quietArea,peakArea;
 float firstCenter,maxTravel;
 void draw(){
-  if(lab.pipe==null || frameCount>180) throw new RuntimeException("No helper frame");
+  if(lab.pipe==null || frameCount>1200) throw new RuntimeException("No helper frame");
   target.beginDraw();
   lab.drawScene(target);
   target.endDraw();
@@ -130,7 +137,7 @@ void draw(){
     if(current<15) quietArea=max(quietArea,area);
     if(current>20) peakArea=max(peakArea,area);
     if(current<40) return;
-    println("Native P3D quiet="+quietArea+" pulse="+peakArea+" travel="+maxTravel);
+    println("Native P3D input="+lab.pipe.cols+"x"+lab.pipe.rows+" quiet="+quietArea+" pulse="+peakArea+" travel="+maxTravel);
     if(quietArea==0 || peakArea<quietArea*2 || maxTravel<40)
       throw new RuntimeException("Expected motion and bass response");
   } else if(get(80,45)!=0xffff0000 || get(240,45)!=0xff00ff00 ||

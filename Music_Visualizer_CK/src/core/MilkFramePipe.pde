@@ -2,7 +2,10 @@
 // Neither pipe I/O nor process startup holds the buffer lock.
 class MilkFramePipe extends Thread {
   final String sizeSetting = System.getenv("MV_MILK_SIZE");
-  final int cols = "1280x720".equals(sizeSetting) ? 1280 : "960x540".equals(sizeSetting) ? 960 : 640;
+  final int cols = "3840x2160".equals(sizeSetting) ? 3840 :
+                   "2560x1440".equals(sizeSetting) ? 2560 :
+                   "1920x1080".equals(sizeSetting) ? 1920 :
+                   "1280x720".equals(sizeSetting) ? 1280 : "960x540".equals(sizeSetting) ? 960 : 640;
   final int rows = cols * 9 / 16;
   final String binary;
   final java.nio.file.Path file;

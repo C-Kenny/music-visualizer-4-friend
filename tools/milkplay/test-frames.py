@@ -12,7 +12,8 @@ import sys
 def check(renderer, preset):
     frames = 60
     size = os.getenv("MV_MILK_SIZE")
-    width = {"960x540": 960, "1280x720": 1280}.get(size, 640)
+    width = {"960x540": 960, "1280x720": 1280, "1920x1080": 1920,
+             "2560x1440": 2560, "3840x2160": 3840}.get(size, 640)
     height = width * 9 // 16
     stride = width * height * 4 + 4
     quiet = bytes(2048)
@@ -33,7 +34,7 @@ def check(renderer, preset):
                 if proc.stdout.readinto(frame) != stride or frame[:4] != b"MLK1":
                     raise ValueError("short frame or sync lost")
                 timings.append((time.perf_counter() - (tick if i else start)) * 1000)
-                grids.append(b"".join(frame[4+c::124] for c in range(3)))
+                grids.append(b"".join(frame[4+c::(124 * max(1, width // 640)**2)] for c in range(3)))
             proc.stdin.close()
             if proc.stdout.read(1) or proc.wait():
                 raise ValueError("extra output or renderer failure")

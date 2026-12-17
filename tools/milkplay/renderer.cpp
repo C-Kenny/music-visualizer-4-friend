@@ -18,7 +18,8 @@ int main(int argc, char** argv) {
     if (parent == 1 || prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) return 8;
     const char* requested = std::getenv("MV_MILK_SIZE");
     const std::string size = requested ? requested : "";
-    const int width = size == "1280x720" ? 1280 : size == "960x540" ? 960 : 640;
+    const int width = size == "3840x2160" ? 3840 : size == "2560x1440" ? 2560 :
+                      size == "1920x1080" ? 1920 : size == "1280x720" ? 1280 : size == "960x540" ? 960 : 640;
     const int height = width * 9 / 16;
     rlimit noCore{0, 0};
     setrlimit(RLIMIT_CORE, &noCore);
