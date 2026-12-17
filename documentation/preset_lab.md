@@ -59,6 +59,25 @@ different. For original files, enable the optional [Linux projectM bridge](../to
 Press Shift+B to toggle playback, Shift+J/K to browse numbered .milk
 files and Shift+R to reload. The JSON controls apply to Vault and Silk only.
 
+For local collections, [search and copy by content ID](../tools/milkplay/README.md#browse-a-collection).
+The optional [preview recorder](../tools/milkplay/README.md#reproduce-the-display-checks)
+can show several trusted presets in one silent MP4 with synthetic audio.
+
+## What was verified
+
+The Debian projectM data collection (3.1.12-4) contained 4,189 files
+with 2,622 distinct hashes. The static converter accepted 4,187 files
+and rejected two malformed rotation values. Each accepted result could
+be serialized back to a wave preset. These counts include duplicates.
+They measure parsing and serialization only. The native sample check
+covered four community presets and one reference shape.
+
+The P3D test measured the moving shape on the Processing canvas. Its
+green area grew from 203 to 2,050 pixels under a synthetic bass pulse.
+The separate quadrant test checks orientation and channel order. File
+playback sends distinct stereo channels, while the device path follows
+the mono analysis signal. A monitor rehearsal with real audio is still due.
+
 ## Next experiments
 
 - Compare the exported wave with the same file on Windows MilkDrop 2 and

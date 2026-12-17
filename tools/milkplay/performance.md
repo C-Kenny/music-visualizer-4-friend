@@ -20,7 +20,7 @@ done
 
 ## Local Linux measurements
 
-projectM 3.1.12 on the hardware GL host, one run per case. A is the
+projectM 3.1.12 on the hardware GL host, one run per case with the original mono protocol before the stereo update. A is the
 included orbit fixture. B is a Debian projectM community sample with
 SHA-256 prefix 5c0a92056a8d, kept outside the repository. Both cases
 produced 60 lit frames and 59 changing pairs at each size.
