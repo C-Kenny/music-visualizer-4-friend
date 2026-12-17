@@ -15,9 +15,11 @@ class LibraryTest(unittest.TestCase):
             (root / "nested" / "same.milk").write_bytes(preset.read_bytes())
             (root / "big.milk").write_bytes(b"x" * (LIMIT+1))
             (root / "link.milk").symlink_to(preset)
-            catalog, duplicates, skipped = scan(root)
+            catalog, duplicates, skipped, matches = scan(root, "nested/same.milk")
+            self.assertEqual(matches, set(catalog))
             self.assertEqual((len(catalog), duplicates, skipped), (1, 1, 2))
             key = next(iter(catalog))[:16]
+            self.assertRaises(ValueError, install, catalog, key, slots, 100)
             self.assertEqual(install(catalog, key, slots, 1), 1)
             self.assertRaises(ValueError, install, catalog, key, slots, 1)
             self.assertEqual(install(catalog, key, slots, None), 2)

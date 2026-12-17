@@ -18,12 +18,19 @@ def read_preset(path):
     return data
 
 
-def scan(root):
+def scan(root, search=""):
     if root.is_symlink() or not root.is_dir():
         raise ValueError("expected a local directory")
     catalog = {}
     duplicates = skipped = 0
-    for directory, dirs, files in os.walk(root, followlinks=False):
+    matches = set()
+    query = search.casefold()
+
+    def unreadable(_):
+        nonlocal skipped
+        skipped += 1
+
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=unreadable):
         dirs.sort()
         for name in sorted(files):
             path = Path(directory) / name
@@ -35,14 +42,18 @@ def scan(root):
                 skipped += 1
                 continue
             key = hashlib.sha256(data).hexdigest()
+            if query in str(path.relative_to(root)).casefold():
+                matches.add(key)
             if key in catalog:
                 duplicates += 1
             else:
                 catalog[key] = (path, len(data))
-    return catalog, duplicates, skipped
+    return catalog, duplicates, skipped, matches
 
 
 def install(catalog, prefix, folder, slot):
+    if slot is not None and not 1 <= slot <= 99:
+        raise ValueError("slot must be from 1 to 99")
     matches = [key for key in catalog if key.startswith(prefix.lower())]
     if len(prefix) < 12 or len(matches) != 1:
         raise ValueError("use an unambiguous ID of at least 12 characters")
@@ -78,12 +89,11 @@ def main():
     if args.page < 1 or (args.slot is not None and (not args.install or not 1 <= args.slot <= 99)):
         parser.error("page must be positive and --slot requires --install and a number from 1 to 99")
     try:
-        catalog, duplicates, skipped = scan(args.root)
+        catalog, duplicates, skipped, matches = scan(args.root, args.search)
         if args.install:
             print(f"Installed slot {install(catalog, args.install, args.folder, args.slot)}")
             return
-        results = [(key, size) for key, (path, size) in sorted(catalog.items())
-                   if args.search.casefold() in str(path.relative_to(args.root)).casefold()]
+        results = [(key, size) for key, (_, size) in sorted(catalog.items()) if key in matches]
         print(f"{len(catalog)} unique, {duplicates} duplicates, {skipped} rejected, "
               f"{len(results)} matches, page {args.page}")
         for key, size in results[(args.page-1)*20:args.page*20]:
