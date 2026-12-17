@@ -1,3 +1,4 @@
+#include "../cadence.hpp"
 // Linux projectM 3.1.12 direct rendering benchmark. Audit actual feedback copies.
 #define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
@@ -46,7 +47,7 @@ int main(int argc, char** argv) {
     if (w!=2560 && w!=3840) return 2;
     targetW=w;
     targetH=h;
-    int count=getenv("FRAMES") ? atoi(getenv("FRAMES")) : 240;
+    int count=Cadence::count();
     if (count<100 || count>100000) return 2;
     if (SDL_setenv("SDL_VIDEODRIVER","offscreen",1) || SDL_Init(SDL_INIT_VIDEO)) return 3;
     auto window=SDL_CreateWindow("direct",0,0,w,h,SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
@@ -105,7 +106,14 @@ int main(int argc, char** argv) {
         frame(n);
     }
     audit=false;
-    for (int n=0;n<count;n++) ms.push_back(frame(n));
+    Cadence cadence;
+    ms.reserve(count);
+    for (int n=0;n<count;n++) {
+        cadence.begin();
+        ms.push_back(frame(n));
+        cadence.finish();
+    }
+    cadence.report();
     std::sort(ms.begin(),ms.end());
     int misses=std::count_if(ms.begin(),ms.end(),[](double t){return t>1000./144;});
     printf("fps %.2f p50 %.3f p95 %.3f p99 %.3f max %.3f missed %d/%d\n",

@@ -1,3 +1,4 @@
+#include "../cadence.hpp"
 // Native GL, no window presentation. Orbit manually translates ../orbit.milk.
 #define GL_GLEXT_PROTOTYPES
 #include <SDL2/SDL.h>
@@ -88,10 +89,13 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
         glRectf(-1,-1,1,1);
     };
     std::vector<double> times;
-    times.reserve(240);
+    Cadence cadence;
+    int count = Cadence::count();
+    times.reserve(count);
     std::vector<unsigned char> first(w*h*4),last(first.size());
     using Clock=std::chrono::steady_clock;
-    for (int i=0;i<270;i++) {
+    for (int i=0;i<count+30;i++) {
+        if(i>=30) cadence.begin();
         auto t=Clock::now();
         glUseProgram(effect);
         set("frame",i); set("uTime",i/144.f); set("uBass",0.5+0.5*sin(i*0.12));
@@ -99,7 +103,8 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
         draw(copy,i%2,2);
         glFinish();
         if(i>=30) times.push_back(std::chrono::duration<double,std::milli>(Clock::now()-t).count());
-        if(i==20 || i==269)
+        if(i>=30) cadence.finish();
+        if(i==20 || i==count+29)
             glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,(i==20?first:last).data());
     }
     if(glGetError()!=GL_NO_ERROR) throw std::runtime_error("GL failure");
@@ -108,10 +113,11 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
     if(changed<1000) throw std::runtime_error("no motion");
     std::sort(times.begin(),times.end());
     std::cout<<(mode<0?"Orbit":mode==0?"Vault":"Silk")<<" "<<w<<"x"<<h
-             <<" fps="<<240000/std::accumulate(times.begin(),times.end(),0.)
-             <<" p50/p95/p99/max ms "<<times[119]<<" "<<times[227]<<" "<<times[237]<<" "<<times.back()
+             <<" fps="<<1000.*count/std::accumulate(times.begin(),times.end(),0.)
+             <<" p50/p95/p99/max ms "<<times[(count*50-1)/100]<<" "<<times[(count*95-1)/100]<<" "<<times[(count*99-1)/100]<<" "<<times.back()
              <<" late="<<(times.end()-std::upper_bound(times.begin(),times.end(),1000./144))
              <<" changed="<<changed<<std::endl;
+    cadence.report();
     glDeleteTextures(3,tex);
     glDeleteFramebuffers(3,fbo);
 }

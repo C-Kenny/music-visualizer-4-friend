@@ -1,3 +1,4 @@
+#include "../cadence.hpp"
 // A single shared linear surface with strict producer/consumer ownership.
 // Fork before GL setup. Each process imports the inherited dma-buf independently.
 #define GL_GLEXT_PROTOTYPES
@@ -117,19 +118,23 @@ void produce(int sock,GLuint fbo,const char *preset) {
 }
 
 void consume(int sock,GLuint fbo) {
+    Cadence cadence;
     std::vector<double> times;
+    times.reserve(countFrames);
     std::vector<unsigned char> pixels(w*h*4);
     short pcm[2][512];
     int changes=0,lit=0;
     unsigned last=0;
     for(int i=0;i<warm+countFrames;i++){
         for(int j=0;j<512;j++) pcm[0][j]=pcm[1][j]=short(20000*sin(j*6.2831853/128)*((i/15)%2));
+        if(i>=warm) cadence.begin();
         auto start=Clock::now();
         assert(write(sock,pcm,sizeof pcm)==sizeof pcm);
         char reply;
         assert(read(sock,&reply,1)==1);
         transfer(fbo,0);
         if(i>=warm) times.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
+        if(i>=warm) cadence.finish();
         else if(i>=18 && i<28){ // Only read back for validation, before the timed loop.
             glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
             unsigned hash=0,bright=0;
@@ -141,6 +146,7 @@ void consume(int sock,GLuint fbo) {
             changes+=(i>18 && hash!=last); last=hash;
         }
     }
+    cadence.report();
     assert(lit && changes);
     std::sort(times.begin(),times.end());
     auto percentile=[&](double p){return times[std::ceil(p*countFrames)-1];};
@@ -152,7 +158,7 @@ void consume(int sock,GLuint fbo) {
 
 int main(int argc,char**argv){
     assert(argc==3);
-    if(auto frames=getenv("MV_BENCH_FRAMES")) countFrames=atoi(frames);
+    countFrames=Cadence::count();
     assert(countFrames>0 && countFrames<=100000);
     w=atoi(argv[1]); assert(w==2560 || w==3840); h=w*9/16;
     int sockets[2],stride;

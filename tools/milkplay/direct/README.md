@@ -3,10 +3,10 @@
 Use a Linux x86-64 host with hardware OpenGL, SDL2 and Debian projectM
 3.1.12 as in [the helper setup](../README.md). Run trusted inputs only,
 using absolute paths. The script locks each case with flock and times out
-after 180 seconds. FRAMES defaults to 240 and accepts 100 to 100000.
+after 180 seconds. MV_BENCH_FRAMES defaults to 240 and accepts 100 to 100000.
 
 ```sh
-FRAMES=240 bash tools/milkplay/direct/check.sh "$PWD/tools/milkplay/orbit.milk" /absolute/path/to/sample.milk
+MV_BENCH_FRAMES=240 bash tools/milkplay/direct/check.sh "$PWD/tools/milkplay/orbit.milk" /absolute/path/to/sample.milk
 ```
 
 The process owns a single hidden SDL offscreen compatibility context.
