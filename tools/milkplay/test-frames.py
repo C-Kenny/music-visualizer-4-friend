@@ -1,5 +1,8 @@
 """Exercise a trusted preset in the offscreen helper using synthetic PCM."""
 import math
+import os
+import threading
+import time
 from pathlib import Path
 import struct
 import subprocess
@@ -8,22 +11,43 @@ import sys
 
 def check(renderer, preset):
     frames = 60
-    stride = 640 * 360 * 4 + 4
+    size = os.getenv("MV_MILK_SIZE")
+    width = {"960x540": 960, "1280x720": 1280}.get(size, 640)
+    height = width * 9 // 16
+    stride = width * height * 4 + 4
     quiet = bytes(1024)
     pulse = struct.pack("<512h", *(int(20000 * math.sin(i * math.tau / 128)) for i in range(512)))
-    output = subprocess.run([renderer, str(preset.resolve())], check=True, timeout=15,
-                            input=(quiet * 15 + pulse * 15) * 2, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL).stdout
-    if len(output) != frames * stride:
-        raise ValueError("short or oversized output")
+    start = time.perf_counter()
+    timings = []
+    grids = []
+    with subprocess.Popen([renderer, str(preset.resolve())], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        watchdog = threading.Timer(15, proc.kill)
+        watchdog.start()
+        try:
+            frame = bytearray(stride)
+            for i in range(frames):
+                tick = time.perf_counter()
+                proc.stdin.write(quiet if i % 30 < 15 else pulse)
+                proc.stdin.flush()
+                if proc.stdout.readinto(frame) != stride or frame[:4] != b"MLK1":
+                    raise ValueError("short frame or sync lost")
+                timings.append((time.perf_counter() - (tick if i else start)) * 1000)
+                grids.append(b"".join(frame[4+c::124] for c in range(3)))
+            proc.stdin.close()
+            if proc.stdout.read(1) or proc.wait():
+                raise ValueError("extra output or renderer failure")
+        finally:
+            watchdog.cancel()
+            if proc.poll() is None:
+                proc.kill()
+    warm = sorted(timings[10:])
+    late = sum(t > 1000 / 60 for t in warm)
+    print(f"{width}x{height} ms first={timings[0]:.2f} p50={warm[24]:.2f} "
+          f"p95={warm[47]:.2f} max={warm[-1]:.2f} over-budget={late}/50")
     lit = changed = 0
     previous = None
-    for offset in range(0, len(output), stride):
-        if output[offset:offset+4] != b"MLK1":
-            raise ValueError("frame sync lost")
-        # Sample a sparse grid, excluding alpha.
-        frame = output[offset+4:offset+stride]
-        samples = b"".join(frame[c::124] for c in range(3))
+    for samples in grids:
         lit += sum(v > 16 for v in samples) > 30
         if previous is not None:
             changed += sum(abs(a-b) > 4 for a, b in zip(previous, samples)) > 20

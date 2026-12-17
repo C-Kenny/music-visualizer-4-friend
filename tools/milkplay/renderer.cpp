@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cstdlib>
+#include <string>
 // One trusted preset per process. Each 512-sample mono block requests one
 // bottom-up BGRA frame. Keep library diagnostics away from the binary pipe.
 #include <SDL2/SDL.h>
@@ -10,7 +12,10 @@
 #include <vector>
 
 int main(int argc, char** argv) {
-    constexpr int width = 640, height = 360;
+    const char* requested = std::getenv("MV_MILK_SIZE");
+    const std::string size = requested ? requested : "";
+    const int width = size == "1280x720" ? 1280 : size == "960x540" ? 960 : 640;
+    const int height = width * 9 / 16;
     rlimit noCore{0, 0};
     setrlimit(RLIMIT_CORE, &noCore);
     FILE* frames = fdopen(dup(STDOUT_FILENO), "wb");
