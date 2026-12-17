@@ -1,0 +1,119 @@
+// See documentation/preset_lab.md for the schema and local file controls.
+class PresetLabScene implements IScene {
+  LabPreset preset = new LabPreset();
+  SceneParam[] knobs = preset.knobs;
+  PShader effect;
+  float travel;
+  int slot = 1;
+  String status = "Built-in settings";
+
+  ShaderCanvas surfaceLab = new ShaderCanvas() {
+    void setStandardInputs(PShader s, PGraphics target) {
+      s.set("uResolution", (float)target.pixelWidth, (float)target.pixelHeight);
+      s.set("uTime", travel);
+      s.set("uBass", smoothBass);
+      s.set("uMid", smoothMid);
+      s.set("uHigh", smoothHigh);
+      s.set("uMode", preset.alternate ? 1f : 0f);
+      s.set("uHue", knobs[1].value);
+      s.set("uDensity", knobs[2].value);
+      s.set("uTwist", knobs[3].value);
+      s.set("uGlow", knobs[4].value);
+    }
+  };
+
+  boolean inRotation() { return false; }
+  boolean rendersEveryFrame() { return true; }
+  boolean needsWarmUp() { return true; }
+  void warmUp(PGraphics pg) {
+    pg.beginDraw();
+    try { drawScene(pg); } finally { pg.endDraw(); }
+  }
+
+  void onEnter() {
+    travel = 0;
+    surfaceLab.restartClock();
+    surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
+    loadSlot(slot, 0);
+  }
+
+  void onExit() {}
+  void drawScene(PGraphics pg) {
+    if (effect == null) effect = loadShader("preset_lab.glsl");
+    travel += min(frameClock.frameSeconds, 0.1f) * knobs[0].value;
+    pg.background(0);
+    surfaceLab.draw(pg, effect, null);
+  }
+
+  java.nio.file.Path folder() {
+    return java.nio.file.Paths.get(userDataDir(), "preset-lab");
+  }
+
+  void report(String msg) {
+    status = msg;
+    println("[Preset Lab] " + msg);
+  }
+
+  void loadSlot(int first, int step) {
+    try {
+      if (java.nio.file.Files.isSymbolicLink(folder())) throw new IOException();
+      for (int i = 0; i < (step == 0 ? 1 : 99); i++) {
+        int id = 1 + (first - 1 + i * step + 99) % 99;
+        java.nio.file.Path file = folder().resolve(id + ".json");
+        if (!java.nio.file.Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+        try (java.io.InputStream stream = java.nio.file.Files.newInputStream(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+          byte[] bytes = stream.readNBytes(4097);
+          if (bytes.length > 4096) throw new IllegalArgumentException("File exceeds 4096 bytes");
+          preset.decode(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException invalid) {
+          report(id + ".json: " + invalid.getMessage());
+          return;
+        }
+        slot = id;
+        report("Loaded " + id + ".json");
+        return;
+      }
+      report("No preset found. U saves a copy");
+    } catch (IOException error) { report("Cannot read preset folder"); }
+  }
+
+  void saveCopy() {
+    try {
+      if (java.nio.file.Files.isSymbolicLink(folder())) throw new IOException();
+      java.nio.file.Files.createDirectories(folder());
+      for (int id = 1; id <= 99; id++) {
+        try {
+          java.nio.file.Files.writeString(folder().resolve(id + ".json"), preset.encode(),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+          slot = id;
+          report("Saved " + id + ".json");
+          return;
+        } catch (java.nio.file.FileAlreadyExistsException taken) { continue; }
+      }
+      report("All 99 slots full");
+    } catch (IOException error) { report("Cannot save preset"); }
+  }
+
+  SceneParam[] getParams() { return knobs; }
+  void applyController(Controller c) { routeParamsToSticks(c, knobs); }
+  boolean claimsKey(char k) { return "JKRUY,.-+".indexOf(k) >= 0; }
+  void handleKey(char k) {
+    if (k == 'J') loadSlot(slot == 1 ? 99 : slot-1, -1);
+    else if (k == 'K') loadSlot(slot == 99 ? 1 : slot+1, 1);
+    else if (k == 'R') loadSlot(slot, 0);
+    else if (k == 'U') saveCopy();
+    else if (k == 'Y') preset.alternate = !preset.alternate;
+    else if (claimsKey(k)) handleParamKey(k);
+  }
+
+  String[] getCodeLines() {
+    SceneParam active = knobs[constrain(selectedParamIndex, 0, knobs.length-1)];
+    return new String[] { "Preset Lab | " + (preset.alternate ? "Silk" : "Vault"),
+      "J/K browse   R reload   U save copy   Y switch mode",
+      ",/. select   -/+ adjust   " + active.label + " " + active.value, status };
+  }
+  ControllerLayout[] getControllerLayout() {
+    return new ControllerLayout[] { new ControllerLayout("Left stick", "Travel / hue"),
+      new ControllerLayout("Right stick", "Density / twist"), new ControllerLayout("Triggers", "Glow") };
+  }
+}
