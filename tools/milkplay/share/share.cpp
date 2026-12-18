@@ -46,6 +46,8 @@ int allocate(int &stride) {
     return fd;
 }
 
+#include "image.hpp"
+
 GLuint setup(int fd, int stride) {
     auto display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     assert(eglInitialize(display,nullptr,nullptr) && eglBindAPI(EGL_OPENGL_API));
@@ -58,19 +60,10 @@ GLuint setup(int fd, int stride) {
     auto surface=eglCreatePbufferSurface(display,config,dims);
     auto ctx=eglCreateContext(display,config,EGL_NO_CONTEXT,nullptr);
     assert(surface && ctx && eglMakeCurrent(display,surface,surface,ctx));
-    EGLAttrib attrs[]={EGL_WIDTH,w,EGL_HEIGHT,h,EGL_LINUX_DRM_FOURCC_EXT,GBM_FORMAT_ARGB8888,
-        EGL_DMA_BUF_PLANE0_FD_EXT,fd,EGL_DMA_BUF_PLANE0_OFFSET_EXT,0,EGL_DMA_BUF_PLANE0_PITCH_EXT,stride,
-        EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT,0,EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT,0,EGL_NONE};
-    auto img=eglCreateImage(display,EGL_NO_CONTEXT,EGL_LINUX_DMA_BUF_EXT,nullptr,attrs);
-    assert(img);
-    close(fd);
     GLuint texture,fbo;
     glGenTextures(1,&texture);
     glBindTexture(GL_TEXTURE_2D,texture);
-    auto attach = reinterpret_cast<void(*)(GLenum,void*)>(eglGetProcAddress("glEGLImageTargetTexture2DOES"));
-    assert(attach);
-    attach(GL_TEXTURE_2D,img);
-    eglDestroyImage(display,img);
+    assert(importImage(display,fd,stride,w,h));
     glGenFramebuffers(1,&fbo);
     glBindFramebuffer(GL_FRAMEBUFFER,fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
@@ -103,7 +96,7 @@ void produce(int sock,GLuint fbo,const char *preset) {
     assert(player.selectedPresetIndex(id) && player.getPresetURL(id)==preset && !player.getErrorLoadingCurrentPreset());
     short pcm[2][512];
     for(int i=0;i<warm+countFrames;i++){
-        assert(recv(sock,pcm,sizeof pcm,0)==sizeof pcm);
+        if(recv(sock,pcm,sizeof pcm,0)!=sizeof pcm) _exit(3);
         glBindFramebuffer(GL_FRAMEBUFFER,fbo);
         player.pcm()->addPCM16(pcm);
         audit=i==warm-1;
@@ -176,6 +169,16 @@ int main(int argc,char**argv){
         _exit(0);
     }
     close(sockets[1]);
+    if (const char* launcher=getenv("MV_BENCH_JOGL")) {
+        // Only these two handles cross exec. Java owns the consumer context.
+        assert(fcntl(fd,F_SETFD,0)==0);
+        auto buffer=std::to_string(fd), pitch=std::to_string(stride);
+        auto producer=std::to_string(child);
+        auto channel=std::to_string(sockets[0]), frames=std::to_string(countFrames+warm);
+        execl(launcher,launcher,buffer.c_str(),pitch.c_str(),channel.c_str(),
+              argv[1],frames.c_str(),producer.c_str(),static_cast<char*>(nullptr));
+        return 2;
+    }
     consume(sockets[0],setup(fd,stride));
     int status;
     assert(waitpid(child,&status,0)==child && status==0);

@@ -33,3 +33,29 @@ choosing an EGL or GLX import mechanism. Keep the existing pipe available.
 Test lost contexts, helper death, re-entry and resize, and measure the
 actual presentation cadence with effects and overlays enabled. Do not
 fork the multithreaded JVM or install benchmark GL wrappers in the app.
+
+## Java consumer experiment
+
+Run `bash tools/milkplay/share/jogl.sh` from the repository root on the
+Linux development desktop. Set PREFIX as for the C++ probe. Requires
+JDK 21, an X display and Processing's JOGL 2.6 jars with Linux natives.
+Set PROCESSING_LIBS to the directory containing these jars if the snap
+is absent. No visible window is created. Only the bundled reference runs.
+
+The benchmark starts a separate projectM producer and replaces the parent
+with a disposable JVM. The GPU buffer and control socket survive exec.
+Java supplies synthetic stereo audio and waits for a completion byte.
+JOGL blits the shared image down to a 320x180 offscreen target and
+finishes before allowing the next write. Every tenth image is sampled
+for light and changes. This is a compatibility check, not a frame-rate
+measurement. The 1440p and 4K inputs each passed with 18 lit samples and
+17 changes on the RX 6750 XT.
+
+Keep this outside the sketch. Importing an EGL image using a separate
+EGL display in a desktop GLX context crashed the Mesa driver in the
+test JVM. The probe now requires GLES3 with GL_OES_EGL_image and uses
+only the current EGL context and display. Do not force an import if
+those checks fail. Processing P3D can use GLX, so this result does not
+establish compatibility with its active context. A live design also
+needs nonblocking synchronization, fallback and texture cleanup across
+scene switches. The existing CPU pipe remains available independently.
