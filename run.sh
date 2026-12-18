@@ -13,7 +13,7 @@ if (( HAVE_PROCS )); then
   python3 scripts/dev/procs.py claim-desktop || exit 1
 fi
 
-# Refuse a second preview instead of killing unrelated sketch processes.
+# The registry handles replacement before we register this launch.
 (( HAVE_PROCS )) && python3 scripts/dev/procs.py register --pid $$ --kind desktop || true
 
 run_processing() {
