@@ -19,8 +19,9 @@ import java.awt.Rectangle;
 class DisplayManager {
   final String PREFS_FILE = ".display";
 
-  int     lastDisplay = 0;       // 0-indexed
-  boolean fullscreen  = false;
+  volatile int lastDisplay = 0;       // 0-indexed
+  volatile boolean fullscreen = false;
+  volatile boolean moving = false;
 
   Rectangle[] displays() {
     GraphicsDevice[] gds = GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
@@ -34,33 +35,65 @@ class DisplayManager {
   int displayCount() { return displays().length; }
 
   void moveTo(int idx) {
-    Rectangle[] r = displays();
-    if (r.length == 0) return;
-    if (idx < 0) idx = 0;
-    if (idx >= r.length) idx = r.length - 1;
-
-    if (fullscreen) {
-      surface.setLocation(r[idx].x, r[idx].y);
-      surface.setSize(r[idx].width, r[idx].height);
-      noCursor();
-    } else {
-      int w = (int)(r[idx].width  * 0.75);
-      int h = (int)(r[idx].height * 0.75);
-      surface.setLocation(r[idx].x + (r[idx].width  - w) / 2,
-                          r[idx].y + (r[idx].height - h) / 2);
-      surface.setSize(w, h);
-      cursor();
-    }
-
-    lastDisplay = idx;
-    savePref();
-    println("[DISPLAY] moved to display " + (idx + 1) + "/" + r.length
-            + (fullscreen ? " (fullscreen " + r[idx].width + "x" + r[idx].height + ")" : " (windowed)"));
+    requestMove(idx, fullscreen);
   }
 
   void toggleFullscreen() {
-    fullscreen = !fullscreen;
-    moveTo(lastDisplay);
+    requestMove(lastDisplay, !fullscreen);
+  }
+
+  void requestMove(int idx, boolean fillDisplay) {
+    if (moving) return;
+    final boolean previous = fullscreen;
+    try {
+      Rectangle[] r = displays();
+      if (r.length == 0) return;
+      final int target = Math.max(0, Math.min(idx, r.length - 1));
+      final Rectangle bounds = r[target];
+      final int w = fillDisplay ? bounds.width : bounds.width * 3 / 4;
+      final int h = fillDisplay ? bounds.height : bounds.height * 3 / 4;
+      final int x = bounds.x + (bounds.width - w) / 2;
+      final int y = bounds.y + (bounds.height - h) / 2;
+      Object nativeSurface = surface.getNative();
+      if (!(nativeSurface instanceof com.jogamp.newt.opengl.GLWindow)) {
+        println("[DISPLAY] No live NEWT window");
+        return;
+      }
+      final com.jogamp.newt.opengl.GLWindow window = (com.jogamp.newt.opengl.GLWindow) nativeSurface;
+      moving = true;
+      fullscreen = fillDisplay;  // visible immediately to the strobe safety check
+      // Calling PSurfaceJOGL.setSize inside draw re-enters X11 ConfigureNotify
+      // with the GL lock held. Resize like a normal window drag on NEWT's EDT.
+      // Processing's reshape listener updates sketch and graphics dimensions.
+      boolean queued = window.getScreen().getDisplay().getEDTUtil().invoke(false, new Runnable() {
+        public void run() {
+          try {
+            window.setPosition(x, y);
+            window.setSize(w, h);
+            window.setPointerVisible(!fillDisplay);
+            lastDisplay = target;
+          } catch (RuntimeException failed) {
+            fullscreen = previous;
+            println("[DISPLAY] Window change failed: " + failed);
+            moving = false;
+            return;
+          }
+          try {
+            savePref();
+            println("[DISPLAY] moved to display " + (target + 1) + (fillDisplay ? " fullscreen" : " windowed"));
+          } catch (RuntimeException failed) {
+            println("[DISPLAY] Could not persist display choice: " + failed);
+          } finally {
+            moving = false;
+          }
+        }
+      });
+      if (!queued) throw new IllegalStateException("Window queue unavailable");
+    } catch (RuntimeException failed) {
+      fullscreen = previous;
+      moving = false;
+      println("[DISPLAY] Could not request window change: " + failed);
+    }
   }
 
   void initFromPrefs() {
