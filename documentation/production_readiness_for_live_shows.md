@@ -233,7 +233,7 @@ Currently windowed. At a venue you plug into a projector/LED wall as a second
 display and want output there, not on the laptop.
 
 **Fix sketch:**
-- `F11` - toggle fullscreen on current display.
+- `F11` or `Alt+Enter` - toggle fullscreen on current display.
 - `Ctrl+1` / `Ctrl+2` / `Ctrl+3` - move the sketch window to display 1/2/3.
 - Persist the last-used display index in a settings file.
 - Remember to hide the OS cursor when fullscreen on the output display.

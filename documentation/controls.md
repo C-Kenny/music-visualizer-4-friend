@@ -52,7 +52,7 @@ hotkeys there and rerun the script, don't edit the tables by hand.
 | Key | Action |
 |-----|--------|
 | `Ctrl+Enter` | showtime - fullscreen + strobe safety on |
-| `F11` | toggle fullscreen on current display |
+| `F11` or `Alt+Enter` | toggle fullscreen on current display (Alt+Enter when the desktop keeps F11) |
 | `Ctrl+1..9` | move window to display N |
 | `Esc` | emergency fade-to-black (kill switch) |
 | `F12` | toggle strobe safety cap |

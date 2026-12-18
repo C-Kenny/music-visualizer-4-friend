@@ -1174,6 +1174,14 @@ void handleKeyPressed() {
     return;
   }
 
+  // Alt+Enter does the same, as in most games and players: desktops often
+  // keep F11 for themselves before the sketch sees it.
+  if (keyCode == java.awt.event.KeyEvent.VK_ENTER
+      && keyEvent != null && keyEvent.isAltDown() && !keyEvent.isControlDown()) {
+    toggleShowFullscreen();
+    return;
+  }
+
   // Ctrl+Enter: "showtime" macro - flip everything safety-relevant on at once.
   // Idempotent: re-pressing is safe. Pairs with Esc kill switch for emergencies.
   if (keyCode == java.awt.event.KeyEvent.VK_ENTER
