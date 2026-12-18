@@ -125,3 +125,6 @@ performance.env
 
 # Community MilkDrop presets fetched per machine (no licence, never commit)
 Music_Visualizer_CK/milkdrop/
+
+# MilkDrop triage output: thumbnails of third-party presets, never commit
+.milk-triage/
