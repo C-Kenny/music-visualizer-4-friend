@@ -9,17 +9,30 @@
 // the one the triage tool records (.milk-triage/results.jsonl), so votes can
 // be joined with its thumbnails and numbers, and a copy of the same preset in
 // another folder shares its votes. Leaderboard: tools/milkplay/votes.py.
+//
+// Diamonds (D): the stand-out presets, a short special list kept apart from
+// the votes in <user milkdrop>/diamonds.tsv (SHA-256 <tab> path). Unlike a
+// vote, a diamond can be taken back, so the list is rewritten on each change:
+// into a temp file first, then renamed over the old one, so a crash mid-save
+// leaves the previous list whole. `votes.py --diamonds` lists them.
 class MilkVotes {
   final File logFile;
+  final File diamondsFile;
+  // SHA-256 -> path, in the order they were added
+  java.util.LinkedHashMap<String, String> diamonds = new java.util.LinkedHashMap<String, String>();
   // SHA-256 -> { up votes, down votes }
   final java.util.HashMap<String, int[]> tally = new java.util.HashMap<String, int[]>();
   boolean loaded;
 
-  MilkVotes(File milkdropFolder) { logFile = new File(milkdropFolder, "votes.tsv"); }
+  MilkVotes(File milkdropFolder) {
+    logFile = new File(milkdropFolder, "votes.tsv");
+    diamondsFile = new File(milkdropFolder, "diamonds.tsv");
+  }
 
   void load() {
     if (loaded) return;
     loaded = true;
+    loadDiamonds();
     if (!logFile.isFile()) return;
     try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(logFile))) {
       String line;
@@ -32,6 +45,52 @@ class MilkVotes {
     } catch (java.io.IOException unreadable) {
       println("[MilkDrop] votes not read: " + unreadable.getMessage());
     }
+  }
+
+  void loadDiamonds() {
+    if (!diamondsFile.isFile()) return;
+    try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(diamondsFile))) {
+      String line;
+      while ((line = in.readLine()) != null) {
+        if (line.startsWith("#")) continue;
+        String[] parts = line.split("\t", 2);
+        if (parts.length == 2 && parts[0].length() == 64) diamonds.put(parts[0], parts[1]);
+      }
+    } catch (java.io.IOException unreadable) {
+      println("[MilkDrop] diamonds not read: " + unreadable.getMessage());
+    }
+  }
+
+  boolean isDiamond(String sha) { return sha != null && diamonds.containsKey(sha); }
+
+  // Adds or removes one diamond. Returns false if the list could not be
+  // saved; the list in memory then stays as it was.
+  boolean toggleDiamond(File preset, String sha) {
+    if (sha == null) return false;
+    java.util.LinkedHashMap<String, String> changed = new java.util.LinkedHashMap<String, String>(diamonds);
+    if (changed.containsKey(sha)) changed.remove(sha);
+    else changed.put(sha, cleanPath(preset));
+    try {
+      File folder = diamondsFile.getParentFile();
+      if (folder != null) folder.mkdirs();
+      File temp = new File(diamondsFile.getPath() + ".tmp");
+      StringBuilder text = new StringBuilder("# sha256\tpath\n");
+      for (java.util.Map.Entry<String, String> entry : changed.entrySet())
+        text.append(entry.getKey()).append('\t').append(entry.getValue()).append('\n');
+      java.nio.file.Files.write(temp.toPath(), text.toString().getBytes("UTF-8"));
+      java.nio.file.Files.move(temp.toPath(), diamondsFile.toPath(),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    } catch (Exception notSaved) {
+      println("[MilkDrop] diamonds not saved: " + notSaved.getMessage());
+      return false;
+    }
+    diamonds = changed;
+    return true;
+  }
+
+  // A tab or line break in a file name would split the line.
+  String cleanPath(File preset) {
+    return preset.getPath().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
   }
 
   int voteValue(String text) {
@@ -61,8 +120,7 @@ class MilkVotes {
       boolean isNew = !logFile.exists();
       try (java.io.FileWriter out = new java.io.FileWriter(logFile, true)) {
         if (isNew) out.write("# time\tvote\tsha256\tpath\n");
-        // A tab or line break in a file name would split the line.
-        String path = preset.getPath().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
+        String path = cleanPath(preset);
         out.write(java.time.OffsetDateTime.now().withNano(0) + "\t" + (vote > 0 ? "+1" : "-1")
           + "\t" + sha + "\t" + path + "\n");
       }
@@ -73,6 +131,8 @@ class MilkVotes {
     count(sha, vote);
     return true;
   }
+
+  boolean hasVotes(String sha) { return sha != null && tally.containsKey(sha); }
 
   // Up votes minus down votes; 0 when there are none.
   int score(String sha) {

@@ -181,6 +181,9 @@ class FrameMetrics {
     StringBuilder j = new StringBuilder();
     j.append("{\n  \"session\": \"").append(sessionStamp).append("\",\n");
     j.append("  \"window\": \"").append(width).append('x').append(height).append("\",\n");
+    // Smoke tests and fixed-step captures are not someone watching: the
+    // screen-time report (scripts/scene_time.py) leaves them out.
+    j.append("  \"automated\": ").append(SMOKE_TEST_MODE || frameClock.isFixed()).append(",\n");
     j.append("  \"slow_ms\": ").append(String.format(java.util.Locale.ROOT, "%.1f", SLOW_MS)).append(",\n");
     j.append("  \"hitch_ms\": ").append(HITCH_MS).append(",\n");
     j.append("  \"phases\": [");

@@ -24,6 +24,18 @@ class MilkDropScene extends PresetLabScene {
   // Internal up/down votes (+ and -), to track the good presets (MilkVotes.pde).
   MilkVotes votes;
   String selectedSha;      // SHA-256 of the preset on screen, for its votes
+  // Every preset's SHA-256, hashed on the scan worker (9,000 files would
+  // stall the draw thread for about a second).
+  java.util.HashMap<File, String> shaByFile = new java.util.HashMap<File, String>();
+  volatile java.util.HashMap<File, String> scannedShas;
+  // U cycles which presets J/K step through, to vote through the library:
+  // all, only those nobody reviewed yet (no vote, no diamond), only reviewed
+  // ones, only diamonds (D, the stand-outs). Saved in
+  // <user milkdrop>/vote-filter.txt so a restart carries on where it was.
+  static final int VOTES_ALL = 0, VOTES_UNVOTED = 1, VOTES_VOTED = 2, VOTES_DIAMONDS = 3;
+  final String[] VOTE_FILTER_NAMES = { "all", "unvoted", "voted", "diamonds" };
+  int voteFilter = VOTES_ALL;
+  int unvotedLeft;         // presets nobody has voted on, for the badge
   String selectedLabel = "", selectedPlace = "";
   // Small confirmation at the bottom after a vote: holds, then fades out.
   final float VOTE_NOTE_HOLD_SECONDS = 1.2f;
@@ -107,6 +119,7 @@ class MilkDropScene extends PresetLabScene {
     userFolder = local;
     if (votes == null) votes = new MilkVotes(local);
     votes.load();
+    voteFilter = readVoteFilter();
     // Bundled first, then the user folder, then every MV_MILK_DIR folder.
     // Presets are read where they are, never copied, so the footer always
     // names the original file. Each folder is scanned once.
@@ -131,6 +144,13 @@ class MilkDropScene extends PresetLabScene {
       java.util.HashSet<File> seen = new java.util.HashSet<File>();
       for (File folder : folders)
         if (seen.add(realFolder(folder))) collectPresets(folder, found);
+      java.util.HashMap<File, String> shas = new java.util.HashMap<File, String>();
+      for (File file : found) {
+        if (Thread.currentThread().isInterrupted()) break;
+        String sha = votes.sha256Of(file);
+        if (sha != null) shas.put(file, sha);
+      }
+      scannedShas = shas;
       return found;
     });
     Thread worker = new Thread(scan, "MilkDrop library");
@@ -143,7 +163,14 @@ class MilkDropScene extends PresetLabScene {
     try {
       everyPreset = scan.get();
       broken = scannedBroken != null ? scannedBroken : new java.util.HashMap<String, Long>();
+      shaByFile = scannedShas != null ? scannedShas : new java.util.HashMap<File, String>();
       applyFilter();
+      // A saved filter that now matches nothing (every preset voted, say)
+      // must not leave an empty scene: fall back to all.
+      if (library.isEmpty() && voteFilter != VOTES_ALL) {
+        voteFilter = VOTES_ALL;
+        applyFilter();
+      }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return;
@@ -201,11 +228,67 @@ class MilkDropScene extends PresetLabScene {
   // Rebuild what J/K step through, keeping the current preset when it stays.
   void applyFilter() {
     ArrayList<File> shown = new ArrayList<File>();
-    for (File file : everyPreset) if (showBroken || !knownBroken(file)) shown.add(file);
-    hiddenCount = everyPreset.size() - shown.size();
+    int brokenHidden = 0;
+    unvotedLeft = 0;
+    for (File file : everyPreset) {
+      if (!showBroken && knownBroken(file)) { brokenHidden++; continue; }
+      boolean voted = hasVotes(file);
+      if (!voted) unvotedLeft++;
+      if (voteFilter == VOTES_UNVOTED && voted) continue;
+      if (voteFilter == VOTES_VOTED && !voted) continue;
+      if (voteFilter == VOTES_DIAMONDS && !isDiamond(file)) continue;
+      shown.add(file);
+    }
+    hiddenCount = brokenHidden;
     library = shown;
     controls = hiddenCount == 0 && !showBroken ? keyHelp
       : keyHelp + (showBroken ? "   B hide broken" : "   B show " + hiddenCount + " broken");
+  }
+
+  // "Reviewed": voted on, or made a diamond without a vote.
+  boolean hasVotes(File file) {
+    if (votes == null) return false;
+    String sha = shaByFile.get(file);
+    return votes.hasVotes(sha) || votes.isDiamond(sha);
+  }
+
+  boolean isDiamond(File file) {
+    return votes != null && votes.isDiamond(shaByFile.get(file));
+  }
+
+  // all -> unvoted -> voted -> diamonds -> all, skipping a filter that matches nothing.
+  void cycleVoteFilter() {
+    if (everyPreset.isEmpty()) return;
+    for (int tries = 0; tries < VOTE_FILTER_NAMES.length; tries++) {
+      voteFilter = (voteFilter + 1) % VOTE_FILTER_NAMES.length;
+      applyFilter();
+      if (!library.isEmpty()) break;
+    }
+    saveVoteFilter();
+    println("[MilkDrop] showing " + VOTE_FILTER_NAMES[voteFilter] + ": " + library.size() + " presets");
+    index = Math.max(0, library.indexOf(selected));
+    selectPreset(0);
+  }
+
+  File voteFilterFile() { return new File(userFolder, "vote-filter.txt"); }
+
+  int readVoteFilter() {
+    try {
+      String saved = new String(java.nio.file.Files.readAllBytes(voteFilterFile().toPath()), "UTF-8").trim();
+      int found = java.util.Arrays.asList(VOTE_FILTER_NAMES).indexOf(saved);
+      return found >= 0 ? found : VOTES_ALL;
+    } catch (Exception none) {
+      return VOTES_ALL;   // no file yet: everything
+    }
+  }
+
+  void saveVoteFilter() {
+    try {
+      userFolder.mkdirs();
+      java.nio.file.Files.write(voteFilterFile().toPath(), VOTE_FILTER_NAMES[voteFilter].getBytes("UTF-8"));
+    } catch (Exception notSaved) {
+      println("[MilkDrop] vote filter not saved: " + notSaved.getMessage());
+    }
   }
 
   void toggleBroken() {
@@ -265,6 +348,12 @@ class MilkDropScene extends PresetLabScene {
       return;
     }
     index = Math.floorMod(index + step, library.size());
+    // Voting through "unvoted": a preset voted on since the filter was set
+    // stays in the list (it is not yanked off screen), but stepping skips it.
+    if (voteFilter == VOTES_UNVOTED && step != 0) {
+      for (int tries = 1; tries < library.size() && hasVotes(library.get(index)); tries++)
+        index = Math.floorMod(index + step, library.size());
+    }
     selected = library.get(index);
     location = realFolder(selected).getPath();
     String name = selected.getName();
@@ -275,7 +364,8 @@ class MilkDropScene extends PresetLabScene {
     println("[MilkDrop] preset " + title);
     selectedLabel = label;
     selectedPlace = (index+1) + " of " + library.size() + (folder.equals("milkdrop") ? "" : "   " + folder);
-    selectedSha = votes != null ? votes.sha256Of(selected) : null;
+    selectedSha = shaByFile.get(selected);
+    if (selectedSha == null && votes != null) selectedSha = votes.sha256Of(selected);
     rebuildBadge();
     preset.alternate = index % 2 == 1;
     preset.blend = (index % 3) * 0.18f;
@@ -317,7 +407,7 @@ class MilkDropScene extends PresetLabScene {
   }
   // + and = (same key without Shift) vote up, - and _ vote down. In live
   // mode these keys nudge input gain everywhere else; here voting wins.
-  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdD".indexOf(k) >= 0; }
   void handleKey(char k) {
     if (k == 'j') selectPreset(-1);
     if (k == 'k') selectPreset(1);
@@ -327,6 +417,8 @@ class MilkDropScene extends PresetLabScene {
     if (k == 'b' || k == 'B') toggleBroken();
     if (k == 'e') fx.nextLook();
     if (k == 'E') fx.reset();
+    if (k == 'u' || k == 'U') cycleVoteFilter();
+    if (k == 'd' || k == 'D') toggleDiamond();
     if (k == '+' || k == '=') castVote(1);
     if (k == '-' || k == '_') castVote(-1);
   }
@@ -388,15 +480,41 @@ class MilkDropScene extends PresetLabScene {
   String[] hudBadgeLines() { return badgeLines; }
 
   void rebuildBadge() {
-    badgeLines = new String[] { "=== MILKDROP ===", selectedLabel, selectedPlace,
+    boolean diamond = votes != null && votes.isDiamond(selectedSha);
+    badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** DIAMOND ***  " : "") + selectedLabel, selectedPlace,
       votes != null ? votes.describe(selectedSha) : "",
+      "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted left   "
+        + (votes != null ? votes.diamonds.size() : 0) + " diamonds   U change   D diamond",
       "D-pad left/right: preset   up/down: folder" };
   }
 
   // + up, - down. Logged with the preset's path so the log reads on its own.
+  // D: in or out of the diamonds list, the stand-out presets.
+  void toggleDiamond() {
+    if (selected == null || votes == null) return;
+    boolean wasReviewed = votes.hasVotes(selectedSha) || votes.isDiamond(selectedSha);
+    if (votes.toggleDiamond(selected, selectedSha)) {
+      boolean nowDiamond = votes.isDiamond(selectedSha);
+      boolean nowReviewed = votes.hasVotes(selectedSha) || nowDiamond;
+      if (!wasReviewed && nowReviewed) unvotedLeft--;
+      if (wasReviewed && !nowReviewed) unvotedLeft++;
+      voteNote = (nowDiamond ? "Added to diamonds" : "Removed from diamonds") + "   " + votes.diamonds.size() + " in the list";
+      voteNoteIsUp = nowDiamond;
+      println("[MilkDrop] " + (nowDiamond ? "diamond + " : "diamond - ") + selectedLabel);
+    } else {
+      report("Diamonds not saved - see log");
+      voteNote = "Diamond not saved";
+      voteNoteIsUp = false;
+    }
+    secondsSinceVote = 0;
+    rebuildBadge();
+  }
+
   void castVote(int vote) {
     if (selected == null || votes == null) return;
+    boolean wasUnvoted = !votes.hasVotes(selectedSha) && !votes.isDiamond(selectedSha);
     if (votes.cast(selected, selectedSha, vote)) {
+      if (wasUnvoted) unvotedLeft--;
       println("[MilkDrop] vote " + (vote > 0 ? "+1 " : "-1 ") + selectedLabel + "   " + votes.describe(selectedSha));
       int score = votes.score(selectedSha);
       voteNote = (vote > 0 ? "Voted up" : "Voted down") + "   score " + (score > 0 ? "+" : "") + score;

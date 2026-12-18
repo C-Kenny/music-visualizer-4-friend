@@ -156,6 +156,45 @@ cat <<'JAVA'
     reread.load();
     assert reread.describe(scene.selectedSha).equals("votes: +1  (2 up, 1 down)") : reread.describe(scene.selectedSha);
     assert scene.claimsKey('+') && scene.claimsKey('=') && scene.claimsKey('-') && scene.claimsKey('_');
+    // Vote filter: U cycles all -> unvoted -> voted -> all and is saved.
+    File voted = scene.selected;
+    assert scene.shaByFile.size() == 13 && scene.unvotedLeft == 12 : scene.shaByFile.size() + " " + scene.unvotedLeft;
+    scene.cycleVoteFilter();
+    assert scene.voteFilter == scene.VOTES_UNVOTED && scene.library.size() == 12 && !scene.library.contains(voted) : scene.library.size();
+    assert new String(java.nio.file.Files.readAllBytes(new File("milkdrop/vote-filter.txt").toPath())).equals("unvoted");
+    File justVoted = scene.selected;
+    scene.castVote(1);                       // voting keeps it on screen...
+    assert scene.selected.equals(justVoted) && scene.unvotedLeft == 11;
+    scene.selectPreset(1); scene.selectPreset(-1);   // ...but stepping skips it
+    assert !scene.selected.equals(justVoted) && !scene.hasVotes(scene.selected) : scene.selected;
+    scene.cycleVoteFilter();
+    assert scene.voteFilter == scene.VOTES_VOTED && scene.library.size() == 2 : scene.library.size();
+    assert scene.readVoteFilter() == scene.VOTES_VOTED;
+    scene.cycleVoteFilter();
+    assert scene.voteFilter == scene.VOTES_ALL && scene.library.size() == 13;
+    assert scene.hudBadgeLines()[4].startsWith("showing all   11 unvoted left   0 diamonds") : scene.hudBadgeLines()[4];
+    // Diamonds: D toggles, counts as reviewed, own filter, survives a restart.
+    scene.selectPreset(0);
+    File gem = scene.selected;
+    boolean gemWasReviewed = scene.hasVotes(gem);
+    scene.toggleDiamond();
+    assert scene.isDiamond(gem) && scene.hasVotes(gem) && scene.hudBadgeLines()[1].startsWith("*** DIAMOND ***") : scene.hudBadgeLines()[1];
+    assert scene.voteNote.equals("Added to diamonds   1 in the list") : scene.voteNote;
+    assert scene.unvotedLeft == (gemWasReviewed ? 11 : 10) : scene.unvotedLeft;
+    MilkVotes rereadGems = new MilkVotes(new File("milkdrop"));
+    rereadGems.load();
+    assert rereadGems.isDiamond(scene.selectedSha) && rereadGems.diamonds.size() == 1;
+    scene.voteFilter = scene.VOTES_VOTED;
+    scene.cycleVoteFilter();
+    assert scene.voteFilter == scene.VOTES_DIAMONDS && scene.library.size() == 1 && scene.library.get(0).equals(gem);
+    scene.toggleDiamond();
+    assert !scene.isDiamond(gem) && scene.unvotedLeft == 11 && scene.voteNote.startsWith("Removed from diamonds");
+    rereadGems = new MilkVotes(new File("milkdrop"));
+    rereadGems.load();
+    assert rereadGems.diamonds.isEmpty() && !new File("milkdrop/diamonds.tsv.tmp").exists();
+    scene.voteFilter = scene.VOTES_ALL;
+    scene.applyFilter();
+    scene.saveVoteFilter();
     scene.handleKey('k');
     assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
     scene.handleKey('j');
