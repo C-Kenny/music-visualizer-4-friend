@@ -131,3 +131,32 @@ Both keys are optional. Choose 30 or 60 for fps. Size accepts 640x360,
 the launch environment applies (normally 640x360). Unknown keys, invalid
 values or files over 1024 bytes discard the entire override. Delete the
 file to restore launch settings.
+
+## Check a live beat
+
+Press **M** in Preset Lab to expand the audio panel with metadata.
+Press it again to collapse. The apostrophe opens the source picker.
+For a dedicated detector comparison press **/** to visit Beat Debug.
+
+- The source line distinguishes an isolated application from a device
+  or the computer's output mix. A browser can have multiple streams.
+  The stream number identifies the one being sampled. No fresh samples
+  means the reader has not received a block for over 300 ms.
+- Raw RMS shows average signal strength before automatic gain. Peak
+  shows the largest sample in the block. Both use dB relative to full
+  scale. The quiet label on a level means below -100 dB. The separate
+  QUIET state uses a raw peak threshold of 0.0005 (about -66 dB).
+- The full mix is a reference while following a player. If it moves
+  while the selected signal stays quiet, check which player is active.
+  Noise in the selected signal can still be amplified by the gain shown.
+- The green trace holds three seconds of input levels. Gold marks above
+  are measured kick attacks. Blue marks below are clock beats, which
+  can be predictions. A stable four-on-the-floor kick should put these
+  close together. The tempo estimate may take several seconds to lock.
+
+Pause the player for 12 seconds. The trace should empty, no new marks
+should appear and the JSON effect should stop travelling. Manual controls
+remain available. Native playback holds its last frame. The optional
+MV_IDLE_PULSE=1 show fallback deliberately generates audio on loss of
+signal and is labelled separately. Other scenes can still animate on
+their own. Run `bash scripts/test/live-beat.sh` for the synthetic check.
