@@ -16,8 +16,10 @@ scene: `python3 scripts/scene_time.py` (local only).
 - The user is now voting through the 9,203 approved presets to find the
   diamonds. Offered next step, not started: rank unvoted presets from
   triage metrics joined on SHA-256 (`.milk-triage/results.jsonl`).
-- Mirror Code jobs on GitLab/Codeberg are parked by the user's choice,
-  see known_issues_and_learnings.md. Judge releases by Release Build.
+- Mirror Code fixed the same night: GitHub, GitLab and Codeberg match
+  (see known_issues_and_learnings.md). After any history rewrite, run it
+  once by hand with accept_rewrite. Ask whether GitLab force push on
+  master/develop was switched back off.
 - The main checkout has a real copy of `approved/` (scan skips symlinks)
   and a `performance.env` pointing MV_MILK_RENDERER at the worktree helper.
 - Open: what exactly is wrong with Kaleidoscope (ask the user); the
