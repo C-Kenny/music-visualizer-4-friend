@@ -168,6 +168,10 @@ def run_preset(helper, preset, textures, size, blocks, thumb_dir, key):
     })
     if status is None and result["frames"] < len(blocks):
         status = "crash"
+    # Rejected at load (v3: "problem allocating target preset", v4 helper:
+    # "milkplay4: preset failed"): the parser refused the file, not a crash.
+    if status == "crash" and ("problem allocating target preset" in errors or "preset failed:" in errors):
+        status = "load_error"
     if status is None:
         if result["lit_max"] < BLACK_LIT_SHARE:
             status = "shader_error" if shader_errors else "black"

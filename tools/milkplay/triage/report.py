@@ -9,7 +9,7 @@ Only the newest result per (preset, engine, size) is used.
 """
 import argparse, collections, html, json, pathlib
 
-BUCKET_ORDER = ["ok", "slow", "static", "dim", "black", "shader_error", "timeout", "crash"]
+BUCKET_ORDER = ["ok", "slow", "static", "dim", "black", "shader_error", "load_error", "timeout", "crash"]
 BUCKET_HINT = {
     "ok": "renders and moves",
     "slow": "p95 frame time over 16.7 ms at the triage size",
@@ -17,6 +17,7 @@ BUCKET_HINT = {
     "dim": "very little light",
     "black": "nothing drawn, no error printed (silent failure)",
     "shader_error": "projectM could not compile a shader and the output is black or dim",
+    "load_error": "the engine refused the file (parse error or missing file)",
     "timeout": "helper stopped answering",
     "crash": "helper exited",
 }
@@ -79,7 +80,7 @@ td,th{{border:1px solid #333;padding:3px 8px;text-align:right}} td:first-child{{
 button{{background:#1b2030;color:#ddd;border:1px solid #445;padding:4px 10px;margin:2px;cursor:pointer}}
 button.on{{background:#3a5f9a}} #grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(500px,1fr));gap:10px}}
 .card{{background:#141824;padding:6px;border-left:4px solid #555}} .card.ok{{border-color:#3c9}}
-.card.black,.card.shader_error,.card.crash,.card.timeout{{border-color:#d54}} .card.dim,.card.static,.card.slow{{border-color:#db3}}
+.card.black,.card.shader_error,.card.load_error,.card.crash,.card.timeout{{border-color:#d54}} .card.dim,.card.static,.card.slow{{border-color:#db3}}
 .thumbs{{display:flex;gap:2px}} .thumbs img{{width:33%;aspect-ratio:16/9;background:#000}}
 .name{{font-weight:600;margin-top:4px}} .meta{{color:#9ab}} .err{{color:#e88;font-family:monospace;font-size:11px}}
 .path{{color:#678;font-size:11px;word-break:break-all}} .tag{{background:#223;padding:0 4px}}
