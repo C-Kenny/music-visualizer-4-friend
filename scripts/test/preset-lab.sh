@@ -155,6 +155,32 @@ cat <<'JAVA'
     Files.createDirectories(Path.of("milkdrop/textures/textures"));
     assert browse.milkDataDir()!=null && browse.milkDataDir().endsWith("textures");
     browse.onExit();
+    // Triage verdicts: a/a.milk broken for this engine (hidden), b/b.milk
+    // broken only for another engine, x.milk broken but edited since (size
+    // differs) and a working bucket: both stay visible.
+    long size = Files.size(orbit);
+    String a = Path.of("milkdrop/A/a.milk").toRealPath().toString();
+    String b = Path.of("milkdrop/B/b.milk").toRealPath().toString();
+    String x = Path.of(System.getenv("MV_MILK_DIR").split(":")[0], "X", "x.milk").toRealPath().toString();
+    String first = Path.of("data/milkdrop/01 Orbit.milk").toRealPath().toString();
+    Files.writeString(Path.of("milkdrop/triage.tsv"),
+      "projectm-3.1.12\tshader_error\t" + size + "\t" + a + "\n"
+      + "projectm-4.1.8\tblack\t" + size + "\t" + b + "\n"
+      + "projectm-3.1.12\tblack\t" + (size + 1) + "\t" + x + "\n"
+      + "projectm-3.1.12\tdim\t" + size + "\t" + first + "\n"
+      + "not a row\n");
+    MilkDropScene triaged = scannedScene();
+    assert triaged.library.size()==12 && triaged.hiddenCount==1 : "hidden: "+triaged.hiddenCount;
+    assert triaged.controls.endsWith("B show 1 broken") : triaged.controls;
+    for (File f : triaged.library) assert !f.getName().equals("a.milk") : "broken preset still listed";
+    triaged.handleKey('k');
+    File kept = triaged.selected;
+    triaged.handleKey('b');
+    assert triaged.library.size()==13 && triaged.selected.equals(kept) && triaged.controls.endsWith("B hide broken");
+    triaged.handleKey('B');
+    assert triaged.library.size()==12 && triaged.selected.equals(kept) : triaged.title;
+    triaged.onExit();
+    Files.delete(Path.of("milkdrop/triage.tsv"));
     SMOKE_TEST_MODE=false;
     if (System.getenv("MV_MILK_RENDERER") != null) {
       MilkDropScene live = scannedScene();

@@ -74,11 +74,19 @@ Side by side with ours, same audio, same thumbnail times:
 Decision rule: references show it and we do not → our bug. Nobody shows it
 → preset needs unsupported features, hide it.
 
-### Phase 3. Use the results in the show (later)
+### Phase 3. Use the results in the show (built 2026-12-18)
 
-- `MilkDropScene` reads the triage results and hides presets that are not
-  `ok` for the running engine id by default; a key toggles showing all.
-- Optional: rank by liveliness so show mode starts on the strongest presets.
+- `export.py` writes `triage.tsv` (engine, bucket, bytes, path) to the user
+  milkdrop folder (or `--to`; the scene also reads `MV_MILK_TRIAGE`).
+- `MilkDropScene` skips presets in `black`, `shader_error`, `load_error`,
+  `crash`, `timeout` for its engine (`MV_MILK_ENGINE`, default
+  `projectm-3.1.12`). `dim`/`static`/`slow` stay visible: they are a review
+  queue. A preset whose file size changed since triage is shown again.
+- `B` toggles showing the hidden ones; the footer says how many.
+  Covered by `scripts/test/preset-lab.sh`.
+- Not done: rank by liveliness so show mode starts on the strongest presets.
+- When switching the helper to projectM 4, set `MV_MILK_ENGINE=projectm-4.1.8`
+  (or make the helper report its engine and drop the variable).
 
 ### Phase 4. Interaction (separate track)
 
@@ -125,6 +133,7 @@ python3 tools/milkplay/triage/compare.py --a projectm-3.1.12 --b projectm-4.1.8 
 # second pass: slow starters get 30 s
 python3 tools/milkplay/triage/triage.py ... --seconds 30 --recheck black,dim,static <same folders>
 python3 tools/milkplay/triage/report.py            # -> .milk-triage/index.html
+python3 tools/milkplay/triage/export.py            # -> Music_Visualizer_CK/milkdrop/triage.tsv
 ```
 
 Cost: about 0.5 s per preset per job at 960x540 on the RX 6750 XT; 4 jobs

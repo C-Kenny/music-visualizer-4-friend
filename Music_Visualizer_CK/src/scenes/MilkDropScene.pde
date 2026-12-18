@@ -3,13 +3,23 @@
 // rescans. MV_MILK_PRESET=<number or part of a name> picks the starting
 // preset, for testing one directly. Preset changes stay inside this scene and
 // never touch the numbered JSON or MilkDrop slots used by Preset Lab.
+// Presets the triage tool found broken for this engine are skipped; B shows
+// them again (tools/milkplay/triage, documentation/handoff/milkdrop_triage.md).
 class MilkDropScene extends PresetLabScene {
-  ArrayList<File> library = new ArrayList<File>();
+  ArrayList<File> library = new ArrayList<File>();   // what J/K step through
+  ArrayList<File> everyPreset = new ArrayList<File>();
+  // Canonical path -> file size of presets triage marked broken. A preset
+  // whose size changed since triage is shown again: it may have been fixed.
+  java.util.HashMap<String, Long> broken = new java.util.HashMap<String, Long>();
+  volatile java.util.HashMap<String, Long> scannedBroken;
+  boolean showBroken;
+  int hiddenCount;
   File selected;
   int index;
   String title = "No presets";
   String location = "";
-  String controls = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan";
+  final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan";
+  String controls = keyHelp;
 
   boolean inRotation() { return false; }
   boolean needsWarmUp() { return false; }
@@ -75,7 +85,9 @@ class MilkDropScene extends PresetLabScene {
     folders.add(bundled);
     folders.add(local);
     folders.addAll(extraFolders());
+    final File triage = triageFile(local);
     scan = new java.util.concurrent.FutureTask<ArrayList<File>>(() -> {
+      scannedBroken = readTriage(triage);
       ArrayList<File> found = new ArrayList<File>();
       java.util.HashSet<File> seen = new java.util.HashSet<File>();
       for (File folder : folders)
@@ -90,7 +102,9 @@ class MilkDropScene extends PresetLabScene {
   void finishScan() {
     if (scan == null || !scan.isDone()) return;
     try {
-      library = scan.get();
+      everyPreset = scan.get();
+      broken = scannedBroken != null ? scannedBroken : new java.util.HashMap<String, Long>();
+      applyFilter();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return;
@@ -103,6 +117,63 @@ class MilkDropScene extends PresetLabScene {
     index = Math.max(0, library.indexOf(selected));
     if (selected == null) index = startingIndex();
     loadPlayback();
+    selectPreset(0);
+  }
+
+  // Triage verdicts: MV_MILK_TRIAGE, else <user milkdrop>/triage.tsv, written
+  // by tools/milkplay/triage/export.py. Lines: engine, bucket, bytes, path
+  // (tab separated). Only rows for this engine (MV_MILK_ENGINE, default the
+  // projectM 3.1.12 helper) and buckets that draw nothing are kept.
+  static final String DEFAULT_MILK_ENGINE = "projectm-3.1.12";
+  final java.util.List<String> hiddenBuckets =
+    java.util.Arrays.asList("black", "shader_error", "load_error", "crash", "timeout");
+
+  File triageFile(File local) {
+    String custom = System.getenv("MV_MILK_TRIAGE");
+    if (custom != null && new File(custom).isAbsolute()) return new File(custom);
+    return new File(local, "triage.tsv");
+  }
+
+  java.util.HashMap<String, Long> readTriage(File file) {
+    java.util.HashMap<String, Long> found = new java.util.HashMap<String, Long>();
+    String engine = System.getenv("MV_MILK_ENGINE");
+    if (engine == null || engine.trim().isEmpty()) engine = DEFAULT_MILK_ENGINE;
+    if (!file.isFile()) return found;
+    try (java.io.BufferedReader in = java.nio.file.Files.newBufferedReader(file.toPath(),
+           java.nio.charset.StandardCharsets.UTF_8)) {
+      String line;
+      while ((line = in.readLine()) != null) {
+        String[] cell = line.split("\t", 4);
+        if (cell.length < 4 || !cell[0].equals(engine.trim()) || !hiddenBuckets.contains(cell[1])) continue;
+        try { found.put(cell[3], Long.parseLong(cell[2])); }
+        catch (NumberFormatException e) { }
+      }
+    } catch (IOException e) {
+      // No verdicts is safe: every preset stays visible.
+    }
+    return found;
+  }
+
+  boolean knownBroken(File file) {
+    Long bytes = broken.get(realFolder(file).getPath());
+    return bytes != null && bytes == file.length();
+  }
+
+  // Rebuild what J/K step through, keeping the current preset when it stays.
+  void applyFilter() {
+    ArrayList<File> shown = new ArrayList<File>();
+    for (File file : everyPreset) if (showBroken || !knownBroken(file)) shown.add(file);
+    hiddenCount = everyPreset.size() - shown.size();
+    library = shown;
+    controls = hiddenCount == 0 && !showBroken ? keyHelp
+      : keyHelp + (showBroken ? "   B hide broken" : "   B show " + hiddenCount + " broken");
+  }
+
+  void toggleBroken() {
+    if (broken.isEmpty()) return;
+    showBroken = !showBroken;
+    applyFilter();
+    index = Math.max(0, library.indexOf(selected));
     selectPreset(0);
   }
 
@@ -194,13 +265,14 @@ class MilkDropScene extends PresetLabScene {
     stopMilk();
     milkFrame = null;
   }
-  boolean claimsKey(char k) { return "jJkKrR".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "jJkKrRbB".indexOf(k) >= 0; }
   void handleKey(char k) {
     if (k == 'j') selectPreset(-1);
     if (k == 'k') selectPreset(1);
     if (k == 'J') jumpFolder(-1);
     if (k == 'K') jumpFolder(1);
     if (k == 'r' || k == 'R') rescan();
+    if (k == 'b' || k == 'B') toggleBroken();
   }
   boolean claimsDpad() { return true; }
   void applyController(Controller c) {
