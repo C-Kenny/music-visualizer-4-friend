@@ -82,16 +82,20 @@ class PresetLabScene implements IScene {
     showingMilk = holdingMilk = false;
   }
 
+  java.nio.file.Path milkFolder() { return folder(); }
+  int milkSearchCount() { return 99; }
+
   void startMilk(int direction) {
     String path = System.getenv("MV_MILK_RENDERER");
     if (path == null || !new File(path).isAbsolute() || !new File(path).canExecute()) {
       report("Set MV_MILK_RENDERER to the optional helper");
       return;
     }
-    if (java.nio.file.Files.isSymbolicLink(folder())) return;
-    for (int n = 0; n < 99; n++) {
+    java.nio.file.Path directory = milkFolder();
+    if (java.nio.file.Files.isSymbolicLink(directory)) return;
+    for (int n = 0; n < milkSearchCount(); n++) {
       int id = 1 + (milkSlot - 1 + (direction == 0 ? n : (n+1)*direction) + 99) % 99;
-      java.nio.file.Path f = folder().resolve(id + ".milk");
+      java.nio.file.Path f = directory.resolve(id + ".milk");
       if (!java.nio.file.Files.isRegularFile(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
       long size = f.toFile().length();
       if (size < 1 || size > 1048576) continue;
