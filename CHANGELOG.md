@@ -3,18 +3,31 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
-## 3.1.2 - Unreleased
+## 3.2.0 - 2026-12-19
 
-Maze Puzzle now follows the camera. Collect the prism, then reach the exit.
+A MilkDrop scene you can play with the controller, and Maze Puzzle now follows the camera.
 
 **New**
-- Explore Seedlight, Museum and Octave Earth, or blend patterns in Preset Lab.
+- MilkDrop: one scene for MilkDrop presets, with ten original visuals built in.
+  Browse them with J/K or the D-pad, and bend any preset live with the sticks and
+  triggers (spin, zoom, swirl, kaleidoscope, colour cycle). The preset name
+  shows in the bottom-right corner, like the song.
+- Full MilkDrop playback and community preset packs need the optional projectM
+  helper, built separately. With it, presets change almost instantly and only
+  presets that passed our checks are shown. Without it, the scene shows a
+  built-in shader preview.
+- Maze Puzzle: collect the prism, then reach the exit.
+- Explore Seedlight and Octave Earth, or blend patterns in Preset Lab.
 - Use F2 to choose a transition, including six new effects. Shift+F2 returns to the previous scene.
 
 **Improved**
 - See more detail in the reef, coast, Glass Choir and radial spectrum.
 - Switch fullscreen with both stick buttons and choose a lower frame rate on laptops.
 - Live beat effects settle during silence while the scenery keeps moving.
+
+**Moved**
+- Kaleidoscope, Hourglass, Spatial Orbit and Museum are out of the bumper
+  cycle for now. Kaleidoscope comes back once it is fixed.
 
 ## 3.1.1 - 2026-12-16
 
