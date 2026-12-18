@@ -95,7 +95,9 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
     std::vector<unsigned char> first(w*h*4),last(first.size());
     // At fixed time a line accent should brighten pixels in place. A zoom
     // moves bright pixels off their old positions and fails this check.
-    if (mode>=0) {
+    for (int test=0; test<(mode==0 ? 2 : mode==1 ? 1 : 0); ++test) {
+        // Include the preview's 35 percent Silk blend in the Vault checks.
+        set("uMode",test==1 ? 0.35f : float(mode));
         set("uTime",1.5f);
         set("uBass",0.4f);
         for (int pulse=0;pulse<=1;pulse++) {
@@ -112,6 +114,7 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
         }
         if(brightened<1000 || dimmed>0) throw std::runtime_error("pulse shifted the image or had no effect");
         set("uPulse",0);
+        set("uMode",mode);
     }
     using Clock=std::chrono::steady_clock;
     for (int i=0;i<count+30;i++) {

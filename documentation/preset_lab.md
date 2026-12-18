@@ -154,6 +154,11 @@ For a dedicated detector comparison press **/** to visit Beat Debug.
   can be predictions. A stable four-on-the-floor kick should put these
   close together. The tempo estimate may take several seconds to lock.
 
+The lines brighten and thicken in place on the blue beat marks while
+the clock is locked, including manual tempo lock. Until then they follow
+the gold kick marks. The wave paths and tunnel travel use elapsed time,
+so changing bass levels cannot move the camera.
+
 Pause the player for 12 seconds. The trace should empty, no new marks
 should appear and the last kick should fade. The JSON effect keeps moving
 at its configured speed. Native presets receive silence and control their
