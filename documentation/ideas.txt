@@ -1,3 +1,5 @@
+Faster build and release feedback loop (asked 2026-12-19: a release currently takes way too long). Measured on 3.2.1: local smoke ~35 s + export ~45 s, then the pre-push hook runs the same smoke + export again on the tag push (~1.5 min, duplicate); GitHub Release Build ~4 min (Linux 1.9, Windows 1.7, Codeberg release mirror 1.4 min, partly polling every 30 s for the tag from the separate Mirror Code run); master smoke-test job ~2.5 min. Ideas: run local checks once, not twice (skip them in the hook when they just passed on the same commit); one `scripts/release.sh X.Y.Z` that does changelog check, git flow, push and watches the runs in parallel; let the release job push the tag to the mirrors itself instead of waiting for Mirror Code; cache Processing and libraries in CI if they are downloaded each time; check whether CI queueing (mirror concurrency group) delays the release.
+
 The initial loading screen of the visualizer should be an HD render of the initial h3 emblem. the source image is quite old and low res, so we should rebuild it.
 
 Add a way for users to add their own scenes. It could be via drawing them, math forumulas or suggested prompts etc.
