@@ -46,11 +46,23 @@ class LiveBeat {
       System.out.printf("%d samples, hits=%d, worst=%.3fs, silent hits=%d%n",size,hits,worst,phantom);
       System.out.printf("Measured kicks=%d, worst delay=%.3fs%n", kicks, kickError);
       if(clock.hasTempo() || clock.isLocked() || kicks!=20 || kickError>0.10) throw new AssertionError();
-      if(hits<19 || hits>21 || worst>0.10 || phantom>0) throw new AssertionError();
+      if(hits!=20 || worst>0.10 || phantom>0) throw new AssertionError();
+      // Resuming after a pause must start a fresh estimate.
+      for(int tick=0;tick<15*60;tick++) {
+        double now=tick/60.0;
+        int start=(int)(now*44100)/size*size-size;
+        for(int i=0;i<size;i++) {
+          double t=(start+i)/44100.0;
+          double phase=t%0.6;
+          block[i]=t<0 ? 0 : (float)(0.55*Math.sin(345*phase)*Math.exp(-24*phase)+0.012*Math.sin(1251*t));
+        }
+        clock.update(block,36+now);
+      }
+      System.out.printf("Resumed tempo %.1f BPM%n",clock.beatsPerMinute());
+      if(Math.abs(clock.beatsPerMinute()-100)>3) throw new AssertionError();
     }
   }
 }
 JAVA
 javac -cp "$HOME/sketchbook/libraries/minim/library/*" "$d"/*.java
 java -cp "$d:$HOME/sketchbook/libraries/minim/library/*" LiveBeat
-
