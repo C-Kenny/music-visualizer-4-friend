@@ -4,7 +4,12 @@
     python3 tools/milkplay/triage/triage.py --helper /abs/renderer \
         --textures Music_Visualizer_CK/milkdrop/textures \
         [--jobs 4] [--size 960x540] [--sample 200] [--out .milk-triage] \
-        FOLDER [FOLDER ...]
+        [--seconds 8] [--recheck black,dim,static] FOLDER [FOLDER ...]
+
+--recheck reruns only presets whose newest result (any length) is in the
+listed buckets, for example at --seconds 30: some presets only draw after
+their own beat counters build up (martin - the Dome ps2 is black for the
+first 8 s). Thumbnails are taken at 1/8, 1/2 and the end of the clip.
 
 Every preset hears the same generated reference track (reference_audio.py).
 For each one we keep: bucket, shader errors, brightness, lit area, motion,
@@ -24,7 +29,7 @@ import reference_audio  # noqa: E402
 
 FRAME_TIMEOUT_S = 5.0          # one frame; first frame includes preset load
 FIRST_FRAME_TIMEOUT_S = 15.0
-THUMB_FRAMES = (60, 240, 450)  # 1 s, 4 s, 7.5 s at 60 Hz
+THUMB_FRAMES = (60, 240, 450)  # 1 s, 4 s, 7.5 s at 60 Hz (8 s default clip)
 SAMPLE_EVERY = 15              # metric sample period in frames
 THUMB_SIZE = (320, 180)
 LIT_LUMA = 0.06                # a pixel counts as lit above this (0..1)
@@ -189,6 +194,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--sample", type=int, help="random subset of this many presets")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--seconds", type=float, default=reference_audio.SECONDS)
+    ap.add_argument("--recheck", help="comma list of buckets: rerun only presets whose newest result is one")
     args = ap.parse_args()
 
     helper = pathlib.Path(args.helper).resolve()
@@ -200,24 +207,35 @@ def main():
     thumbs.mkdir(parents=True, exist_ok=True)
     results_path = out / "results.jsonl"
     done = set()
+    newest = {}                       # (sha, engine, size) -> newest bucket
     if results_path.exists():
         for line in results_path.read_text().splitlines():
             try:
                 r = json.loads(line)
-                done.add((r["sha256"], r["engine"], r["size"]))
+                base = (r["sha256"], r["engine"], r["size"])
+                done.add(base + (r.get("seconds_clip", reference_audio.SECONDS),))
+                newest[base] = r["bucket"]
             except (ValueError, KeyError):
                 continue
+    recheck = set(args.recheck.split(",")) if args.recheck else None
+    if args.seconds != reference_audio.SECONDS:
+        global THUMB_FRAMES
+        frames = int(args.seconds * reference_audio.FRAMES_PER_SECOND)
+        THUMB_FRAMES = (frames // 8, frames // 2, frames)
 
     presets = find_presets(args.folders)
     if args.sample:
         presets = random.Random(args.seed).sample(presets, min(args.sample, len(presets)))
-    blocks = reference_audio.blocks()
+    blocks = reference_audio.blocks(args.seconds)
     size_id = f"{w}x{h}"
     todo = []
     for collection, path in presets:
         digest = sha256(path)
-        if (digest, args.engine, size_id) not in done:
-            todo.append((collection, path, digest))
+        if (digest, args.engine, size_id, args.seconds) in done:
+            continue
+        if recheck is not None and newest.get((digest, args.engine, size_id)) not in recheck:
+            continue
+        todo.append((collection, path, digest))
     print(f"[triage] {len(presets)} presets, {len(presets) - len(todo)} already done, {len(todo)} to run, "
           f"{args.jobs} jobs, {size_id}, engine {args.engine}", flush=True)
 
@@ -227,10 +245,11 @@ def main():
 
     def work(item):
         collection, path, digest = item
-        key = f"{digest[:16]}_{args.engine}_{size_id}".replace("/", "-")
+        key = f"{digest[:16]}_{args.engine}_{size_id}_{args.seconds:g}s".replace("/", "-")
         r = run_preset(helper, path, args.textures and pathlib.Path(args.textures).resolve(),
                        (w, h), blocks, thumbs, key)
-        r.update({"sha256": digest, "engine": args.engine, "size": size_id, "path": str(path),
+        r.update({"sha256": digest, "engine": args.engine, "size": size_id, "seconds_clip": args.seconds,
+                  "path": str(path),
                   "collection": collection, "name": path.name, "when": time.strftime("%Y-%m-%dT%H:%M:%S")})
         with lock:
             with open(results_path, "a") as f:

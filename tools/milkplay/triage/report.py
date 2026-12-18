@@ -63,7 +63,8 @@ def main():
             f'<div class="thumbs">{thumbs}</div>'
             f'<div class="name">{html.escape(r["name"])}</div>'
             f'<div class="meta"><span class="tag">{r["bucket"]}</span> lit {r["lit_max"]:.2f} '
-            f'luma {r["luma_mean"]:.3f} motion {r["motion_max"]:.4f} p95 {r.get("ms_p95")} ms</div>'
+            f'luma {r["luma_mean"]:.3f} motion {r["motion_max"]:.4f} p95 {r.get("ms_p95")} ms '
+            f'clip {r.get("seconds_clip", 8):g} s</div>'
             f'<div class="err">{err}</div>'
             f'<div class="path" title="original file">{html.escape(r["path"])}</div></div>')
     table = "".join(
@@ -84,7 +85,7 @@ button.on{{background:#3a5f9a}} #grid{{display:grid;grid-template-columns:repeat
 .path{{color:#678;font-size:11px;word-break:break-all}} .tag{{background:#223;padding:0 4px}}
 </style></head><body>
 <h1>MilkDrop triage: {len(rows)} presets{(' - ' + html.escape(args.engine)) if args.engine else ''}</h1>
-<p>Same generated reference audio for every preset. Thumbnails at 1 s, 4 s and 7.5 s.
+<p>Same generated reference audio for every preset. Thumbnails at 1/8, 1/2 and the end of each clip (8 s, or longer for rechecked presets).
 Hover a column for its meaning. Click buckets to filter.</p>
 <table><tr><th>collection</th>{head}<th>total</th></tr>{table}</table>
 <div><button data-b="all" class="on">all <b>{len(rows)}</b></button>{buttons}

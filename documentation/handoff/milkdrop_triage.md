@@ -89,6 +89,64 @@ Scalable controls that work for every preset:
   kaleidoscope, hue, feedback), driven by sticks and triggers.
 - Engine controls projectM exposes: beat sensitivity, transitions/blend.
 
+## How to run it
+
+```bash
+# helper (projectM 3.1.12); PREFIX = where libprojectM-dev lives
+PREFIX=/usr bash tools/milkplay/build.sh          # -> .docker-out/milkplay/renderer
+# first pass, all collections, 8 s clip, resumable
+python3 tools/milkplay/triage/triage.py --helper .docker-out/milkplay/renderer \
+  --textures Music_Visualizer_CK/milkdrop/textures --jobs 4 \
+  Music_Visualizer_CK/data/milkdrop Music_Visualizer_CK/milkdrop/cream-of-the-crop \
+  /home/xdd/Documents/code/presets-milkdrop-original /home/xdd/Downloads/milkdrop-presets
+# second pass: slow starters get 30 s
+python3 tools/milkplay/triage/triage.py ... --seconds 30 --recheck black,dim,static <same folders>
+python3 tools/milkplay/triage/report.py            # -> .milk-triage/index.html
+```
+
+Cost: about 0.5 s per preset per job at 960x540 on the RX 6750 XT; 4 jobs
+do the 10,389 presets in about 90 minutes. Use `--sample N` for a quick look.
+
+## Findings
+
+- **Buckets are a review queue, not a verdict.** `dim` includes presets that
+  are dark by design (thin lines on black, e.g. `404.milk`). Only `black`,
+  `shader_error`, `crash` and `timeout` should be hidden automatically.
+- **Slow starters.** `martin - the Dome ps2` is black for the first 8 s: its
+  picture is gated on q-variables (`q10`, `q25`) driven by the preset's own
+  beat counter, so nothing shows until several beats register. With 30 s of
+  the reference track it builds a green glow (bucket `ok`). Whether that
+  matches the author's intent (a textured dome floor) is unknown until a
+  reference engine renders it: that is exactly the phase 2 question. Hence
+  the `--recheck` second pass.
+- Ruled out for the Dome: the split per-frame line (`k1 = is_` /
+  `beat*...`); joining it changes nothing.
+- **Shader errors** are real projectM 3.1.12 translation failures (HLSL to
+  GLSL), e.g. `martin - this beautiful planet`: "could not implicitly
+  convert operands to arithmetic operator". Nothing in our code can fix
+  these; projectM 4 has a rewritten translator.
+
+## Risks
+
+- **Thresholds are guesses** tuned on about 30 thumbnails (`LIT_LUMA`,
+  `DIM_*`, `STATIC_MOTION` at the top of `triage.py`). Check the contact
+  sheet before trusting counts; retune and rerun `report.py` only if the
+  stored metrics suffice (they do for every threshold except the clip).
+- **GPU contention.** Other GPU work during a run (another agent, a game,
+  a compile) inflates `ms_p95` and can push presets into `slow`. Recheck
+  `slow` alone, ideally with `--jobs 1`.
+- **Time base.** projectM 3.1.12 reads the wall clock for `time`, so a
+  preset rendered faster than real time sees less elapsed time per frame
+  than it would live. Time-driven presets may look calmer in triage.
+- **Synthetic audio.** One generated track; presets tuned to vocals or
+  long breakdowns may behave differently with real music.
+- **Helper rpath.** `.docker-out/milkplay/renderer` was built against
+  projectM debs unpacked into `.docker-out/milkplay/deps` (no apt install).
+  A rebuild of `.docker-out` deletes it; `sudo apt install libprojectm-dev`
+  and `PREFIX=/usr` is the permanent fix (needs the user).
+- **Licensing.** Thumbnails show third-party presets: `.milk-triage/` is
+  gitignored, never commit or publish it.
+
 ## Status
 
 See the log below; the newest entry is the current state.
@@ -98,3 +156,9 @@ See the log below; the newest entry is the current state.
 ### 2026-12-18 (maze-vis)
 
 - Plan written (this file).
+- Phase 1 tool built and committed: `triage.py`, `reference_audio.py`,
+  `report.py`. Trial on 24 presets matched what the thumbnails show.
+- Full first pass started (10,389 presets). First 300: ok 74%, dim 17%,
+  static 5%, black and shader_error 2% each.
+- Dome investigated (see Findings), `--seconds`/`--recheck` added.
+- projectM 4.1.8 being built from source in the scratchpad for phase 2.
