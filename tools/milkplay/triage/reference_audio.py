@@ -77,6 +77,23 @@ def blocks(seconds=SECONDS):
     return out
 
 
+def write_wav(path, seconds=SECONDS):
+    """The same track as a 16-bit stereo WAV, so scene captures
+    (scripts/docker.sh capture --song) hear exactly what presets hear."""
+    import wave
+    pcm = (track(seconds).T * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(SAMPLE_RATE)
+        out.writeframes(pcm.tobytes())
+
+
 if __name__ == "__main__":
-    b = blocks()
-    print(len(b), "blocks of", len(b[0]), "bytes")
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == "--wav":
+        write_wav(sys.argv[2])
+        print("wrote", sys.argv[2])
+    else:
+        b = blocks()
+        print(len(b), "blocks of", len(b[0]), "bytes")

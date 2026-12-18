@@ -12,7 +12,7 @@ set -eu
 cd "$(dirname "$0")"
 prefix=${PM4_PREFIX:?set PM4_PREFIX to the projectM 4 install prefix}
 mkdir -p ../../.docker-out/milkplay
-dest="$(cd ../../.docker-out/milkplay && pwd)/renderer4"
+dest=${DEST:-"$(cd ../../.docker-out/milkplay && pwd)/renderer4"}
 g++ -std=c++17 -Wall -Wextra -O2 -I"$prefix/include" renderer4.cpp -L"$prefix/lib" \
   -Wl,-rpath,"$prefix/lib" -lprojectM-4 -lSDL2 -lGL -o "$dest"
 echo "$dest"

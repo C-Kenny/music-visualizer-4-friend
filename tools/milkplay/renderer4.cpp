@@ -9,7 +9,9 @@
 // fails to load, which would look like a working preset. A failed load prints
 // "milkplay4: preset failed: <reason>" to stderr and exits with 5.
 #include <SDL2/SDL.h>
+#define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
+#include <GL/glext.h>
 #include <projectM-4/projectM.h>
 #include <cstdio>
 #include <cstdlib>
@@ -111,6 +113,10 @@ int main(int argc, char** argv) {
         glClear(GL_COLOR_BUFFER_BIT);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         if (scissor) glEnable(GL_SCISSOR_TEST);
+        // projectM 4 leaves its own framebuffer bound for reading (it only
+        // resets the draw target), so without this we read its internal warp
+        // buffer instead of the finished frame: composite shaders vanished.
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, shared ? shared : pixels.data());
         if (glGetError() != GL_NO_ERROR) return 6;
         if (shared) {
