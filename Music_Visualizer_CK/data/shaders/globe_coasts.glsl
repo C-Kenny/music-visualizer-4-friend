@@ -18,6 +18,7 @@ precision highp float;
 
 uniform vec2  u_resolution;
 uniform float u_time;
+uniform float u_dive;
 uniform float u_bass;
 uniform float u_mid;
 uniform float u_high;
@@ -105,9 +106,9 @@ vec3 shadeCoast(vec3 g, vec3 centre, vec3 east, vec3 north, float mapSize, float
   // The noise slides sideways with a slow sine so the canopy sways.
   float band = smoothstep(0.015, 0.04, sdf) * (1.0 - smoothstep(0.09, 0.16, sdf));
   float sway = sin(u_time * 0.6 + p.y * 6.0) * 0.4;
-  float canopy = valueNoise(p * 28.0 + vec2(sway, 0.0));
-  float kelpMask = band * smoothstep(0.52, 0.64, canopy + 0.30 * (life.x - 0.5));
-  sea = mix(sea, cKelp * (0.7 + 0.5 * canopy), kelpMask * 0.9);
+  float canopy = valueNoise(p * 56.0 + vec2(sway, 0.0));
+  float kelpMask = band * smoothstep(0.38, 0.82, canopy + 0.30 * (life.x - 0.5));
+  sea = mix(sea, cKelp * (0.7 + 0.5 * canopy), kelpMask * 0.22);
 
   // Jellyfish: one possible jelly in each grid cell of open water, drifting
   // slowly and swelling on the beat. Because the shape is smaller than its
@@ -135,14 +136,14 @@ vec3 shadeCoast(vec3 g, vec3 centre, vec3 east, vec3 north, float mapSize, float
   // Mountains rise the further you go inland. Noise adds ridges and valleys.
   float inland = max(-sdf, 0.0);
   float ridges = hills(p * 9.0);
-  float height = clamp(inland * 2.6 + ridges * 0.6 - 0.25, 0.0, 1.0);
+  float height = clamp(inland * 1.6 + ridges * 0.6 - 0.25, 0.0, 1.0);
   vec3 ground = mix(cLand * (0.55 + 0.8 * ridges), cPeak, smoothstep(0.55, 0.85, height));
 
   // ---- join sea and land, with a bright line of surf on the shoreline ----
-  float landAmount = 1.0 - smoothstep(-0.004, 0.004, sdf);
+  float landAmount = 1.0 - smoothstep(-0.0018, 0.0018, sdf);
   vec3 col = mix(sea, ground, landAmount);
-  float surf = 1.0 - smoothstep(0.0, 0.012, abs(sdf));
-  col = mix(col, vec3(0.92, 0.98, 1.0), surf * 0.85 * (0.7 + 0.3 * u_beat));
+  float surf = 1.0 - smoothstep(0.0, mix(.006, .0007, smoothstep(.38, .66, u_dive)), abs(sdf));
+  col = mix(col, vec3(0.92, 0.98, 1.0), surf * 0.64 * (0.7 + 0.3 * u_beat));
 
   seaAmount = 1.0 - landAmount;
   return col;
@@ -213,5 +214,22 @@ void main() {
     col += vec3(0.8, 0.9, 1.0) * star * (0.5 + 0.5 * sin(u_time * 2.0 + hash21(starCell + 5.0) * 40.0));
   }
 
+  // Crossing the surface hides the last map texels beneath moving shafts.
+  if (u_dive > 0.48) {
+    // Resolve individual ripples as the distance map loses detail.
+    vec2 q = uv * mix(17.0, 6.0, smoothstep(.48,.9,u_dive));
+    float wave = sin(q.y*3.1 + sin(q.x*1.3 + u_time) + u_time*1.6);
+    float crest = sin(q.y*6.0 - .85*q.x + wave*1.4 - u_time*1.9);
+    float surface = smoothstep(.48,.73,u_dive);
+    col = mix(col, vec3(.035,.42,.48) + vec3(.09,.18,.19)*wave, .68*surface);
+    col += vec3(.36,.44,.45)*pow(.5+.5*crest, 6.0)*surface;
+    float depth = smoothstep(0.61, 0.98, u_dive);
+    float swell = sin(uv.x*13.0 + u_time*1.7 + sin(uv.y*9.0 - u_time));
+    float horizon = smoothstep(-0.18, 0.18, depth*2.0 - 1.0 - uv.y + .045*swell);
+    float shaft = sin((uv.x + .24*uv.y)*23.0 + swell*.75 + u_time);
+    vec3 water = mix(vec3(.01,.10,.17), vec3(.06,.43,.46), smoothstep(-.55,.65,uv.y));
+    water += vec3(.04,.12,.12) * pow(.5+.5*shaft, 3.0) * (.55+uv.y);
+    col = mix(col, water, horizon);
+  }
   gl_FragColor = vec4(col, 1.0);
 }

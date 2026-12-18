@@ -1551,7 +1551,7 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_KART_RACE,
   SCENE_SHADER_TUNNEL,
   SCENE_COAST_GLOBE,
-  SCENE_SPRITE_LAB,
+  // SCENE_SPRITE_LAB stays available via .devscene for sprite debugging.
   SCENE_NZ_REEF,
   SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation

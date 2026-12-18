@@ -226,7 +226,28 @@ class Reef3DView {
     float targetX, targetY, targetZ, targetLookX, targetLookY, targetLookZ;
     float centreX = reef.worldWidth * 0.5, centreZ = reef.WORLD_DEPTH * 0.5;
 
-    if (view == reef.VIEW_ORBIT) {
+    // Look at one of the actual animals planted by this regional scene.
+    // Use the normal water, fog, shadows, and beat shader at close range.
+    ReefCritter focusAnimal=null;
+    if (view == reef.VIEW_MACRO) {
+      int wantedKind=reef instanceof NZReefScene ? CRITTER_URCHIN : CRITTER_ANEMONE;
+      for (ReefCritter animal : reef.critters) {
+        if (animal.kind==wantedKind && (focusAnimal==null ||
+            abs(animal.xFraction-.5)<abs(focusAnimal.xFraction-.5))) focusAnimal=animal;
+      }
+    }
+    if (focusAnimal!=null) {
+      orbitAngle+=dt*(.095*drift + STICK_TURN_RATE*stickTurn);
+      float span=focusAnimal.size;
+      float reach=span*(1.76+.13*sin(t*.35));
+      targetLookX=focusAnimal.xFraction*reef.worldWidth;
+      targetLookZ=focusAnimal.zFraction*reef.WORLD_DEPTH;
+      float bed=groundAt(targetLookX,targetLookZ);
+      targetLookY=bed-span*(focusAnimal.kind==CRITTER_URCHIN?.31:.46);
+      targetX=targetLookX+reach*sin(orbitAngle);
+      targetZ=targetLookZ+reach*cos(orbitAngle);
+      targetY=min(bed-span*(1.08-.45*stickTiltEased),groundAt(targetX,targetZ)-.4*span);
+    } else if (view == reef.VIEW_ORBIT) {
       orbitAngle += dt * (ORBIT_SPEED * drift * (1.0 + ORBIT_BASS_BOOST * reef.smoothBass) + STICK_TURN_RATE * stickTurn);
       float radius = ORBIT_RADIUS + ORBIT_BREATH * sin(t * ORBIT_BREATH_RATE) - ORBIT_DROP_PUSH * reef.dropKick;
       targetX = centreX + radius * sin(orbitAngle);
@@ -438,6 +459,7 @@ class Reef3DView {
                     f.x, f.y, f.z, yawFor(f.vx, f.vz), -f.pitch, f.roll, 1.0 + reef.BAND_SWELL * reef.bandLevelFor(f.group));
     }
     if (reef.lureOn) {
+      worldShader.set("u_mode", 2.0);  // iridescent lure
       drawFishShape(pg, meshes.lureShape, reef.lureLook, reef.LURE_SIZE, reef.lureWiggle, 1.0, reef.lureX, reef.lureY, reef.lureZ,
                     yawFor(reef.lureVX, reef.lureVZ), pitchFor(reef.lureVX, reef.lureVY, reef.lureVZ), 0, 1.0);
     }
@@ -895,7 +917,7 @@ class Reef3DView {
   void drawCrew(PGraphics pg, int colour) {
     pg.noStroke();
     pg.fill(colour);
-    float kick = reef.beatKick;
+    float kick = reef.crewPulse;
     for (int i = 0; i < RAVER_COUNT; i++) {
       float along = lerp(RAVER_FIRST_ALONG, RAVER_LAST_ALONG, i / (float) max(1, RAVER_COUNT - 1));
       float wander = sin(reef.time * 0.4 + i * 2.1) * RAVER_SIDE_SPREAD * BOAT_BEAM;
@@ -981,17 +1003,15 @@ class Reef3DView {
       pg.popMatrix();
     }
     reef.sprites.fogAmount = 0;
-    portal.drawHalo(pg);
+    if (portal.busy()) portal.drawHalo(pg);
 
     // The lure's glow on each beat.
-    if (reef.lureOn && reef.lureGlow > 0.02) {
+    if (reef.lureOn) {
       pg.pushMatrix();
       pg.translate(reef.lureX, reef.lureY, reef.lureZ);
       pg.rotateY(faceCamera(reef.lureX, reef.lureZ));
       pg.noStroke();
-      pg.fill(255, 240, 180, 90 * reef.lureGlow);
-      float glow = reef.LURE_SIZE * (1.6 + reef.lureGlow);
-      pg.ellipse(0, 0, glow, glow);
+      reef.lureHalo(pg, 0, 0);
       pg.popMatrix();
     }
 
@@ -1122,6 +1142,11 @@ class Reef3DView {
     pg.hint(DISABLE_DEPTH_TEST);
     boolean shaded = !reef.shadersFailed && reef.drawShaderWater(pg);
     if (!shaded) reef.drawWater(pg);
+    pg.flush();
+    // The flat water backdrop must never occlude 3D animals.
+    PGL depthGL = pg.beginPGL();
+    depthGL.clear(PGL.DEPTH_BUFFER_BIT);
+    pg.endPGL();
     pg.hint(ENABLE_DEPTH_TEST);
 
     pg.perspective(FIELD_OF_VIEW, pg.width / (float) pg.height, NEAR_CLIP, FAR_CLIP);
@@ -1148,7 +1173,8 @@ class Reef3DView {
       drawFish(pg);
       drawLure(pg);
     }
-    portal.drawRing(pg);
+    // Keep the forest visible between trips, including the centre of the orbit.
+    if (portal.busy()) portal.drawRing(pg);
     drawSeeThrough(pg);
     if (reef.showNames) findNames(pg);
     reef.sprites.fogAmount = 0;
