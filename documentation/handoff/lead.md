@@ -3,7 +3,7 @@
 ## 2026-12-18 local candidate
 
 The older release notes below predate 3.1.1. Develop is at 6ee62a2.
-Review codex/stable-lab at runtime commit b9f21eb. The audio follow-up adds live silence gating, kick response and an M overlay. Run bash scripts/test/live-beat.sh and check smooth travel without beat accents on Firefox pause. Application settings,
+Review codex/stable-lab at runtime commit a74c554. The audio follow-up adds live silence gating, kick response and an M overlay. Run bash scripts/test/live-beat.sh and check in-place highlights on beats and continuous motion when Firefox pauses. Application settings,
 preset blending, worker stress tests and the isolated GPU probe are in
 this candidate. Full smoke passed twice. Keep the desktop on the standard
 shader and optional CPU pipe. The JOGL shared image test requires EGL.
