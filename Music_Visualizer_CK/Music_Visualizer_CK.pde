@@ -1137,7 +1137,9 @@ void handleKeyPressed() {
   if (key == TAB) { sceneSwitcher.toggle(); return; }
 
   // +/- nudge DEVICE input gain manually; ` 0 ` (zero) re-enables AGC.
-  if (audio != null && audio.isDeviceInput()) {
+  // A scene that claims these keys keeps them (MilkDrop votes with +/-).
+  boolean sceneClaimsKey = config.STATE >= 0 && config.STATE < SCENE_COUNT && scenes[config.STATE].claimsKey(key);
+  if (audio != null && audio.isDeviceInput() && !sceneClaimsKey) {
     if (key == '+' || key == '=') { audio.nudgeDeviceGain(1.5f); return; }
     if (key == '-' || key == '_') { audio.nudgeDeviceGain(1.0f / 1.5f); return; }
   }

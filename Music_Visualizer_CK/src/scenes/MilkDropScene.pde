@@ -21,6 +21,10 @@ class MilkDropScene extends PresetLabScene {
   String title = "No presets";
   // Bottom-right HUD badge (IScene.hudBadgeLines), rebuilt only on a switch.
   String[] badgeLines = { "=== MILKDROP ===", "No presets" };
+  // Internal up/down votes (+ and -), to track the good presets (MilkVotes.pde).
+  MilkVotes votes;
+  String selectedSha;      // SHA-256 of the preset on screen, for its votes
+  String selectedLabel = "", selectedPlace = "";
   String location = "";
   final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan   E fx";
   MilkFx fx = new MilkFx();
@@ -95,6 +99,8 @@ class MilkDropScene extends PresetLabScene {
     final File bundled = new File(dataPath("milkdrop"));
     final File local = new File(userDataDir(), "milkdrop");
     userFolder = local;
+    if (votes == null) votes = new MilkVotes(local);
+    votes.load();
     // Bundled first, then the user folder, then every MV_MILK_DIR folder.
     // Presets are read where they are, never copied, so the footer always
     // names the original file. Each folder is scanned once.
@@ -261,9 +267,10 @@ class MilkDropScene extends PresetLabScene {
     String folder = selected.getParentFile().getName();
     title = (index+1) + "/" + library.size() + "   " + (folder.equals("milkdrop") ? "" : folder + " / ") + label;
     println("[MilkDrop] preset " + title);
-    badgeLines = new String[] { "=== MILKDROP ===", label,
-      (index+1) + " of " + library.size() + (folder.equals("milkdrop") ? "" : "   " + folder),
-      "D-pad left/right: preset   up/down: folder" };
+    selectedLabel = label;
+    selectedPlace = (index+1) + " of " + library.size() + (folder.equals("milkdrop") ? "" : "   " + folder);
+    selectedSha = votes != null ? votes.sha256Of(selected) : null;
+    rebuildBadge();
     preset.alternate = index % 2 == 1;
     preset.blend = (index % 3) * 0.18f;
     knobs[1].value = ((index+1) * 0.37f) % 1f;
@@ -302,7 +309,9 @@ class MilkDropScene extends PresetLabScene {
     stopMilk();
     milkFrame = null;
   }
-  boolean claimsKey(char k) { return "jJkKrRbBeE".indexOf(k) >= 0; }
+  // + and = (same key without Shift) vote up, - and _ vote down. In live
+  // mode these keys nudge input gain everywhere else; here voting wins.
+  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_".indexOf(k) >= 0; }
   void handleKey(char k) {
     if (k == 'j') selectPreset(-1);
     if (k == 'k') selectPreset(1);
@@ -312,6 +321,8 @@ class MilkDropScene extends PresetLabScene {
     if (k == 'b' || k == 'B') toggleBroken();
     if (k == 'e') fx.nextLook();
     if (k == 'E') fx.reset();
+    if (k == '+' || k == '=') castVote(1);
+    if (k == '-' || k == '_') castVote(-1);
   }
   boolean claimsDpad() { return true; }
   void applyController(Controller c) {
@@ -343,6 +354,23 @@ class MilkDropScene extends PresetLabScene {
   }
 
   String[] hudBadgeLines() { return badgeLines; }
+
+  void rebuildBadge() {
+    badgeLines = new String[] { "=== MILKDROP ===", selectedLabel, selectedPlace,
+      votes != null ? votes.describe(selectedSha) : "",
+      "D-pad left/right: preset   up/down: folder" };
+  }
+
+  // + up, - down. Logged with the preset's path so the log reads on its own.
+  void castVote(int vote) {
+    if (selected == null || votes == null) return;
+    if (votes.cast(selected, selectedSha, vote)) {
+      println("[MilkDrop] vote " + (vote > 0 ? "+1 " : "-1 ") + selectedLabel + "   " + votes.describe(selectedSha));
+    } else {
+      report("Vote not saved - see log");
+    }
+    rebuildBadge();
+  }
 
   // Reflow only on selection or resize, never shorten the path or split a
   // surrogate pair. Prefer directory boundaries when they fit.

@@ -75,7 +75,7 @@ class LabTest {
   float constrain(float v,float a,float b){return Math.max(a,Math.min(b,v));}
 JAVA
 cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
-cat Music_Visualizer_CK/src/scenes/MilkDropScene.pde Music_Visualizer_CK/src/scenes/MilkFx.pde
+cat Music_Visualizer_CK/src/scenes/MilkDropScene.pde Music_Visualizer_CK/src/scenes/MilkFx.pde Music_Visualizer_CK/src/scenes/MilkVotes.pde
 cat <<'JAVA'
   // A switching helper: only same-folder switches go in-band, and a preset
   // that fails to load ends the worker, so the scene falls back as before.
@@ -147,6 +147,14 @@ cat <<'JAVA'
     assert scene.library.size()==13 : "bundled + extra presets: "+scene.library.size();
     assert scene.pipe==null && scene.title.startsWith("1/13") && scene.title.endsWith("Orbit") : scene.title;
     assert scene.hudBadgeLines()[1].equals("Orbit") && scene.hudBadgeLines()[2].startsWith("1 of 13") : java.util.Arrays.toString(scene.hudBadgeLines());
+    // Votes: saved before counted, summed again after a restart, keyed by content.
+    assert scene.selectedSha != null && scene.selectedSha.length() == 64 : scene.selectedSha;
+    scene.castVote(1); scene.castVote(1); scene.castVote(-1);
+    assert scene.hudBadgeLines()[3].equals("votes: +1  (2 up, 1 down)") : scene.hudBadgeLines()[3];
+    MilkVotes reread = new MilkVotes(new File("milkdrop"));
+    reread.load();
+    assert reread.describe(scene.selectedSha).equals("votes: +1  (2 up, 1 down)") : reread.describe(scene.selectedSha);
+    assert scene.claimsKey('+') && scene.claimsKey('=') && scene.claimsKey('-') && scene.claimsKey('_');
     scene.handleKey('k');
     assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
     scene.handleKey('j');

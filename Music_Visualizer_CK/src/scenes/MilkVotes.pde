@@ -1,0 +1,98 @@
+// MilkVotes - internal up/down votes on MilkDrop presets, to track the good
+// ones among thousands. In the MilkDrop scene: + (or =) votes up, - (or _)
+// votes down. Every press counts, so several people can vote on one preset.
+//
+// Stored in <user data>/milkdrop/votes.tsv (gitignored), one line per press:
+//   time <tab> +1 or -1 <tab> SHA-256 of the preset file <tab> its path
+// Append-only: a crash, a restart or a second voter never loses an earlier
+// vote, and the totals are summed again when the scene loads. The SHA-256 is
+// the one the triage tool records (.milk-triage/results.jsonl), so votes can
+// be joined with its thumbnails and numbers, and a copy of the same preset in
+// another folder shares its votes. Leaderboard: tools/milkplay/votes.py.
+class MilkVotes {
+  final File logFile;
+  // SHA-256 -> { up votes, down votes }
+  final java.util.HashMap<String, int[]> tally = new java.util.HashMap<String, int[]>();
+  boolean loaded;
+
+  MilkVotes(File milkdropFolder) { logFile = new File(milkdropFolder, "votes.tsv"); }
+
+  void load() {
+    if (loaded) return;
+    loaded = true;
+    if (!logFile.isFile()) return;
+    try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(logFile))) {
+      String line;
+      while ((line = in.readLine()) != null) {
+        if (line.startsWith("#")) continue;
+        String[] parts = line.split("\t");
+        if (parts.length < 3) continue;
+        count(parts[2], voteValue(parts[1]));
+      }
+    } catch (java.io.IOException unreadable) {
+      println("[MilkDrop] votes not read: " + unreadable.getMessage());
+    }
+  }
+
+  int voteValue(String text) {
+    if (text.equals("+1")) return 1;
+    if (text.equals("-1")) return -1;
+    return 0;   // anything else (a hand edit gone wrong) counts as no vote
+  }
+
+  void count(String sha, int vote) {
+    if (vote == 0 || sha == null) return;
+    int[] votes = tally.get(sha);
+    if (votes == null) {
+      votes = new int[2];
+      tally.put(sha, votes);
+    }
+    if (vote > 0) votes[0]++;
+    else votes[1]++;
+  }
+
+  // Saves first, counts only once saved, so the HUD never shows a vote that
+  // would be gone after a restart. Returns false if it could not be saved.
+  boolean cast(File preset, String sha, int vote) {
+    if (sha == null || vote == 0) return false;
+    try {
+      File folder = logFile.getParentFile();
+      if (folder != null) folder.mkdirs();
+      boolean isNew = !logFile.exists();
+      try (java.io.FileWriter out = new java.io.FileWriter(logFile, true)) {
+        if (isNew) out.write("# time\tvote\tsha256\tpath\n");
+        // A tab or line break in a file name would split the line.
+        String path = preset.getPath().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
+        out.write(java.time.OffsetDateTime.now().withNano(0) + "\t" + (vote > 0 ? "+1" : "-1")
+          + "\t" + sha + "\t" + path + "\n");
+      }
+    } catch (Exception notSaved) {
+      println("[MilkDrop] vote not saved: " + notSaved.getMessage());
+      return false;
+    }
+    count(sha, vote);
+    return true;
+  }
+
+  // One HUD line: "votes +3 (4 up, 1 down)", or a hint when there are none.
+  String describe(String sha) {
+    int[] votes = sha == null ? null : tally.get(sha);
+    if (votes == null) return "votes: none yet   + up  - down";
+    int score = votes[0] - votes[1];
+    return "votes: " + (score > 0 ? "+" : "") + score + "  (" + votes[0] + " up, " + votes[1] + " down)";
+  }
+
+  // Same digest as tools/milkplay/triage/triage.py, as lowercase hex. Presets
+  // are a few kilobytes, so reading one on a switch costs well under a frame.
+  String sha256Of(File preset) {
+    try {
+      java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+      byte[] hash = digest.digest(java.nio.file.Files.readAllBytes(preset.toPath()));
+      StringBuilder hex = new StringBuilder();
+      for (byte b : hash) hex.append(String.format("%02x", b));
+      return hex.toString();
+    } catch (Exception unreadable) {
+      return null;
+    }
+  }
+}
