@@ -38,6 +38,33 @@ class GravityStringsScene implements IScene {
   Skybox skybox;
   float camRotY = 0, camRotX = 0.1;
 
+  // ── Hands-off show (asked 2026-12-19: fun with the controller, stale when
+  // only watched). Three things take over while nobody moves the sticks:
+  //  - Phrase director: every 8 beats one change of the kind the controller
+  //    makes (spread between the anchors, anchor count, shape, string pattern,
+  //    wells, magnetic); every 16 beats two at once.
+  //  - Gravity follows loudness: quiet parts float, loud parts sag.
+  //  - Instruments pluck their own strings: kick the long ones, snare the
+  //    middle ones, hats shimmer the short ones (instead of one identical
+  //    pluck of every string on every beat).
+  // Moving a stick hands control back for HANDS_OFF_SECONDS.
+  static final int   BEATS_PER_PHRASE    = 8;
+  static final int   PHRASES_PER_SECTION = 2;      // every 16 beats: a bigger change
+  static final float STICK_DEADZONE      = 0.15;   // of full tilt
+  static final float HANDS_OFF_SECONDS   = 20;
+  static final float SPREAD_NARROWEST = 0.62, SPREAD_WIDEST = 1.22;   // anchor ring radius x
+  static final float SPREAD_GLIDE     = 0.025;    // ease() rate toward a new spread
+  static final float QUIET_GRAVITY = 0.35, LOUD_GRAVITY = 2.6;
+  static final float LOUDNESS_FOLLOW = 0.03;      // ease() rate: follows sections, not single hits
+  static final float LOUDNESS_FULL   = 0.55;      // master level that counts as fully loud
+  static final float KICK_PLUCK = 2.4, SNARE_PLUCK = 1.6, HATS_PLUCK = 0.7;
+  static final float BEAT_PLUCK_HANDS_OFF = 0.9;  // the beat still nudges every string a little
+  int   beatsThisPhrase = 0, phrasesDone = 0;
+  float secondsSinceStick = HANDS_OFF_SECONDS;    // start hands-off
+  float anchorSpread = 1, anchorSpreadTarget = 1;
+  float loudness = 0;
+  String lastChange = "";
+
   // Wells
   float wellPhase = 0, wellSpin = 0.012;
   float wellPolarity = 1.0;          // flips on beat for snap reformation
@@ -88,11 +115,18 @@ class GravityStringsScene implements IScene {
 
   void applyController(Controller c) {
     float ly = map(c.ly, 0, height, -1, 1);
-    gravity = map(ly, -1, 1, 3.0, 0.1);
-
     float rx = map(c.rx, 0, width, -1, 1);
-    int targetAnchors = round(map(rx, -1, 1, 4, 14));
-    if (shapeIdx == 0) numAnchors = constrain(targetAnchors, 4, 14);
+    boolean touched = abs(ly) > STICK_DEADZONE || abs(rx) > STICK_DEADZONE
+      || c.aJustPressed || c.bJustPressed || c.xJustPressed || c.yJustPressed
+      || c.leftStickClickJustPressed || c.rightStickClickJustPressed;
+    if (touched) secondsSinceStick = 0;
+    // The sticks only steer while in use; at rest they would pin gravity and
+    // the anchor count every frame and undo the hands-off show.
+    if (handsOn()) {
+      gravity = map(ly, -1, 1, 3.0, 0.1);
+      int targetAnchors = round(map(rx, -1, 1, 4, 14));
+      if (shapeIdx == 0) numAnchors = constrain(targetAnchors, 4, 14);
+    }
 
     // LT/RT: well count + spin
     if (c.rt > 0.5) wellSpin = lerp(wellSpin, 0.04, 0.05);
@@ -132,6 +166,58 @@ class GravityStringsScene implements IScene {
     for (int i = 0; i < MAX_SKIP; i++) sagVel[i] -= strength + i * 0.2;
   }
 
+  boolean handsOn() { return secondsSinceStick < HANDS_OFF_SECONDS; }
+
+  // Pluck only strings whose skip (how many anchors they span) lies in
+  // [fromShare, toShare] of the longest: 0 = shortest, 1 = longest.
+  void pluckRange(float strength, float fromShare, float toShare) {
+    int longest = max(1, numAnchors / 2);
+    int first = constrain(round(fromShare * (longest - 1)), 0, MAX_SKIP - 1);
+    int last  = constrain(round(toShare   * (longest - 1)), first, MAX_SKIP - 1);
+    for (int i = first; i <= last; i++) sagVel[i] -= strength;
+  }
+
+  // Called on each beat while hands-off: counts beats into phrases and makes
+  // one change per phrase, two at the start of a 16-beat section.
+  void directPhrase() {
+    if (++beatsThisPhrase < BEATS_PER_PHRASE) return;
+    beatsThisPhrase = 0;
+    phrasesDone++;
+    boolean section = phrasesDone % PHRASES_PER_SECTION == 0;
+    lastChange = makeChange(-1);
+    if (section) lastChange += " + " + makeChange(lastChangeKind);
+  }
+
+  int lastChangeKind = -1;
+  static final int CHANGE_KINDS = 6;
+  // One random change, not the same kind as `avoid`; returns a HUD label.
+  String makeChange(int avoid) {
+    int kind;
+    do kind = (int)random(CHANGE_KINDS); while (kind == avoid || kind == lastChangeKind && random(1) < 0.7);
+    lastChangeKind = kind;
+    switch (kind) {
+      case 0:
+        anchorSpreadTarget = random(SPREAD_NARROWEST, SPREAD_WIDEST);
+        return "spread " + nf(anchorSpreadTarget, 1, 2);
+      case 1:
+        if (shapeIdx == 0) { numAnchors = constrain(numAnchors + (random(1) < 0.5 ? -2 : 2), 4, 14); return "anchors " + numAnchors; }
+        cycleShape(+1);
+        return "shape " + shapeNames[shapeIdx];
+      case 2:
+        cycleShape(random(1) < 0.5 ? -1 : 1);
+        return "shape " + shapeNames[shapeIdx];
+      case 3:
+        presetIdx = (presetIdx + 1 + (int)random(presetNames.length - 1)) % presetNames.length;
+        return "strings " + presetNames[presetIdx];
+      case 4:
+        wellCount = (wellCount + 1 + (int)random(3)) % 5;
+        return "wells " + wellCount;
+      default:
+        magneticMode = !magneticMode;
+        return "magnetic " + (magneticMode ? "on" : "off");
+    }
+  }
+
   String[] getCodeLines() {
     return new String[] {
       "=== Gravity Strings (extended) ===",
@@ -154,13 +240,27 @@ class GravityStringsScene implements IScene {
     else pg.background(0);
 
     // Audio + beat
+    secondsSinceStick += frameClock.frameSeconds;
+    boolean handsOff = !handsOn();
     if (beatOnce()) {
       pulse = 1.0;
       rotation += 0.08;
-      pluck(2.2);
+      // Hands-off the instruments below do most of the plucking.
+      pluck(handsOff ? BEAT_PLUCK_HANDS_OFF : 2.2);
       spawnRipple(min(pg.width, pg.height) * 0.05);
       wellPolarity = -wellPolarity;
+      if (handsOff) directPhrase();
     }
+    if (handsOff) {
+      if (newTick()) {
+        if (analyzer.kick.hit)  pluckRange(KICK_PLUCK,  0.6, 1.0);   // long strings
+        if (analyzer.snare.hit) pluckRange(SNARE_PLUCK, 0.3, 0.7);   // middle
+        if (analyzer.hats.hit)  pluckRange(HATS_PLUCK,  0.0, 0.3);   // short
+      }
+      loudness = lerp(loudness, constrain(analyzer.master / LOUDNESS_FULL, 0, 1), ease(LOUDNESS_FOLLOW));
+      gravity = lerp(QUIET_GRAVITY, LOUD_GRAVITY, loudness);
+    }
+    anchorSpread = lerp(anchorSpread, handsOff ? anchorSpreadTarget : 1, ease(SPREAD_GLIDE));
 
     // Sag physics: one fixed 60 Hz step per 1/60 s of scene time, not scaled steps per
     // drawn frame. The spring is stiff and clamped, so scaled small steps
@@ -185,7 +285,7 @@ class GravityStringsScene implements IScene {
 
     // Anchor positions
     float baseRadius = min(pg.width, pg.height) * 0.38;
-    float r = baseRadius * (1.0 + pulse * 0.08);
+    float r = baseRadius * anchorSpread * (1.0 + pulse * 0.08);
     // Exact-size buffers kept between frames (code below reads .length), new
     // only when the anchor or well count changes: no garbage per frame.
     if (anchorX.length != numAnchors) { anchorX = new float[numAnchors]; anchorY = new float[numAnchors]; }
@@ -288,7 +388,9 @@ class GravityStringsScene implements IScene {
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
     sceneHUD(pg, "Gravity Strings", new String[]{
       shapeNames[shapeIdx] + " | wells " + wellCount + " | mag " + (magneticMode?"on":"off") + " | tether " + (tetheredSolids?"on":"off"),
-      "g " + nf(gravity,1,2) + " | anchors " + numAnchors + " | sky " + (skyboxOn ? SKYBOXES[skyboxIdx] : "off")
+      "g " + nf(gravity,1,2) + " | anchors " + numAnchors + " | sky " + (skyboxOn ? SKYBOXES[skyboxIdx] : "off"),
+      handsOn() ? "controller: auto show resumes " + ceil(HANDS_OFF_SECONDS - secondsSinceStick) + " s after the sticks rest"
+                : "auto show: beat " + (beatsThisPhrase + 1) + "/" + BEATS_PER_PHRASE + (lastChange.isEmpty() ? "" : " | last: " + lastChange)
     });
   }
 
@@ -496,10 +598,15 @@ class GravityStringsScene implements IScene {
     pg.endShape(CLOSE);
   }
 
-  void onEnter() { background(0); }
+  void onEnter() {
+    background(0);
+    beatsThisPhrase = 0; phrasesDone = 0; lastChange = "";
+    secondsSinceStick = HANDS_OFF_SECONDS;
+  }
   void onExit() {}
 
   void handleKey(char k) {
+    if ("[]mMoOtTwW".indexOf(k) >= 0) secondsSinceStick = 0;   // a manual change: the auto show waits
     if      (k == '[') cycleShape(-1);
     else if (k == ']') cycleShape(+1);
     else if (k == 'm' || k == 'M') magneticMode = !magneticMode;
