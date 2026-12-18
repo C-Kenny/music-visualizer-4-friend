@@ -13,14 +13,7 @@ if (( HAVE_PROCS )); then
   python3 scripts/dev/procs.py claim-desktop || exit 1
 fi
 
-# Kill any lingering sketch processes so two visualizers don't fight over the
-# audio device / controller. Quiet - most runs have nothing to kill.
-pkill -f "Music_Visualizer_CK Music_Visualizer_CK" 2>/dev/null || true
-# Processing 4.5+ puts other flags between the sketch path and its name, so
-# the pattern above no longer matches the sketch's own java process. Without
-# this line the old sketch survives and two visualizers run at once.
-pkill -f "sketch-path=.*/\.build/Music_Visualizer_CK " 2>/dev/null || true
-pkill -f "Processing cli --sketch=.build/Music_Visualizer_CK" 2>/dev/null || true
+# Refuse a second preview instead of killing unrelated sketch processes.
 (( HAVE_PROCS )) && python3 scripts/dev/procs.py register --pid $$ --kind desktop || true
 
 run_processing() {
@@ -98,7 +91,7 @@ fi
 # state lives with the project and `git status` still surfaces drift.
 export MV_USER_DATA_DIR="$ORIGIN_DIR"
 touch "$ORIGIN_DIR/featureflags.json"
-[ -f "$ORIGIN_DIR/.devadmintoken" ] || touch "$ORIGIN_DIR/.devadmintoken"
+# FeatureFlagServer generates its own token on first use.
 
 # `./run.sh device` => start in DEVICE input mode, skip file picker
 # `./run.sh live`   => DEVICE mode listening to whatever this computer plays
