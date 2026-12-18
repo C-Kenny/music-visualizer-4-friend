@@ -74,6 +74,8 @@ class MilkVotes {
     return true;
   }
 
+  boolean hasVotes(String sha) { return sha != null && tally.containsKey(sha); }
+
   // Up votes minus down votes; 0 when there are none.
   int score(String sha) {
     int[] votes = sha == null ? null : tally.get(sha);
