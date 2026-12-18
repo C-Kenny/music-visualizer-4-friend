@@ -192,10 +192,11 @@ do the 10,389 presets in about 90 minutes. Use `--sample N` for a quick look.
   our own build of libprojectM-4 with the app (license LGPL-2.1, fine to
   ship as a shared library with attribution) and the build in CI/Docker.
   Windows needs its own build too.
-- **Helper rpath.** `.docker-out/milkplay/renderer` was built against
-  projectM debs unpacked into `.docker-out/milkplay/deps` (no apt install).
-  A rebuild of `.docker-out` deletes it; `sudo apt install libprojectm-dev`
-  and `PREFIX=/usr` is the permanent fix (needs the user).
+- **Helper libraries.** Resolved 2026-12-18: the user installed
+  `libprojectm-dev`, and `renderer` now links `/usr` (rebuild with
+  `bash tools/milkplay/build.sh`). `renderer4` still links the source
+  build in `.docker-out/milkplay/pm4`, which a wipe of `.docker-out`
+  deletes; rebuild with the steps in `build4.sh`.
 - **Licensing.** Thumbnails show third-party presets: `.milk-triage/` is
   gitignored, never commit or publish it.
 
