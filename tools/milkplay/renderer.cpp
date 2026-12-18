@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/prctl.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -51,7 +53,21 @@ int main(int argc, char** argv) {
         || player.getErrorLoadingCurrentPreset()) return 5;
 
     short pcm[2][512];
-    std::vector<unsigned char> pixels(width * height * 4);
+    const size_t frameBytes = size_t(width) * height * 4;
+    std::vector<unsigned char> pixels(frameBytes);
+    // MV_MILK_SHM names a file the sketch created and mapped. Pixels go
+    // there and the pipe only carries "MLK2": pushing 8 MB a frame through
+    // the pipe cost 12 ms at 1080p, more than rendering and readback together.
+    unsigned char* shared = nullptr;
+    if (const char* sharedPath = std::getenv("MV_MILK_SHM")) {
+        const int fd = open(sharedPath, O_RDWR | O_CLOEXEC);
+        struct stat info;
+        if (fd < 0 || fstat(fd, &info) != 0 || size_t(info.st_size) < frameBytes) return 9;
+        void* mapped = mmap(nullptr, frameBytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);
+        if (mapped == MAP_FAILED) return 9;
+        shared = static_cast<unsigned char*>(mapped);
+    }
     while (fread(pcm, sizeof(pcm), 1, stdin) == 1) {
         player.pcm()->addPCM16(pcm);
         player.renderFrame();
@@ -64,9 +80,11 @@ int main(int argc, char** argv) {
         glClear(GL_COLOR_BUFFER_BIT);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         if (scissor) glEnable(GL_SCISSOR_TEST);
-        glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data());
+        glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, shared ? shared : pixels.data());
         if (glGetError() != GL_NO_ERROR) return 6;
-        if (fwrite("MLK1", 4, 1, frames) != 1 ||
-            fwrite(pixels.data(), pixels.size(), 1, frames) != 1 || fflush(frames)) return 7;
+        if (shared) {
+            if (fwrite("MLK2", 4, 1, frames) != 1 || fflush(frames)) return 7;
+        } else if (fwrite("MLK1", 4, 1, frames) != 1 ||
+                   fwrite(pixels.data(), pixels.size(), 1, frames) != 1 || fflush(frames)) return 7;
     }
 }

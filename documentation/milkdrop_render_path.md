@@ -1,7 +1,9 @@
 # MilkDrop render path: why it is blurry and slow, and the fix
 
-Status 2026-12-18: the Java side of the pipe is fixed (step 4 below no
-longer touches pixels). Zero-copy sharing (option A) is planned, not built.
+Status 2026-12-18: pixels no longer cross the pipe or any Java loop
+(shared-memory frames plus direct BGRA upload): 3 to 5 times faster, see
+`tools/milkplay/performance.md`. GPU-only sharing (option A) is still
+planned, not built.
 Per-machine size: `performance.env` (see `performance.env.example`).
 
 ## What happens today
@@ -10,7 +12,9 @@ Per-machine size: `performance.env` (see `performance.env.example`).
 
 1. projectM renders the preset on the GPU at `MV_MILK_SIZE` (default 640x360).
 2. The helper reads the frame back to the CPU (`glReadPixels`).
-3. Raw pixels go through a pipe to the JVM (55 MB/s at 360p, 221 MB/s at 720p).
+3. Was: raw pixels went through a pipe (12.5 ms per 1080p frame).
+   Now: the helper reads them into a `/dev/shm` file both sides map, and
+   the pipe carries only a 4-byte reply.
 4. Was: Java flipped rows into an `int[]`, copied it, and `updatePixels()`
    converted every pixel ARGB to RGBA on the render thread before upload.
    Now: the bytes land in a direct buffer on the worker thread and the

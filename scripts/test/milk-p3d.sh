@@ -58,10 +58,20 @@ if os.getenv("MILK_BRIDGE"):
     sys.exit()
 top = bytes([0, 0, 255, 255]) * 320 + bytes([0, 255, 0, 255]) * 320
 bottom = bytes([255, 0, 0, 255]) * 320 + bytes([255, 255, 255, 255]) * 320
-frame = b"MLK1" + bottom * 180 + top * 180
+pixels = bottom * 180 + top * 180
+shared = None
+if os.getenv("MV_MILK_SHM"):
+    # Same contract as renderer.cpp: pixels in the sketch's file, "MLK2" on the pipe.
+    import mmap
+    with open(os.environ["MV_MILK_SHM"], "r+b") as f:
+        shared = mmap.mmap(f.fileno(), len(pixels))
 while len(block := sys.stdin.buffer.read(2048)) == 2048:
     assert block[:2] == b"\xff\x7f" and block[1024:1026] == b"\x01\x80"
-    sys.stdout.buffer.write(frame)
+    if shared is not None:
+        shared[:] = pixels
+        sys.stdout.buffer.write(b"MLK2")
+    else:
+        sys.stdout.buffer.write(b"MLK1" + pixels)
     sys.stdout.buffer.flush()
 PY
 chmod +x frames
@@ -156,6 +166,8 @@ void draw(){
   } catch(InterruptedException e){throw new RuntimeException(e);}
   if(lab.pipe!=null || worker.isAlive() || renderer.isAlive())
     throw new RuntimeException("Scene exit leaked worker");
+  if(System.getenv("MILK_BRIDGE")==null && (!worker.usingSharedMemory || worker.sharedPath!=null))
+    throw new RuntimeException("Frames did not use shared memory, or its file was left behind");
   println("MILK_P3D_PASS");
   exit();
 }

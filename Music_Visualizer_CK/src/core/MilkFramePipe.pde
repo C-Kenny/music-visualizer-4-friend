@@ -105,6 +105,38 @@ class MilkFramePipe extends Thread {
     if (p != null && p.isAlive()) p.toHandle().destroyForcibly();
   }
 
+  final int FRAME_IN_PIPE = 0x4d4c4b31;            // "MLK1" + pixels on the pipe
+  final int FRAME_IN_SHARED_MEMORY = 0x4d4c4b32;   // "MLK2": pixels in sharedPath
+  volatile java.nio.file.Path sharedPath;
+  volatile boolean usingSharedMemory;  // true once a frame arrived without crossing the pipe
+
+  // One frame of memory shared with the helper, in RAM (/dev/shm) where
+  // available. Returns null if it cannot be made: the pipe still works.
+  java.nio.ByteBuffer openSharedFrame() {
+    try {
+      java.nio.file.Path shm = java.nio.file.Paths.get("/dev/shm");
+      java.nio.file.Path dir = java.nio.file.Files.isDirectory(shm) && java.nio.file.Files.isWritable(shm)
+          ? shm : java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"));
+      sharedPath = java.nio.file.Files.createTempFile(dir, "mv-milk-", ".frame");
+      // RandomAccessFile, not FileChannel.open: Processing's preprocessor rejects that name.
+      try (java.io.RandomAccessFile frameFile = new java.io.RandomAccessFile(sharedPath.toFile(), "rw")) {
+        long bytes = (long)cols * rows * 4;
+        frameFile.setLength(bytes);
+        return frameFile.getChannel().map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, bytes);
+      }
+    } catch (IOException | RuntimeException unavailable) {
+      deleteSharedFrame();
+      return null;
+    }
+  }
+
+  void deleteSharedFrame() {
+    java.nio.file.Path path = sharedPath;
+    sharedPath = null;
+    if (path == null) return;
+    try { java.nio.file.Files.deleteIfExists(path); } catch (IOException ignored) {}
+  }
+
   void readFully(java.nio.channels.ReadableByteChannel input, java.nio.ByteBuffer target) throws IOException {
     while (target.hasRemaining()) {
       if (input.read(target) < 0) throw new java.io.EOFException();
@@ -118,6 +150,8 @@ class MilkFramePipe extends Thread {
       // Older mono helpers require exactly one argument. Fail closed on mismatch.
       ProcessBuilder builder = new ProcessBuilder(binary, file.toAbsolutePath().toString(), "--stereo");
       builder.environment().put("MV_MILK_SIZE", cols + "x" + rows);
+      java.nio.ByteBuffer sharedFrame = openSharedFrame();
+      if (sharedFrame != null) builder.environment().put("MV_MILK_SHM", sharedPath.toString());
       builder.environment().put("EGL_PLATFORM", "surfaceless");
       builder.redirectError(ProcessBuilder.Redirect.DISCARD);
       child = builder.start();
@@ -137,12 +171,22 @@ class MilkFramePipe extends Thread {
           output.flush();
           header.clear();
           readFully(input, header);
-          if (header.getInt(0) != 0x4d4c4b31) {
+          int tag = header.getInt(0);
+          writing.clear();
+          if (tag == FRAME_IN_SHARED_MEMORY && sharedFrame != null) {
+            // Safe without a lock: the helper writes only after our next request.
+            sharedFrame.rewind();
+            writing.put(sharedFrame);
+            usingSharedMemory = true;
+            // Both sides hold their mappings now, so drop the name: a crash
+            // later cannot leave frame files behind in /dev/shm.
+            deleteSharedFrame();
+          } else if (tag == FRAME_IN_PIPE) {
+            readFully(input, writing);
+          } else {
             failure = "Bad frame header. Rebuild helper";
             break;
           }
-          writing.clear();
-          readFully(input, writing);
           synchronized (this) {
             java.nio.ByteBuffer recycle = ready;
             ready = writing;
@@ -160,6 +204,7 @@ class MilkFramePipe extends Thread {
       // Scene exit or preset change.
     } finally {
       shutdown();
+      deleteSharedFrame();
     }
   }
 }
