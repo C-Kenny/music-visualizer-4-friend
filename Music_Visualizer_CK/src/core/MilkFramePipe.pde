@@ -84,6 +84,8 @@ class MilkFramePipe extends Thread {
   }
 
   public void run() {
+    // A fast preset switch can cancel this worker before it is scheduled.
+    if (stopped) return;
     try {
       // Older mono helpers require exactly one argument. Fail closed on mismatch.
       ProcessBuilder builder = new ProcessBuilder(binary, file.toAbsolutePath().toString(), "--stereo");
@@ -91,6 +93,7 @@ class MilkFramePipe extends Thread {
       builder.environment().put("EGL_PLATFORM", "surfaceless");
       builder.redirectError(ProcessBuilder.Redirect.DISCARD);
       child = builder.start();
+      if (stopped) return; // finally closes a child started during cancellation.
       byte[] pcm = new byte[pending.length];
       byte[] raw = new byte[cols * rows * 4];
       int[] back = new int[cols * rows];
