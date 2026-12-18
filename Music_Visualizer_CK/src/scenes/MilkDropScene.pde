@@ -29,6 +29,11 @@ class MilkDropScene extends PresetLabScene {
   String milkFailure(String reason) { return reason + " - shader preview"; }
   String milkPlaying() { return "projectM"; }
   void report(String msg) { status = msg; }
+  // Something the operator must act on (no presets, unreadable file, no
+  // helper): show the full footer with the path and the fix.
+  boolean statusNeedsAttention() {
+    return !(status.equals(milkPlaying()) || status.equals("Shader preview") || status.equals("Opening..."));
+  }
 
   boolean usable(File file) {
     return file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".milk")
@@ -319,21 +324,22 @@ class MilkDropScene extends PresetLabScene {
     super.drawScene(pg);
     fx.apply(pg);
     secondsSinceSwitch += frameClock.frameSeconds;
-    if (secondsSinceSwitch < FULL_FOOTER_SECONDS) drawFooter(pg);
-    else drawNameLine(pg);
-    drawNameBanner(pg);
+    // The name shows in one place at a time: the big banner after a switch,
+    // then one small line. The full path is in the ` code overlay.
+    if (scan != null || statusNeedsAttention()) drawFooter(pg);
+    else if (!drawNameBanner(pg)) drawNameLine(pg);
   }
 
-  // After a switch: big name at the top, then the full footer (path, keys)
-  // for a few seconds, then one small line that always says what is on.
+  // After a switch: big name at the top, then one small line that always
+  // says what is on.
   final float BANNER_SECONDS = 3.5f;
   final float BANNER_FADE_SECONDS = 1;
-  final float FULL_FOOTER_SECONDS = 8;
   float secondsSinceSwitch = 0;
 
-  void drawNameBanner(PGraphics pg) {
+  // Returns false once the banner has faded out.
+  boolean drawNameBanner(PGraphics pg) {
     float fade = constrain((BANNER_SECONDS + BANNER_FADE_SECONDS - secondsSinceSwitch) / BANNER_FADE_SECONDS, 0, 1);
-    if (fade <= 0 || selected == null) return;
+    if (fade <= 0 || selected == null) return false;
     String name = selected.getName().substring(0, selected.getName().length()-5);
     if (name.matches("[0-9]{2} .+")) name = name.substring(3);
     float size = pg.height / 22f;
@@ -360,6 +366,7 @@ class MilkDropScene extends PresetLabScene {
     pg.fill(178, 220, 210, 230 * fade);
     pg.text(sub, (pg.width - subWidth) / 2, subY);
     pg.popStyle();
+    return true;
   }
 
   void drawNameLine(PGraphics pg) {

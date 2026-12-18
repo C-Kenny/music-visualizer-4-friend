@@ -94,3 +94,11 @@ for them. The idle auto-pilot leaves them alone (`SceneParam.drifts = false`):
 drifting them would spin presets and add kaleidoscopes with nobody playing.
 `MV_MILK_FX_LOOK=<n>` starts on a look, for testing. Effects stay on while
 browsing presets. With every effect at rest the pass is skipped entirely.
+
+## Getting there and seeing what is on
+
+LB/RB reach the MilkDrop scene like any other scene. After each preset
+switch its name shows large at the top for about 4 seconds, then as one
+small line at the bottom. The full footer (path, fix) appears only when
+something needs attention: no presets, an unreadable file, no helper.
+The full path is always in the `` ` `` code overlay.
