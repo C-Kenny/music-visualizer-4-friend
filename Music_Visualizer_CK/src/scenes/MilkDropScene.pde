@@ -25,6 +25,12 @@ class MilkDropScene extends PresetLabScene {
   MilkVotes votes;
   String selectedSha;      // SHA-256 of the preset on screen, for its votes
   String selectedLabel = "", selectedPlace = "";
+  // Small confirmation at the bottom after a vote: holds, then fades out.
+  final float VOTE_NOTE_HOLD_SECONDS = 1.2f;
+  final float VOTE_NOTE_FADE_SECONDS = 0.6f;
+  String voteNote;
+  boolean voteNoteIsUp;
+  float secondsSinceVote = VOTE_NOTE_HOLD_SECONDS + VOTE_NOTE_FADE_SECONDS;
   String location = "";
   final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan   E fx";
   MilkFx fx = new MilkFx();
@@ -350,7 +356,33 @@ class MilkDropScene extends PresetLabScene {
     // The preset name lives in the bottom-right HUD badge, like the song
     // (hudBadgeLines). The footer only shows a scan or a problem; the full
     // path is in the ` code overlay.
+    secondsSinceVote += frameClock.frameSeconds;
     if (scan != null || statusNeedsAttention()) drawFooter(pg);
+    else drawVoteNote(pg);
+  }
+
+  // Bottom centre, small and brief: confirms a vote was saved without
+  // covering the picture. Green for up, amber for down (or not saved).
+  void drawVoteNote(PGraphics pg) {
+    if (voteNote == null) return;
+    float fade = constrain((VOTE_NOTE_HOLD_SECONDS + VOTE_NOTE_FADE_SECONDS - secondsSinceVote) / VOTE_NOTE_FADE_SECONDS, 0, 1);
+    if (fade <= 0) return;
+    float size = Math.max(12f, pg.height / 70f);
+    float pad = size * 0.6f;
+    pg.pushStyle();
+    pg.textSize(size);
+    float w = pg.textWidth(voteNote);
+    float x = (pg.width - w) / 2;
+    float y = pg.height - size * 1.4f - pad * 3;
+    pg.rectMode(CORNER);
+    pg.noStroke();
+    pg.fill(4, 9, 18, 170 * fade);
+    pg.rect(x - pad, y, w + 2 * pad, size * 1.4f + pad, pad);
+    pg.textAlign(LEFT, TOP);
+    if (voteNoteIsUp) pg.fill(0, 255, 0, 230 * fade);
+    else pg.fill(255, 176, 64, 230 * fade);
+    pg.text(voteNote, x, y + pad * 0.5f);
+    pg.popStyle();
   }
 
   String[] hudBadgeLines() { return badgeLines; }
@@ -366,9 +398,14 @@ class MilkDropScene extends PresetLabScene {
     if (selected == null || votes == null) return;
     if (votes.cast(selected, selectedSha, vote)) {
       println("[MilkDrop] vote " + (vote > 0 ? "+1 " : "-1 ") + selectedLabel + "   " + votes.describe(selectedSha));
+      int score = votes.score(selectedSha);
+      voteNote = (vote > 0 ? "Voted up" : "Voted down") + "   score " + (score > 0 ? "+" : "") + score;
     } else {
       report("Vote not saved - see log");
+      voteNote = "Vote not saved";
     }
+    voteNoteIsUp = vote > 0;
+    secondsSinceVote = 0;
     rebuildBadge();
   }
 

@@ -151,6 +151,7 @@ cat <<'JAVA'
     assert scene.selectedSha != null && scene.selectedSha.length() == 64 : scene.selectedSha;
     scene.castVote(1); scene.castVote(1); scene.castVote(-1);
     assert scene.hudBadgeLines()[3].equals("votes: +1  (2 up, 1 down)") : scene.hudBadgeLines()[3];
+    assert scene.voteNote.equals("Voted down   score +1") && scene.secondsSinceVote == 0 : scene.voteNote;
     MilkVotes reread = new MilkVotes(new File("milkdrop"));
     reread.load();
     assert reread.describe(scene.selectedSha).equals("votes: +1  (2 up, 1 down)") : reread.describe(scene.selectedSha);

@@ -74,6 +74,12 @@ class MilkVotes {
     return true;
   }
 
+  // Up votes minus down votes; 0 when there are none.
+  int score(String sha) {
+    int[] votes = sha == null ? null : tally.get(sha);
+    return votes == null ? 0 : votes[0] - votes[1];
+  }
+
   // One HUD line: "votes +3 (4 up, 1 down)", or a hint when there are none.
   String describe(String sha) {
     int[] votes = sha == null ? null : tally.get(sha);
