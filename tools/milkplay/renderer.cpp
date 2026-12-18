@@ -46,6 +46,12 @@ int main(int argc, char** argv) {
     // the fetched texture pack (scripts/milkdrop/fetch-presets.sh).
     const char* dataDir = std::getenv("MV_MILK_DATA");
     settings.datadir = dataDir && *dataDir ? dataDir : ".";
+    // projectM 3.1.12 also scans presetURL for images, so textures that a
+    // pack keeps beside its presets load from where they are. The playlist
+    // itself stays disabled (FLAG_DISABLE_PLAYLIST_LOAD).
+    const std::string presetPath = argv[1];
+    const size_t slash = presetPath.find_last_of('/');
+    settings.presetURL = slash == std::string::npos ? "." : presetPath.substr(0, slash);
     projectM player(settings, projectM::FLAG_DISABLE_PLAYLIST_LOAD);
     player.projectM_resetGL(width, height);
     player.addPresetURL(argv[1], "local", {3, 3});

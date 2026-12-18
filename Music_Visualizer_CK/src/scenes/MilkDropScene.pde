@@ -45,6 +45,19 @@ class MilkDropScene extends PresetLabScene {
     }
   }
 
+  // MV_MILK_DIR: one or more absolute folders, separated like PATH (":" on
+  // Linux and macOS, ";" on Windows). Relative entries are ignored.
+  ArrayList<File> extraFolders() {
+    ArrayList<File> list = new ArrayList<File>();
+    String custom = System.getenv("MV_MILK_DIR");
+    if (custom == null) return list;
+    for (String entry : custom.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+      File folder = new File(entry.trim());
+      if (!entry.trim().isEmpty() && folder.isAbsolute()) list.add(folder);
+    }
+    return list;
+  }
+
   File realFolder(File dir) {
     try { return dir.getCanonicalFile(); }
     catch (IOException e) { return dir.getAbsoluteFile(); }
@@ -53,14 +66,20 @@ class MilkDropScene extends PresetLabScene {
   void rescan() {
     if (scan != null) return;
     final File bundled = new File(dataPath("milkdrop"));
-    String custom = System.getenv("MV_MILK_DIR");
-    final File local = custom != null && new File(custom).isAbsolute()
-      ? new File(custom) : new File(userDataDir(), "milkdrop");
+    final File local = new File(userDataDir(), "milkdrop");
     userFolder = local;
+    // Bundled first, then the user folder, then every MV_MILK_DIR folder.
+    // Presets are read where they are, never copied, so the footer always
+    // names the original file. Each folder is scanned once.
+    final ArrayList<File> folders = new ArrayList<File>();
+    folders.add(bundled);
+    folders.add(local);
+    folders.addAll(extraFolders());
     scan = new java.util.concurrent.FutureTask<ArrayList<File>>(() -> {
       ArrayList<File> found = new ArrayList<File>();
-      collectPresets(bundled, found);
-      if (!realFolder(local).equals(realFolder(bundled))) collectPresets(local, found);
+      java.util.HashSet<File> seen = new java.util.HashSet<File>();
+      for (File folder : folders)
+        if (seen.add(realFolder(folder))) collectPresets(folder, found);
       return found;
     });
     Thread worker = new Thread(scan, "MilkDrop library");

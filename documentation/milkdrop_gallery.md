@@ -34,7 +34,10 @@ preset renders in 4 to 7 ms a frame; about one in six stays black with
 projectM 3.1.12, most likely shader features it does not support.
 
 Presets come from `data/milkdrop/` (ten original designs below) plus your
-own `.milk` files in `<user data>/milkdrop/` or the folder in `MV_MILK_DIR`.
+own `.milk` files in `<user data>/milkdrop/`, then every folder listed in
+`MV_MILK_DIR` (separated by `:` like `PATH`, `;` on Windows). Folders are
+read in place and never copied, so the footer always shows the original
+file, and textures kept beside a preset load from that folder too.
 To test one preset directly, start with `MV_MILK_PRESET=9` or
 `MV_MILK_PRESET=cascade` (a number, or part of the file name), for example
 in `performance.env`.
@@ -60,3 +63,9 @@ tests, the scene shows the shader preview. The render path is explained in
 
 Run `bash scripts/test/preset-lab.sh` with the helper set and unset to
 exercise scanning, stepping, playback and exit.
+
+Your own collections (2026-12-18 sweep at 1080p): Milkdrop original pack
+26/30 sampled render, the martin and Yohei Nishitsuji downloads 49/60. Every
+failure is projectM 3.1.12 rejecting the preset's shader ("Failed to compile
+shader"); projectM 4 translates far more, but Debian only packages 3.1.12, so
+upgrading means building projectM 4 and bundling it.

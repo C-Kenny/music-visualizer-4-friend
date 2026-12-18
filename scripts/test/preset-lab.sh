@@ -117,17 +117,18 @@ cat <<'JAVA'
     SMOKE_TEST_MODE=true;
     MilkDropScene scene = scannedScene();
     assert !scene.needsWarmUp() && !scene.inRotation();
-    assert scene.library.size()==10 : "bundled presets: "+scene.library.size();
-    assert scene.pipe==null && scene.title.startsWith("1/10") && scene.title.endsWith("Orbit") : scene.title;
+    // 10 bundled + the MV_MILK_DIR folder the script lists twice (scanned once).
+    assert scene.library.size()==11 : "bundled + extra presets: "+scene.library.size();
+    assert scene.pipe==null && scene.title.startsWith("1/11") && scene.title.endsWith("Orbit") : scene.title;
     scene.handleKey('k');
-    assert scene.title.startsWith("2/10") && scene.title.endsWith("Tide") : scene.title;
+    assert scene.title.startsWith("2/11") && scene.title.endsWith("Tide") : scene.title;
     scene.handleKey('j');
     scene.handleKey('j');
-    assert scene.title.startsWith("10/10") && scene.title.endsWith("Eclipse") : scene.title;
+    assert scene.title.startsWith("11/11") && scene.title.endsWith("X / x") : scene.title;
     Controller pad = new Controller();
     pad.dpadRightJustReleased = true;
     scene.applyController(pad);
-    assert scene.title.startsWith("1/10") : scene.title;
+    assert scene.title.startsWith("1/11") : scene.title;
     assert scene.pipe==null : "smoke mode must not start the helper";
     scene.onExit();
     // A fetched pack: theme folders, a .git to skip, textures for the helper.
@@ -137,20 +138,20 @@ cat <<'JAVA'
       Files.copy(orbit, Path.of(f));
     }
     MilkDropScene browse = scannedScene();
-    assert browse.library.size()==12 : "with pack: "+browse.library.size();
+    assert browse.library.size()==13 : "with pack: "+browse.library.size();
     assert browse.milkDataDir()==null;
-    browse.handleKey('K');
-    assert browse.title.startsWith("11/12") && browse.title.endsWith("A / a") : browse.title;
-    browse.handleKey('K');
-    assert browse.title.endsWith("B / b") : browse.title;
-    browse.handleKey('K');
-    assert browse.title.startsWith("1/12") : browse.title;
+    String[] forward = {"11/13", "12/13", "13/13", "1/13"};
+    String[] names = {"A / a", "B / b", "X / x"};
+    for (int i = 0; i < 4; i++) {
+      browse.handleKey('K');
+      assert browse.title.startsWith(forward[i]) && (i == 3 || browse.title.endsWith(names[i])) : browse.title;
+    }
+    for (int i = 2; i >= 0; i--) {
+      browse.handleKey('J');
+      assert browse.title.endsWith(names[i]) : browse.title;
+    }
     browse.handleKey('J');
-    assert browse.title.endsWith("B / b") : browse.title;
-    browse.handleKey('J');
-    assert browse.title.endsWith("A / a") : browse.title;
-    browse.handleKey('J');
-    assert browse.title.startsWith("1/12") : "back to the first bundled preset: "+browse.title;
+    assert browse.title.startsWith("1/13") : "back to the first bundled preset: "+browse.title;
     Files.createDirectories(Path.of("milkdrop/textures/textures"));
     assert browse.milkDataDir()!=null && browse.milkDataDir().endsWith("textures");
     browse.onExit();
@@ -325,7 +326,10 @@ mkdir "$tmp/data"
 cp -r Music_Visualizer_CK/data/milkdrop "$tmp/data/"
 cp -r examples/preset_lab "$tmp/preset-lab"
 for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
-(cd "$tmp" && javac LabTest.java && java -ea LabTest)
+# An extra preset folder outside the user folder, listed twice to check it is scanned once.
+mkdir -p "$tmp/extra/X"
+cp tools/milkplay/orbit.milk "$tmp/extra/X/x.milk"
+(cd "$tmp" && javac LabTest.java && MV_MILK_DIR="$tmp/extra:$tmp/extra" java -ea LabTest)
 python3 tools/preset_exchange.py "$tmp/output.json" "$tmp/output.milk" --allow-lossy
 if [[ -n "${MV_MILK_RENDERER:-}" ]]; then
   # Exercise exported waves in projectM, including the precision comment.
