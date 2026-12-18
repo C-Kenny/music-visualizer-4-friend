@@ -3,6 +3,19 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.1.2 - Unreleased
+
+Maze Puzzle now follows the camera. Collect the prism, then reach the exit.
+
+**New**
+- Explore Seedlight, Museum and Octave Earth, or blend patterns in Preset Lab.
+- Cycle through six scene transitions with F2. Hold Shift to go backwards.
+
+**Improved**
+- See more detail in the reef, coast, Glass Choir and radial spectrum.
+- Switch fullscreen with both stick buttons and choose a lower frame rate on laptops.
+- Live beat effects settle during silence while the scenery keeps moving.
+
 ## 3.1.1 - 2026-12-16
 
 Ghost Band, better beat tracking on live music, and a refreshed README.
