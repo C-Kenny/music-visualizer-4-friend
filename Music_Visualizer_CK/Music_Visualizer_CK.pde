@@ -1782,7 +1782,7 @@ void drawFrame() {
     // NEWT resize and Processing's animator restart need the GL lock.
     // Request them after setup releases it, especially on slow audio probes.
     if (!SMOKE_TEST_MODE) surface.setResizable(true);
-    frameRate(999);
+    frameRate(startupDrawTarget(SMOKE_TEST_MODE || frameClock.isFixed()));
     enableVsync();
   }
   if (frameBudget != null) frameBudget.frameStart();
