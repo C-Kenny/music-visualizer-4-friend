@@ -484,6 +484,7 @@ class TTSimGame {
     float magnusTerm = constrain(spin * abs(ballVX) * genome.magnusStrength,
                                  -genome.magnusTermMax, genome.magnusTermMax);
     ballVY += magnusTerm;
+    ballVY += G();   // gravity, as in TableTennisScene; the port had left it out
     spin   *= genome.spinFlightDecay;
     ballVX *= TableTennisSimScene.DRAG;
     float prevX = ballX;
@@ -525,8 +526,10 @@ class TTSimGame {
     if (checkPaddle(false, rightPaddleX, rightPaddleY)) return;
 
     // escaped past a paddle → out
-    if (ballX < TableTennisSimScene.LHOMEX - 80)      { awardPoint(escapeWinnerLeft(-1)); return; }
-    else if (ballX > TableTennisSimScene.RHOMEX + 80) { awardPoint(escapeWinnerLeft(1));  return; }
+    // Only past the end it is flying toward: a server standing well behind
+    // the table is already beyond the line, and used to lose every serve.
+    if (ballX < TableTennisSimScene.LHOMEX - 80 && ballVX < 0)      { awardPoint(escapeWinnerLeft(-1)); return; }
+    else if (ballX > TableTennisSimScene.RHOMEX + 80 && ballVX > 0) { awardPoint(escapeWinnerLeft(1));  return; }
   }
 
   boolean escapeWinnerLeft(int escapedSide) {
@@ -571,10 +574,11 @@ class TTSimGame {
     if (abs(ballX - px) > pw() / 2 + ballR() + 6) return false;
     if (abs(ballY - py) > ph() / 2 + ballR() + 4) return false;
 
-    if (rallyStarted) {
-      int pside = isLeft ? -1 : 1;
-      if (lastBounceSide != pside) { awardPoint(!isLeft); return true; }
-    }
+    // Table tennis, not volleyball: the ball must bounce once on your own side
+    // before you may hit it (the serve included). Until then the paddle lets it
+    // go by; a ball that flies past the table unbounced is out, which the
+    // escape check below scores against whoever hit it.
+    if (!mayHit(isLeft)) return false;
     float hitPos = constrain((ballY - py) / (ph() / 2), -1, 1);
     float power    = random(6, 13);
     float speedMod = random(0.88, 1.14);
@@ -582,12 +586,44 @@ class TTSimGame {
     float newSpeed = constrain((abs(ballVX) * speedMod + power * 0.3) * TableTennisSimScene.SPEEDMULT,
                                6 * TableTennisSimScene.SPEEDMULT, cap);
     ballVX = isLeft ? newSpeed : -newSpeed;
-    ballVY = constrain(hitPos * 2 + random(-14, -1), -genome.launchVyMax, -2);
+    ballVY = aimedLaunchVY(isLeft, newSpeed, hitPos);
     float paddleVY = isLeft ? (leftPaddleY - prevLeftPaddleY) : (rightPaddleY - prevRightPaddleY);
     spin = constrain((hitPos * 0.10 - paddleVY * genome.brushCoeff) + random(-0.04, 0.04), -0.4, 0.4);
     ballVZ += (ballZ - (isLeft ? leftPaddleZ : rightPaddleZ)) * 0.05 + random(-1.5, 1.5);  // depth spread
     rallyCount++; lastHitSide = isLeft ? -1 : 1; lastBounceSide = 0; consecutiveBounces = 0;
     return false;
+  }
+
+  // Players aim: pick a spot in the far half and the up-speed whose arc lands
+  // there, then slow the shot until that arc clears the net. Random up-speeds
+  // sent most shots flat into the net. Spin, drag and the paddle-face (hitPos)
+  // still scatter it, and launchVyMax still caps it, so shots can still miss.
+  final float AIM_NEAREST = 0.25, AIM_FARTHEST = 0.92;   // of the far half, from the net
+  final float NET_CLEARANCE = 18;                        // px above the tape the arc aims for
+  final float SLOWEST_AIMED_SHOT = 5;
+  float aimedLaunchVY(boolean isLeft, float speed, float hitPos) {
+    float direction = isLeft ? 1 : -1;
+    float halfTable = TableTennisSimScene.TW / 2;
+    float targetX = netX() + direction * halfTable * random(AIM_NEAREST, AIM_FARTHEST);
+    float surface = tableY() - ballR();
+    float clearHeight = tableY() - netH() - ballR() - NET_CLEARANCE;
+    float launchVY = 0;
+    for (int attempt = 0; attempt < 6; attempt++) {
+      float flightTicks = abs(targetX - ballX) / speed;
+      // y(t) = ballY + vy t + G t^2 / 2 reaches the table surface at flightTicks
+      launchVY = (surface - ballY - 0.5 * G() * flightTicks * flightTicks) / flightTicks;
+      float netTicks = abs(netX() - ballX) / speed;
+      float heightAtNet = ballY + launchVY * netTicks + 0.5 * G() * netTicks * netTicks;
+      if (heightAtNet < clearHeight || speed <= SLOWEST_AIMED_SHOT) break;
+      speed = max(SLOWEST_AIMED_SHOT, speed * 0.8);
+      ballVX = direction * speed;
+    }
+    return constrain(launchVY + hitPos * 1.5, -genome.launchVyMax, 2);
+  }
+
+  // True once the ball has bounced on this player's side since the other hit it.
+  boolean mayHit(boolean isLeft) {
+    return rallyStarted && lastBounceSide == (isLeft ? -1 : 1);
   }
 
   void moveAI() {
@@ -605,8 +641,10 @@ class TTSimGame {
       rightMiss = random(1) < MISS ? random(-1, 1) * ph() * 1.4 : random(-ph()*0.12, ph()*0.12);
       lastDirSign = dir;
     }
-    float lt = (ballVX < 0) ? ballY + leftMiss  : restY;
-    float rt = (ballVX > 0) ? ballY + rightMiss : restY;
+    // Wait at the ready height until the ball has bounced on your side, then
+    // go for it: chasing it through the air is what made them volley.
+    float lt = (ballVX < 0 && mayHit(true))  ? ballY + leftMiss  : restY;
+    float rt = (ballVX > 0 && mayHit(false)) ? ballY + rightMiss : restY;
     leftPaddleY  += (constrain(lt, yMin, yMax) - leftPaddleY)  * genome.aiSpeed;
     rightPaddleY += (constrain(rt, yMin, yMax) - rightPaddleY) * genome.aiSpeed;
     // step paddles toward home X (servers stand back; otherwise rest at home)
