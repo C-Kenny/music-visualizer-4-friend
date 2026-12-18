@@ -9,6 +9,7 @@ Each port is a folder here (see documentation/handoff/milkdrop_scene_ports.md):
     per_frame_init.eel  run once when the preset starts (optional)
     warp.hlsl       warp shader body (optional; default: black, no feedback)
     comp.hlsl       composite shader (required)
+    #include "file" in a shader pastes a file (path relative to the port)
 Output: Music_Visualizer_CK/data/milkdrop/Our scenes/<title>.milk, the file
 format MilkDrop 2 writes (version 201, pixel shader model 2).
 """
@@ -61,6 +62,19 @@ def code_lines(path):
     return lines
 
 
+INCLUDE = re.compile(r'^\s*#include\s+"([^"]+)"\s*$')
+
+
+def include(text, folder):
+    """Replace #include "file" lines (relative to the port folder) with the
+    file, so two flavours of one scene share their maths."""
+    out = []
+    for line in text.splitlines():
+        m = INCLUDE.match(line)
+        out.append((folder / m.group(1)).read_text().rstrip("\n") if m else line)
+    return "\n".join(out) + "\n"
+
+
 def build(folder):
     ini = {}
     for raw in (folder / "preset.ini").read_text().splitlines():
@@ -80,8 +94,8 @@ def build(folder):
         out.append(f"per_frame_init_{i}={line}")
     for i, line in enumerate(code_lines(folder / "per_frame.eel"), 1):
         out.append(f"per_frame_{i}={line}")
-    warp = (folder / "warp.hlsl").read_text() if (folder / "warp.hlsl").exists() else BLACK_WARP
-    comp = (folder / "comp.hlsl").read_text()
+    warp = include((folder / "warp.hlsl").read_text(), folder) if (folder / "warp.hlsl").exists() else BLACK_WARP
+    comp = include((folder / "comp.hlsl").read_text(), folder)
     for name, text in (("warp", warp), ("comp", comp)):
         if "shader_body" not in text:
             raise SystemExit(f"{folder}/{name}.hlsl: needs a shader_body block")

@@ -117,18 +117,19 @@ cat <<'JAVA'
     SMOKE_TEST_MODE=true;
     MilkDropScene scene = scannedScene();
     assert !scene.needsWarmUp() && !scene.inRotation();
-    // 10 bundled + the MV_MILK_DIR folder the script lists twice (scanned once).
-    assert scene.library.size()==11 : "bundled + extra presets: "+scene.library.size();
-    assert scene.pipe==null && scene.title.startsWith("1/11") && scene.title.endsWith("Orbit") : scene.title;
+    // 10 bundled + 2 bundled scene ports (data/milkdrop/Our scenes) + the
+    // MV_MILK_DIR folder the script lists twice (scanned once).
+    assert scene.library.size()==13 : "bundled + extra presets: "+scene.library.size();
+    assert scene.pipe==null && scene.title.startsWith("1/13") && scene.title.endsWith("Orbit") : scene.title;
     scene.handleKey('k');
-    assert scene.title.startsWith("2/11") && scene.title.endsWith("Tide") : scene.title;
+    assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
     scene.handleKey('j');
     scene.handleKey('j');
-    assert scene.title.startsWith("11/11") && scene.title.endsWith("X / x") : scene.title;
+    assert scene.title.startsWith("13/13") && scene.title.endsWith("X / x") : scene.title;
     Controller pad = new Controller();
     pad.dpadRightJustReleased = true;
     scene.applyController(pad);
-    assert scene.title.startsWith("1/11") : scene.title;
+    assert scene.title.startsWith("1/13") : scene.title;
     assert scene.pipe==null : "smoke mode must not start the helper";
     scene.onExit();
     // A fetched pack: theme folders, a .git to skip, textures for the helper.
@@ -138,20 +139,20 @@ cat <<'JAVA'
       Files.copy(orbit, Path.of(f));
     }
     MilkDropScene browse = scannedScene();
-    assert browse.library.size()==13 : "with pack: "+browse.library.size();
+    assert browse.library.size()==15 : "with pack: "+browse.library.size();
     assert browse.milkDataDir()==null;
-    String[] forward = {"11/13", "12/13", "13/13", "1/13"};
-    String[] names = {"A / a", "B / b", "X / x"};
-    for (int i = 0; i < 4; i++) {
+    String[] forward = {"11/15", "13/15", "14/15", "15/15", "1/15"};
+    String[] names = {"Our scenes / Shader Tunnel Trip", "A / a", "B / b", "X / x"};
+    for (int i = 0; i < 5; i++) {
       browse.handleKey('K');
-      assert browse.title.startsWith(forward[i]) && (i == 3 || browse.title.endsWith(names[i])) : browse.title;
+      assert browse.title.startsWith(forward[i]) && (i == 4 || browse.title.endsWith(names[i])) : browse.title;
     }
-    for (int i = 2; i >= 0; i--) {
+    for (int i = 3; i >= 0; i--) {
       browse.handleKey('J');
       assert browse.title.endsWith(names[i]) : browse.title;
     }
     browse.handleKey('J');
-    assert browse.title.startsWith("1/13") : "back to the first bundled preset: "+browse.title;
+    assert browse.title.startsWith("1/15") : "back to the first bundled preset: "+browse.title;
     Files.createDirectories(Path.of("milkdrop/textures/textures"));
     assert browse.milkDataDir()!=null && browse.milkDataDir().endsWith("textures");
     browse.onExit();
@@ -170,15 +171,15 @@ cat <<'JAVA'
       + "projectm-3.1.12\tdim\t" + size + "\t" + first + "\n"
       + "not a row\n");
     MilkDropScene triaged = scannedScene();
-    assert triaged.library.size()==12 && triaged.hiddenCount==1 : "hidden: "+triaged.hiddenCount;
+    assert triaged.library.size()==14 && triaged.hiddenCount==1 : "hidden: "+triaged.hiddenCount;
     assert triaged.controls.endsWith("B show 1 broken") : triaged.controls;
     for (File f : triaged.library) assert !f.getName().equals("a.milk") : "broken preset still listed";
     triaged.handleKey('k');
     File kept = triaged.selected;
     triaged.handleKey('b');
-    assert triaged.library.size()==13 && triaged.selected.equals(kept) && triaged.controls.endsWith("B hide broken");
+    assert triaged.library.size()==15 && triaged.selected.equals(kept) && triaged.controls.endsWith("B hide broken");
     triaged.handleKey('B');
-    assert triaged.library.size()==12 && triaged.selected.equals(kept) : triaged.title;
+    assert triaged.library.size()==14 && triaged.selected.equals(kept) : triaged.title;
     triaged.onExit();
     Files.delete(Path.of("milkdrop/triage.tsv"));
     SMOKE_TEST_MODE=false;

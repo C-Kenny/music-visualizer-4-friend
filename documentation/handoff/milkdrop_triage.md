@@ -158,7 +158,15 @@ do the 10,389 presets in about 90 minutes. Use `--sample N` for a quick look.
   convert operands to arithmetic operator". Nothing in our code can fix
   these; projectM 4 has a rewritten translator.
 
-- **projectM 4.1.8 is the biggest single fix found so far.** Built from
+- **CORRECTION (2026-12-18 evening): the first v4 results were wrong.**
+  projectM 4 leaves its own framebuffer bound for reading, and
+  `renderer4.cpp` read that (the warp buffer) instead of the finished frame,
+  so no composite shader ever showed on v4. Fixed (`glBindFramebuffer(
+  GL_READ_FRAMEBUFFER, 0)` before reading). The partial v4 pass was stopped;
+  its rows were moved to `.milk-triage/stale-v4.jsonl` and v4 is rerun. The
+  claims below about v4 were made on the broken helper: recheck them against
+  the rerun before relying on them.
+- **projectM 4.1.8 looked like the biggest single fix (to recheck).** Built from
   source (no system install), helper `renderer4.cpp`. On a 24-preset sample
   it drew all 6 presets 3.1.12 left black or broken and broke none
   (2 moved ok to dim, same picture slightly darker). Examples: `martin -

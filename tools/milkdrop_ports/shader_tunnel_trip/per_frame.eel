@@ -1,0 +1,21 @@
+// Same inputs as the faithful flavour (../shader_tunnel/per_frame.eel).
+dt = min(1/max(fps, 1), 0.1);
+follow = min(1, dt*6);
+s_bass = s_bass + (min(1, max(0, bass_att*0.5)) - s_bass)*follow;
+s_mid = s_mid + (min(1, max(0, mid_att*0.5)) - s_mid)*follow;
+s_high = s_high + (min(1, max(0, treb_att*0.5)) - s_high)*follow;
+travel = travel + dt*(0.35 + 0.9*s_bass);
+avg_bass = avg_bass + (bass - avg_bass)*min(1, dt*2);
+hit = above(bass, avg_bass*1.4 + 0.1)*above(time, last_hit + 0.25);
+last_hit = if(hit, time, last_hit);
+pulse = max(hit, pulse*pow(0.001, dt));
+q1 = travel;
+q2 = s_bass;
+q3 = s_mid;
+q4 = s_high;
+q5 = pulse;
+// The feedback motion: the old picture falls into the tunnel (zoom in), a
+// beat pushes it harder, the bass turns it. Slow sway keeps it alive in quiet parts.
+zoom = 1.012 + 0.025*pulse;
+rot = 0.006*sin(time*0.21) + 0.012*s_bass;
+warp = 0;

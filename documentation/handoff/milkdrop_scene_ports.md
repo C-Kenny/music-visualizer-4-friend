@@ -70,7 +70,11 @@ Grows with every port; record surprises here.
 | accumulated Java state (`travel += ...`) | user variable in per-frame code, then `q` | per-frame variables persist between frames |
 | `u_beat` (1 on beat, fades) | per-frame pulse from `bass` rising past its average | |
 | scene knobs (`p_*`) | constants for now | later: live control, triage doc phase 4 |
-| `gl_FragColor = vec4(c, 1)` | `ret = c;` | |
+| `gl_FragColor = vec4(c, 1)` | `ret = c;` | always a full `float3`: `ret = 0;` made projectM 4 fall back silently |
+| `1.0`, `0.0` (whole numbers with a point) | `1`, `0` | projectM 3.1.12 turns `1.0` into something GLSL rejects ("could not implicitly convert"); `build.py` refuses them |
+| feedback ("trails") | draw in the **warp** shader over `sampler_main * fade` | only the warp output feeds the next frame; the composite only decorates the screen |
+| screen position in the warp shader | `uv`, not `uv_orig` | on 3.1.12 `uv_orig` is not the plain screen position (tunnel drifted off-centre) |
+| shared maths between flavours | `#include "file"` (build.py) | |
 
 ## Order
 
@@ -83,6 +87,15 @@ Grows with every port; record surprises here.
 
 Not candidates: Maze Puzzle, Ghost Band, Kart Race, Table Tennis (3D models,
 game logic), Fable Murmuration (thousands of boids), text scenes.
+
+## Debugging a port
+
+- `projectM 4` hides shader errors: it falls back to a default shader
+  silently. Build the debug library (`-DMILKDROP_PRESET_DEBUG`, see
+  `tools/milkplay/build4.sh`) and run `renderer4-debug` by hand: it prints
+  "[Composite Shader] Error ..." lines. projectM 3.1.12 prints its errors.
+- Probe with tiny presets (one-line shaders) to bisect: change one thing,
+  render 3 s on both engines, compare brightness.
 
 ## Risks
 
@@ -101,3 +114,14 @@ game logic), Fable Murmuration (thousands of boids), text scenes.
 ### 2026-12-18 (maze-vis)
 
 - Plan written. Starting the Shader Tunnel pilot.
+- **Pilot done: Shader Tunnel**, two presets in
+  `data/milkdrop/Our scenes/`: `Shader Tunnel` (faithful, matches the
+  captured scene on both engines) and `Shader Tunnel Trip` (feedback: zoom
+  into the tunnel, bass turns it, about one second trails, blur glow).
+  Both `ok` on 3.1.12 and 4.1.8, p95 under 4 ms at 960x540 headless.
+- Found on the way: the projectM 4 helper read the wrong framebuffer, so
+  every composite shader was invisible on v4 (fixed in renderer4.cpp; the
+  triage v4 results before 2026-12-18 evening are invalid, see the triage
+  doc). Translation rules added to the table above.
+- Next: user visual check of both tunnel presets in the app, then
+  Spirograph (custom waves) as port 2.

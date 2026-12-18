@@ -91,37 +91,44 @@ warp_1=`shader_body
 warp_2=`{
 warp_3=`    ret = float3(0, 0, 0);
 warp_4=`}
-comp_1=`// data/shaders/tunnel.glsl translated to MilkDrop HLSL. Comments there
-comp_2=`// explain the maths; the only changes are names (see the translation table in
-comp_3=`// documentation/handoff/milkdrop_scene_ports.md) and inputs:
-comp_4=`//   q1 travel, q2 bass, q3 mid, q4 high, q5 beat pulse (set in per_frame.eel)
-comp_5=`//   knobs at their defaults: twist 1, spokes 12
-comp_6=`
-comp_7=`float stripe(float x, float width)
-comp_8=`{
-comp_9=`    float distanceFromLine = abs(frac(x) - 0.5);
-comp_10=`    return 1 - smoothstep(0, width, distanceFromLine);
-comp_11=`}
-comp_12=`
-comp_13=`float3 palette(float t)
-comp_14=`{
-comp_15=`    return 0.5 + 0.5 * cos(6.2831853 * (t + float3(0, 0.33, 0.67)));
-comp_16=`}
-comp_17=`
-comp_18=`shader_body
-comp_19=`{
-comp_20=`    float2 p = (uv - 0.5) * float2(texsize.x / texsize.y, 1);
-comp_21=`    float radius = length(p);
-comp_22=`    float angle = atan2(p.y, p.x);
-comp_23=`    float depth = 1 / (radius + 0.05);
-comp_24=`
-comp_25=`    float rings = stripe(depth * 0.35 + q1, 0.05 + 0.10 * q2);
-comp_26=`    float spokes = stripe(angle / 6.2831853 * 12 + depth * 0.05, 0.05);
-comp_27=`    float pattern = max(rings, spokes * 0.7);
-comp_28=`
-comp_29=`    float3 colour = palette(depth * 0.05 + q1 * 0.08 + q3 * 0.25 + time * 0.02) * pattern;
-comp_30=`    colour += palette(depth * 0.05 + 0.5) * 0.06 * (0.5 + q4);
-comp_31=`    colour *= smoothstep(0.02, 0.40, radius);
-comp_32=`    colour *= 1 + 0.20 * q5;
-comp_33=`    ret = colour;
-comp_34=`}
+comp_1=`// Faithful flavour: the tunnel exactly, no feedback.
+comp_2=`// data/shaders/tunnel.glsl translated to MilkDrop HLSL, shared by the
+comp_3=`// faithful and trip flavours. Comments in tunnel.glsl explain the maths.
+comp_4=`// Inputs from per_frame.eel: q1 travel, q2 bass, q3 mid, q4 high, q5 beat.
+comp_5=`// Knobs at their defaults: twist 1, spokes 12. Whole numbers are written
+comp_6=`// without ".0" (projectM 3.1.12 rejects "1.0", see build.py).
+comp_7=`
+comp_8=`float stripe(float x, float width)
+comp_9=`{
+comp_10=`    float distanceFromLine = abs(frac(x) - 0.5);
+comp_11=`    return 1 - smoothstep(0, width, distanceFromLine);
+comp_12=`}
+comp_13=`
+comp_14=`float3 palette(float t)
+comp_15=`{
+comp_16=`    return 0.5 + 0.5 * cos(6.2831853 * (t + float3(0, 0.33, 0.67)));
+comp_17=`}
+comp_18=`
+comp_19=`// The tunnel at screen position uv01 (0..1, as MilkDrop's uv).
+comp_20=`float3 tunnel(float2 uv01)
+comp_21=`{
+comp_22=`    float2 p = (uv01 - 0.5) * float2(texsize.x / texsize.y, 1);
+comp_23=`    float radius = length(p);
+comp_24=`    float angle = atan2(p.y, p.x);
+comp_25=`    float depth = 1 / (radius + 0.05);
+comp_26=`
+comp_27=`    float rings = stripe(depth * 0.35 + q1, 0.05 + 0.10 * q2);
+comp_28=`    float spokes = stripe(angle / 6.2831853 * 12 + depth * 0.05, 0.05);
+comp_29=`    float pattern = max(rings, spokes * 0.7);
+comp_30=`
+comp_31=`    float3 colour = palette(depth * 0.05 + q1 * 0.08 + q3 * 0.25 + time * 0.02) * pattern;
+comp_32=`    colour += palette(depth * 0.05 + 0.5) * 0.06 * (0.5 + q4);
+comp_33=`    colour *= smoothstep(0.02, 0.40, radius);
+comp_34=`    colour *= 1 + 0.20 * q5;
+comp_35=`    return colour;
+comp_36=`}
+comp_37=`
+comp_38=`shader_body
+comp_39=`{
+comp_40=`    ret = tunnel(uv);
+comp_41=`}
