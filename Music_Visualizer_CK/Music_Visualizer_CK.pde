@@ -1532,10 +1532,10 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_SHADER,
   SCENE_WORM,
   SCENE_RECURSIVE_MANDALA,
-  SCENE_KALEIDOSCOPE,
+  // SCENE_KALEIDOSCOPE,       // hidden 2026-12-19: needs fixing, see KaleidoscopeScene.pde
   SCENE_VOID_BLOOM,
   // SCENE_CIRCUIT_MAZE,        // disabled - dynamic circuit maze, revisit later
-  SCENE_HOURGLASS,
+  // SCENE_HOURGLASS,          // hidden 2026-12-19 at the user's request, code kept
   SCENE_SACRED_GEOMETRY,
   // SCENE_MATH_WAVE - hotkey-only ('w'), excluded from rotation
   SCENE_TORUS_KNOT,
@@ -1552,7 +1552,7 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_STRANGE_ATTRACTOR,
   SCENE_HYPERSPACE_BLOOM,
   SCENE_FABLE_MURMURATION,
-  SCENE_SPATIAL_ORBIT,
+  // SCENE_SPATIAL_ORBIT,      // hidden 2026-12-19 at the user's request, code kept
   SCENE_PARALYZED,
   SCENE_SACRED_FRACTALS,
   SCENE_KART_RACE,

@@ -8,6 +8,9 @@ class MuseumScene implements IScene {
   final int[] driftInk = { #10142A, #3558AC, #FFFAE5, #EDB14A };
   float tour, motion, pulse;
   public SceneParam[] getParams() { return knobs; }
+  // Hidden 2026-12-19: the user judged this proof of concept no longer
+  // relevant. Code kept; reachable via .devscene and the web picker.
+  public boolean inRotation() { return false; }
   public boolean rendersEveryFrame() { return true; }
   public void onEnter() { tour = motion = pulse = 0; }
   public void onExit() {}

@@ -385,7 +385,9 @@ class SceneSwitcher {
           for (String tok : body.split(",")) {
             try {
               int idx = sceneIdFromKey(tok);   // a number or a new scene's class name; -1 if it no longer exists
-              if (idx >= 0 && idx < SCENE_COUNT && idx != SCENE_SPRITE_LAB) newOrder.add(idx);
+              // Only scenes still in the default rotation: a scene hidden since
+              // the order was saved (or Sprite Lab) must not come back via the file.
+              if (idx >= 0 && idx < SCENE_COUNT && activeOrder.contains(idx) && !newOrder.contains(idx)) newOrder.add(idx);
             } catch (Exception ignored) {}
           }
           if (!newOrder.isEmpty()) {
