@@ -110,7 +110,7 @@ class AudioAnalyser {
     if (audio.liveQuiet()) isBeat = false;
     lanes.update(audio);
     // A measured drum attack has no free-running phase. Fade on logic ticks.
-    kickPulse = audio.liveQuiet() ? 0 : (kick.hit ? 1 : kickPulse * 0.83f);
+    kickPulse = !audio.liveQuiet() && kick.hit ? 1 : kickPulse * 0.83f;
     if (lanes.newSamples != null) {
       float sampleRate = audio.analysisSampleRate();
       if (sampleRate > 0 && sampleRate != pitch.sampleRate) pitch = new PitchTracker(sampleRate);

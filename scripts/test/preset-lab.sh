@@ -20,7 +20,8 @@ class LabTest {
     int size(){return 1;}
     float get(int i){return sample;}
   }
-  boolean liveQuiet(){return false;}
+  boolean quiet;
+  boolean liveQuiet(){return quiet;}
   boolean isDeviceInput(){return false;}
   AudioBuffer left(){return new AudioBuffer(2);}
   AudioBuffer right(){return new AudioBuffer(-2);}
@@ -92,6 +93,20 @@ cat <<'JAVA'
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
     LabTest source=new LabTest();
+    PresetLabScene flow=source.new PresetLabScene();
+    flow.onEnter();
+    PGraphics canvas=source.new PGraphics();
+    for(int fps:new int[]{30,60,144}) {
+      source.frameSeconds=1f/fps;
+      float step=source.frameSeconds*flow.knobs[0].value;
+      assert step>0;
+      for(int frame=0; frame<14*fps; frame++) {
+        source.quiet=frame>=fps && frame<13*fps;
+        float before=flow.travel;
+        flow.drawScene(canvas);
+        assert Math.abs(flow.travel-before-step)<0.00001f : "motion jumped or stalled";
+      }
+    }
     source.rendererFault("missing", "Cannot start");
     source.rendererFault("header", "Bad frame header");
     source.rendererFault("partial", "Renderer stopped");

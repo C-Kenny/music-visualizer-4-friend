@@ -155,8 +155,9 @@ For a dedicated detector comparison press **/** to visit Beat Debug.
   close together. The tempo estimate may take several seconds to lock.
 
 Pause the player for 12 seconds. The trace should empty, no new marks
-should appear and the JSON effect should stop travelling. Manual controls
-remain available. Native playback holds its last frame. The optional
+should appear and the last kick should fade. The JSON effect keeps moving
+at its configured speed. Native presets receive silence and control their
+own motion. The optional
 MV_IDLE_PULSE=1 show fallback deliberately generates audio on loss of
 signal and is labelled separately. Other scenes can still animate on
 their own. Run `bash scripts/test/live-beat.sh` for the synthetic check.
