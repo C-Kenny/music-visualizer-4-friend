@@ -18,7 +18,7 @@
  */
 
 // Size of one coast's square map, in pixels.
-final int COAST_MAP_PIXELS = 320;
+final int COAST_MAP_PIXELS = 1024;
 // The shader has slots for this many coasts (add more by extending the shader).
 final int COAST_SLOTS = 2;
 // Distances beyond this many map units are stored as "far from shore".
@@ -27,6 +27,9 @@ final float COAST_MAX_DISTANCE = 0.5;
 
 class Coast {
   String id = "";
+  int[] countryPixels;
+  String reefScene;
+  float diveX, diveY;  // offshore point in normalized country map coordinates
   String name = "";
 
   // Real-world centre of the outline, and half the width of the map in degrees.
@@ -103,6 +106,18 @@ class CoastAtlas {
     c.halfExtentDegrees = json.getFloat("halfExtentDegrees", 8);
 
     JSONObject globe = json.getJSONObject("globe");
+    // Optional country-scale map baked by scripts/bake_country_maps.py.
+    // Decode on the sketch thread, never invoke Processing from the builder.
+    if (globe.hasKey("countryMap")) {
+      PImage country = loadImage("coasts/" + globe.getString("countryMap"));
+      if (country != null && country.width == COAST_MAP_PIXELS && country.height == COAST_MAP_PIXELS) {
+        country.loadPixels();
+        c.countryPixels = country.pixels;
+      }
+    }
+    c.reefScene = globe.getString("reef", "");
+    c.diveX = globe.getFloat("diveX", 0);
+    c.diveY = globe.getFloat("diveY", 0);
     c.globeLat = globe.getFloat("lat");
     c.globeLon = globe.getFloat("lon");
     c.patchRadians = globe.getFloat("patchRadians", 0.8);
@@ -204,6 +219,13 @@ class CoastAtlas {
   }
 
   void paintCoastMap(Coast c, int slot, int[] pixels) {
+    if (c.countryPixels != null) {
+      for (int y = 0; y < COAST_MAP_PIXELS; y++) {
+        System.arraycopy(c.countryPixels, y * COAST_MAP_PIXELS, pixels,
+                         (y * COAST_SLOTS + slot) * COAST_MAP_PIXELS, COAST_MAP_PIXELS);
+      }
+      return;
+    }
     ArrayList<float[][]> outlines = new ArrayList<float[][]>();
     for (float[][] piece : c.land) outlines.add(toMapUnits(c, piece));
 
@@ -286,7 +308,7 @@ class CoastAtlas {
   }
 
   // The coast whose centre faces the camera when the globe is turned by 'spin'
-  // radians about its axis (ignoring tilt). Used for the caption.
+  // radians about its axis (ignoring tilt). Used for focus and diving.
   int facingCoast(float spin) {
     int best = -1;
     float bestFacing = -2;

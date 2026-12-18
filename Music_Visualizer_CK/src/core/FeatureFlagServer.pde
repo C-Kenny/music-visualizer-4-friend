@@ -709,18 +709,19 @@ class FeatureFlagServer {
 
   // Token: read .devadmintoken from sketch dir; create with random value if missing.
   String adminToken;
-  String getAdminToken() {
+  synchronized String getAdminToken() {
     if (adminToken != null) return adminToken;
     java.io.File f = new java.io.File(userDataPath(".devadmintoken"));
     try {
-      if (f.exists()) {
-        adminToken = new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim();
-      } else {
-        adminToken = java.util.UUID.randomUUID().toString().replace("-", "");
-        java.nio.file.Files.write(f.toPath(), adminToken.getBytes(StandardCharsets.UTF_8));
-        println("[ADMIN] generated new token at " + f.getPath());
+      String saved = f.exists() ? java.nio.file.Files.readString(f.toPath(), StandardCharsets.UTF_8).trim() : "";
+      if (saved.isEmpty()) {
+        saved = java.util.UUID.randomUUID().toString().replace("-", "");
+        java.nio.file.Files.writeString(f.toPath(), saved, StandardCharsets.UTF_8,
+          java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+          java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        println("[ADMIN] generated local admin token");
       }
-      println("[ADMIN] token: " + adminToken);
+      adminToken = saved;
     } catch (Exception e) {
       println("[ADMIN] token init failed: " + e.getMessage());
       adminToken = "";
@@ -769,6 +770,7 @@ class FeatureFlagServer {
 
   boolean adminAuthed(com.sun.net.httpserver.HttpExchange ex) {
     if (isLocalhost(ex)) return true;
+    if (getAdminToken().isEmpty()) return false;
     String hdr = ex.getRequestHeaders().getFirst("X-Admin-Token");
     if (hdr != null && hdr.equals(getAdminToken())) return true;
     String cookie = ex.getRequestHeaders().getFirst("Cookie");
@@ -927,6 +929,7 @@ class FeatureFlagServer {
   // history, referrer headers, and shoulder-surfing.
   boolean adminPageAllowed(com.sun.net.httpserver.HttpExchange ex) {
     if (isLocalhost(ex)) return true;
+    if (getAdminToken().isEmpty()) return false;
     String cookie = ex.getRequestHeaders().getFirst("Cookie");
     if (cookie != null && cookie.contains("vis_admin=" + getAdminToken())) return true;
     return false;
@@ -968,7 +971,7 @@ class FeatureFlagServer {
         JSONObject o = parseJSONObject(new String(buf.toByteArray(), StandardCharsets.UTF_8));
         String submitted = (o == null) ? "" : o.getString("token", "");
         String expected  = getAdminToken();
-        boolean ok = submitted != null && expected != null && submitted.length() == expected.length()
+        boolean ok = submitted != null && expected != null && !expected.isEmpty() && submitted.length() == expected.length()
                   && java.security.MessageDigest.isEqual(submitted.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8));
         if (!ok) {
           if (!local) bumpAdminWrong(ip);

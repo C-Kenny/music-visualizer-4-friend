@@ -155,6 +155,30 @@ class BeatClock {
     if (block == null || block.length < FINGERPRINT_SAMPLES) return;
     if (block.length != blockSize) setUpFor(block.length);
 
+    // Identical silent buffers bypass addBlock, so the smoothed level can
+    // otherwise stay high forever and keep the last grid firing on pause.
+    boolean silent = true;
+    for (float sample : block) {
+      if (sample != 0) { silent = false; break; }
+    }
+    if (silent) {
+      if (newestBlockTime >= 0 && nowSeconds - newestBlockTime > 0.5) {
+        newestBlockTime = -1;
+        smoothedLevel = 0;
+        nextBeatTime = -1;
+        beatPeriodSeconds = pendingPeriodSeconds = 0;
+        pendingPeriodWins = historyCount = 0;
+        historyNewest = -1;
+        previousFingerprint = Double.NaN;
+        java.util.Arrays.fill(previousLogMagnitude, 0);
+        kickFluxAverage = broadFluxAverage = 0;
+        blocksAveraged = 0;
+        tempoAgreement = phaseSteadiness = confidence = 0;
+        badChecksInARow = 0;
+        unlock();
+      }
+      return;
+    }
     double fingerprint = fingerprintOf(block);
     if (!(Math.abs(fingerprint - previousFingerprint) <= SAME_FINGERPRINT_SHARE * Math.abs(fingerprint))) {
       previousFingerprint = fingerprint;

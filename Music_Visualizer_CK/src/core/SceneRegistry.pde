@@ -121,6 +121,10 @@ void registerNewScenes(SceneRegistry r) {
   r.add(new GlassChoirScene());
   r.add(new MeridianScene());
   r.add(new MirrorTideScene());
+  r.add(new MuseumScene());
+  r.add(new OctaveEarthScene());
+  r.add(new PresetLabScene());
+  r.add(new SeedlightScene());
 }
 
 // Builds scenes[], SCENE_COUNT and SCENE_ORDER. Called once, first thing in

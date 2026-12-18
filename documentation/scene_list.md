@@ -1,6 +1,6 @@
 # Scene List
 
-The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 38 of the 70 total scenes as "the rotation."
+The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 41 of the 75 total scenes as "the rotation."
 
 - **LB / RB** (controller) and **`<` / `>`** (keyboard) step through `SCENE_ORDER` - previous/next in that list, not by state number.
 - **Number keys `1`-`9`, `0`** jump straight to `SCENE_ORDER[0..9]` - i.e. only the *first 10 entries* of the rotation get a direct number-key slot. The remaining rotation scenes (and anything outside the rotation entirely) are reached via **`Tab`** (visual scene picker), LB/RB cycling, or `.devscene` (accepts a state number or a scene class name - see the [development guide](development.md#dev-overrides)).
@@ -44,13 +44,16 @@ The original 66 scene numbers are fixed. New numbers can change. Use class names
 | - | 28 | 58 | Kart Race | `src/scenes/games/KartRaceScene.pde` |
 | - | 29 | 59 | Shader Tunnel | `ShaderTunnelScene.pde` |
 | - | 30 | 60 | Coast Globe | `CoastGlobeScene.pde` |
-| - | 31 | 61 | Sprite Lab | `SpriteLabScene.pde` |
-| - | 32 | 62 | Nz Reef | `NZReefScene.pde` (not found) |
-| - | 33 | 63 | Canada Reef | `CanadaReefScene.pde` (not found) |
-| - | 34 | 66 | Astra | `AstraScene.pde` |
-| - | 35 | 67 | Glass Choir | `GlassChoirScene.pde` |
-| - | 36 | 68 | Meridian | `MeridianScene.pde` |
-| - | 37 | 69 | Mirror Tide | `MirrorTideScene.pde` |
+| - | 31 | 62 | Nz Reef | `NZReefScene.pde` (not found) |
+| - | 32 | 63 | Canada Reef | `CanadaReefScene.pde` (not found) |
+| - | 33 | 66 | Astra | `AstraScene.pde` |
+| - | 34 | 67 | Ghost Band | `GhostBandScene.pde` |
+| - | 35 | 68 | Glass Choir | `GlassChoirScene.pde` |
+| - | 36 | 69 | Meridian | `MeridianScene.pde` |
+| - | 37 | 70 | Mirror Tide | `MirrorTideScene.pde` |
+| - | 38 | 71 | Museum | `MuseumScene.pde` |
+| - | 39 | 72 | Octave Earth | `OctaveEarthScene.pde` |
+| - | 40 | 74 | Seedlight | `SeedlightScene.pde` |
 
 (Position 9 in the table above is where the row for keyboard `0` sits - `SCENE_ORDER[9]`, not `SCENE_ORDER[0]`. Keys `1`-`9` map to positions `0`-`8`, and `0` maps to position `9`.)
 
@@ -95,9 +98,11 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 | 50 | Live Code | `LiveCodeScene.pde` | disabled - live code console, revisit later |
 | 51 | Silhouette Painting | `SilhouettePaintingScene.pde` | disabled, revisit later |
 | 53 | TT Sim Lab | `src/scenes/games/TableTennisSimScene.pde` | hidden from cycling: a tuning tool, not a show scene; reach it via the web picker or .devscene |
+| 61 | Sprite Lab | `SpriteLabScene.pde` | stays available via .devscene for sprite debugging. |
 | 64 | Beat Debug | `BeatDebugScene.pde` | hotkey-only ('/'), excluded from rotation |
 | 65 | Instrument Lab | `InstrumentLabScene.pde` | hotkey-only ('~'), excluded from rotation |
+| 73 | Preset Lab | `PresetLabScene.pde` |  |
 
 ## Scene count
 
-70 total (`SCENE_COUNT` in `SceneRegistry.pde`), 38 in the active rotation, 2 hotkey-only, 30 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.
+75 total (`SCENE_COUNT` in `SceneRegistry.pde`), 41 in the active rotation, 2 hotkey-only, 32 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.

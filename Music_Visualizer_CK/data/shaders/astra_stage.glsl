@@ -72,7 +72,7 @@ vec3 compassGem(vec3 bg, vec2 p, float aperture) {
     float orbit = scale*(1.15+.065*beat+.19*aperture);
     vec2 q = abs(p);
     vec2 local = vec2(dot(q,axis)-orbit,dot(q,normalAxis));
-    float reach = scale*u_jewels.x*(.31+.066*beat+.045*u_choir.y);
+    float reach = scale*u_jewels.x*(.46+.085*beat+.055*u_choir.y);
     float tilt = sin(1.25*u_time+.52*u_phase+side*1.38);
     vec2 size = vec2(reach,reach*(.47+.065*tilt));
     vec2 v = local/size;

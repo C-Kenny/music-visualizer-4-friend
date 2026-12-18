@@ -117,3 +117,5 @@ profiles/
 # the songs are copyrighted and must never be committed). Tooling: scripts/beatbench/
 .beatbench/
 /scores.txt
+/Music_Visualizer_CK/preset-lab/
+/Music_Visualizer_CK/display.properties

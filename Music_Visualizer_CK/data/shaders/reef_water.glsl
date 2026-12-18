@@ -55,7 +55,7 @@ const float RAY_BRIGHTNESS = 0.34;
 const float RAY_REACH = 2.1;                // bigger = rays die out sooner
 const float RAY_HIGH_BOOST = 0.8;           // highs brighten the rays
 const float RAY_BEAT_BOOST = 0.35;          // and each beat flashes them a little
-const float WAVE_MID_BOOST = 0.8;           // mids make the surface ripple faster
+const float WAVE_MID_BOOST = 0.8;           // bounded ripple displacement from mids
 const float MURK_BASS_BOOST = 0.6;          // bass stirs the cloudy patches
 
 const float MURK_AMOUNT = 0.10;             // slow, cloudy patches in the water
@@ -94,7 +94,7 @@ void main() {
   float x = uv.x * aspect + u_cameraShift * 0.25;
 
   // 2. The underside of the surface.
-  float waveTime = t * (1.0 + WAVE_MID_BOOST * u_mid);
+  float waveTime = t + WAVE_MID_BOOST * u_mid;
   float waves = noise(vec2(x * 5.0 + waveTime * 0.35, waveTime * 0.20))
               + 0.5 * noise(vec2(x * 13.0 - waveTime * 0.55, waveTime * 0.30 + 4.0));
   float surfaceLine = SURFACE_LINE_DEPTH + SURFACE_LINE_WAVE * waves;

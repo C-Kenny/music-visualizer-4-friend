@@ -19,6 +19,7 @@ open docs-site/index.html           # or any browser; the maths needs internet f
 | `30_kaleidoscope.md` | ray marching, signed distance fields, kaleidoscopic folds, lighting |
 | `40_strange_attractor.md` | dynamical systems, chaos, Euler steps, morphing vector fields |
 | `50_fractal_tree.md` | recursion, similarity dimension, symmetry groups, the zoom trick |
+| `60_radial_fft.md` | frequency spokes, gain compression, mirrored rays and beat glow |
 
 ## Page format
 

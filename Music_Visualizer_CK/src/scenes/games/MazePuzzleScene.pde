@@ -5,17 +5,7 @@ import java.util.Queue;
 
 enum MazeState { STATIONARY, MOVING, TURNING, JUMPING, FALLING }
 
-/**
- * MazePuzzleScene - Kula World Mechanics Restoration
- *
- * Features:
- *   - 3 levels of increasing difficulty
- *   - Goal blocks (golden) trigger level advance when stood on
- *   - Snappy Follow Camera (Behind and Above)
- *   - Auto-Snapback for Camera Look
- *   - Rigid Grid Movement (No getting stuck)
- *   - Audio-Reactive Blocks & "Trippy" Background
- */
+// Collect the prism on the upper face, then reach the gold exit.
 class MazePuzzleScene implements IScene {
 
   // ── Level Logic ──────────────────────────────────────────────────────────
@@ -45,6 +35,12 @@ class MazePuzzleScene implements IScene {
   float animTimer = 1.0;
 
   float ballRoll = 0;
+  float rollDistance = 0;
+  int keyRoll, stickRoll;
+  PVector smoothPos = new PVector();
+  float smoothRoll, sideRoll, smoothSide, sideDistance;
+  int pendingStep, pendingLeap;
+  int latchedStick;
   float ballSpin = 0;
 
   // Audio physics
@@ -58,23 +54,22 @@ class MazePuzzleScene implements IScene {
   final int TURN_RIGHT = 1;
   final int TURN_LEFT = -1;
   final float ANALOG_MOVE_THRESHOLD = 0.6;
-  final float ANALOG_FORWARD_JUMP_THRESHOLD = 0.35;
   final float ANALOG_CAMERA_THRESHOLD = 0.2;
-  final float MOVE_ANIMATION_SPEED = 0.12;
+  final float MOVE_ANIMATION_SPEED = 1.0 / 13;
   final float JUMP_ANIMATION_SPEED = 0.04;
   final float JUMP_HEIGHT = 0.5;
   final float ANIMATION_COMPLETE_FRACTION = 1.0;
   final float PULSE_LERP_SPEED = 0.2;
   final float PULSE_INTENSITY = 50;
   final int AMBIENT_HUE = 150;
-  final int AMBIENT_SAT = 100;
-  final int AMBIENT_BRIGHT_BASE = 100;
+  final int AMBIENT_SAT = 30;
+  final int AMBIENT_BRIGHT_BASE = 165;
   final int AMBIENT_BRIGHT_PULSE = 50;
   final int DIR_LIGHT_R = 0;
   final int DIR_LIGHT_G = 0;
-  final int DIR_LIGHT_B = 255;
+  final int DIR_LIGHT_B = 155;
   final float DIR_LIGHT_X = 1;
-  final float DIR_LIGHT_Y = 1;
+  final float DIR_LIGHT_Y = -1;
   final float DIR_LIGHT_Z = -1;
   final float DELTA_TIME = 0.016;
   final float BALL_SPIN_SCALE = 0.1;
@@ -88,64 +83,19 @@ class MazePuzzleScene implements IScene {
   final float CAM_FOV = PI/3.0;
   final float CAM_NEAR_CLIP = 10;
   final float CAM_FAR_CLIP = 10000;
-  final float BACKGROUND_SPEED = 0.5;
-  final float BACKGROUND_HUE_SPEED = 20;
-  final float BACKGROUND_HUE_OFFSET = 60;
-  final float BACKGROUND_HIGH_SCALE = 100;
-  final int BACKGROUND_SATURATION = 255;
-  final int BACKGROUND_TOP_LEFT_BRIGHT = 60;
-  final int BACKGROUND_TOP_RIGHT_BRIGHT = 40;
-  final int BACKGROUND_BOTTOM_RIGHT_BRIGHT = 30;
-  final int BACKGROUND_BOTTOM_LEFT_BRIGHT = 50;
-  final float GOAL_PULSE_BASE = 0.8;
-  final float GOAL_PULSE_MAG = 0.2;
-  final float GOAL_PULSE_FREQ = 5;
   final float BALL_RADIUS = 35;
-  final float BALL_DECOR_SCALE = 1.02;
-  final float BALL_DECOR_SIDE = 71;
-  final float BALL_CROSS_BAR_WIDTH = 10;
-  final float BALL_CROSS_BAR_LENGTH = 75;
-  // Ball colors: cyan for normal, matrix-green for auto mode
-  final int BALL_NORMAL_HUE = 190;      // cyan
-  final int BALL_NORMAL_SAT = 255;
-  final int BALL_NORMAL_BRIGHT = 255;
-  final int BALL_AUTO_HUE = 120;        // bright green
-  final int BALL_AUTO_SAT = 255;
-  final int BALL_AUTO_BRIGHT = 255;
-  final int BALL_DECOR_HUE = 150;       // teal
-  final int BALL_DECOR_SAT = 255;
-  final int BALL_DECOR_BRIGHT = 255;
-  final int BALL_CROSS_HUE = 180;       // cyan
-  final int BALL_CROSS_SAT = 200;
-  final int BALL_CROSS_BRIGHT = 255;
-  final int BALL_FORWARD_HUE = 35;
-  final int BALL_FORWARD_SAT = 255;
-  final int BALL_FORWARD_BRIGHT = 255;
-  final float BALL_FORWARD_MARKER_RADIUS = 12;
-  final float BALL_FORWARD_MARKER_OFFSET = 32;
-  final float BALL_FORWARD_ARROW_LENGTH = 24;
-  final float BALL_FORWARD_ARROW_HALF_WIDTH = 14;
+  final String[] skies = {"auto_nebula", "auto_horizon", "auto_stars"};
+  final int[][] prisms = {{-2,0,1}, {0,0,4}, {4,0,4}};
+  final int[][] shields = {{2,0,1}, {0,0,-3}, {-2,0,4}};
+  Skybox sky = new Skybox();
+  PlasmaOrb orb = new PlasmaOrb();
+  boolean unlocked, protectedBall, shieldTaken;
+  float burst;
   final float AUTO_THINK_DOT_PERIOD = 15;
   final int AUTO_THINK_DOT_COUNT = 4;
   final float AUTO_THINK_MIN_WIDTH = 100;
   final float AUTO_THINK_PADDING = 18;
   
-  // Block and spike rendering
-  final float BLOCK_PULSE_SCALE = 0.15;
-  final float SPIKE_BASE_SCALE = 0.4;
-  final float SPIKE_TOWER_HEIGHT_SCALE = 0.3;
-  final float SPIKE_TOWER_WIDTH_SCALE = 0.25;
-  final float SPIKE_TOWER_DEPTH_SCALE = 0.25;
-  final int SPIKE_GLOW_ALPHA = 200;
-  final float BLOCK_STROKE_ALPHA_BASE = 100;
-  final float BLOCK_BORDER_SCALE = 0.98;
-  final float BLOCK_FILL_SCALE = 0.9;
-  final int BLOCK_FILL_ALPHA = 120;
-  final float GOAL_PULSE_RISE = 0.5;
-  final float GOAL_PULSE_WIDTH_SCALE = 0.35;
-  final float GOAL_PULSE_HEIGHT_SCALE = 1.2;
-  final float GOAL_PULSE_TOP_OFFSET = 0.6;
-  final float GOAL_PULSE_SPHERE_SCALE = 0.25;
   final float AUTO_THINK_HEIGHT = 20;
   final float AUTO_THINK_CORNER_RADIUS = 10;
 
@@ -155,8 +105,6 @@ class MazePuzzleScene implements IScene {
   float camDist = 550;
   float targetCamAngle = 0;
   float targetCamPitch = 0.4;
-  int camIdleFrames = 0;
-  final int SNAP_BACK_DELAY = 60;
 
   PVector oldUp, targetUp;
   PVector oldForward, targetForward;
@@ -171,8 +119,7 @@ class MazePuzzleScene implements IScene {
   final float AUTO_BEAT_MOVE_DELAY = 12; // frames between beat-triggered moves
   final float AUTO_NO_BEAT_FALLBACK = 240; // 4 s without beat → step anyway
   int autoBeatCooldown = 0;
-  boolean stickTurnLatched = false;
-  boolean stickMoveLatched = false;
+  int stickIntent;
 
   InputChord chord = new InputChord(3);  // ~50ms window @60fps
 
@@ -195,6 +142,8 @@ class MazePuzzleScene implements IScene {
   void setupLevel(int level) {
     blocks.clear(); spikes.clear(); goals.clear();
     currentLevel = level;
+    unlocked = protectedBall = shieldTaken = false;
+    burst = 0;
     switch (level) {
       case 0: setupLevel0(); break;
       case 1: setupLevel1(); break;
@@ -279,11 +228,12 @@ class MazePuzzleScene implements IScene {
     animTimer = 1.0; transitionFrac = 1.0;
     jumpY = 0; jumpVel = 0; ballRoll = 0; ballSpin = 0;
     camAngle = 0; camPitch = 0.4; targetCamAngle = 0; targetCamPitch = 0.4;
-    camIdleFrames = 0;
     autoThinkTimer = 0;
     autoBeatCooldown = 0;
-    stickTurnLatched = false;
-    stickMoveLatched = false;
+    keyRoll = stickRoll = 0;
+    smoothPos.set(pos);
+    smoothRoll = sideRoll = smoothSide = 0;
+    pendingStep = pendingLeap = latchedStick = 0;
     chord.clear();
     idleFrames = 0;
     autoPath.clear(); autoPathIdx = 0;
@@ -291,6 +241,7 @@ class MazePuzzleScene implements IScene {
   }
 
   void onEnter() {
+    orb.prepare();
     setupLevel(0);
     levelComplete = false;
     levelCompleteTimer = 0;
@@ -302,11 +253,27 @@ class MazePuzzleScene implements IScene {
   void drawScene(PGraphics pg) {
     pg.beginDraw();
     pg.background(0);
-    drawBackground(pg);
+
     pg.colorMode(HSB, 360, 255, 255);
 
     updateLogic();
+    // Filter translation and spin together. The collision grid stays exact.
+    float follow = ease(0.34);
+    smoothPos.lerp(state == MazeState.FALLING ? pos : PVector.lerp(animStartPos, animEndPos, animTimer), follow);
+    smoothSide = lerp(smoothSide, sideRoll, follow);
+    smoothRoll = lerp(smoothRoll, ballRoll, follow);
     setupCamera(pg);
+    pg.colorMode(RGB, 255);
+    loadSkyboxByName(sky, skies[currentLevel]);
+    pg.pushMatrix();
+    // The board uses +Y up, while the shared sky uses -Y up.
+    pg.rotateX(PI);
+    sky.draw(pg);
+    pg.popMatrix();
+    pg.noLights();
+    drawPlanet(pg);
+    pg.noLights();
+    pg.colorMode(HSB, 360, 255, 255);
 
     pg.ambientLight(AMBIENT_HUE, AMBIENT_SAT, AMBIENT_BRIGHT_BASE + pulse * AMBIENT_BRIGHT_PULSE);
     pg.directionalLight(DIR_LIGHT_R, DIR_LIGHT_G, DIR_LIGHT_B, DIR_LIGHT_X, DIR_LIGHT_Y, DIR_LIGHT_Z);
@@ -323,11 +290,15 @@ class MazePuzzleScene implements IScene {
       drawBlock(pg, int(p[0]), int(p[1]), int(p[2]), true);
     }
     for (int[] g : goals) drawGoalBlock(pg, g[0], g[1], g[2]);
+    pg.noLights();
+    if (!unlocked) drawRelic(pg, prisms[currentLevel], false);
+    if (!shieldTaken) drawRelic(pg, shields[currentLevel], true);
     drawBall(pg);
 
     // ── 2D overlay ──────────────────────────────────────────────────────
     pg.hint(PConstants.DISABLE_DEPTH_TEST);
-    pg.resetMatrix();
+    pg.camera();
+    pg.perspective();
     pg.colorMode(RGB, 255);
 
     // Level indicator (top-left)
@@ -343,38 +314,23 @@ class MazePuzzleScene implements IScene {
     pg.text(autoMode ? "AUTO MODE" : "PLAYER MODE",
             12 * ts, 30 * ts);
 
+    pg.textAlign(RIGHT, TOP);
+    pg.noStroke();
+    pg.fill(6, 10, 32, 195);
+    pg.rect(pg.width-212*ts, 8*ts, 204*ts, 48*ts, 8*ts);
+    pg.fill(255, 224, 126);
+    pg.text(unlocked ? "EXIT OPEN" : "FIND THE PRISM", pg.width-18*ts, 15*ts);
+    pg.fill(119, 245, 255);
+    pg.text(protectedBall ? "SHIELD  /  1 HIT" : shieldTaken ? "SHIELD USED" : "CYAN RINGS  /  SHIELD",
+            pg.width-18*ts, 33*ts);
+    pg.textAlign(LEFT, TOP);
+
     // Idle countdown: top-center banner + progress bar.
     int framesToAuto = IDLE_AUTO_FRAMES - idleFrames;
     if (!autoMode && framesToAuto > 0 && framesToAuto <= IDLE_COUNTDOWN_FRAMES) {
-      int secs = (framesToAuto / 60) + 1;
-      float fillFrac = 1.0 - (float)framesToAuto / IDLE_COUNTDOWN_FRAMES;
-      float pulse01 = 0.5 + 0.5 * sin(animationFrames() * 0.25);
-      float bw = 360 * ts;
-      float bh = 56 * ts;
-      float bx = pg.width / 2.0 - bw / 2.0;
-      float by = 14 * ts;
-      // Backdrop
-      pg.noStroke();
-      pg.fill(0, 0, 0, 220);
-      pg.rect(bx, by, bw, bh, 8 * ts);
-      // Pulsing border
-      pg.noFill();
-      pg.stroke(100, 255, 150, (int)(140 + 115 * pulse01));
-      pg.strokeWeight(2 * ts);
-      pg.rect(bx, by, bw, bh, 8 * ts);
-      // Progress bar
-      pg.noStroke();
-      pg.fill(100, 255, 150, 200);
-      pg.rect(bx, by + bh - 4 * ts, bw * fillFrac, 4 * ts);
-      // Text
-      pg.fill(100, 255, 150);
-      pg.textAlign(CENTER, CENTER);
-      pg.textSize(20 * ts);
-      pg.text("AI TAKING OVER IN " + secs, bx + bw / 2, by + bh / 2 - 6 * ts);
-      pg.fill(255, 255, 255, 200);
-      pg.textSize(10 * ts);
-      pg.text("press any key or move the stick to cancel",
-              bx + bw / 2, by + bh / 2 + 14 * ts);
+      int secs = (framesToAuto + 59) / 60;
+      pg.fill(160, 255, 215);
+      pg.text("Auto in " + secs + "s", 12*ts, 48*ts);
     }
 
     if (autoMode && state == MazeState.STATIONARY && !levelComplete && autoThinkTimer > 0) {
@@ -427,26 +383,11 @@ class MazePuzzleScene implements IScene {
     pg.endDraw();
   }
 
-  void drawBackground(PGraphics pg) {
-    pg.hint(PConstants.DISABLE_DEPTH_TEST);
-    pg.resetMatrix();
-    pg.noStroke();
-    float t = u_time * BACKGROUND_SPEED;
-    float h1 = (t * BACKGROUND_HUE_SPEED) % 360;
-    float h2 = (h1 + BACKGROUND_HUE_OFFSET + analyzer.high * BACKGROUND_HIGH_SCALE) % 360;
-    pg.beginShape(QUADS);
-    pg.fill(h1, BACKGROUND_SATURATION, BACKGROUND_TOP_LEFT_BRIGHT); pg.vertex(0, 0);
-    pg.fill(h1, BACKGROUND_SATURATION, BACKGROUND_TOP_RIGHT_BRIGHT); pg.vertex(pg.width, 0);
-    pg.fill(h2, BACKGROUND_SATURATION, BACKGROUND_BOTTOM_RIGHT_BRIGHT); pg.vertex(pg.width, pg.height);
-    pg.fill(h2, BACKGROUND_SATURATION, BACKGROUND_BOTTOM_LEFT_BRIGHT); pg.vertex(0, pg.height);
-    pg.endShape();
-    pg.hint(PConstants.ENABLE_DEPTH_TEST);
-  }
-
   // Runs every drawn frame. Motion (rolling, jumping, falling, camera) moves
   // by elapsed time; the frame counters (level-complete wait, idle and auto
   // timers) count 60 Hz logic ticks, as applyController() resets them there.
   void updateLogic() {
+    burst = max(0, burst-stepAt60(0.025));
     u_time += stepAt60(DELTA_TIME);
     ballSpin += stepAt60(analyzer.mid * BALL_SPIN_SCALE);
 
@@ -462,10 +403,18 @@ class MazePuzzleScene implements IScene {
       return;  // freeze movement during transition
     }
 
-    if (state != MazeState.STATIONARY) {
+    boolean rolling = state == MazeState.MOVING;
+    float remainder = 0;
+    if (state != MazeState.STATIONARY && state != MazeState.FALLING) {
       float speed = (state == MazeState.JUMPING) ? JUMP_ANIMATION_SPEED : MOVE_ANIMATION_SPEED;
-      animTimer += stepAt60(speed);
-      if (state == MazeState.MOVING) ballRoll += stepAt60(speed) * PI;
+      float step = stepAt60(speed);
+      float progress = min(1-animTimer, step);
+      remainder = step-progress;
+      animTimer += progress;
+      if (state == MazeState.MOVING || state == MazeState.JUMPING) {
+        ballRoll += progress*rollDistance/BALL_RADIUS;
+        sideRoll += progress*sideDistance/BALL_RADIUS;
+      }
       if (state == MazeState.JUMPING) jumpY = sin(animTimer * PI) * JUMP_HEIGHT;
       if (animTimer >= ANIMATION_COMPLETE_FRACTION) completeAction();
     }
@@ -477,14 +426,44 @@ class MazePuzzleScene implements IScene {
 
     if (state == MazeState.STATIONARY) {
       // Death check
-      if (hasSpike(round(pos.x), round(pos.y), round(pos.z))) resetPlayer();
-      // Goal check - standing on a goal block?
-      int floorX = round(pos.x - up.x);
-      int floorY = round(pos.y - up.y);
-      int floorZ = round(pos.z - up.z);
-      if (!levelComplete && hasGoalAt(floorX, floorY, floorZ)) {
+      String cell = round(pos.x)+","+round(pos.y)+","+round(pos.z);
+      if (spikes.contains(cell)) {
+        if (!protectedBall) { resetPlayer(); return; }
+        spikes.remove(cell);
+        protectedBall = false;
+        burst = 1;
+      }
+      if (!unlocked && onRelic(prisms[currentLevel])) {
+        unlocked = true;
+        burst = 1;
+        autoPath.clear();
+      }
+      if (!shieldTaken && onRelic(shields[currentLevel])) {
+        protectedBall = shieldTaken = true;
+        burst = 1;
+      }
+      if (unlocked && onExit(round(pos.x),round(pos.y),round(pos.z),round(up.y))) {
         levelComplete = true;
         levelCompleteTimer = LEVEL_COMPLETE_FRAMES;
+      } else if (!autoMode && transitionFrac >= 1 && pendingLeap != 0) {
+        tryJump(pendingLeap == 3 ? new PVector() : viewStep(pendingLeap));
+        pendingLeap = pendingStep = 0;
+      } else if (!autoMode && transitionFrac >= 1 && pendingStep != 0) {
+        rollAlong(viewStep(pendingStep));
+        pendingStep = 0;
+      } else if (rolling && !autoMode && transitionFrac >= 1) {
+        // Carry fractional frame time across flat joins. A fresh press is
+        // required to commit to a gravity change or an unsafe landing.
+        int dir = keyRoll != 0 ? keyRoll : stickRoll;
+        PVector next = PVector.add(pos,viewStep(dir));
+        if (dir != 0 && hasSupportBelow(next) && !isSolidCell(next)
+            && (protectedBall || !hasSpikeAtPosition(next))) {
+          rollAlong(viewStep(dir));
+          animTimer = min(1,remainder);
+          sideRoll += animTimer*sideDistance/BALL_RADIUS;
+          ballRoll += animTimer*rollDistance/BALL_RADIUS;
+          idleFrames = 0;
+        }
       }
     }
 
@@ -497,8 +476,8 @@ class MazePuzzleScene implements IScene {
 
     if (newTick()) updateTickCounters();
 
-    // Camera snapback
-    if (camIdleFrames > SNAP_BACK_DELAY) {
+    // Preserve manual framing until autoplay resumes.
+    if (autoMode) {
       camAngle = lerp(camAngle, targetCamAngle, ease(CAMERA_SNAP_LERP));
       camPitch = lerp(camPitch, targetCamPitch, ease(CAMERA_SNAP_LERP));
     }
@@ -524,7 +503,6 @@ class MazePuzzleScene implements IScene {
       }
     }
 
-    camIdleFrames++;
   }
 
   void completeAction() {
@@ -542,7 +520,7 @@ class MazePuzzleScene implements IScene {
   void setupCamera(PGraphics pg) {
     PVector curUp = PVector.lerp(oldUp, targetUp, transitionFrac).normalize();
     PVector curFwd = getCameraForward(curUp);
-    PVector vPos = PVector.lerp(animStartPos, animEndPos, animTimer);
+    PVector vPos = smoothPos;
 
     PVector right = curUp.cross(curFwd).normalize();
     PVector rotFwd = PVector.add(PVector.mult(curFwd, cos(camAngle)), PVector.mult(right, sin(camAngle)));
@@ -576,93 +554,159 @@ class MazePuzzleScene implements IScene {
   void drawBlock(PGraphics pg, int x, int y, int z, boolean isSpike) {
     pg.pushMatrix();
     pg.translate(x * BLOCK_SIZE, y * BLOCK_SIZE, z * BLOCK_SIZE);
-    float bassScale = 1.0 + (analyzer.bass * BLOCK_PULSE_SCALE);
-    float midHue = (analyzer.mid * 100 + 200) % 360;
+    pg.noStroke();
+    float h = 195 + currentLevel*33 + 12*sin(x+z+u_time);
     if (isSpike) {
-      pg.fill(0, 255, 255); pg.stroke(0, 255, 255);
-      pg.box(BLOCK_SIZE * SPIKE_BASE_SCALE * bassScale);
-      pg.translate(0, BLOCK_SIZE * SPIKE_TOWER_HEIGHT_SCALE, 0);
-      pg.fill(0, 255, 200, SPIKE_GLOW_ALPHA); pg.box(BLOCK_SIZE * SPIKE_TOWER_WIDTH_SCALE, BLOCK_SIZE * SPIKE_TOWER_DEPTH_SCALE, BLOCK_SIZE * SPIKE_TOWER_WIDTH_SCALE);
+      pg.translate(0,-49,0);
+      pg.fill(355,245,255);
+      pg.box(84,4,84);
+      for (int i=-1; i<=1; i++) for (int j=-1; j<=1; j++) {
+        pg.beginShape(TRIANGLE_FAN);
+        pg.fill(30,70,255);
+        pg.vertex(i*26,42+pulse*7,j*26);
+        pg.fill(350,255,235);
+        for (int k=0; k<=4; k++)
+          pg.vertex(i*26+13*cos(k*HALF_PI),2,j*26+13*sin(k*HALF_PI));
+        pg.endShape();
+      }
     } else {
-      pg.stroke(midHue, 200, 255, BLOCK_STROKE_ALPHA_BASE + pulse * BLOCK_STROKE_ALPHA_BASE);
-      pg.noFill();
-      pg.box(BLOCK_SIZE * BLOCK_BORDER_SCALE * bassScale);
-      pg.fill(midHue, 150, BLOCK_STROKE_ALPHA_BASE + pulse * BLOCK_STROKE_ALPHA_BASE, BLOCK_FILL_ALPHA);
-      pg.noStroke();
-      pg.box(BLOCK_SIZE * BLOCK_FILL_SCALE * bassScale);
+      pg.fill(h,155,72);
+      pg.box(99);
+      pg.fill(h,195,195+60*pulse);
+      pg.box(100,6,100);
+      pg.translate(0,46,0);
+      pg.fill(h,130,240);
+      pg.box(98,8,98);
+      pg.fill(h,135,125+20*((x+z)&1));
+      pg.box(92,9,92);
     }
     pg.popMatrix();
   }
 
-  // Goal block: golden pulsing pillar. Stored as floor-block position.
-  void drawGoalBlock(PGraphics pg, int x, int y, int z) {
+  boolean onRelic(int[] tile) {
+    return up.y == 1 && pos.x == tile[0] && pos.y == tile[1]+1 && pos.z == tile[2];
+  }
+
+  void halo(PGraphics pg, float radius, float thickness) {
+    pg.beginShape(QUAD_STRIP);
+    for (int i=0; i<=48; i++) {
+      float a = TWO_PI*i/48;
+      pg.vertex(radius*cos(a),radius*sin(a),0);
+      pg.vertex((radius+thickness)*cos(a),(radius+thickness)*sin(a),0);
+    }
+    pg.endShape();
+  }
+
+  // Distant, banded gas giant with rings passing behind the limb.
+  void drawPlanet(PGraphics pg) {
     pg.pushMatrix();
-    pg.translate(x * BLOCK_SIZE, y * BLOCK_SIZE, z * BLOCK_SIZE);
-    float puls = GOAL_PULSE_BASE + GOAL_PULSE_MAG * sin(u_time * GOAL_PULSE_FREQ + analyzer.high * 2.0);
-    float beatGlow = 1.0 + pulse * 0.4;
-    // Pillar rising from block surface
-    pg.translate(0, BLOCK_SIZE * GOAL_PULSE_RISE, 0);
-    pg.fill(45, 255, 255);          // gold hue in HSB
-    pg.stroke(45, 180, 255, 200);
-    pg.box(BLOCK_SIZE * GOAL_PULSE_WIDTH_SCALE * puls * beatGlow,
-           BLOCK_SIZE * GOAL_PULSE_HEIGHT_SCALE * beatGlow,
-           BLOCK_SIZE * GOAL_PULSE_WIDTH_SCALE * puls * beatGlow);
-    // Glowing top cap
-    pg.translate(0, -BLOCK_SIZE * GOAL_PULSE_TOP_OFFSET * puls, 0);
-    pg.fill(50, 200, 255, 180);
+    pg.translate(-1350, 100, 2100);
+    pg.rotateY(-0.48);
+    pg.rotateZ(-0.32);
+    pg.colorMode(HSB,360,255,255);
     pg.noStroke();
-    pg.sphere(BLOCK_SIZE * GOAL_PULSE_SPHERE_SCALE * puls * beatGlow);
+    float hue = 315 + currentLevel*49;
+    for (int j=0; j<48; j++) {
+      pg.beginShape(QUAD_STRIP);
+      for (int k=0; k<=64; k++) {
+        float lon = k*TWO_PI/64;
+        for (int m=j; m<=j+1; m++) {
+          float lat = m*PI/48-HALF_PI;
+          float dx = cos(lat)*sin(lon), dy = sin(lat), dz = cos(lat)*cos(lon);
+          float light = max(0,0.7*dx+0.6*dy-0.36*dz);
+          float stripe = sin(38*dy+2*sin(5*dx)+u_time*0.2);
+          pg.fill((hue+22*stripe)%360,160+40*stripe,38+light*(164+35*stripe));
+          pg.vertex(430*dx,430*dy,430*dz);
+        }
+      }
+      pg.endShape();
+    }
+    pg.rotateX(1.32);
+    for (int i=0; i<7; i++) {
+      pg.fill((hue+45+i*4)%360,110,145+12*i+35*pulse);
+      halo(pg,535+i*34,i%3==0 ? 24 : 6);
+    }
+    pg.popMatrix();
+  }
+
+  void drawRelic(PGraphics pg, int[] tile, boolean shield) {
+    pg.pushMatrix();
+    pg.translate(tile[0]*BLOCK_SIZE, 108+8*sin(u_time*3), tile[2]*BLOCK_SIZE);
+    pg.rotateY(u_time*1.6);
+    pg.noStroke();
+    if (shield) {
+      pg.fill(182,185,255);
+      for (int i=0; i<3; i++) {
+        pg.rotateY(PI/3);
+        halo(pg,26+pulse*5,4);
+      }
+    } else {
+      for (int side=-1; side<=1; side+=2) {
+        pg.beginShape(TRIANGLE_FAN);
+        pg.fill(46,55,255);
+        pg.vertex(0,side*39,0);
+        for (int i=0; i<=6; i++) {
+          pg.fill((i*60+u_time*95)%360,220,255);
+          pg.vertex(26*cos(i*PI/3),0,26*sin(i*PI/3));
+        }
+        pg.endShape();
+      }
+      pg.rotateX(HALF_PI);
+      pg.fill(45,190,255);
+      halo(pg,34+pulse*6,3);
+    }
+    pg.popMatrix();
+  }
+
+  void drawGoalBlock(PGraphics pg, int x, int y, int z) {
+    pg.noLights();
+    pg.pushMatrix();
+    pg.translate(x*BLOCK_SIZE,y*BLOCK_SIZE+105,z*BLOCK_SIZE);
+    pg.fill(45,210,unlocked ? 255 : 145);
+    pg.noStroke();
+    pg.rotateY(u_time);
+    for (int i=0; i<3; i++) {
+      pg.rotateY(PI/3);
+      halo(pg,49+pulse*5,4);
+    }
+    if (!unlocked) {
+      pg.rotateZ(QUARTER_PI);
+      pg.box(8,62,8);
+      pg.box(62,8,8);
+    }
     pg.popMatrix();
   }
 
   void drawBall(PGraphics pg) {
-    PVector vPos = PVector.lerp(animStartPos, animEndPos, animTimer);
+    PVector vPos = smoothPos;
     PVector vFwd = PVector.lerp(animStartFwd, animEndFwd, animTimer).normalize();
     pg.pushMatrix();
-    pg.translate(vPos.x * BLOCK_SIZE, vPos.y * BLOCK_SIZE, vPos.z * BLOCK_SIZE);
-    pg.translate(up.x * jumpY * BLOCK_SIZE, up.y * jumpY * BLOCK_SIZE, up.z * jumpY * BLOCK_SIZE);
-    PVector xAxis = up.cross(vFwd);
+    pg.translate(vPos.x*BLOCK_SIZE,vPos.y*BLOCK_SIZE,vPos.z*BLOCK_SIZE);
+    PVector xAxis = up.cross(vFwd).normalize();
     pg.applyMatrix(xAxis.x, up.x, vFwd.x, 0, xAxis.y, up.y, vFwd.y, 0, xAxis.z, up.z, vFwd.z, 0, 0, 0, 0, 1);
-    drawBallForwardMarker(pg);
-
-    pg.pushMatrix();
-    pg.rotateX(ballRoll); pg.rotateY(ballSpin);
     pg.noStroke();
-    // Main sphere: cyan normal, bright matrix-green in auto mode
-    int ballHue = autoMode ? BALL_AUTO_HUE : BALL_NORMAL_HUE;
-    int ballSat = autoMode ? BALL_AUTO_SAT : BALL_NORMAL_SAT;
-    int ballBright = autoMode ? BALL_AUTO_BRIGHT : BALL_NORMAL_BRIGHT;
-    pg.fill(ballHue, ballSat, ballBright);
-    pg.sphere(BALL_RADIUS);
-    // Decorative band
-    pg.fill(BALL_DECOR_HUE, BALL_DECOR_SAT, BALL_DECOR_BRIGHT);
     pg.pushMatrix();
-    pg.scale(BALL_DECOR_SCALE);
-    pg.box(BALL_DECOR_SIDE, BALL_CROSS_BAR_WIDTH, BALL_DECOR_SIDE);
+    pg.translate(0,-48,0);
+    pg.rotateX(HALF_PI);
+    pg.fill(225,200,15,145);
+    if (state != MazeState.FALLING && state != MazeState.JUMPING) pg.ellipse(0,0,60,60);
     pg.popMatrix();
-    // Cross bars
-    pg.fill(BALL_CROSS_HUE, BALL_CROSS_SAT, BALL_CROSS_BRIGHT);
-    pg.box(BALL_CROSS_BAR_WIDTH, BALL_CROSS_BAR_LENGTH, BALL_CROSS_BAR_WIDTH);
-    pg.rotateZ(HALF_PI);
-    pg.box(BALL_CROSS_BAR_WIDTH, BALL_CROSS_BAR_LENGTH, BALL_CROSS_BAR_WIDTH);
+    pg.translate(0,jumpY*BLOCK_SIZE+BALL_RADIUS-BLOCK_SIZE/2,0);
+    if (protectedBall || burst>0) {
+      pg.pushMatrix();
+      pg.rotateX(HALF_PI+0.35*sin(u_time*3));
+      pg.fill(180,160,255);
+      if (protectedBall) halo(pg,43,2);
+      pg.fill((u_time*150)%360,170,255,255*burst);
+      if (burst>0) halo(pg,45+100*(1-burst),5);
+      pg.popMatrix();
+    }
+    pg.rotateZ(-smoothSide);
+    pg.rotateX(smoothRoll);
+    pg.rotateY(ballSpin);
+    pg.fill(autoMode ? 130 : 185,165,255);
+    orb.drawOrb(pg, BALL_RADIUS, u_time*0.7, pulse, protectedBall);
     pg.popMatrix();
-    pg.popMatrix();
-  }
-
-  void drawBallForwardMarker(PGraphics pg) {
-    pg.noStroke();
-    pg.fill(BALL_FORWARD_HUE, BALL_FORWARD_SAT, BALL_FORWARD_BRIGHT);
-    pg.pushMatrix();
-    pg.translate(0, 0, BALL_RADIUS + BALL_FORWARD_MARKER_OFFSET);
-    pg.sphere(BALL_FORWARD_MARKER_RADIUS);
-    pg.popMatrix();
-
-    pg.fill(BALL_FORWARD_HUE, BALL_FORWARD_SAT, BALL_FORWARD_BRIGHT, 220);
-    pg.beginShape(TRIANGLES);
-    pg.vertex(0, 0, BALL_RADIUS + BALL_FORWARD_MARKER_OFFSET + BALL_FORWARD_ARROW_LENGTH);
-    pg.vertex(-BALL_FORWARD_ARROW_HALF_WIDTH, 0, BALL_RADIUS + BALL_FORWARD_MARKER_OFFSET);
-    pg.vertex(BALL_FORWARD_ARROW_HALF_WIDTH, 0, BALL_RADIUS + BALL_FORWARD_MARKER_OFFSET);
-    pg.endShape();
   }
 
   void applyController(Controller c) {
@@ -675,92 +719,90 @@ class MazePuzzleScene implements IScene {
         || c.lbJustPressed || c.rbJustPressed || c.startJustPressed || c.backJustPressed
         || abs(lx) > IDLE_RESET_STICK || abs(ly) > IDLE_RESET_STICK
         || abs(rx) > IDLE_RESET_STICK || abs(ry) > IDLE_RESET_STICK;
-    if (anyInput) idleFrames = 0;
-    if (autoMode) {
-      if (anyInput) autoMode = false;
-      return;
+    if (anyInput) {
+      idleFrames = 0;
+      if (autoMode) { autoMode = false; autoPath.clear(); }
     }
-    if ((state != MazeState.STATIONARY && state != MazeState.TURNING) || transitionFrac < 1.0) return;
-
-    float dy = -map(c.ly, 0, height, -1, 1);
-    float dx = map(c.lx, 0, width, -1, 1);
-
-    if (state == MazeState.TURNING) {
-      if (c.aJustPressed) {
-        completeAction();
-        tryJump(isForwardJumpHeld(dy));
-      }
-      return;
-    }
-
-    if (abs(dx) < ANALOG_MOVE_THRESHOLD * 0.5) stickTurnLatched = false;
-    if (abs(dy) < ANALOG_MOVE_THRESHOLD * 0.5) stickMoveLatched = false;
-
-    // Push edge events into chord buffer.
-    if (c.aJustPressed) chord.press("jumpUp");
-    if (dy > ANALOG_MOVE_THRESHOLD && !stickMoveLatched) {
-      chord.press("moveFwd"); stickMoveLatched = true;
-    } else if (dy < -ANALOG_MOVE_THRESHOLD && !stickMoveLatched) {
-      chord.press("moveBack"); stickMoveLatched = true;
-    }
-
-    // Turns fire immediate (no chord pairings).
-    if (dx > ANALOG_MOVE_THRESHOLD && !stickTurnLatched) {
-      tryTurn(TURN_RIGHT); stickTurnLatched = true;
-    } else if (dx < -ANALOG_MOVE_THRESHOLD && !stickTurnLatched) {
-      tryTurn(TURN_LEFT); stickTurnLatched = true;
-    }
-
-    // Resolve buffered intents (chord matches + expired singles).
-    for (String intent : chord.resolve()) {
-      if (intent.equals("jumpFwd"))      tryJump(true);
-      else if (intent.equals("jumpUp"))  tryJump(dy > ANALOG_FORWARD_JUMP_THRESHOLD);
-      else if (intent.equals("moveFwd"))  tryMove(MOVE_FORWARD);
-      else if (intent.equals("moveBack")) tryMove(MOVE_BACKWARD);
-      if (state != MazeState.STATIONARY) break;
-    }
-
-    // A higher orbit looks down at the player. Stick up lowers the orbit.
-    if (abs(rx) > ANALOG_CAMERA_THRESHOLD || abs(ry) > ANALOG_CAMERA_THRESHOLD) {
-      camAngle += rx * CAMERA_ROTATION_SPEED;
+    if (autoMode) return;
+    if (abs(rx) > ANALOG_CAMERA_THRESHOLD) camAngle += rx * CAMERA_ROTATION_SPEED;
+    if (abs(ry) > ANALOG_CAMERA_THRESHOLD)
       camPitch = constrain(camPitch + ry * CAMERA_PITCH_SPEED, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
-      camIdleFrames = 0;
+
+    stickRoll = 0;
+    if (max(abs(lx),abs(ly)) > ANALOG_MOVE_THRESHOLD)
+      stickRoll = abs(lx) > abs(ly) ? (lx > 0 ? 2 : -2) : (ly < 0 ? 1 : -1);
+    if (stickRoll != latchedStick && stickRoll != 0) {
+      chord.press("moveFwd");
+      stickIntent = stickRoll;
+    }
+    latchedStick = stickRoll;
+    if (c.aJustPressed) chord.press("jumpUp");
+    for (String intent : chord.resolve()) {
+      if (intent.equals("jumpFwd")) pendingLeap = stickIntent;
+      else if (intent.equals("jumpUp")) pendingLeap = stickRoll == 0 ? 3 : stickRoll;
+      else if (state != MazeState.MOVING) pendingStep = stickIntent;
     }
   }
 
-  void handleKey(char k) {
-    if (levelComplete) return;
-    idleFrames = 0;
-    if ((state != MazeState.STATIONARY && state != MazeState.TURNING) || transitionFrac < 1.0) return;
+  // Signed 1 is forward/back, signed 2 is right/left in the view plane.
+  PVector viewStep(int dir) {
+    if (dir == 0) return new PVector();
+    int quarter = (round(camAngle/HALF_PI) + (abs(dir)==2 ? 1 : 0)) & 3;
+    PVector axis = (quarter & 1)==0 ? forward.copy() : up.cross(forward);
+    return axis.mult((dir < 0 ? -1 : 1) * (quarter >= 2 ? -1 : 1));
+  }
 
-    if (state == MazeState.TURNING) {
-      if (k == ' ' || k == 'x' || k == 'X') {
-        completeAction();
-        tryJump(false);
+  int keyDirection(char k) {
+    return k=='w' ? 1 : k=='s' ? -1 : k=='d' ? 2 : k=='a' ? -2 : 0;
+  }
+
+  boolean claimsKey(char k) {
+    return "wasdjl unr".indexOf(Character.toLowerCase(k)) >= 0;
+  }
+
+  void handleKeyReleased(char k) {
+    if (keyDirection(Character.toLowerCase(k)) == keyRoll) keyRoll = 0;
+  }
+
+  void handleKey(char k) {
+    if (levelComplete || !claimsKey(k)) return;
+    k = Character.toLowerCase(k);
+    idleFrames = 0;
+    if ("wasdjl ".indexOf(k) >= 0) {
+      autoMode = false;
+      autoPath.clear();
+      int dir = keyDirection(k);
+      if (dir != 0 && keyRoll != dir) {
+        keyRoll = dir;
+        pendingStep = dir;
       }
+      if (k == ' ') pendingLeap = keyRoll == 0 ? 1 : keyRoll;
+      if (k == 'j' || k == 'l') camAngle += k == 'j' ? -HALF_PI : HALF_PI;
       return;
     }
-
     if (k == 'u' || k == 'U') {
+      autoPath.clear();
       autoMode = !autoMode;
       autoThinkTimer = 0;
       return;
     }
     if (autoMode && k != 'r' && k != 'R' && k != 'n' && k != 'N') return;
-    if (k == 'w') tryMove(MOVE_FORWARD); if (k == 's') tryMove(MOVE_BACKWARD);
-    if (k == 'a') tryTurn(TURN_LEFT); if (k == 'd') tryTurn(TURN_RIGHT);
-    if (k == ' ') tryJump(false);
     if (k == 'n' || k == 'N') {
       // Debug: skip to next level
       int next = (currentLevel + 1) % LEVEL_COUNT;
       setupLevel(next); resetPlayer();
     }
-    if (k == 'r' || k == 'R') resetPlayer();
+    if (k == 'r' || k == 'R') { setupLevel(currentLevel); resetPlayer(); }
   }
 
   void tryMove(int moveDir) {
-    // moveDir should be MOVE_FORWARD or MOVE_BACKWARD
-    PVector fwd = PVector.mult(forward, moveDir);
+    rollAlong(PVector.mult(forward,moveDir));
+  }
+
+  void rollAlong(PVector fwd) {
+    float moveDir = forward.dot(fwd);
+    rollDistance = moveDir*BLOCK_SIZE;
+    sideDistance = up.cross(forward).dot(fwd)*BLOCK_SIZE;
     PVector target = PVector.add(pos, fwd);
 
     int floorX = round(target.x - up.x);
@@ -782,18 +824,18 @@ class MazePuzzleScene implements IScene {
       animEndPos = PVector.add(target, fwd);
       animTimer = 0;
       state = MazeState.MOVING;
-      startGravityShift(fwd, PVector.mult(up.copy(), moveDir));
+      startGravityShift(fwd, moveDir == 0 ? forward.copy() : PVector.mult(up, moveDir));
       return;
     }
 
     PVector curFloor = PVector.sub(pos, up);
     animStartPos = pos.copy();
-    PVector rollDirVec = PVector.mult(forward, moveDir);
+    PVector rollDirVec = fwd;
     animEndPos = PVector.add(curFloor, rollDirVec);
     animTimer = 0;
     state = MazeState.MOVING;
     PVector newUp = rollDirVec.copy();
-    PVector newFwd = PVector.mult(up, -moveDir);
+    PVector newFwd = moveDir == 0 ? forward.copy() : PVector.mult(up, -moveDir);
     startGravityShift(newUp, newFwd);
     return;
   }
@@ -844,6 +886,10 @@ class MazePuzzleScene implements IScene {
     // Track current cell as visited so explorer aims elsewhere
     autoVisited.add(round(pos.x)+","+round(pos.y)+","+round(pos.z));
 
+    if (!unlocked) {
+      bfsPathTo(prisms[currentLevel]);
+      return;
+    }
     if (autoWaypoints < AUTO_MAX_WAYPOINTS) {
       int[] target = pickExplorationTarget();
       if (target != null) {
@@ -893,8 +939,13 @@ class MazePuzzleScene implements IScene {
     for (int i = rev.size() - 1; i >= 0; i--) autoPath.add(rev.get(i));
   }
 
+  boolean onExit(int x, int y, int z, int upY) {
+    return upY == 1 && hasGoalAt(x,y-1,z);
+  }
+
   boolean isGoalState(int[] s, int[] targetCell) {
-    if (targetCell == null) return hasGoalAt(s[0]-s[3], s[1]-s[4], s[2]-s[5]);
+    if (targetCell == prisms[currentLevel] && s[4] != 1) return false;
+    if (targetCell == null) return onExit(s[0],s[1],s[2],s[4]);
     // standing on targetCell means pos == targetCell + up (i.e. floor below = targetCell)
     return s[0]-s[3] == targetCell[0] && s[1]-s[4] == targetCell[1] && s[2]-s[5] == targetCell[2];
   }
@@ -1033,10 +1084,6 @@ class MazePuzzleScene implements IScene {
     return canMoveInDirection(dir) || canMoveInDirection(PVector.mult(dir, -1)) || canJumpInDirection(dir);
   }
 
-  boolean isForwardJumpHeld(float dy) {
-    return dy > ANALOG_FORWARD_JUMP_THRESHOLD;
-  }
-
   int chooseAutoMove(ArrayList<Integer> moves) {
     PVector goal = getGoalPosition();
     if (goal == null) return (int)random(moves.size());
@@ -1067,15 +1114,18 @@ class MazePuzzleScene implements IScene {
   }
 
   void tryJump(boolean jumpForward) {
-    PVector target = pos.copy();
-    if (jumpForward) {
-      target = PVector.add(pos, PVector.mult(forward, 2));
-      if (!hasSupportBelow(target) || isSolidCell(target)) return;
-    }
+    tryJump(jumpForward ? forward : new PVector());
+  }
+
+  void tryJump(PVector dir) {
+    PVector target = PVector.add(pos,PVector.mult(dir,2));
+    if (!hasSupportBelow(target) || isSolidCell(target)) return;
     state = MazeState.JUMPING;
     animStartPos = pos.copy();
-    animEndPos = target.copy();
-    animTimer = 0; ballRoll += PI;
+    animEndPos = target;
+    animTimer = 0;
+    rollDistance = 2*BLOCK_SIZE*forward.dot(dir);
+    sideDistance = 2*BLOCK_SIZE*up.cross(forward).dot(dir);
   }
 
   boolean hasSupportBelow(PVector target) {
@@ -1102,34 +1152,34 @@ class MazePuzzleScene implements IScene {
     oldForward = forward.copy(); targetForward = nFwd.copy();
     up = targetUp; forward = targetForward;
     animStartFwd = forward.copy(); animEndFwd = forward.copy();
-    transitionFrac = 0.0; camIdleFrames = SNAP_BACK_DELAY + 1;
+    transitionFrac = 0.0;
   }
 
   String[] getCodeLines() {
     return new String[]{
-      "// Maze: Kula Mechanics",
+      "// Maze: Prism Orbit",
       "Level " + (currentLevel + 1) + " of " + LEVEL_COUNT,
       "",
-      "Reach the gold pillar",
+      "Prism opens the gold gate",
       "",
-      "WASD: Move / Turn",
-      "L-Stick Up: Roll forward",
-      "L-Stick Left/Right: Turn",
+      "WASD: Roll relative to view",
+      "J / L: Rotate view",
+      "L-Stick: Roll in view",
       "A: Jump up",
-      "Hold forward + A: Jump forward",
-      "Space: Jump up",
+      "Direction + A: Leap",
+      "Space: Leap two tiles",
       "U: Toggle Auto / Manual",
       "Auto can jump gaps on beat",
-      "R-Stick: Look / Auto-Snap",
+      "R-Stick: Orbit camera",
       "N: Skip level  R: Restart",
     };
   }
 
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[]{
-      new ControllerLayout("L-Stick", "Up rolls, left/right turns"),
-      new ControllerLayout("A",       "Jump up / hold forward to leap"),
-      new ControllerLayout("R-Stick", "Look / Auto-Snap"),
+      new ControllerLayout("L-Stick", "Roll relative to view"),
+      new ControllerLayout("A",       "Jump / direction to leap"),
+      new ControllerLayout("R-Stick", "Orbit camera"),
       new ControllerLayout("U",       "Toggle Auto / Manual"),
     };
   }

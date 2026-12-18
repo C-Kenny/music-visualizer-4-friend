@@ -385,7 +385,7 @@ class SceneSwitcher {
           for (String tok : body.split(",")) {
             try {
               int idx = sceneIdFromKey(tok);   // a number or a new scene's class name; -1 if it no longer exists
-              if (idx >= 0 && idx < SCENE_COUNT) newOrder.add(idx);
+              if (idx >= 0 && idx < SCENE_COUNT && idx != SCENE_SPRITE_LAB) newOrder.add(idx);
             } catch (Exception ignored) {}
           }
           if (!newOrder.isEmpty()) {
@@ -398,7 +398,7 @@ class SceneSwitcher {
           for (String tok : body.split(",")) {
             try {
               int idx = sceneIdFromKey(tok);   // a number or a new scene's class name; -1 if it no longer exists
-              if (idx >= 0 && idx < SCENE_COUNT) favourites.add(idx);
+              if (idx >= 0 && idx < SCENE_COUNT && idx != SCENE_SPRITE_LAB) favourites.add(idx);
             } catch (Exception ignored) {}
           }
         }
