@@ -93,6 +93,26 @@ void bench(int w,int h,GLuint effect,GLuint copy,int mode) {
     int count = Cadence::count();
     times.reserve(count);
     std::vector<unsigned char> first(w*h*4),last(first.size());
+    // At fixed time a line accent should brighten pixels in place. A zoom
+    // moves bright pixels off their old positions and fails this check.
+    if (mode>=0) {
+        set("uTime",1.5f);
+        set("uBass",0.4f);
+        for (int pulse=0;pulse<=1;pulse++) {
+            set("uPulse",pulse);
+            draw(effect,1,0);
+            glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,(pulse?last:first).data());
+        }
+        int brightened=0, dimmed=0;
+        for(size_t i=0;i<first.size();i+=4) {
+            int difference=0;
+            for(int c=0;c<3;c++) difference+=int(last[i+c])-int(first[i+c]);
+            brightened+=difference>12;
+            dimmed+=difference< -3;
+        }
+        if(brightened<1000 || dimmed>0) throw std::runtime_error("pulse shifted the image or had no effect");
+        set("uPulse",0);
+    }
     using Clock=std::chrono::steady_clock;
     for (int i=0;i<count+30;i++) {
         if(i>=30) cadence.begin();

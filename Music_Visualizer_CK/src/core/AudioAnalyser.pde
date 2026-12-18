@@ -13,7 +13,7 @@ class AudioAnalyser {
   float mid;       // Normalised 0..1
   float high;      // Normalised 0..1
   float master;    // Overall RMS level / amplitude
-  float kickPulse;
+  float accentPulse;
   boolean isBeat;  // True on the frame a beat onset fires
 
   // ── Instruments (InstrumentLanes.pde) ─────────────────────────────────────
@@ -109,8 +109,10 @@ class AudioAnalyser {
     }
     if (audio.liveQuiet()) isBeat = false;
     lanes.update(audio);
-    // A measured drum attack has no free-running phase. Fade on logic ticks.
-    kickPulse = !audio.liveQuiet() && kick.hit ? 1 : kickPulse * 0.83f;
+    // Avoid double accents from off-beat kicks once a reliable grid exists.
+    boolean onGrid = tempoLocked || (tempoLock != null && tempoLock.isLocked());
+    boolean accent = onGrid ? isBeat : kick.hit;
+    accentPulse = !audio.liveQuiet() && accent ? 1 : accentPulse * 0.85f;
     if (lanes.newSamples != null) {
       float sampleRate = audio.analysisSampleRate();
       if (sampleRate > 0 && sampleRate != pitch.sampleRate) pitch = new PitchTracker(sampleRate);

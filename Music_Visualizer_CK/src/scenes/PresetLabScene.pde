@@ -3,7 +3,7 @@ class PresetLabScene implements IScene {
   LabPreset preset = new LabPreset();
   SceneParam[] knobs = preset.knobs;
   PShader effect;
-  float travel;
+  float travel, linePulse;
   int slot = 1;
   String status = "Built-in settings";
 
@@ -12,7 +12,7 @@ class PresetLabScene implements IScene {
       s.set("uResolution", (float)target.pixelWidth, (float)target.pixelHeight);
       s.set("uTime", travel);
       s.set("uBass", smoothBass);
-      s.set("uKick", analyzer.kickPulse);
+      s.set("uPulse", linePulse);
       s.set("uMid", smoothMid);
       s.set("uHigh", smoothHigh);
       s.set("uMode", preset.silkAmount());
@@ -32,7 +32,7 @@ class PresetLabScene implements IScene {
   }
 
   void onEnter() {
-    travel = 0;
+    travel = linePulse = 0;
     surfaceLab.restartClock();
     surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
     loadSlot(slot, 0);
@@ -142,6 +142,9 @@ class PresetLabScene implements IScene {
     if (effect == null) effect = loadShader("preset_lab.glsl");
     // Travel follows the preset speed even when the input falls silent.
     travel += min(frameClock.frameSeconds, 0.1f) * knobs[0].value;
+    // Soften the leading edge consistently across display refresh rates.
+    float attack = 1f - (float)Math.exp(-frameClock.frameSeconds / 0.025f);
+    linePulse += (analyzer.accentPulse - linePulse) * attack;
     pg.background(0);
     surfaceLab.draw(pg, effect, null);
   }

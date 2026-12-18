@@ -31,7 +31,7 @@ class LabTest {
   class PGraphics { int pixelWidth,pixelHeight,width,height;
     void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} }
   class PShader { void set(String id, float... v){} }
-  class TestPulse { float kickPulse; }
+  class TestPulse { float accentPulse; }
   TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;

@@ -74,7 +74,7 @@ class ControllerLayout { ControllerLayout(String a,String b){} }
 void routeParamsToSticks(Controller c,SceneParam[] p){}
 void handleParamKey(char k){}
 int selectedParamIndex;
-class TestPulse { float kickPulse; }
+class TestPulse { float accentPulse; }
   TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
   float smoothBass,smoothMid,smoothHigh;
