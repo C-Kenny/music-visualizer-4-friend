@@ -99,6 +99,11 @@ python3 tools/milkplay/triage/triage.py --helper .docker-out/milkplay/renderer \
   --textures Music_Visualizer_CK/milkdrop/textures --jobs 4 \
   Music_Visualizer_CK/data/milkdrop Music_Visualizer_CK/milkdrop/cream-of-the-crop \
   /home/xdd/Documents/code/presets-milkdrop-original /home/xdd/Downloads/milkdrop-presets
+# projectM 4 reference (build steps in tools/milkplay/build4.sh)
+PM4_PREFIX=/abs/pm4-install bash tools/milkplay/build4.sh   # -> .docker-out/milkplay/renderer4
+python3 tools/milkplay/triage/triage.py --helper .docker-out/milkplay/renderer4 \
+  --engine projectm-4.1.8 ... <same folders>
+python3 tools/milkplay/triage/compare.py --a projectm-3.1.12 --b projectm-4.1.8   # -> compare.html
 # second pass: slow starters get 30 s
 python3 tools/milkplay/triage/triage.py ... --seconds 30 --recheck black,dim,static <same folders>
 python3 tools/milkplay/triage/report.py            # -> .milk-triage/index.html
@@ -126,6 +131,22 @@ do the 10,389 presets in about 90 minutes. Use `--sample N` for a quick look.
   convert operands to arithmetic operator". Nothing in our code can fix
   these; projectM 4 has a rewritten translator.
 
+- **projectM 4.1.8 is the biggest single fix found so far.** Built from
+  source (no system install), helper `renderer4.cpp`. On a 24-preset sample
+  it drew all 6 presets 3.1.12 left black or broken and broke none
+  (2 moved ok to dim, same picture slightly darker). Examples: `martin -
+  Funky illusions+2 [4x4]` (black -> lava planet), `$$$ Royal - Mashup
+  (430)` (black -> tunnel), `orb - acid sunrise` (flat blue -> nebula).
+- **projectM 4's parser is stricter.** `martin - the Dome ps2` fails to load
+  on 4.1.8 because a per-frame line is split mid-word (`k1 = is_` then
+  `beat*...`); 3.1.12 tolerated it. A load-time fix-up (join such lines in a
+  temp copy, never edit the original) may recover a class of presets; count
+  them in the full v4 run (`load_error` bucket) before building it.
+- projectM 4 reports every load failure as a bare `std::exception`; the
+  message does not say why. Rerun the preset by hand to investigate.
+- Results repeat within about 1% across runs (Dome three times), so one
+  pass per engine is enough.
+
 ## Risks
 
 - **Thresholds are guesses** tuned on about 30 thumbnails (`LIT_LUMA`,
@@ -140,6 +161,10 @@ do the 10,389 presets in about 90 minutes. Use `--sample N` for a quick look.
   than it would live. Time-driven presets may look calmer in triage.
 - **Synthetic audio.** One generated track; presets tuned to vocals or
   long breakdowns may behave differently with real music.
+- **projectM 4 is not packaged** in Debian 13. Shipping it means bundling
+  our own build of libprojectM-4 with the app (license LGPL-2.1, fine to
+  ship as a shared library with attribution) and the build in CI/Docker.
+  Windows needs its own build too.
 - **Helper rpath.** `.docker-out/milkplay/renderer` was built against
   projectM debs unpacked into `.docker-out/milkplay/deps` (no apt install).
   A rebuild of `.docker-out` deletes it; `sudo apt install libprojectm-dev`
@@ -161,4 +186,8 @@ See the log below; the newest entry is the current state.
 - Full first pass started (10,389 presets). First 300: ok 74%, dim 17%,
   static 5%, black and shader_error 2% each.
 - Dome investigated (see Findings), `--seconds`/`--recheck` added.
-- projectM 4.1.8 being built from source in the scratchpad for phase 2.
+- projectM 4.1.8 built from source (`.docker-out/milkplay/pm4`, gitignored)
+  with `renderer4.cpp` + `build4.sh`; `compare.py` added; first v4 sample
+  shows the upgrade fixes most black presets (see Findings).
+- Next: let the v3 full pass finish, run v4 on everything, compare, then the
+  30 s recheck of black/dim/static for both engines.
