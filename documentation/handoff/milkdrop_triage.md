@@ -82,12 +82,30 @@ Decision rule: references show it and we do not → our bug. Nobody shows it
 
 ### Phase 4. Interaction (separate track)
 
-projectM 3.1.12 has no API to change a preset's variables while it runs.
-Scalable controls that work for every preset:
+Neither engine can set a preset's own variables while it runs (checked in
+the 4.1.8 headers 2026-12-18). Controls that work for every preset:
 
-- Post-effects in Processing on the received texture (zoom, rotation,
-  kaleidoscope, hue, feedback), driven by sticks and triggers.
-- Engine controls projectM exposes: beat sensitivity, transitions/blend.
+- **projectM 4 only, inside the picture:** `projectm_touch(x, y, pressure,
+  type)` / `projectm_touch_drag` add or move extra waveforms at a screen
+  point, which the preset's warp and feedback then smear like its own.
+  Sticks could steer two waveforms, A could spawn one, B clear them
+  (`projectm_touch_destroy_all`). `projectm_set_beat_sensitivity` fits a
+  trigger ("how hard it reacts"). These need the helper to receive
+  controls, see the protocol sketch below.
+- **Both engines, on our side:** post-effects in Processing on the received
+  texture (zoom, rotation, kaleidoscope, hue, mirror, feedback), driven by
+  sticks and triggers. No helper change. Cheap: one shader pass.
+- **Preset fix-ups and variants:** `projectm_load_preset_data` loads from a
+  string, so a preset can be loaded with edits (joined split lines,
+  overridden `zoom`/`rot`/colours) without temp files and without touching
+  the original. Changing these restarts the preset, so it suits presets
+  "flavours", not live knobs.
+
+Protocol sketch for controls (not built): keep the 2048-byte PCM block,
+then send a fixed 32-byte control block after it when the helper was
+started with `--controls` (reply tag stays `MLK2`): touch x, y, pressure,
+touch type, flags (spawn, clear), beat sensitivity, as little-endian
+floats. Fixed size keeps the reader as simple as today's.
 
 ## How to run it
 
