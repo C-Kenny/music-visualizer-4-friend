@@ -174,6 +174,28 @@ do the 10,389 presets in about 90 minutes. Use `--sample N` for a quick look.
 - Results repeat within about 1% across runs (Dome three times), so one
   pass per engine is enough.
 
+## Blog material (user idea, 2026-12-18)
+
+The user wants this work as a future blog post about building the
+visualizer. Story beats, in order:
+
+1. "Why is it blurry?" 640x360 frames stretched to 1080p, then the pipe
+   bottleneck and the shared-memory fix (1080p frame 20 ms -> 6.9 ms,
+   `documentation/milkdrop_render_path.md`).
+2. One scene, thousands of presets: J/K browsing, community packs read in
+   place, never copied.
+3. "Many are black": why eyeballing 10,000 presets does not scale, and the
+   triage tool (same generated music for every preset, buckets, thumbnails).
+4. Two engines side by side: projectM 3.1.12 vs 4 in `compare.html`, the
+   fixed/broken counts, and the Dome (a preset that waits for its own beat
+   counter; a stricter parser that rejects a half-word line break).
+5. What it decided: engine upgrade, hiding broken presets, live controls.
+
+Licence rule for the post: thumbnails of community presets need the
+author's permission and credit (Cream of the Crop: authors keep copyright).
+Use the bundled presets, ones we write, or ones whose authors agree;
+numbers, charts and the tool itself are ours to show.
+
 ## Risks
 
 - **Thresholds are guesses** tuned on about 30 thumbnails (`LIT_LUMA`,
