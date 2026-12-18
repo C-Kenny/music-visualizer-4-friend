@@ -1802,7 +1802,6 @@ void drawFrame() {
     audio.forward();
     audio.beat.detect(audio.player.mix);
     analyzer.update(audio);
-    recordLiveTrace();
     spatial.update(audio);
     smokeTestRunner.tick(sceneBuffer);
     blendMode(REPLACE);
@@ -1932,7 +1931,7 @@ void drawFrame() {
       sceneGuard.recordFailure(config.STATE, t);
     }
     if (autoSwitcher != null) autoSwitcher.tick();
-    if (paramAutoPilot != null) paramAutoPilot.tick(controller);
+    if (paramAutoPilot != null && !audio.liveQuiet()) paramAutoPilot.tick(controller);
     // The pickers read the controller's JustPressed edges, which last a whole
     // logic tick. Polled once per draw, one press fired 2 or 3 times at 144 fps
     // (X toggled a favourite on and off again, LB/RB/Y moved a scene 2-3 rows),
@@ -2584,7 +2583,9 @@ float drawAudioSourceBadge(float startY) {
       analyzer.hasTempo ? (analyzer.tempoLocked ? "Locked " : "Estimate ") + nf(analyzer.bpm,0,1) + " BPM" : "Finding tempo";
     String levels = "Raw RMS " + inputDb(audio.rawRms) + "   Peak " + inputDb(audio.rawPeak);
     String monitor = audio.selectedPlayer ? "Full mix " + inputDb(audio.mixRms) + " (reference only)" : "Device signal before gain";
-    raw = new String[]{title,l1,l2,l3,levels,monitor,state,"3s   Kick above   Beat below"};
+    String stream = audio.selectedPlayer && playerCapture != null ? playerCapture.captureStatus() :
+      (audio.audioInput == null ? "Device unavailable" : "Device open");
+    raw = new String[]{title,l1,l2,l3,stream,levels,monitor,state,"3s   Kick above   Beat below"};
   }
   String[] lines = wrapHUDLines(raw, b[1]);
   float maxW = 0;
