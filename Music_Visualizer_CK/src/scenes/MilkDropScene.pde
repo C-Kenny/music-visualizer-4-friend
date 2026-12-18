@@ -36,6 +36,14 @@ class MilkDropScene extends PresetLabScene {
   final String[] VOTE_FILTER_NAMES = { "all", "unvoted", "voted", "diamonds" };
   int voteFilter = VOTES_ALL;
   int unvotedLeft;         // presets nobody has voted on, for the badge
+  // Switch on the beat (idea from Geiss, which swapped warp maps only on a
+  // strong beat): J/K and D-pad left/right presses add up, and the jump lands
+  // on the next beat, never later than one beat. W turns it off for fast
+  // browsing; saved in <user milkdrop>/switch-on-beat.txt.
+  boolean switchOnBeat = true;
+  int pendingSteps;        // presets to move once the beat comes, +ahead / -back
+  float secondsWaiting;
+  final float NO_TEMPO_WAIT_SECONDS = 0.75f;   // longest wait before a tempo is known
   String selectedLabel = "", selectedPlace = "";
   // Small confirmation at the bottom after a vote: holds, then fades out.
   final float VOTE_NOTE_HOLD_SECONDS = 1.2f;
@@ -120,6 +128,8 @@ class MilkDropScene extends PresetLabScene {
     if (votes == null) votes = new MilkVotes(local);
     votes.load();
     voteFilter = readVoteFilter();
+    switchOnBeat = readSwitchOnBeat();
+    pendingSteps = 0;
     // Bundled first, then the user folder, then every MV_MILK_DIR folder.
     // Presets are read where they are, never copied, so the footer always
     // names the original file. Each folder is scanned once.
@@ -259,6 +269,7 @@ class MilkDropScene extends PresetLabScene {
   // all -> unvoted -> voted -> diamonds -> all, skipping a filter that matches nothing.
   void cycleVoteFilter() {
     if (everyPreset.isEmpty()) return;
+    pendingSteps = 0;   // the list changes: a waiting jump would land somewhere else
     for (int tries = 0; tries < VOTE_FILTER_NAMES.length; tries++) {
       voteFilter = (voteFilter + 1) % VOTE_FILTER_NAMES.length;
       applyFilter();
@@ -347,13 +358,78 @@ class MilkDropScene extends PresetLabScene {
       report("Add a .milk file and press R");
       return;
     }
-    index = Math.floorMod(index + step, library.size());
+    index = stepIndex(index, step);
+    showIndex(step == 0);
+  }
+
+  int stepIndex(int from, int step) {
+    int next = Math.floorMod(from + step, library.size());
     // Voting through "unvoted": a preset voted on since the filter was set
     // stays in the list (it is not yanked off screen), but stepping skips it.
     if (voteFilter == VOTES_UNVOTED && step != 0) {
-      for (int tries = 1; tries < library.size() && hasVotes(library.get(index)); tries++)
-        index = Math.floorMod(index + step, library.size());
+      for (int tries = 1; tries < library.size() && hasVotes(library.get(next)); tries++)
+        next = Math.floorMod(next + step, library.size());
     }
+    return next;
+  }
+
+  // J/K and D-pad left/right: now, or added up until the next beat.
+  void requestStep(int step) {
+    if (!switchOnBeat || library.isEmpty()) {
+      selectPreset(step);
+      return;
+    }
+    if (pendingSteps == 0) secondsWaiting = 0;
+    pendingSteps += step;
+    rebuildBadge();
+  }
+
+  // Each frame: land a waiting jump on the beat, or after one beat at most.
+  void landPendingStep() {
+    if (pendingSteps == 0) return;
+    secondsWaiting += frameClock.frameSeconds;
+    float longestWait = analyzer.hasTempo && analyzer.bpm > 0 ? 60f / analyzer.bpm : NO_TEMPO_WAIT_SECONDS;
+    if (beatOnce() || secondsWaiting >= longestWait) landPendingStepNow();
+  }
+
+  void toggleSwitchOnBeat() {
+    switchOnBeat = !switchOnBeat;
+    if (!switchOnBeat) landPendingStepNow();   // turning it off: a waiting jump lands now
+    try {
+      userFolder.mkdirs();
+      java.nio.file.Files.write(new File(userFolder, "switch-on-beat.txt").toPath(), (switchOnBeat ? "on" : "off").getBytes("UTF-8"));
+    } catch (Exception notSaved) {
+      println("[MilkDrop] switch-on-beat not saved: " + notSaved.getMessage());
+    }
+    voteNote = switchOnBeat ? "Presets change on the beat" : "Presets change at once";
+    voteNoteIsUp = true;
+    secondsSinceVote = 0;
+    rebuildBadge();
+  }
+
+  // Walks the waiting steps (skipping voted presets as stepping does) and
+  // loads only the preset it lands on, through the in-place helper switch.
+  void landPendingStepNow() {
+    int steps = pendingSteps;
+    pendingSteps = 0;
+    if (library.isEmpty() || steps == 0) return;
+    int target = index, direction = Integer.signum(steps);
+    for (int n = 0; n < Math.abs(steps); n++) target = stepIndex(target, direction);
+    index = target;
+    showIndex(false);
+  }
+
+  boolean readSwitchOnBeat() {
+    try {
+      return !new String(java.nio.file.Files.readAllBytes(new File(userFolder, "switch-on-beat.txt").toPath()), "UTF-8").trim().equals("off");
+    } catch (Exception none) {
+      return true;   // default: on the beat
+    }
+  }
+
+  // Shows library[index]. restart: a fresh helper (first preset, rescans);
+  // otherwise the running helper switches in place.
+  void showIndex(boolean restart) {
     selected = library.get(index);
     location = realFolder(selected).getPath();
     String name = selected.getName();
@@ -364,6 +440,7 @@ class MilkDropScene extends PresetLabScene {
     println("[MilkDrop] preset " + title);
     selectedLabel = label;
     selectedPlace = (index+1) + " of " + library.size() + (folder.equals("milkdrop") ? "" : "   " + folder);
+    pendingSteps = 0;
     selectedSha = shaByFile.get(selected);
     if (selectedSha == null && votes != null) selectedSha = votes.sha256Of(selected);
     rebuildBadge();
@@ -378,7 +455,7 @@ class MilkDropScene extends PresetLabScene {
       report("Shader preview - set MV_MILK_RENDERER");
     else {
       // Keep the old image during startup unless the new size could differ.
-      if (step == 0) { stopMilk(); milkFrame = null; }
+      if (restart) { stopMilk(); milkFrame = null; }
       // Same helper, next preset: no restart, the picture changes in ~20 ms.
       else if (pipe != null && !pipe.unhealthy() && pipe.switchTo(selected.toPath())) {
         report(milkPlaying());
@@ -407,10 +484,11 @@ class MilkDropScene extends PresetLabScene {
   }
   // + and = (same key without Shift) vote up, - and _ vote down. In live
   // mode these keys nudge input gain everywhere else; here voting wins.
-  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdD".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdDW".indexOf(k) >= 0; }
   void handleKey(char k) {
-    if (k == 'j') selectPreset(-1);
-    if (k == 'k') selectPreset(1);
+    if (k == 'j') requestStep(-1);
+    if (k == 'k') requestStep(1);
+    if (k == 'W') toggleSwitchOnBeat();
     if (k == 'J') jumpFolder(-1);
     if (k == 'K') jumpFolder(1);
     if (k == 'r' || k == 'R') rescan();
@@ -424,8 +502,8 @@ class MilkDropScene extends PresetLabScene {
   }
   boolean claimsDpad() { return true; }
   void applyController(Controller c) {
-    if (c.dpadLeftJustReleased && !c.dLeftWasChorded) selectPreset(-1);
-    else if (c.dpadRightJustReleased && !c.dRightWasChorded) selectPreset(1);
+    if (c.dpadLeftJustReleased && !c.dLeftWasChorded) requestStep(-1);
+    else if (c.dpadRightJustReleased && !c.dRightWasChorded) requestStep(1);
     else if (c.dpadUpJustReleased && !c.dUpWasChorded) jumpFolder(-1);
     else if (c.dpadDownJustReleased && !c.dDownWasChorded) jumpFolder(1);
     fx.applyController(c);
@@ -443,6 +521,7 @@ class MilkDropScene extends PresetLabScene {
 
   void drawScene(PGraphics pg) {
     finishScan();
+    landPendingStep();
     super.drawScene(pg);
     fx.apply(pg);
     // The preset name lives in the bottom-right HUD badge, like the song
@@ -481,11 +560,12 @@ class MilkDropScene extends PresetLabScene {
 
   void rebuildBadge() {
     boolean diamond = votes != null && votes.isDiamond(selectedSha);
-    badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** DIAMOND ***  " : "") + selectedLabel, selectedPlace,
+    String waiting = pendingSteps == 0 ? "" : "   next: " + (pendingSteps > 0 ? "+" : "") + pendingSteps + " on the beat";
+    badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** DIAMOND ***  " : "") + selectedLabel, selectedPlace + waiting,
       votes != null ? votes.describe(selectedSha) : "",
       "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted left   "
         + (votes != null ? votes.diamonds.size() : 0) + " diamonds   U change   D diamond",
-      "D-pad left/right: preset   up/down: folder" };
+      "D-pad left/right: preset" + (switchOnBeat ? " (on the beat, W off)" : " (at once, W on beat)") + "   up/down: folder" };
   }
 
   // + up, - down. Logged with the preset's path so the log reads on its own.

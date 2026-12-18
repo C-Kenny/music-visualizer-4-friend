@@ -45,7 +45,8 @@ class LabTest {
   int LEFT, TOP;
   class PShader { void set(String id, float... v){} }
   class Lane { boolean hit; }
-  class TestPulse { float accentPulse; Lane kick=new Lane(); }
+  class TestPulse { float accentPulse; Lane kick=new Lane(); boolean isBeat, hasTempo; float bpm; }
+  boolean beatOnce(){return analyzer.isBeat;}
   TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;
@@ -194,6 +195,40 @@ cat <<'JAVA'
     assert rereadGems.diamonds.isEmpty() && !new File("milkdrop/diamonds.tsv.tmp").exists();
     scene.voteFilter = scene.VOTES_ALL;
     scene.applyFilter();
+    // Switch on the beat: presses add up, land on the beat or after one beat.
+    assert scene.switchOnBeat : "default is on the beat";
+    scene.selectPreset(0);
+    int before = scene.index;
+    frameSeconds = 0.016f;
+    scene.requestStep(1); scene.requestStep(1); scene.requestStep(1);
+    assert scene.pendingSteps == 3 && scene.index == before : scene.pendingSteps + " " + scene.index;
+    assert scene.hudBadgeLines()[2].endsWith("next: +3 on the beat") : scene.hudBadgeLines()[2];
+    analyzer.isBeat = false;
+    scene.landPendingStep();
+    assert scene.index == before && scene.pendingSteps == 3 : "waits for the beat";
+    analyzer.isBeat = true;
+    scene.landPendingStep();
+    assert scene.index == (before + 3) % scene.library.size() && scene.pendingSteps == 0 : scene.index;
+    assert !scene.hudBadgeLines()[2].contains("next:") : scene.hudBadgeLines()[2];
+    analyzer.isBeat = false;
+    analyzer.hasTempo = true; analyzer.bpm = 120;   // one beat = 0.5 s
+    scene.requestStep(-1);
+    for (int f = 0; f < 20; f++) scene.landPendingStep();   // 0.32 s
+    assert scene.pendingSteps == -1 : "still inside one beat";
+    for (int f = 0; f < 20; f++) scene.landPendingStep();   // past 0.5 s
+    assert scene.pendingSteps == 0 && scene.index == (before + 2) % scene.library.size() : "lands after one beat at most";
+    analyzer.hasTempo = false; analyzer.bpm = 0;
+    scene.toggleSwitchOnBeat();
+    assert !scene.switchOnBeat && !scene.readSwitchOnBeat();
+    scene.requestStep(1);
+    assert scene.pendingSteps == 0 && scene.index == (before + 3) % scene.library.size() : "W off: at once";
+    scene.toggleSwitchOnBeat();
+    assert scene.switchOnBeat && scene.readSwitchOnBeat();
+    // The browsing checks below (and the scenes they create, which read the
+    // saved setting) test stepping, not timing: at once, from the first preset.
+    scene.toggleSwitchOnBeat();
+    scene.index = before;
+    scene.showIndex(false);
     scene.saveVoteFilter();
     scene.handleKey('k');
     assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
