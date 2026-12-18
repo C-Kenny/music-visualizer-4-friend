@@ -1,7 +1,8 @@
 # MilkDrop render path: why it is blurry and slow, and the fix
 
-Status 2026-12-18: research and plan only. The shipped path is unchanged
-apart from `performance.env` (see `performance.env.example`).
+Status 2026-12-18: the Java side of the pipe is fixed (step 4 below no
+longer touches pixels). Zero-copy sharing (option A) is planned, not built.
+Per-machine size: `performance.env` (see `performance.env.example`).
 
 ## What happens today
 
@@ -10,7 +11,11 @@ apart from `performance.env` (see `performance.env.example`).
 1. projectM renders the preset on the GPU at `MV_MILK_SIZE` (default 640x360).
 2. The helper reads the frame back to the CPU (`glReadPixels`).
 3. Raw pixels go through a pipe to the JVM (55 MB/s at 360p, 221 MB/s at 720p).
-4. Java flips the rows into an `int[]`, `updatePixels()` uploads them to the GPU again.
+4. Was: Java flipped rows into an `int[]`, copied it, and `updatePixels()`
+   converted every pixel ARGB to RGBA on the render thread before upload.
+   Now: the bytes land in a direct buffer on the worker thread and the
+   render thread passes them unchanged to `glTexSubImage2D` (GL_BGRA, the
+   texture's `invertedY` flag does the flip, mipmaps rebuilt on the GPU).
 5. `pg.image()` stretches 640x360 to the screen: 4x on 1440p, so it looks soft.
 
 So yes: MilkDrop is maths and lines, and it should be crisp. It is blurry
@@ -48,9 +53,9 @@ kills the helper, not the live show.
 - Windows needs a different share (D3D11 shared handle / `WGL_NV_DX_interop`),
   so keep C there.
 
-Cheap wins for C while A is built: render at the display size divided by
-`MV_MILK_SIZE`'s choice, upload with `PBO` + `glTexSubImage2D` directly
-(no `PImage` pixel loop), and let the helper flip rows on the GPU.
+Remaining wins for C: double-buffered PBO readback in the helper so
+`glReadPixels` never stalls on the frame just rendered, and a PBO upload in
+the sketch so the copy into the driver is asynchronous too.
 
 ## Tuning per machine now
 
