@@ -51,8 +51,8 @@ The original 66 scene numbers are fixed. New numbers can change. Use class names
 | - | 35 | 68 | Glass Choir | `GlassChoirScene.pde` |
 | - | 36 | 69 | Meridian | `MeridianScene.pde` |
 | - | 37 | 70 | Mirror Tide | `MirrorTideScene.pde` |
-| - | 38 | 72 | Octave Earth | `OctaveEarthScene.pde` |
-| - | 39 | 73 | Museum | `MuseumScene.pde` |
+| - | 38 | 71 | Museum | `MuseumScene.pde` |
+| - | 39 | 72 | Octave Earth | `OctaveEarthScene.pde` |
 | - | 40 | 74 | Seedlight | `SeedlightScene.pde` |
 
 (Position 9 in the table above is where the row for keyboard `0` sits - `SCENE_ORDER[9]`, not `SCENE_ORDER[0]`. Keys `1`-`9` map to positions `0`-`8`, and `0` maps to position `9`.)
@@ -101,7 +101,7 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 | 61 | Sprite Lab | `SpriteLabScene.pde` | stays available via .devscene for sprite debugging. |
 | 64 | Beat Debug | `BeatDebugScene.pde` | hotkey-only ('/'), excluded from rotation |
 | 65 | Instrument Lab | `InstrumentLabScene.pde` | hotkey-only ('~'), excluded from rotation |
-| 71 | Preset Lab | `PresetLabScene.pde` |  |
+| 73 | Preset Lab | `PresetLabScene.pde` |  |
 
 ## Scene count
 
