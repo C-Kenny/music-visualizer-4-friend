@@ -1,5 +1,22 @@
 # Lead handoff (living document)
 
+## 2026-12-19 (later) - on develop, not released
+
+All headless checks pass; the user has NOT seen these on screen yet
+(they chose "check later"), except beat-timed MilkDrop switching (seen, smooth).
+
+- MilkDrop: presets change on the beat (W toggles), Geiss tip #1.
+- OctaveEarth: sine lookup table (src/core/FastSine.pde), 3.4x cheaper maths.
+- Sim Lab / Sim Cube: real table tennis (gravity was missing from flight,
+  volleyed serves, instant-loss serves, unaimed shots) and visible nets.
+  The main TableTennis3DScene was not checked for the same volley problem.
+- Gravity Strings: hands-off show (phrase director, loudness gravity,
+  per-instrument plucks); sticks steer only while in use.
+- PrismCodex: nodes form single letters every 16 beats (X = now).
+- App picker for live mode (' key) still needs a live test with ./run.sh live.
+- Open: Kaleidoscope "needs fixing" note still lacks what is wrong; 8-bit
+  trail-fade ghosting (ideas.txt, Geiss tip #2) is a suspect.
+
 ## 2026-12-19 - 3.2.0 and 3.2.1 released
 
 Both tagged and pushed; master, develop and tags are on origin. 3.2.0 =
