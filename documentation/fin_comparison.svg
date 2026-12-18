@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1070" viewBox="0 0 1200 1070" font-family="DejaVu Sans, sans-serif">
+  <defs>
+    <path id="fin" transform="translate(-20 -50)" d="M-36 -126 C-36 -126 32 -118 68 -52 C20 -74 -22 -52 -22 -52 C-10 -88 -36 -126 -36 -126 Z"/>
+  </defs>
+  <rect width="1200" height="1070" fill="#080f20"/>
+  <path d="M600 28V1042M30 562H1170" stroke="#283551"/>
+  <text x="300" y="58" text-anchor="middle" font-size="28" fill="#eaf3ff">A   /   Outline</text>
+  <g transform="translate(300 294) scale(1.12)" stroke="#80f9ee" stroke-width="5" stroke-linejoin="round" fill="none">
+    <use xlink:href="#fin" transform="rotate(0)"/>
+    <use xlink:href="#fin" transform="rotate(45)"/>
+    <use xlink:href="#fin" transform="rotate(90)"/>
+    <use xlink:href="#fin" transform="rotate(135)"/>
+    <use xlink:href="#fin" transform="rotate(180)"/>
+    <use xlink:href="#fin" transform="rotate(225)"/>
+    <use xlink:href="#fin" transform="rotate(270)"/>
+    <use xlink:href="#fin" transform="rotate(315)"/>
+  </g>
+  <text x="300" y="529" text-anchor="middle" font-size="20" fill="#acbddb">8 fins</text>
+  <g transform="translate(300 795) scale(1.12)" stroke="#80f9ee" stroke-width="5" stroke-linejoin="round" fill="none">
+    <use xlink:href="#fin" transform="rotate(0)"/>
+    <use xlink:href="#fin" transform="rotate(18)"/>
+    <use xlink:href="#fin" transform="rotate(36)"/>
+    <use xlink:href="#fin" transform="rotate(54)"/>
+    <use xlink:href="#fin" transform="rotate(72)"/>
+    <use xlink:href="#fin" transform="rotate(90)"/>
+    <use xlink:href="#fin" transform="rotate(108)"/>
+    <use xlink:href="#fin" transform="rotate(126)"/>
+    <use xlink:href="#fin" transform="rotate(144)"/>
+    <use xlink:href="#fin" transform="rotate(162)"/>
+    <use xlink:href="#fin" transform="rotate(180)"/>
+    <use xlink:href="#fin" transform="rotate(198)"/>
+    <use xlink:href="#fin" transform="rotate(216)"/>
+    <use xlink:href="#fin" transform="rotate(234)"/>
+    <use xlink:href="#fin" transform="rotate(252)"/>
+    <use xlink:href="#fin" transform="rotate(270)"/>
+    <use xlink:href="#fin" transform="rotate(288)"/>
+    <use xlink:href="#fin" transform="rotate(306)"/>
+    <use xlink:href="#fin" transform="rotate(324)"/>
+    <use xlink:href="#fin" transform="rotate(342)"/>
+  </g>
+  <text x="300" y="1030" text-anchor="middle" font-size="20" fill="#acbddb">20 fins</text>
+  <text x="900" y="58" text-anchor="middle" font-size="28" fill="#eaf3ff">B   /   Filled</text>
+  <g transform="translate(900 294) scale(1.12)" stroke="#80f9ee" stroke-width="5" stroke-linejoin="round" fill="#80f9ee">
+    <use xlink:href="#fin" transform="rotate(0)"/>
+    <use xlink:href="#fin" transform="rotate(45)"/>
+    <use xlink:href="#fin" transform="rotate(90)"/>
+    <use xlink:href="#fin" transform="rotate(135)"/>
+    <use xlink:href="#fin" transform="rotate(180)"/>
+    <use xlink:href="#fin" transform="rotate(225)"/>
+    <use xlink:href="#fin" transform="rotate(270)"/>
+    <use xlink:href="#fin" transform="rotate(315)"/>
+  </g>
+  <text x="900" y="529" text-anchor="middle" font-size="20" fill="#acbddb">8 fins</text>
+  <g transform="translate(900 795) scale(1.12)" stroke="#80f9ee" stroke-width="5" stroke-linejoin="round" fill="#80f9ee">
+    <use xlink:href="#fin" transform="rotate(0)"/>
+    <use xlink:href="#fin" transform="rotate(18)"/>
+    <use xlink:href="#fin" transform="rotate(36)"/>
+    <use xlink:href="#fin" transform="rotate(54)"/>
+    <use xlink:href="#fin" transform="rotate(72)"/>
+    <use xlink:href="#fin" transform="rotate(90)"/>
+    <use xlink:href="#fin" transform="rotate(108)"/>
+    <use xlink:href="#fin" transform="rotate(126)"/>
+    <use xlink:href="#fin" transform="rotate(144)"/>
+    <use xlink:href="#fin" transform="rotate(162)"/>
+    <use xlink:href="#fin" transform="rotate(180)"/>
+    <use xlink:href="#fin" transform="rotate(198)"/>
+    <use xlink:href="#fin" transform="rotate(216)"/>
+    <use xlink:href="#fin" transform="rotate(234)"/>
+    <use xlink:href="#fin" transform="rotate(252)"/>
+    <use xlink:href="#fin" transform="rotate(270)"/>
+    <use xlink:href="#fin" transform="rotate(288)"/>
+    <use xlink:href="#fin" transform="rotate(306)"/>
+    <use xlink:href="#fin" transform="rotate(324)"/>
+    <use xlink:href="#fin" transform="rotate(342)"/>
+  </g>
+  <text x="900" y="1030" text-anchor="middle" font-size="20" fill="#acbddb">20 fins</text>
+</svg>
