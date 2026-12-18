@@ -72,13 +72,51 @@ class PrismCodexScene implements IScene {
     "0,0 2,3 4,0|2,3 2,6",                                   // Y
     "0,0 4,0 0,6 4,6"                                        // Z
   };
+  // Shapes (asked 2026-12-19, with constellations): strokes like the letters,
+  // any grid; fitted into the same 4:6 box so they frame the same way.
+  final String[] SHAPE_NAMES = { "Heart", "Star", "Infinity", "Note", "Lightning", "Star of David" };
+  final String[] SHAPE_STROKES = {
+    "3,6 0.6,3.4 0,2 0.3,0.8 1.2,0.1 2.2,0.2 3,1.2 3.8,0.2 4.8,0.1 5.7,0.8 6,2 5.4,3.4 3,6",
+    "3,0 4.88,5.79 -0.04,2.21 6.04,2.21 1.12,5.79 3,0",
+    "6,3 5.70,4.25 4.87,4.56 3.67,3.69 2.33,2.31 1.13,1.44 0.30,1.75 0,3 0.30,4.25 1.13,4.56 2.33,3.69 3.67,2.31 4.87,1.44 5.70,1.75 6,3",
+    "1.8,6 0.6,6 0,5.3 0.4,4.6 1.6,4.6 2.2,5.3 1.8,6|2.2,5.3 2.2,0 4,1.4 4,2.6",
+    "3.6,0 1,3.4 2.6,3.4 1.6,6 5,2.3 3.3,2.3 4.6,0 3.6,0",
+    "3,0 5.60,4.50 0.40,4.50 3,0|3,6 0.40,1.50 5.60,1.50 3,6"
+  };
+  // Constellations: real stars (right ascension in hours, declination in
+  // degrees) projected flat as seen in the sky (east on the left, north up);
+  // lines are the usual stick figures, as pairs of star numbers. Only the
+  // stars take nodes; spare nodes stay in orbit as extra stars.
+  final String[] CONSTELLATION_NAMES = { "Big Dipper", "Orion", "Cassiopeia", "Southern Cross", "Cygnus", "Leo" };
+  final float[][] CONSTELLATION_STARS = {
+    { 11.06,61.75, 11.03,56.38, 11.90,53.69, 12.26,57.03, 12.90,55.96, 13.40,54.93, 13.79,49.31 },
+    { 5.92,7.41, 5.42,6.35, 5.59,9.93, 5.68,-1.94, 5.60,-1.20, 5.53,-0.30, 5.80,-9.67, 5.24,-8.20 },
+    { 0.15,59.15, 0.68,56.54, 0.95,60.72, 1.43,60.24, 1.91,63.67 },
+    { 12.44,-63.10, 12.80,-59.69, 12.52,-57.11, 12.25,-58.75, 12.36,-60.40 },
+    { 20.69,45.28, 20.37,40.26, 20.77,33.97, 19.75,45.13, 19.51,27.96 },
+    { 10.14,11.97, 10.12,16.76, 10.33,19.84, 10.28,23.42, 9.88,26.01, 9.76,23.77, 11.24,20.52, 11.82,14.57, 11.24,15.43 }
+  };
+  final int[][] CONSTELLATION_LINES = {
+    { 0,1, 1,2, 2,3, 3,0, 3,4, 4,5, 5,6 },                 // bowl, then the handle
+    { 2,0, 2,1, 0,3, 1,5, 5,4, 4,3, 3,6, 5,7 },            // head, shoulders, belt, legs
+    { 0,1, 1,2, 2,3, 3,4 },                                // the W
+    { 2,0, 1,3 },                                          // the cross
+    { 0,1, 1,4, 3,1, 1,2 },                                // the Northern Cross
+    { 0,1, 1,2, 2,3, 3,4, 4,5, 2,6, 6,7, 7,8, 8,0, 6,8 }  // sickle and body
+  };
+  static final int FIGURE_LETTER = 0, FIGURE_CONSTELLATION = 1, FIGURE_SHAPE = 2, FIGURE_KINDS = 3;
+  int   figureKind = FIGURE_SHAPE;   // advances before each figure: letters come first
+  String figureName = "";
+  // Lines between figure points (pairs of point numbers).
+  final int[] edgeFrom = new int[NODE_TOTAL * 2], edgeTo = new int[NODE_TOTAL * 2];
+  int edgeCount = 0;
+
   int   letterIndex = -1;          // which letter shows (or last showed)
   boolean letterWanted = false;    // true while the letter should be on screen
   int   letterBeatsLeft = 0;       // hold countdown, in beats
   int   beatsSinceLetter = 0;
   float letterAmount = 0;          // 0 = orbit, 1 = letter
   final float[] letterX = new float[NODE_TOTAL], letterY = new float[NODE_TOTAL];  // -0.5..0.5 of height
-  final boolean[] letterLinksNext = new boolean[NODE_TOTAL];
   final int[] nodeForPoint = new int[NODE_TOTAL];   // letter point -> node (ring-major index)
   // Where each node sits in the letter, eased toward its target, so a new
   // letter (spelling) glides from the last one instead of jumping.
@@ -101,20 +139,47 @@ class PrismCodexScene implements IScene {
     return t * t * (3 - 2 * t);
   }
 
-  // Picks a new letter, lays its NODE_TOTAL points out and matches nodes to them.
+  // Picks the next figure, lays its points out and matches nodes to them.
+  // Each slot: the next kind (letter, constellation, shape), and the framed
+  // and all-node looks take turns.
+  int lastShape = -1, lastConstellation = -1;
   void startLetter() {
     spelling = "";
-    int next;
-    do next = (int)random(LETTER_STROKES.length); while (next == letterIndex);
-    showLetter(next, !letterFramed, LETTER_HOLD_BEATS);   // the two looks take turns
+    figureKind = (figureKind + 1) % FIGURE_KINDS;
+    boolean framed = !letterFramed;
+    if (figureKind == FIGURE_LETTER) {
+      int next;
+      do next = (int)random(LETTER_STROKES.length); while (next == letterIndex);
+      showLetter(next, framed, LETTER_HOLD_BEATS);
+    } else if (figureKind == FIGURE_SHAPE) {
+      do lastShape = (int)random(SHAPE_STROKES.length); while (SHAPE_STROKES.length > 1 && lastShape == shapeShown);
+      shapeShown = lastShape;
+      showFigure(FIGURE_SHAPE, SHAPE_NAMES[lastShape], SHAPE_STROKES[lastShape], -1, framed, LETTER_HOLD_BEATS);
+    } else {
+      int next;
+      do next = (int)random(CONSTELLATION_NAMES.length); while (CONSTELLATION_NAMES.length > 1 && next == lastConstellation);
+      lastConstellation = next;
+      showFigure(FIGURE_CONSTELLATION, CONSTELLATION_NAMES[next], null, next, framed, LETTER_HOLD_BEATS);
+    }
   }
+  int shapeShown = -1;
 
   void showLetter(int index, boolean framed, int holdBeats) {
-    boolean wasShowing = letterAmount > 0.02;
     letterIndex = index;
+    showFigure(FIGURE_LETTER, str((char)('A' + index)), LETTER_STROKES[index], -1, framed, holdBeats);
+  }
+
+  // strokes for letters and shapes; constellation >= 0 for a constellation.
+  void showFigure(int kind, String name, String strokes, int constellation, boolean framed, int holdBeats) {
+    boolean wasShowing = letterAmount > 0.02;
+    figureKind = kind;
+    figureName = name;
     letterFramed = framed;
-    letterPointCount = letterFramed ? INNER_NODES : NODE_TOTAL;
-    layoutLetter(LETTER_STROKES[letterIndex]);
+    if (constellation >= 0) layoutConstellation(constellation);
+    else {
+      letterPointCount = letterFramed ? INNER_NODES : NODE_TOTAL;
+      layoutLetter(strokes);
+    }
     matchNodesToLetter();
     // From orbit, the letter grows out of where the nodes are; mid-word the
     // nodes keep their letter spots and glide on to the next letter.
@@ -159,6 +224,7 @@ class PrismCodexScene implements IScene {
   // Corners first (so V keeps its point), then the leftover points split the
   // longest stretches, so the strokes read as evenly beaded lines.
   void layoutLetter(String glyph) {
+    edgeCount = 0;
     String[] strokes = glyph.split("\\|");
     ArrayList<float[]> corners = new ArrayList<float[]>();   // per stroke: x0,y0,x1,y1,...
     int cornerCount = 0;
@@ -196,11 +262,45 @@ class PrismCodexScene implements IScene {
           float t = (float)part / pieces.get(si)[k];
           letterX[n] = lerp(xy[k*2], xy[k*2+2], t); letterY[n] = lerp(xy[k*2+1], xy[k*2+3], t); n++;
         }
-      for (int i = first; i < n; i++) letterLinksNext[i] = i < n - 1;
+      for (int i = first; i < n - 1; i++) addEdge(i, i + 1);
     }
-    for (; n < letterPointCount; n++) { letterX[n] = letterX[n-1]; letterY[n] = letterY[n-1]; letterLinksNext[n] = false; }
-    // Grid (4 x 6) to -0.5..0.5 of the letter height, centred.
-    for (int i = 0; i < letterPointCount; i++) { letterX[i] = (letterX[i] - 2) / 6.0; letterY[i] = (letterY[i] - 3) / 6.0; }
+    for (; n < letterPointCount; n++) { letterX[n] = letterX[n-1]; letterY[n] = letterY[n-1]; }
+    fitFigure();
+  }
+
+  void addEdge(int a, int b) {
+    if (edgeCount < edgeFrom.length) { edgeFrom[edgeCount] = a; edgeTo[edgeCount] = b; edgeCount++; }
+  }
+
+  // Centres the figure and scales it into a 4 wide x 6 tall box of height 1
+  // (-0.5..0.5), so every figure frames inside the ring like a letter does.
+  void fitFigure() {
+    float left = Float.MAX_VALUE, right = -Float.MAX_VALUE, top = Float.MAX_VALUE, bottom = -Float.MAX_VALUE;
+    for (int i = 0; i < letterPointCount; i++) {
+      left = min(left, letterX[i]); right = max(right, letterX[i]);
+      top = min(top, letterY[i]);   bottom = max(bottom, letterY[i]);
+    }
+    float size = max(max(bottom - top, (right - left) * 1.5), 0.001);
+    float midX = (left + right) / 2, midY = (top + bottom) / 2;
+    for (int i = 0; i < letterPointCount; i++) { letterX[i] = (letterX[i] - midX) / size; letterY[i] = (letterY[i] - midY) / size; }
+  }
+
+  // Stars only: as many points as stars, lines from the stick figure.
+  void layoutConstellation(int which) {
+    float[] stars = CONSTELLATION_STARS[which];
+    int count = stars.length / 2;
+    float meanRa = 0, meanDec = 0;
+    for (int i = 0; i < count; i++) { meanRa += stars[i*2] / count; meanDec += stars[i*2+1] / count; }
+    float squeeze = cos(radians(meanDec));   // RA degrees shrink away from the equator
+    letterPointCount = count;
+    edgeCount = 0;
+    for (int i = 0; i < count; i++) {
+      letterX[i] = -(stars[i*2] - meanRa) * 15 * squeeze;   // east (bigger RA) on the left
+      letterY[i] = -(stars[i*2+1] - meanDec);                // north up
+    }
+    int[] lines = CONSTELLATION_LINES[which];
+    for (int i = 0; i + 1 < lines.length; i += 2) addEdge(lines[i], lines[i+1]);
+    fitFigure();
   }
 
   // Node k and letter point j are paired in order of their angle around the
@@ -437,11 +537,10 @@ class PrismCodexScene implements IScene {
     }
   }
 
-  // Beams along the letter's strokes, in stroke order.
+  // Beams along the figure's lines.
   void drawLetterBeams(PGraphics pg, float[] energies, float shown) {
-    for (int j = 0; j < letterPointCount - 1; j++) {
-      if (!letterLinksNext[j]) continue;
-      int a = nodeForPoint[j], b = nodeForPoint[j + 1];
+    for (int e = 0; e < edgeCount; e++) {
+      int a = nodeForPoint[edgeFrom[e]], b = nodeForPoint[edgeTo[e]];
       int ra = a < 6 ? 0 : a < 16 ? 1 : 2, rb = b < 6 ? 0 : b < 16 ? 1 : 2;
       int ia = a - (ra == 0 ? 0 : ra == 1 ? 6 : 16), ib = b - (rb == 0 ? 0 : rb == 1 ? 6 : 16);
       pg.strokeWeight(2.2 + beatFlash * 2.0);
@@ -515,7 +614,7 @@ class PrismCodexScene implements IScene {
       "low / mid / high: " + nf(lowEnergy,1,2) + " / " + nf(midEnergy,1,2) + " / " + nf(highEnergy,1,2),
       "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2),
       !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
-      : letterWanted ? "letter " + (char)('A' + letterIndex) + (letterFramed ? " in the ring" : " from every node") + " for " + letterBeatsLeft + " beats"
+      : letterWanted ? (figureKind == FIGURE_LETTER ? "letter " : "") + figureName + (letterFramed ? " in the ring" : figureKind == FIGURE_CONSTELLATION ? "" : " from every node") + " for " + letterBeatsLeft + " beats"
                    : "next letter in " + max(0, LETTER_EVERY_BEATS - beatsSinceLetter) + " beats   X: now   Y: spell the song"
     });
   }
