@@ -2,8 +2,10 @@
 
 ## 2026-12-19 (later) - on develop, not released
 
-All headless checks pass; the user has NOT seen these on screen yet
-(they chose "check later"), except beat-timed MilkDrop switching (seen, smooth).
+All headless checks pass. Seen and approved on screen by the user:
+beat-timed MilkDrop switching, Gravity Strings auto show ("amazing"),
+PrismCodex letters (framed + gliding take turns, song-title spelling, Y).
+Not yet confirmed on screen: Sim Cube table tennis and nets, OctaveEarth.
 
 - MilkDrop: presets change on the beat (W toggles), Geiss tip #1.
 - OctaveEarth: sine lookup table (src/core/FastSine.pde), 3.4x cheaper maths.
@@ -12,7 +14,8 @@ All headless checks pass; the user has NOT seen these on screen yet
   The main TableTennis3DScene was not checked for the same volley problem.
 - Gravity Strings: hands-off show (phrase director, loudness gravity,
   per-instrument plucks); sticks steer only while in use.
-- PrismCodex: nodes form single letters every 16 beats (X = now).
+- PrismCodex: letters every 16 beats, framed in the ring and from all nodes
+  taking turns (X = now); spells the song title once per song (Y = now).
 - App picker for live mode (' key) still needs a live test with ./run.sh live.
 - Open: Kaleidoscope "needs fixing" note still lacks what is wrong; 8-bit
   trail-fade ghosting (ideas.txt, Geiss tip #2) is a suspect.
