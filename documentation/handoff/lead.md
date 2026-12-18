@@ -1,5 +1,28 @@
 # Lead handoff (living document)
 
+## 2026-12-19 - 3.2.0 and 3.2.1 released
+
+Both tagged and pushed; master, develop and tags are on origin. 3.2.0 =
+the 3.1.2 candidate plus the MilkDrop scene (feature/milkdrop-controls),
+now in LB/RB. Kaleidoscope (needs a fix, note in its file), Hourglass,
+Spatial Orbit and Museum are hidden from rotation, code kept. 3.2.1 adds
+MilkDrop preset rating: + / - vote, D diamond (favourite), U filter
+(all / unvoted / voted / diamonds), all in gitignored files next to the
+approved presets (`votes.tsv`, `diamonds.tsv`, `vote-filter.txt`);
+`tools/milkplay/votes.py [--diamonds]` reads them. Preset name moved to
+a bottom-right HUD badge (`IScene.hudBadgeLines()`). Screen time per
+scene: `python3 scripts/scene_time.py` (local only).
+
+- The user is now voting through the 9,203 approved presets to find the
+  diamonds. Offered next step, not started: rank unvoted presets from
+  triage metrics joined on SHA-256 (`.milk-triage/results.jsonl`).
+- Mirror Code jobs on GitLab/Codeberg are parked by the user's choice,
+  see known_issues_and_learnings.md. Judge releases by Release Build.
+- The main checkout has a real copy of `approved/` (scan skips symlinks)
+  and a `performance.env` pointing MV_MILK_RENDERER at the worktree helper.
+- Open: what exactly is wrong with Kaleidoscope (ask the user); the
+  projectM 4 items in documentation/handoff/milkdrop.md.
+
 ## 2026-12-18 - 3.1.2 release candidate
 
 Use local develop at merge 48b52d8. Its tree matches export e121e61.
