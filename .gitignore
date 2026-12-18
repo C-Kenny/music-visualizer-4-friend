@@ -119,3 +119,6 @@ profiles/
 /scores.txt
 /Music_Visualizer_CK/preset-lab/
 /Music_Visualizer_CK/display.properties
+
+# Per-machine performance settings (see performance.env.example)
+performance.env
