@@ -209,16 +209,33 @@ int autoHorizonPixel(float dx, float dy, float dz, float seedHue) {
     // ground: project direction onto the floor plane, draw grid lines
     float gx = dx / dy * 1.4, gz = dz / dy * 1.4;
     float fade  = constrain(dy * 2.2, 0, 1);          // dim toward the horizon
-    float lineX = abs(gx - round(gx)), lineZ = abs(gz - round(gz));
-    boolean line = min(lineX, lineZ) < 0.035 * (0.4 + dy); // thinner when far
-    if (line) {
-      float hue = (seedHue + 0.5) % 1.0;              // grid contrasts the sky
-      r = (120 + 135 * hue) * fade; g = 40 * fade; b = (255 - 100 * hue) * fade;
-    } else {
-      r = 10 * fade; g = 4 * fade; b = 18 * fade;
-    }
+    // A texel covers more grid space as the view approaches grazing.
+    // Integrate each stripe across that footprint instead of point sampling.
+    float texel = 2.8 / ((AUTO_SKYBOX_FACE_SIZE - 1) * dy);
+    float halfWidth = 0.035 * (0.4 + dy);
+    float cx = horizonStripe(gx, halfWidth, texel * sqrt(1 + sq(dx/dy)));
+    float cz = horizonStripe(gz, halfWidth, texel * sqrt(1 + sq(dz/dy)));
+    float coverage = cx + cz - cx*cz;
+    float hue = (seedHue + 0.5) % 1.0;
+    r = lerp(10, 120 + 135*hue, coverage) * fade;
+    g = lerp(4, 40, coverage) * fade;
+    b = lerp(18, 255 - 100*hue, coverage) * fade;
   }
   return 0xff000000 | ((int) constrain(r, 0, 255) << 16)
                     | ((int) constrain(g, 0, 255) << 8)
                     |  (int) constrain(b, 0, 255);
+}
+
+// Area under a periodic unit-height stripe from 0 to x, including negative x.
+float horizonStripeArea(float x, float widthInCells) {
+  float cell = floor(x);
+  return cell*widthInCells + min(x-cell,widthInCells);
+}
+
+float horizonStripe(float coord, float halfWidth, float footprint) {
+  if (footprint >= 2) return 2*halfWidth;
+  float start = coord + halfWidth - footprint*0.5;
+  float area = horizonStripeArea(start+footprint,2*halfWidth)
+             - horizonStripeArea(start,2*halfWidth);
+  return constrain(lerp(area/footprint,2*halfWidth,max(0,footprint-1)),0,1);
 }

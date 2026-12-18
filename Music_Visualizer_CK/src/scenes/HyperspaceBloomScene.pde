@@ -32,6 +32,7 @@
  *   Y - toggle auto-orbit
  */
 class HyperspaceBloomScene implements IScene {
+  PlasmaOrb orb = new PlasmaOrb();
 
   // ── Mesh resolution ─────────────────────────────────────────────────────────
   // LAT bands × LON segments. 40×80 ≈ 3200 verts - cheap because the two
@@ -113,6 +114,7 @@ class HyperspaceBloomScene implements IScene {
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
   void onEnter() {
+    orb.prepare();
     phase = 0; bloom = 0; beatFlash = 0;
     tAzim = camAzim; tPitch = camPitch; orbit = 0;
     for (int i = 0; i < POLLEN; i++) plife[i] = 0;
@@ -245,6 +247,12 @@ class HyperspaceBloomScene implements IScene {
       pg.fill((hueA + hueRot) % 360, 60, 80, 8 * (1.0 - f) + beatFlash * 6);
       pg.sphere(coreR * (0.4 + f * 1.4));
     }
+
+    // Depth is off in the wireframe pass. Draw only the near shell once.
+    pg.hint(ENABLE_DEPTH_TEST);
+    pg.fill((hueA + hueRot) % 360, 65, 100, 48);
+    orb.drawOrb(pg, coreR*0.85, phase*2, beatFlash, false);
+    pg.hint(DISABLE_DEPTH_TEST);
 
     // ── Optional translucent faces ──────────────────────────────────────────
     if (faceFill) {
