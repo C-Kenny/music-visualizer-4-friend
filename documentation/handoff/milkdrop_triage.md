@@ -258,3 +258,19 @@ See the log below; the newest entry is the current state.
   445 shader_error (10,389). Approved folder built from it (9,203).
 - v4 rerun with the fixed helper running (`.milk-triage/run4b.log`); then
   compare, then the 30 s recheck of black/dim/static for both engines.
+- Preset switch lag fixed (user report: noticeable delay between presets).
+  Measured: a fresh helper needs ~0.35 s before its first frame (SDL/EGL
+  0.12 s, projectM setup 0.17 s, preset load 0.03 s), plus the sketch's
+  new frame buffers and shm file. Now one helper serves every preset of a
+  folder: with `MV_MILK_SWITCH=1` it answers `MLKR`, and a request block
+  starting with `MV-MILK-SWITCH-1` carries the next preset path instead of
+  sound; reply `MLKS` + int32 (0 loaded + frame, 1 failed, 2 other folder).
+  Both helpers: median 16 ms, p95 25 ms per switch; +9 MB RSS over 300
+  switches. Another folder, an older helper or a too-long path still
+  starts a fresh helper (projectM 3 reads sibling textures only at start).
+  Tests: fake-helper switch failure, native same-process switching.
+- `.docker-out/milkplay/renderer4` was NOT rebuilt (the v4 triage run uses
+  it). After the run: `PM4_PREFIX=$PWD/.docker-out/milkplay/pm4 bash
+  tools/milkplay/build4.sh`. Without that, v4 just restarts per preset.
+- `MV_MILK_PRESET` checked: works (now unit-tested). The "wrong start"
+  was a D-pad press; the raw D-pad probe reads centred at connect.

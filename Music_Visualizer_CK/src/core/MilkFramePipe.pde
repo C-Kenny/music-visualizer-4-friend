@@ -1,4 +1,6 @@
-// One disposable worker per preset. The sketch thread only exchanges buffers.
+// One worker per helper process. A helper that says it can switch (see
+// switchTo) serves every preset of one folder; older helpers serve one
+// preset each. The sketch thread only exchanges buffers.
 // Neither pipe I/O nor process startup holds the buffer lock.
 //
 // Frames stay as the helper's raw bottom-up BGRA bytes, in three direct
@@ -10,7 +12,11 @@
 class MilkFramePipe extends Thread {
   final int cols, rows;
   final String binary;
-  final java.nio.file.Path file;
+  final java.nio.file.Path file;       // the preset the helper started with
+  volatile java.nio.file.Path current;  // the preset it shows now
+  // The helper answered "MLKR": it takes switch blocks (tools/milkplay/renderer.cpp).
+  volatile boolean switchable;
+  byte[] switchBlock;                  // guarded by this; sent instead of the next sound block
   final byte[] pending = new byte[2048];
   java.nio.ByteBuffer writing, ready, shown;
   boolean requested, fresh;
@@ -44,7 +50,7 @@ class MilkFramePipe extends Thread {
     ready = frameBuffer();
     shown = frameBuffer();
     binary = path;
-    file = source;
+    file = current = source;
     setDaemon(true);
   }
 
@@ -96,6 +102,26 @@ class MilkFramePipe extends Thread {
     return shown;
   }
 
+  // Ask the running helper to load another preset in place: about 20 ms
+  // instead of about 0.4 s for a fresh helper, and the last picture stays up
+  // meanwhile. False when it cannot (older helper, not ready yet, another
+  // folder, path too long): the caller starts a fresh helper as before.
+  final byte[] SWITCH_MARKER = "MV-MILK-SWITCH-1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+  synchronized boolean switchTo(java.nio.file.Path next) {
+    if (!switchable || stopped) return false;
+    java.nio.file.Path wanted = next.toAbsolutePath(), now = current.toAbsolutePath();
+    if (wanted.getParent() == null || !wanted.getParent().equals(now.getParent())) return false;
+    byte[] path = wanted.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    if (path.length > pending.length - SWITCH_MARKER.length - 1) return false;
+    byte[] block = new byte[pending.length];
+    System.arraycopy(SWITCH_MARKER, 0, block, 0, SWITCH_MARKER.length);
+    System.arraycopy(path, 0, block, SWITCH_MARKER.length, path.length);
+    switchBlock = block;
+    current = next;
+    requestFrame();
+    return true;
+  }
+
   synchronized boolean unhealthy() {
     return stopped || (outstanding && System.nanoTime() - pendingSince > 5000000000L);
   }
@@ -109,6 +135,8 @@ class MilkFramePipe extends Thread {
 
   final int FRAME_IN_PIPE = 0x4d4c4b31;            // "MLK1" + pixels on the pipe
   final int FRAME_IN_SHARED_MEMORY = 0x4d4c4b32;   // "MLK2": pixels in sharedPath
+  final int HELPER_CAN_SWITCH = 0x4d4c4b52;        // "MLKR", once, before any frame
+  final int SWITCH_RESULT = 0x4d4c4b53;            // "MLKS" + int32: 0 loaded, else failed
   volatile java.nio.file.Path sharedPath;
   volatile boolean usingSharedMemory;  // true once a frame arrived without crossing the pipe
 
@@ -156,18 +184,21 @@ class MilkFramePipe extends Thread {
       java.nio.ByteBuffer sharedFrame = openSharedFrame();
       if (sharedFrame != null) builder.environment().put("MV_MILK_SHM", sharedPath.toString());
       builder.environment().put("EGL_PLATFORM", "surfaceless");
+      builder.environment().put("MV_MILK_SWITCH", "1");
       builder.redirectError(ProcessBuilder.Redirect.DISCARD);
       child = builder.start();
       if (stopped) return; // finally closes a child started during cancellation.
       byte[] pcm = new byte[pending.length];
       java.nio.ByteBuffer header = java.nio.ByteBuffer.allocate(4);
+      java.nio.ByteBuffer result = java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.nativeOrder());
       try (java.nio.channels.ReadableByteChannel input = java.nio.channels.Channels.newChannel(child.getInputStream());
            java.io.OutputStream output = child.getOutputStream()) {
         while (!stopped) {
           synchronized (this) {
             while (!requested && !stopped) wait();
             if (stopped) break;
-            System.arraycopy(pending, 0, pcm, 0, pcm.length);
+            System.arraycopy(switchBlock != null ? switchBlock : pending, 0, pcm, 0, pcm.length);
+            switchBlock = null;
             requested = false;
           }
           output.write(pcm);
@@ -175,6 +206,23 @@ class MilkFramePipe extends Thread {
           header.clear();
           readFully(input, header);
           int tag = header.getInt(0);
+          if (tag == HELPER_CAN_SWITCH) {
+            switchable = true;
+            header.clear();
+            readFully(input, header);
+            tag = header.getInt(0);
+          }
+          if (tag == SWITCH_RESULT) {
+            result.clear();
+            readFully(input, result);
+            if (result.getInt(0) != 0) {
+              failure = "Preset failed to load";
+              break;
+            }
+            header.clear();
+            readFully(input, header);
+            tag = header.getInt(0);
+          }
           writing.clear();
           if (tag == FRAME_IN_SHARED_MEMORY && sharedFrame != null) {
             // Safe without a lock: the helper writes only after our next request.

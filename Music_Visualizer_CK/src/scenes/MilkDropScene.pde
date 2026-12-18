@@ -224,8 +224,8 @@ class MilkDropScene extends PresetLabScene {
   }
 
   // MV_MILK_PRESET: a 1-based number, or text found in a file name.
-  int startingIndex() {
-    String wanted = System.getenv("MV_MILK_PRESET");
+  int startingIndex() { return startingIndex(System.getenv("MV_MILK_PRESET")); }
+  int startingIndex(String wanted) {
     if (wanted == null || wanted.trim().isEmpty() || library.isEmpty()) return 0;
     wanted = wanted.trim();
     if (wanted.matches("[0-9]{1,4}")) return Math.min(library.size(), Math.max(1, Integer.parseInt(wanted))) - 1;
@@ -268,6 +268,11 @@ class MilkDropScene extends PresetLabScene {
     else {
       // Keep the old image during startup unless the new size could differ.
       if (step == 0) { stopMilk(); milkFrame = null; }
+      // Same helper, next preset: no restart, the picture changes in ~20 ms.
+      else if (pipe != null && !pipe.unhealthy() && pipe.switchTo(selected.toPath())) {
+        report(milkPlaying());
+        return;
+      }
       openMilk(renderer, selected.toPath());
       report("Opening...");
       return;

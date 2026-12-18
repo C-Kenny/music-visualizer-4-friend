@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <cstring>
+#include <cstdint>
 #include <vector>
 #include <unistd.h>
 #include <fcntl.h>
@@ -30,6 +32,8 @@
 #endif
 
 static bool presetFailed = false;
+// In-place preset switching, same protocol as renderer.cpp (MV_MILK_SWITCH).
+static const char SWITCH_MARKER[16] = {'M','V','-','M','I','L','K','-','S','W','I','T','C','H','-','1'};
 
 static void onPresetFailed(const char*, const char* message, void*) {
     presetFailed = true;
@@ -82,6 +86,9 @@ int main(int argc, char** argv) {
 
     projectm_load_preset_file(player, argv[1], false);
     if (presetFailed) return 5;
+    const char* switchSetting = std::getenv("MV_MILK_SWITCH");
+    const bool switching = switchSetting && std::string(switchSetting) == "1";
+    if (switching && (std::fwrite("MLKR", 4, 1, frames) != 1 || std::fflush(frames))) return 7;
 
     short planar[2][512];
     short interleaved[1024];
@@ -98,12 +105,30 @@ int main(int argc, char** argv) {
         shared = static_cast<unsigned char*>(mapped);
     }
     while (std::fread(planar, sizeof(planar), 1, stdin) == 1) {
-        for (int i = 0; i < 512; i++) {
-            interleaved[2 * i] = planar[0][i];
-            interleaved[2 * i + 1] = planar[1][i];
+        if (switching && std::memcmp(planar, SWITCH_MARKER, sizeof(SWITCH_MARKER)) == 0) {
+            const char* text = reinterpret_cast<const char*>(planar) + sizeof(SWITCH_MARKER);
+            const std::string path(text, strnlen(text, sizeof(planar) - sizeof(SWITCH_MARKER)));
+            const size_t cut = path.find_last_of('/');
+            const std::string folder = cut == std::string::npos ? "." : path.substr(0, cut);
+            int32_t status = 2;  // another folder: its own textures need a fresh helper
+            if (folder == presetDir) {
+                presetFailed = false;
+                projectm_load_preset_file(player, path.c_str(), false);
+                status = presetFailed ? 1 : 0;
+                presetFailed = false;  // projectM keeps playing the previous preset
+            }
+            if (std::fwrite("MLKS", 4, 1, frames) != 1 || std::fwrite(&status, sizeof(status), 1, frames) != 1
+                || std::fflush(frames)) return 7;
+            if (status != 0) continue;
+            projectm_opengl_render_frame(player);  // keep the last sound, as renderer.cpp does
+        } else {
+            for (int i = 0; i < 512; i++) {
+                interleaved[2 * i] = planar[0][i];
+                interleaved[2 * i + 1] = planar[1][i];
+            }
+            projectm_pcm_add_int16(player, interleaved, 512, PROJECTM_STEREO);
+            projectm_opengl_render_frame(player);
         }
-        projectm_pcm_add_int16(player, interleaved, 512, PROJECTM_STEREO);
-        projectm_opengl_render_frame(player);
         if (presetFailed) return 5;
         // Opaque alpha, as renderer.cpp does: the sketch uploads bytes as they are.
         GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);

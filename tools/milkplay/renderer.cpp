@@ -5,6 +5,8 @@
 #include <SDL2/SDL.h>
 #include <GL/gl.h>
 #include <libprojectM/projectM.hpp>
+#include <cstring>
+#include <cstdint>
 #include <cstdio>
 #include <unistd.h>
 #include <fcntl.h>
@@ -14,6 +16,24 @@
 #include <signal.h>
 #include <sys/resource.h>
 #include <vector>
+
+// MV_MILK_SWITCH=1: one helper serves many presets. It answers "MLKR" once
+// it is ready, and a request block that starts with SWITCH_MARKER carries a
+// preset path (UTF-8, NUL-padded) instead of sound. The reply is "MLKS" and
+// a native int32: 0 loaded (a frame follows), 1 failed to load, 2 needs a
+// fresh helper (another folder: projectM 3 reads sibling textures at start).
+// Restarting cost about 0.35 s per preset; a switch costs one preset load.
+static const char SWITCH_MARKER[16] = {'M','V','-','M','I','L','K','-','S','W','I','T','C','H','-','1'};
+
+static bool loadOnly(projectM& player, const std::string& path) {
+    player.clearPlaylist();
+    player.addPresetURL(path, "local", {3, 3});
+    player.selectPreset(0, true);
+    player.setPresetLock(true);
+    unsigned selected = 0;
+    return player.selectedPresetIndex(selected) && player.getPresetURL(selected) == path
+        && !player.getErrorLoadingCurrentPreset();
+}
 
 int main(int argc, char** argv) {
     // A dead host cannot recover a renderer stuck in the GL driver.
@@ -54,14 +74,13 @@ int main(int argc, char** argv) {
     settings.presetURL = slash == std::string::npos ? "." : presetPath.substr(0, slash);
     projectM player(settings, projectM::FLAG_DISABLE_PLAYLIST_LOAD);
     player.projectM_resetGL(width, height);
-    player.addPresetURL(argv[1], "local", {3, 3});
-    player.selectPreset(0, true);
-    player.setPresetLock(true);
-    unsigned selected = 0;
-    if (!player.selectedPresetIndex(selected) || player.getPresetURL(selected) != argv[1]
-        || player.getErrorLoadingCurrentPreset()) return 5;
+    if (!loadOnly(player, argv[1])) return 5;
+    const char* switchSetting = std::getenv("MV_MILK_SWITCH");
+    const bool switching = switchSetting && std::string(switchSetting) == "1";
+    if (switching && (fwrite("MLKR", 4, 1, frames) != 1 || fflush(frames))) return 7;
 
     short pcm[2][512];
+    short sound[2][512] = {};  // last real sound: a switch block is not audio
     const size_t frameBytes = size_t(width) * height * 4;
     std::vector<unsigned char> pixels(frameBytes);
     // MV_MILK_SHM names a file the sketch created and mapped. Pixels go
@@ -78,7 +97,19 @@ int main(int argc, char** argv) {
         shared = static_cast<unsigned char*>(mapped);
     }
     while (fread(pcm, sizeof(pcm), 1, stdin) == 1) {
-        player.pcm()->addPCM16(pcm);
+        if (switching && std::memcmp(pcm, SWITCH_MARKER, sizeof(SWITCH_MARKER)) == 0) {
+            const char* text = reinterpret_cast<const char*>(pcm) + sizeof(SWITCH_MARKER);
+            const std::string path(text, strnlen(text, sizeof(pcm) - sizeof(SWITCH_MARKER)));
+            const size_t cut = path.find_last_of('/');
+            const std::string folder = cut == std::string::npos ? "." : path.substr(0, cut);
+            const int32_t status = folder != settings.presetURL ? 2 : loadOnly(player, path) ? 0 : 1;
+            if (fwrite("MLKS", 4, 1, frames) != 1 || fwrite(&status, sizeof(status), 1, frames) != 1
+                || fflush(frames)) return 7;
+            if (status != 0) continue;
+        } else {
+            std::memcpy(sound, pcm, sizeof(pcm));
+        }
+        player.pcm()->addPCM16(sound);
         player.renderFrame();
         // The sketch uploads these bytes as they are, alpha included, so make
         // every pixel opaque on the GPU first. State is restored for projectM.

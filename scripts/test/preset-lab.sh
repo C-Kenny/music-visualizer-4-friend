@@ -77,6 +77,22 @@ JAVA
 cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
 cat Music_Visualizer_CK/src/scenes/MilkDropScene.pde Music_Visualizer_CK/src/scenes/MilkFx.pde
 cat <<'JAVA'
+  // A switching helper: only same-folder switches go in-band, and a preset
+  // that fails to load ends the worker, so the scene falls back as before.
+  void switchFailure() throws Exception {
+    MilkFramePipe worker = new MilkFramePipe(Path.of("fault.py").toAbsolutePath().toString(), Path.of("switch"));
+    worker.start();
+    worker.submit(null);
+    long start = System.nanoTime();
+    while (worker.frameCount < 1 && System.nanoTime()-start < 3000000000L) Thread.sleep(5);
+    assert worker.frameCount == 1 && worker.switchable : "helper did not offer switching";
+    assert !worker.switchTo(Path.of("/elsewhere/x.milk")) : "another folder needs a fresh helper";
+    assert worker.switchTo(Path.of("broken.milk")) && worker.current.equals(Path.of("broken.milk"));
+    worker.join(3000);
+    assert !worker.isAlive() && worker.unhealthy() && worker.failure.equals("Preset failed to load") : worker.failure;
+    assert !worker.switchTo(Path.of("again.milk")) : "a stopped worker takes no switches";
+  }
+
   // Exercise the actual IO thread even when no GPU or native binary is available.
   void rendererFault(String mode, String reason) throws Exception {
     PresetLabScene scene = new PresetLabScene();
@@ -162,6 +178,9 @@ cat <<'JAVA'
     }
     browse.handleKey('J');
     assert browse.title.startsWith("1/15") : "back to the first bundled preset: "+browse.title;
+    // MV_MILK_PRESET: part of a name (any case) or a 1-based number.
+    assert browse.library.get(browse.startingIndex("tunnel trip")).getName().equals("Shader Tunnel Trip.milk");
+    assert browse.startingIndex("2") == 1 && browse.startingIndex("999") == 14 && browse.startingIndex("no such") == 0;
     Files.createDirectories(Path.of("milkdrop/textures/textures"));
     assert browse.milkDataDir()!=null && browse.milkDataDir().endsWith("textures");
     browse.onExit();
@@ -207,15 +226,19 @@ cat <<'JAVA'
     SMOKE_TEST_MODE=false;
     if (System.getenv("MV_MILK_RENDERER") != null) {
       MilkDropScene live = scannedScene();
-      for (int step=0; step<2; step++) {
+      MilkFramePipe startedWith = live.pipe;
+      for (int step=0; step<3; step++) {
         MilkFramePipe active = live.pipe;
-        assert active != null && active.file.equals(live.selected.toPath());
+        assert active != null && active.current.equals(live.selected.toPath());
+        // Presets in one folder share a helper that switches in place.
+        if (step > 0) assert active == startedWith && startedWith.switchable && startedWith.child.isAlive() : "switch restarted the helper";
+        int framesBefore = active.frameCount;
         long start=System.nanoTime();
         while(!live.showingMilk && System.nanoTime()-start<6000000000L) {
           live.drawMilk(new PGraphics());
           Thread.sleep(10);
         }
-        assert live.showingMilk && uploads>0;
+        assert live.showingMilk && uploads>0 && active.frameCount > framesBefore;
         live.showingMilk=false;
         live.handleKey('k');
       }
@@ -283,6 +306,7 @@ cat <<'JAVA'
     source.rendererFault("missing", "Cannot start");
     source.rendererFault("header", "Bad frame header");
     source.rendererFault("partial", "Renderer stopped");
+    source.switchFailure();
     source.rendererFault("stall", "Renderer timed out");
     MilkFramePipe test=source.new MilkFramePipe("",Path.of("."));
     Path config = Path.of("preset-lab/playback.properties");
@@ -395,6 +419,15 @@ import sys
 import time
 
 mode = Path(sys.argv[1]).name
+if mode == "switch":  # switching helper: one good frame, then every switch fails
+    out = sys.stdout.buffer
+    out.write(b"MLKR")
+    out.flush()
+    while len(block := sys.stdin.buffer.read(2048)) == 2048:
+        out.write(b"MLKS" + (1).to_bytes(4, sys.byteorder) if block.startswith(b"MV-MILK-SWITCH-1")
+                  else b"MLK1" + bytes(640 * 360 * 4))
+        out.flush()
+    sys.exit(0)
 assert sys.argv[2] == "--stereo" and len(sys.stdin.buffer.read(2048)) == 2048
 sys.stdout.buffer.write(b"BAD!" if mode == "header" else b"MLK1" + bytes(16))
 sys.stdout.buffer.flush()
