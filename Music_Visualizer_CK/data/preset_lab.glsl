@@ -57,7 +57,10 @@ vec3 silk(vec2 p) {
 
 void main() {
     vec2 p = (2.0*gl_FragCoord.xy-uResolution)/uResolution.y;
-    vec3 c = uMode < 0.5 ? vault(p) : silk(p);
+    vec3 c;
+    if (uMode <= 0.0) c = vault(p);
+    else if (uMode >= 1.0) c = silk(p);
+    else c = mix(vault(p), silk(p), uMode);
     c *= (0.43 + uGlow)/(1.0 + 0.24*dot(p,p));
     gl_FragColor = vec4(1.0-exp(-c) + vec3(0.007,0.009,0.025),1.0);
 }

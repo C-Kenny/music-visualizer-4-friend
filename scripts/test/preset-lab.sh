@@ -158,6 +158,21 @@ cat <<'JAVA'
       assert scene.pipe==null;
     }
     String first = scene.preset.encode();
+    String mixed = Files.readString(Path.of("blend.json"));
+    scene.preset.decode(mixed);
+    assert scene.preset.silkAmount() == 0.35f;
+    scene.handleKey('Y');
+    assert scene.preset.silkAmount() == 0.65f;
+    String encoded = scene.preset.encode();
+    scene.preset.decode(encoded);
+    assert encoded.equals(scene.preset.encode());
+    try {
+      scene.preset.decode(mixed.replace("0.35","1.5"));
+      throw new AssertionError("bad blend accepted");
+    } catch (IllegalArgumentException expected) {}
+    assert encoded.equals(scene.preset.encode());
+    scene.preset.decode(first);
+    assert scene.preset.silkAmount() == 0 && first.equals(scene.preset.encode());
     assert !scene.preset.alternate && scene.knobs[2].value == 12;
     scene.handleKey('K');
     assert scene.preset.alternate && scene.knobs[2].value == 7;
@@ -196,6 +211,7 @@ if mode == "stall":
     time.sleep(15)  # Long enough to detect a failed kill, bounded if the JVM exits.
 PYTHON
 chmod +x "$tmp/fault.py"
+cp examples/blend/4.json "$tmp/blend.json"
 cp -r examples/preset_lab "$tmp/preset-lab"
 for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
 (cd "$tmp" && javac LabTest.java && java -ea LabTest)

@@ -42,6 +42,20 @@ Speed zero stops travel while sound still shapes the picture.
 {"version":1,"mode":"alternate","speed":0.7,"hue":0.85,"density":7,"twist":-1.7,"glow":0.75}
 ```
 
+## Layer Vault and Silk
+
+Copy [4.json](../examples/blend/4.json) to an unused numbered slot in
+your preset-lab directory. Browse to it with Shift+K. The optional
+`"blend":0.35` adds 35% of the other effect to the selected mode.
+Shift+Y swaps the proportions. Edit the value and press Shift+R to
+reload. Try 0.5 for equal parts or 1 for just the other effect.
+
+Omitting blend or setting it to zero retains the original single effect.
+Intermediate values draw both effects and can cost more GPU time.
+Shift+U saves the mix. Older builds reject files containing blend.
+The MilkDrop wave exporter stores the mix in its comment for reimport.
+External players display only a wave based on the selected mode.
+
 ## Bring in a MilkDrop idea
 
 After creating the folder, try the supplied example with an unused slot.
