@@ -103,7 +103,8 @@ class Config {
   // DEVICE mode: when the live input goes dead silent (pulled cable, muted
   // desk channel, capture device missing) feed scenes a gentle synthetic
   // pulse instead of letting them freeze flat. See Audio.forward().
-  boolean IDLE_PULSE_ON_SIGNAL_LOSS = true;
+  // Explicit show fallback only. Pausing a player should normally mean silence.
+  boolean IDLE_PULSE_ON_SIGNAL_LOSS = "1".equals(System.getenv("MV_IDLE_PULSE"));
 
   boolean LOGGING_ENABLED;
 
