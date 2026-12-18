@@ -32,7 +32,7 @@ class PlayerAudioCapture {
 
   // The stream being recorded, and who it belongs to.
   private volatile String followedPlayer = null;   // e.g. "Spotify"
-  private String followedSerial = null;
+  private volatile String followedSerial = null;
   private long followedPid = -1;
   private Process recorder = null;
 
@@ -75,6 +75,12 @@ class PlayerAudioCapture {
   void setWanted(boolean live) { wanted = live && enabled; }
 
   boolean isFollowing() { return wanted && followedPlayer != null; }
+  String captureStatus() {
+    String serial = followedSerial;
+    long age = millis() - lastSampleMillis;
+    if (serial == null || samplesWritten == 0) return "Waiting for player samples";
+    return "Stream " + serial + (age > PLAYER_CAPTURE_SILENCE_MS ? "   No fresh samples" : "   Receiving samples");
+  }
   String followedPlayerName() { return followedPlayer; }
 
   // Fills `block` with the newest COMPLETE block of block.length samples,
@@ -138,8 +144,8 @@ class PlayerAudioCapture {
   // a playing stream wins over a paused ("corked") one (Spotify keeps two).
   // (pw-dump is not used: its JSON repeats keys, which the parser rejects.)
   private String[] findPlayerStream(long playerPid, String playerName) {
-    String listing = runShellWithTimeout("pactl -f json list sink-inputs", PLAYER_CAPTURE_DUMP_TIME_LIMIT_MS);
-    if (listing == null) return null;
+    String listing = runShellWithTimeout("LC_ALL=C.UTF-8 pactl -f json list sink-inputs 2>/dev/null", PLAYER_CAPTURE_DUMP_TIME_LIMIT_MS);
+    if (listing == null || !listing.trim().startsWith("[")) return null;
     JSONArray streams;
     try { streams = parseJSONArray(listing); } catch (RuntimeException unreadable) { return null; }
     if (streams == null) return null;

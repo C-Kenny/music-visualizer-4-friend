@@ -1,5 +1,17 @@
 # Lead handoff (living document)
 
+## 2026-12-18 local candidate
+
+The older release notes below predate 3.1.1. Develop is at 6ee62a2.
+Review codex/stable-lab at runtime commit a74c554. The audio follow-up adds live silence gating, kick response and an M overlay. Run bash scripts/test/live-beat.sh and check in-place highlights on beats and continuous motion when Firefox pauses. Application settings,
+preset blending, worker stress tests and the isolated GPU probe are in
+this candidate. Full smoke passed twice. Keep the desktop on the standard
+shader and optional CPU pipe. The JOGL shared image test requires EGL.
+Do not load it into the running sketch. See HANDOFF.md before integration.
+Visual and laptop checks remain. No publication or develop merge performed.
+
+## Earlier notes
+
 Who this is for: whoever takes over as **lead** next (any model, or a human).
 The lead merges into `develop`, keeps the board healthy and makes the calls
 workers cannot. Read `AGENTS.md` first; this file is only "where we are".
