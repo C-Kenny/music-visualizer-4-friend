@@ -24,6 +24,9 @@ class MilkDropScene extends PresetLabScene {
   MilkFx fx = new MilkFx();
   String controls = keyHelp;
 
+  // PresetLabScene (the parent) stays out of LB/RB; this scene must not
+  // inherit that, or the bumpers can never reach MilkDrop.
+  boolean inRotation() { return true; }
   boolean needsWarmUp() { return false; }
   SceneParam[] getParams() { return fx.getParams(); }
   String milkFailure(String reason) { return reason + " - shader preview"; }
