@@ -12,6 +12,13 @@ EXAMPLE = HERE.parent / "examples/preset_exchange/orbit.milk"
 
 
 class ExchangeTests(unittest.TestCase):
+    def test_mix_round_trip(self):
+        scene = json.loads((HERE.parent / "examples/blend/4.json").read_text())
+        self.assertEqual(json.loads(import_wave(export_wave(json.dumps(scene)))), scene)
+        for value in (-1, 1.01, True, "0.5", None):
+            with self.assertRaises(ValueError):
+                export_wave(json.dumps(dict(scene, blend=value)))
+
     def test_static_controls(self):
         scene = import_wave(EXAMPLE.read_text())
         self.assertEqual(json.loads(scene)["speed"], 1.2)

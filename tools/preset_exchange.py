@@ -23,7 +23,7 @@ def unique(pairs):
 
 def read_scene(source):
     scene = json.loads(source, object_pairs_hook=unique)
-    if not isinstance(scene, dict) or scene.keys() != set(BOUNDS) | {"version", "mode"}:
+    if not isinstance(scene, dict) or (scene.keys() - {"blend"}) != set(BOUNDS) | {"version", "mode"}:
         raise ValueError("expected version, mode, speed, hue, density, twist, glow")
     if type(scene["version"]) is not int or scene["version"] != 1:
         raise ValueError("expected integer version 1")
@@ -32,6 +32,9 @@ def read_scene(source):
     for key, (low, high) in BOUNDS.items():
         if type(scene[key]) not in (int, float) or not low <= scene[key] <= high:
             raise ValueError(f"expected {key} in [{low}, {high}]")
+    blend = scene.get("blend", 0)
+    if type(blend) not in (int, float) or not 0 <= blend <= 1:
+        raise ValueError("expected blend in [0, 1]")
     return scene
 
 

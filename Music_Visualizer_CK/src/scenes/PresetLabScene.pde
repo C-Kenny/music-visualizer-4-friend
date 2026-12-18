@@ -14,7 +14,7 @@ class PresetLabScene implements IScene {
       s.set("uBass", smoothBass);
       s.set("uMid", smoothMid);
       s.set("uHigh", smoothHigh);
-      s.set("uMode", preset.alternate ? 1f : 0f);
+      s.set("uMode", preset.silkAmount());
       s.set("uHue", knobs[1].value);
       s.set("uDensity", knobs[2].value);
       s.set("uTwist", knobs[3].value);
@@ -220,7 +220,7 @@ class PresetLabScene implements IScene {
     if (pipe != null) return new String[] { "projectM | J/K browse   R reload   B return",
       pipe.cols + "x" + pipe.rows + " | Frames " + pipe.frameCount, status };
     SceneParam active = knobs[constrain(selectedParamIndex, 0, knobs.length-1)];
-    return new String[] { "Preset Lab | " + (preset.alternate ? "Silk" : "Vault"),
+    return new String[] { "Preset Lab | " + (preset.alternate ? "Silk" : "Vault") + (preset.blend == 0 ? "" : " | Blend " + preset.blend),
       "B projectM   J/K browse   R reload   U save copy   Y switch mode",
       ",/. select   -/+ adjust   " + active.label + " " + active.value, status };
   }
