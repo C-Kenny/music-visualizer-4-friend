@@ -71,12 +71,14 @@ Each reply is MLK1 plus bottom-up BGRA. Default 640x360 uses about
 before launch to try higher resolutions. Rebuild the helper before using
 the experimental 1920x1080, 2560x1440 or 3840x2160 settings. Each still
 uses the CPU pipe and the scene requests at most about 60 frames/s.
-The larger sizes are useful for inspection and benchmarking. They cannot
-sustain 144 Hz in this implementation. See [GPU comparison](gpu-comparison.md)
-and [earlier measurements](performance.md).
+Since the shared-memory change, 1080p and 1440p fit a 60 Hz preset clock
+on the RX 6750 XT and the sketch redraws the latest frame at the display
+rate. See [GPU comparison](gpu-comparison.md) and [measurements](performance.md).
 See [playback settings](../../documentation/preset_lab.md) for the optional
-30 fps laptop profile and size overrides. Java flips rows and retains the latest
-frame. Processing stretches it to the scene. The host can redraw the
+30 fps laptop profile and size overrides. The helper reads each frame into
+a /dev/shm file the sketch maps (MLK2); the sketch uploads the raw bottom-up
+BGRA bytes straight to its texture and Processing flips them while drawing.
+MLK1 frames on the pipe remain a fallback. The host can redraw the
 same frame at higher refresh rates. No shared GL context is required.
 Switches keep the last frame visible until the new renderer responds. Worker exit, broken framing or five
 seconds without a complete reply returns to the JSON scene. Blank but
