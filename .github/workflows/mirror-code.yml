@@ -52,6 +52,15 @@ jobs:
         with:
           fetch-depth: 0   # full history, every branch and tag
 
+      - name: Fetch the real tags
+        # On a tag push, actions/checkout fetches the tag that started the run
+        # as a lightweight tag (no message, points straight at the commit). A
+        # run started by "git push origin 3.2.0" then copied a lightweight
+        # 3.2.0 to the mirrors, and every later run, holding the real
+        # annotated tag, was rejected with "already exists". Found 2026-12-19:
+        # 3.1.1 and 3.2.0 were lightweight on both mirrors.
+        run: git fetch --force --tags origin
+
       - name: Work out the mirror address
         id: target
         shell: bash
@@ -105,6 +114,20 @@ jobs:
             echo "::warning::accept_rewrite: forcing the mirror to match GitHub's rewritten history"
             force_flag="--force"
           fi
+          # Repair what the checkout behaviour above left behind: a tag the
+          # mirror holds as a lightweight copy of the SAME commit is replaced
+          # by GitHub's annotated tag. Same commit, so no history is lost; a
+          # tag that points anywhere else still fails loudly below.
+          git ls-remote --tags mirror | while read -r remote_object ref; do
+            case "$ref" in *'^{}') continue ;; esac
+            tag="${ref#refs/tags/}"
+            local_object=$(git rev-parse -q --verify "refs/tags/$tag") || continue
+            local_commit=$(git rev-parse "refs/tags/$tag^{commit}")
+            if [ "$remote_object" != "$local_object" ] && [ "$remote_object" = "$local_commit" ]; then
+              echo "Replacing lightweight $tag on the mirror with GitHub's annotated tag"
+              git push --force mirror "refs/tags/$tag:refs/tags/$tag"
+            fi
+          done
           git push $force_flag mirror \
             'refs/remotes/origin/*:refs/heads/*' \
             'refs/tags/*:refs/tags/*'

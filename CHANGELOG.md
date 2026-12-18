@@ -3,6 +3,14 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.2.2 - 2026-12-19
+
+Behind-the-scenes fixes only. The app is the same as 3.2.1.
+
+**Fixed**
+- The build checks pass again, and each release is copied correctly to the
+  backup sites on GitLab and Codeberg.
+
 ## 3.2.1 - 2026-12-19
 
 Rate MilkDrop presets while they play, and keep your favourites.

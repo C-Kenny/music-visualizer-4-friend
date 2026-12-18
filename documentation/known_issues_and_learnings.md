@@ -1,5 +1,15 @@
 # Known Issues & Learnings
 
+## Mirror Code jobs failed on GitLab and Codeberg (fixed 2026-12-19)
+
+**Symptom:** red "Mirror Code" runs after every release. Codeberg and GitLab rejected tags with `! [rejected] 3.2.0 -> 3.2.0 (already exists)`; GitLab also rejected `master` and `develop` with `fetch first`. Releases themselves were fine (judge them by the **Release Build** run).
+
+**Cause 1, tags (both mirrors):** on a tag push, `actions/checkout` fetches the tag that started the run as a *lightweight* tag. The tag-triggered mirror run copied that to the mirrors, and every later run, holding GitHub's real *annotated* tag (same name, same commit, different object), was rejected. 2.10.0, 3.0.0, 3.1.0, 3.1.1 and 3.2.0 were affected. **Fix** (`mirror-code.yml`): `git fetch --force --tags origin` after checkout, and replace a mirror tag that is a lightweight copy of the same commit. A tag pointing at another commit still fails loudly.
+
+**Cause 2, GitLab branches:** GitHub's history was rewritten on 2026-12-13 around 2.8.0 (same messages, new hashes). GitLab kept the old copy, so GitHub could no longer fast-forward it. **Fix:** one manual run of Mirror Code with `accept_rewrite` ticked. GitLab refused it at first (`You are not allowed to force push code to a protected branch`): "Allowed to force push" had to be switched on for `master` and `develop` under GitLab, Settings, Repository, Protected branches, for that one run. GitLab's old refs are kept locally under `refs/backup/gitlab-pre-rewrite/` in the lead's checkout.
+
+**Lesson:** after any history rewrite on GitHub, run Mirror Code once by hand with `accept_rewrite`, or the mirrors stay red. A GitLab banner about SSO and HTTPS passwords is unrelated: the workflow uses a token.
+
 ## Controller axis naming (GameControlPlus on Linux)
 
 **Problem:** Calling `c.stick.getSlider("lt").getValue()` or `"rt"` throws a `NullPointerException` - these named sliders don't exist on the Xbox controller config on Linux.
