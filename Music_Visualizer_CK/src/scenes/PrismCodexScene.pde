@@ -21,7 +21,144 @@ class PrismCodexScene implements IScene {
   float[][] nodeX = { new float[6], new float[10], new float[14] };
   float[][] nodeY = { new float[6], new float[10], new float[14] };
 
+  // ── Letters (asked 2026-12-19: the lattice was hard to read). Every
+  // LETTER_EVERY_BEATS beats all 30 nodes glide off their rings into one
+  // letter, hold it for LETTER_HOLD_BEATS, then glide back into orbit. While a
+  // letter shows, the ring beams fade and beams trace the letter's strokes.
+  // X shows a letter now. Words can come later from the same glyphs.
+  static final int   LETTER_EVERY_BEATS = 16;
+  static final int   LETTER_HOLD_BEATS  = 8;
+  static final float LETTER_GLIDE       = 0.06;   // ease() rate in and out
+  static final float LETTER_HEIGHT      = 0.62;   // of the smaller screen side
+  static final float PRISM_SHRINK_FOR_LETTER = 0.6;
+  static final int   NODE_TOTAL = 6 + 10 + 14;
+  // Strokes on a 4 wide x 6 tall grid, y down; "|" starts a new stroke.
+  final String[] LETTER_STROKES = {
+    "0,6 2,0 4,6|1,3 3,3",                                   // A
+    "0,6 0,0 3,0 4,1 4,2 3,3 0,3|3,3 4,4 4,5 3,6 0,6",       // B
+    "4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5",                       // C
+    "0,0 0,6 3,6 4,5 4,1 3,0 0,0",                           // D
+    "4,0 0,0 0,6 4,6|0,3 3,3",                               // E
+    "4,0 0,0 0,6|0,3 3,3",                                   // F
+    "4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5 4,3 2,3",               // G
+    "0,0 0,6|4,0 4,6|0,3 4,3",                               // H
+    "1,0 3,0|2,0 2,6|1,6 3,6",                               // I
+    "1,0 4,0|3,0 3,5 2,6 1,6 0,5",                           // J
+    "0,0 0,6|4,0 0,4|1,3 4,6",                               // K
+    "0,0 0,6 4,6",                                           // L
+    "0,6 0,0 2,3 4,0 4,6",                                   // M
+    "0,6 0,0 4,6 4,0",                                       // N
+    "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0",                   // O
+    "0,6 0,0 3,0 4,1 4,2 3,3 0,3",                           // P
+    "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0|2,4 4,6",           // Q
+    "0,6 0,0 3,0 4,1 4,2 3,3 0,3|2,3 4,6",                   // R
+    "4,1 3,0 1,0 0,1 0,2 1,3 3,3 4,4 4,5 3,6 1,6 0,5",       // S
+    "0,0 4,0|2,0 2,6",                                       // T
+    "0,0 0,5 1,6 3,6 4,5 4,0",                               // U
+    "0,0 2,6 4,0",                                           // V
+    "0,0 1,6 2,3 3,6 4,0",                                   // W
+    "0,0 4,6|4,0 0,6",                                       // X
+    "0,0 2,3 4,0|2,3 2,6",                                   // Y
+    "0,0 4,0 0,6 4,6"                                        // Z
+  };
+  int   letterIndex = -1;          // which letter shows (or last showed)
+  boolean letterWanted = false;    // true while the letter should be on screen
+  int   letterBeatsLeft = 0;       // hold countdown, in beats
+  int   beatsSinceLetter = 0;
+  float letterAmount = 0;          // 0 = orbit, 1 = letter
+  final float[] letterX = new float[NODE_TOTAL], letterY = new float[NODE_TOTAL];  // -0.5..0.5 of height
+  final boolean[] letterLinksNext = new boolean[NODE_TOTAL];
+  final int[] nodeForPoint = new int[NODE_TOTAL];   // letter point -> node (ring-major index)
+
   PrismCodexScene() {}
+
+  // 0..1 eased with a soft start and end.
+  float smoothStep(float edge0, float edge1, float x) {
+    float t = constrain((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // Picks a new letter, lays its NODE_TOTAL points out and matches nodes to them.
+  void startLetter() {
+    int next;
+    do next = (int)random(LETTER_STROKES.length); while (next == letterIndex);
+    letterIndex = next;
+    layoutLetter(LETTER_STROKES[letterIndex]);
+    matchNodesToLetter();
+    letterWanted = true;
+    letterBeatsLeft = LETTER_HOLD_BEATS;
+    beatsSinceLetter = 0;
+  }
+
+  // Corners first (so V keeps its point), then the leftover points split the
+  // longest stretches, so the strokes read as evenly beaded lines.
+  void layoutLetter(String glyph) {
+    String[] strokes = glyph.split("\\|");
+    ArrayList<float[]> corners = new ArrayList<float[]>();   // per stroke: x0,y0,x1,y1,...
+    int cornerCount = 0;
+    for (String stroke : strokes) {
+      String[] pts = stroke.trim().split(" ");
+      float[] xy = new float[pts.length * 2];
+      for (int i = 0; i < pts.length; i++) {
+        String[] c = pts[i].split(",");
+        xy[i*2] = Float.parseFloat(c[0]); xy[i*2+1] = Float.parseFloat(c[1]);
+      }
+      corners.add(xy);
+      cornerCount += pts.length;
+    }
+    // pieces[s][k]: how many parts segment k of stroke s is split into
+    ArrayList<int[]> pieces = new ArrayList<int[]>();
+    for (float[] xy : corners) { int[] p = new int[xy.length/2 - 1]; java.util.Arrays.fill(p, 1); pieces.add(p); }
+    for (int extra = cornerCount; extra < NODE_TOTAL; extra++) {
+      int bestStroke = 0, bestSegment = 0; float bestPiece = -1;
+      for (int si = 0; si < corners.size(); si++) {
+        float[] xy = corners.get(si);
+        for (int k = 0; k < pieces.get(si).length; k++) {
+          float piece = dist(xy[k*2], xy[k*2+1], xy[k*2+2], xy[k*2+3]) / pieces.get(si)[k];
+          if (piece > bestPiece) { bestPiece = piece; bestStroke = si; bestSegment = k; }
+        }
+      }
+      pieces.get(bestStroke)[bestSegment]++;
+    }
+    int n = 0;
+    for (int si = 0; si < corners.size() && n < NODE_TOTAL; si++) {
+      float[] xy = corners.get(si);
+      int first = n;
+      letterX[n] = xy[0]; letterY[n] = xy[1]; n++;
+      for (int k = 0; k < pieces.get(si).length; k++)
+        for (int part = 1; part <= pieces.get(si)[k] && n < NODE_TOTAL; part++) {
+          float t = (float)part / pieces.get(si)[k];
+          letterX[n] = lerp(xy[k*2], xy[k*2+2], t); letterY[n] = lerp(xy[k*2+1], xy[k*2+3], t); n++;
+        }
+      for (int i = first; i < n; i++) letterLinksNext[i] = i < n - 1;
+    }
+    for (; n < NODE_TOTAL; n++) { letterX[n] = letterX[n-1]; letterY[n] = letterY[n-1]; letterLinksNext[n] = false; }
+    // Grid (4 x 6) to -0.5..0.5 of the letter height, centred.
+    for (int i = 0; i < NODE_TOTAL; i++) { letterX[i] = (letterX[i] - 2) / 6.0; letterY[i] = (letterY[i] - 3) / 6.0; }
+  }
+
+  // Node k and letter point j are paired in order of their angle around the
+  // centre, so nodes glide outward/inward without crossing over each other.
+  void matchNodesToLetter() {
+    Integer[] nodes = new Integer[NODE_TOTAL], points = new Integer[NODE_TOTAL];
+    final float[] nodeAngle = new float[NODE_TOTAL], pointAngle = new float[NODE_TOTAL];
+    int k = 0;
+    for (int ring = 0; ring < 3; ring++)
+      for (int i = 0; i < nodeX[ring].length; i++, k++) { nodes[k] = k; nodeAngle[k] = atan2(nodeY[ring][i], nodeX[ring][i]); }
+    for (int j = 0; j < NODE_TOTAL; j++) { points[j] = j; pointAngle[j] = atan2(letterY[j], letterX[j]); }
+    java.util.Arrays.sort(nodes,  (a, b) -> Float.compare(nodeAngle[a], nodeAngle[b]));
+    java.util.Arrays.sort(points, (a, b) -> Float.compare(pointAngle[a], pointAngle[b]));
+    for (int r = 0; r < NODE_TOTAL; r++) nodeForPoint[points[r]] = nodes[r];
+  }
+
+  // Counts beats: a letter every LETTER_EVERY_BEATS, held LETTER_HOLD_BEATS.
+  void letterBeat() {
+    if (letterWanted) {
+      if (--letterBeatsLeft <= 0) letterWanted = false;
+    } else if (++beatsSinceLetter >= LETTER_EVERY_BEATS && letterAmount < 0.02) {
+      startLetter();
+    }
+  }
 
   boolean rendersEveryFrame() { return true; }
 
@@ -42,6 +179,8 @@ class PrismCodexScene implements IScene {
     if (c.aJustPressed) { beatGlow = 1.0; beatFlash = 1.0; burstPhase = 1.0; }
     // B button → flip ring rotation direction immediately
     if (c.bJustPressed) ringDirSign = -ringDirSign;
+    // X button → a letter now
+    if (c.xJustPressed) startLetter();
   }
 
   String[] getCodeLines() {
@@ -70,6 +209,7 @@ class PrismCodexScene implements IScene {
       beatFlash = 1.0;
       spinKick = 1.0;
       beatCounter++;
+      letterBeat();
       // Every 4th beat: hard hit - flip rotation direction + radial burst
       if (beatCounter % 4 == 0) {
         ringDirSign = -ringDirSign;
@@ -80,6 +220,7 @@ class PrismCodexScene implements IScene {
     beatFlash *= decay(0.78);          // faster decay = sharper blink
     spinKick  *= decay(0.90);
     burstPhase *= decay(0.94);
+    letterAmount = lerp(letterAmount, letterWanted ? 1 : 0, ease(LETTER_GLIDE));
     bassPulse = lerp(bassPulse, analyzer.bass, ease(0.18));
     hueShift += stepAt60(0.4 + analyzer.high * 1.5 + triggerHue * 3.0);
 
@@ -156,7 +297,7 @@ class PrismCodexScene implements IScene {
       float ringRotation = spin * ringDirSign * (ring % 2 == 0 ? 1.0 : -1.35) + ring * PI / 7.0;
 
       pg.noFill();
-      pg.stroke(80 + ring * 50, 120 + ring * 35, 220 + ring * 10, 85);
+      pg.stroke(80 + ring * 50, 120 + ring * 35, 220 + ring * 10, 85 * (1 - 0.7 * smoothStep(0, 1, letterAmount)));
       pg.strokeWeight(1.5 + ringEnergy * 0.22);
       pg.ellipse(0, 0, radius * 2, radius * 2);
 
@@ -169,6 +310,17 @@ class PrismCodexScene implements IScene {
         nodeY[ring][i] = y;
       }
     }
+    float shown = smoothStep(0, 1, letterAmount);
+    if (shown > 0.001 && letterIndex >= 0) {
+      float letterSize = min(pg.width, pg.height) * LETTER_HEIGHT * (1.0 + bassPulse * 0.04 + beatGlow * 0.03);
+      for (int j = 0; j < NODE_TOTAL; j++) {
+        int node = nodeForPoint[j];
+        int ring = node < 6 ? 0 : node < 16 ? 1 : 2;
+        int i = node - (ring == 0 ? 0 : ring == 1 ? 6 : 16);
+        nodeX[ring][i] = lerp(nodeX[ring][i], letterX[j] * letterSize, shown);
+        nodeY[ring][i] = lerp(nodeY[ring][i], letterY[j] * letterSize, shown);
+      }
+    }
 
     // beams between neighboring rings - RT trigger and burst add cross-links
     int extraLinks = (int)(triggerDensity * 3 + burstPhase * 2);
@@ -178,13 +330,14 @@ class PrismCodexScene implements IScene {
         for (int k = 0; k <= 1 + extraLinks; k++) {
           int target = (i + k) % nextLen;
           drawBeam(pg, nodeX[ring][i], nodeY[ring][i], nodeX[ring + 1][target], nodeY[ring + 1][target],
-            energies[ring], energies[ring + 1], ring);
+            energies[ring], energies[ring + 1], ring, 1 - shown);
         }
       }
     }
     // Burst: bright radial spokes from center to outer ring on every hard beat
-    if (burstPhase > 0.05) {
-      pg.stroke(255, 255, 255, 200 * burstPhase);
+    if (shown > 0.001) drawLetterBeams(pg, energies, shown);
+    if (burstPhase > 0.05 && shown < 0.5) {
+      pg.stroke(255, 255, 255, 200 * burstPhase * (1 - shown * 2));
       pg.strokeWeight(1.0 + burstPhase * 2.0);
       int outer = nodeX.length - 1;
       for (int i = 0; i < nodeX[outer].length; i++) {
@@ -205,9 +358,25 @@ class PrismCodexScene implements IScene {
     }
   }
 
-  void drawBeam(PGraphics pg, float x1, float y1, float x2, float y2, float e1, float e2, int ring) {
+  // Beams along the letter's strokes, in stroke order.
+  void drawLetterBeams(PGraphics pg, float[] energies, float shown) {
+    for (int j = 0; j < NODE_TOTAL - 1; j++) {
+      if (!letterLinksNext[j]) continue;
+      int a = nodeForPoint[j], b = nodeForPoint[j + 1];
+      int ra = a < 6 ? 0 : a < 16 ? 1 : 2, rb = b < 6 ? 0 : b < 16 ? 1 : 2;
+      int ia = a - (ra == 0 ? 0 : ra == 1 ? 6 : 16), ib = b - (rb == 0 ? 0 : rb == 1 ? 6 : 16);
+      pg.strokeWeight(2.2 + beatFlash * 2.0);
+      pg.colorMode(HSB, 360, 100, 100, 255);
+      pg.stroke((190 + hueShift * 0.6) % 360, 55 - beatFlash * 35, 100, (150 + beatGlow * 60 + beatFlash * 45) * shown);
+      pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
+      pg.colorMode(RGB, 255);
+    }
+  }
+
+  void drawBeam(PGraphics pg, float x1, float y1, float x2, float y2, float e1, float e2, int ring, float fade) {
+    if (fade < 0.01) return;
     float similarity = 1.0 - min(1.0, abs(e1 - e2) / 8.0);
-    float alpha = 35 + similarity * 90 + beatGlow * 28 + beatFlash * 110;
+    float alpha = (35 + similarity * 90 + beatGlow * 28 + beatFlash * 110) * fade;
     float weight = 0.8 + (e1 + e2) * 0.12 + beatFlash * 1.6;
     pg.colorMode(HSB, 360, 100, 100, 255);
     float hue = (200 + ring * 35 + hueShift * 0.6) % 360;
@@ -219,7 +388,8 @@ class PrismCodexScene implements IScene {
 
   void drawCentralPrism(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
     float prismRadius = min(pg.width, pg.height)
-      * (0.07 + lowEnergy * 0.003 + beatGlow * 0.012 + bassPulse * 0.045 + beatFlash * 0.025);
+      * (0.07 + lowEnergy * 0.003 + beatGlow * 0.012 + bassPulse * 0.045 + beatFlash * 0.025)
+      * (1 - PRISM_SHRINK_FOR_LETTER * smoothStep(0, 1, letterAmount));
     float innerRadius = prismRadius * 0.52;
     float prismRotation = -spin * 2.6 * ringDirSign;
 
@@ -264,12 +434,15 @@ class PrismCodexScene implements IScene {
   void drawHud(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
     sceneHUD(pg, "Prism Orbit", new String[]{
       "low / mid / high: " + nf(lowEnergy,1,2) + " / " + nf(midEnergy,1,2) + " / " + nf(highEnergy,1,2),
-      "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2)
+      "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2),
+      letterWanted ? "letter " + (char)('A' + letterIndex) + " for " + letterBeatsLeft + " beats"
+                   : "next letter in " + max(0, LETTER_EVERY_BEATS - beatsSinceLetter) + " beats   X: now"
     });
   }
 
   void onEnter() {
     background(0);
+    letterWanted = false; letterAmount = 0; beatsSinceLetter = 0;
   }
 
   void onExit() {}
@@ -277,6 +450,6 @@ class PrismCodexScene implements IScene {
   void handleKey(char k) {}
 
   ControllerLayout[] getControllerLayout() {
-    return new ControllerLayout[] {};
+    return new ControllerLayout[] { new ControllerLayout("X", "Show a letter now") };
   }
 }
