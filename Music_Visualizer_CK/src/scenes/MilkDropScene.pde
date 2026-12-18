@@ -2,7 +2,9 @@
 // file in data/milkdrop plus the user's milkdrop folder (MV_MILK_DIR), R
 // rescans. MV_MILK_PRESET=<number or part of a name> picks the starting
 // preset, for testing one directly. Preset changes stay inside this scene and
-// never touch the numbered JSON or MilkDrop slots used by Preset Lab.
+// never touch the numbered JSON or MilkDrop slots used by Preset Lab. When
+// <user milkdrop>/approved exists only it and the bundled presets are read
+// (documentation/milkdrop_approved_presets.md).
 // Presets the triage tool found broken for this engine are skipped; B shows
 // them again (tools/milkplay/triage, documentation/handoff/milkdrop_triage.md).
 class MilkDropScene extends PresetLabScene {
@@ -37,6 +39,8 @@ class MilkDropScene extends PresetLabScene {
   // Scan on a disposable worker. Only the draw thread publishes a new library.
   java.util.concurrent.FutureTask<ArrayList<File>> scan;
   File userFolder;
+  File approvedFolder;
+  boolean approvedOnly;
 
   void collectPresets(File dir, ArrayList<File> found) {
     if (Thread.currentThread().isInterrupted() || java.nio.file.Files.isSymbolicLink(dir.toPath())) return;
@@ -49,6 +53,9 @@ class MilkDropScene extends PresetLabScene {
       // "! Transition" in Cream of the Crop: fades to black, meant only for
       // crossfades between presets, so they look broken when browsed.
       if (file.getName().startsWith("!") && file.isDirectory()) continue;
+      // Reading everything: the approved folder holds copies of presets
+      // already found in their original folders, so skip it.
+      if (!approvedOnly && file.equals(approvedFolder)) continue;
       if (java.nio.file.Files.isDirectory(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
         collectPresets(file, found);
       else if (usable(file)) found.add(file);
@@ -83,8 +90,18 @@ class MilkDropScene extends PresetLabScene {
     // names the original file. Each folder is scanned once.
     final ArrayList<File> folders = new ArrayList<File>();
     folders.add(bundled);
-    folders.add(local);
-    folders.addAll(extraFolders());
+    // Approved presets only, when <user milkdrop>/approved exists: presets
+    // that drew a picture in triage, built by tools/milkplay/triage/approve.py.
+    // Why: documentation/milkdrop_approved_presets.md. MV_MILK_LIBRARY=all
+    // reads every folder as before (for debugging and triage).
+    approvedFolder = new File(local, "approved");
+    approvedOnly = approvedFolder.isDirectory() && !"all".equals(System.getenv("MV_MILK_LIBRARY"));
+    if (approvedOnly) {
+      folders.add(approvedFolder);
+    } else {
+      folders.add(local);
+      folders.addAll(extraFolders());
+    }
     final File triage = triageFile(local);
     scan = new java.util.concurrent.FutureTask<ArrayList<File>>(() -> {
       scannedBroken = readTriage(triage);

@@ -182,6 +182,19 @@ cat <<'JAVA'
     assert triaged.library.size()==14 && triaged.selected.equals(kept) : triaged.title;
     triaged.onExit();
     Files.delete(Path.of("milkdrop/triage.tsv"));
+    // An approved folder: only bundled + approved presets are listed; the user
+    // folder's A/B packs and the MV_MILK_DIR folder are left out.
+    Files.createDirectories(Path.of("milkdrop/approved/Pack"));
+    Files.copy(orbit, Path.of("milkdrop/approved/Pack/p.milk"));
+    MilkDropScene approved = scannedScene();
+    assert approved.approvedOnly && approved.library.size()==13 : "approved: "+approved.library.size();
+    for (File f : approved.library)
+      assert !f.getName().equals("a.milk") && !f.getName().equals("x.milk") : "unapproved preset listed: "+f;
+    assert approved.library.get(12).getName().equals("p.milk");
+    approved.onExit();
+    Files.delete(Path.of("milkdrop/approved/Pack/p.milk"));
+    Files.delete(Path.of("milkdrop/approved/Pack"));
+    Files.delete(Path.of("milkdrop/approved"));
     SMOKE_TEST_MODE=false;
     if (System.getenv("MV_MILK_RENDERER") != null) {
       MilkDropScene live = scannedScene();

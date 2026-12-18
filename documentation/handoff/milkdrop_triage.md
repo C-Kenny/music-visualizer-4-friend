@@ -84,6 +84,10 @@ Decision rule: references show it and we do not → our bug. Nobody shows it
   queue. A preset whose file size changed since triage is shown again.
 - `B` toggles showing the hidden ones; the footer says how many.
   Covered by `scripts/test/preset-lab.sh`.
+- **Approved folder (user decision 2026-12-18):** the scene reads only
+  bundled presets plus `<user milkdrop>/approved/` (built by `approve.py`,
+  9,203 presets, `SOURCES.tsv` traces every copy to its original). Decision
+  and reasons: `documentation/milkdrop_approved_presets.md`.
 - Not done: rank by liveliness so show mode starts on the strongest presets.
 - When switching the helper to projectM 4, set `MV_MILK_ENGINE=projectm-4.1.8`
   (or make the helper report its engine and drop the variable).
@@ -247,5 +251,7 @@ See the log below; the newest entry is the current state.
 - projectM 4.1.8 built from source (`.docker-out/milkplay/pm4`, gitignored)
   with `renderer4.cpp` + `build4.sh`; `compare.py` added; first v4 sample
   shows the upgrade fixes most black presets (see Findings).
-- Next: let the v3 full pass finish, run v4 on everything, compare, then the
-  30 s recheck of black/dim/static for both engines.
+- v3 full pass finished: 7,653 ok, 1,307 dim, 226 static, 9 slow, 749 black,
+  445 shader_error (10,389). Approved folder built from it (9,203).
+- v4 rerun with the fixed helper running (`.milk-triage/run4b.log`); then
+  compare, then the 30 s recheck of black/dim/static for both engines.

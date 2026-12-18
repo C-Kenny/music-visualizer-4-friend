@@ -34,7 +34,11 @@ preset renders in 4 to 7 ms a frame; about one in six stays black with
 projectM 3.1.12, most likely shader features it does not support.
 
 Presets come from `data/milkdrop/` (ten original designs below) plus your
-own `.milk` files in `<user data>/milkdrop/`, then every folder listed in
+own `.milk` files in `<user data>/milkdrop/`. **When `<user data>/milkdrop/approved/`
+exists, the scene reads only the bundled presets and that folder**: presets
+that drew a picture in triage, see `documentation/milkdrop_approved_presets.md`
+(why, how to rebuild). `MV_MILK_LIBRARY=all` restores the full list below:
+the user folder, then every folder listed in
 `MV_MILK_DIR` (separated by `:` like `PATH`, `;` on Windows). Folders are
 read in place and never copied, so the footer always shows the original
 file, and textures kept beside a preset load from that folder too.
