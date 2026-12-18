@@ -264,27 +264,21 @@ def stop(target, force):
 
 
 def claim_desktop():
-    """For run.sh: another owner's desktop visualizer blocks a new one (they
-    would fight over the audio device and controller). The user may always
-    replace one; the replaced owner is told on the board."""
+    """Replace registered previews by exact PID. Never replace a show."""
     registry = load_registry()
-    others = [r for r in desktop_instances(registry) if r["owner"] != me()]
-    if not others:
-        return 0
-    if me() == USER_OWNER or os.environ.get("MV_REPLACE") == "1":
-        for r in others:
-            if r["owner"] == USER_OWNER or r["owner"].startswith("unregistered"):
-                continue   # the user replacing their own run: nobody to tell
-            tell_board(f"{me()} started a desktop visualizer, replacing {r['owner']}'s "
-                       f"{r['kind']} {r['pid']} ({r['purpose']}).")
-        return 0
-    for r in others:
-        print(f"[run.sh] A desktop visualizer is already running: {r['kind']} {r['pid']}, owner "
-              f"'{r['owner']}', purpose: {r['purpose']}, needed: {NEEDED_BY_KIND.get(r['kind'])}.",
-              file=sys.stderr)
-    print("[run.sh] Not replacing someone else's. Ask the owner on the board, use the headless "
-          "scripts/docker.sh checks, or rerun with MV_REPLACE=1 (the owner is told).", file=sys.stderr)
-    return 1
+    rows = desktop_instances(registry)
+    override = me() == USER_OWNER or os.environ.get("MV_REPLACE") == "1"
+    for row in rows:
+        if row["kind"] != "desktop" or row["pid"] not in registry:
+            print(f"Close {row['kind']} {row['pid']} manually before previewing.", file=sys.stderr)
+            return 1
+        if row["owner"] != me() and not override:
+            print(f"Preview {row['pid']} belongs to {row['owner']}. Contact the owner.", file=sys.stderr)
+            return 1
+    for row in rows:
+        if stop(str(row["pid"]), row["owner"] != me()):
+            return 1
+    return 0
 
 
 def main():

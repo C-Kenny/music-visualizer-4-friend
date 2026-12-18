@@ -44,10 +44,10 @@ Anything else that ends the process is treated as a crash and it comes back.
 | Frames keep failing for about 3 s | About 3-5 s of desktop or black, then back on the same scene | `RenderGuard` asks `show.sh` to restart |
 | Render thread frozen for 20 s | Frozen picture, then restart as above | `FrameWatchdog` hard-stall |
 | JVM crash, out of memory, driver crash | Restart as above | `show.sh` relaunch loop |
-| Live input goes silent for 10 s (cable, muted channel) | Visuals keep moving on a soft synthetic pulse; real signal takes over the moment it returns | idle pulse in `Audio.forward()` |
-| Capture device missing at launch | Idle pulse; the input is retried every 10 s and picked up when it appears | `retryMissingCaptureDevice()` |
+| Live input goes silent for 10 s (cable, muted channel) | Audio-driven pulses stop unless the operator enabled the synthetic fallback | idle pulse in `Audio.forward()` |
+| Capture device missing at launch | Silence by default. The input is retried every 10 s and picked up when it appears | `retryMissingCaptureDevice()` |
 | Capture device fails and a song is queued | Falls back to file playback | `loadSongToVisualize()` |
-| No playable audio file | Falls back to live input, then idle pulse | `fallBackToLiveInputOrIdlePulse()` |
+| No playable audio file | Falls back to live input, then silence by default | `fallBackToLiveInputOrIdlePulse()` |
 | A song file is corrupt | Next song in the folder is tried | `loadSongToVisualize()` |
 
 A restart resumes the scene, audio source, capture device and (file mode) song
@@ -56,8 +56,7 @@ twice within 30 s of launching, the saved scene is assumed to be the cause and
 it starts on the default scene instead.
 
 The audio badge (bottom right) shows `NO SIGNAL - idle pulse running` while
-the fallback pulse is active. To turn the fallback off, set
-`IDLE_PULSE_ON_SIGNAL_LOSS = false` in `Config.pde`.
+the optional fallback is active. Set `MV_IDLE_PULSE=1` before launch to enable it.
 
 ## What needs the operator
 
@@ -94,7 +93,7 @@ column) against a run without it. Keep whichever drops fewer frames.
    the LAN stream is in use.
 3. `./show.sh device`, Ctrl+Enter, confirm the picture is on the right screen.
 4. Play audio through the desk: badge shows `AUDIO DEVICE` and the gain settles.
-5. Pull the audio cable for 15 s: idle pulse engages. Plug it back: it clears.
+5. Pull the audio cable for 15 s: verify silence or the selected fallback. Plug it back and verify signal recovery.
 6. Rehearse the kill switch: Esc, Esc.
 7. Rehearse a crash: `pkill -f 'java.* Music_Visualizer_CK'`. It should be back
    on the same scene within a few seconds.

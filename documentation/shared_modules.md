@@ -14,6 +14,8 @@ Paths are under `Music_Visualizer_CK/src/`.
 |---|---|
 | `core/FrameClock.pde` | `ease(k)`, `decay(k)` (frame-rate-independent `lerp` and `*=`), `newTick()` (true on 60 Hz logic ticks), `beatOnce()` (a beat, once, on a tick), `frameClock.frameSeconds`. See `documentation/frame_rate_independence.md`. |
 | `core/IScene.pde` | Override `onAudioTick()` for motion that needs every 60 Hz analysis update, including multiple updates before one draw. Keep drawing in `drawScene()`. See AstraScene for interpolation with `tickProgress()`. |
+| [MilkFramePipe](../Music_Visualizer_CK/src/core/MilkFramePipe.pde) | Exchanges audio and frames asynchronously with the optional [projectM helper](../tools/milkplay/README.md). |
+| [LabPreset](../Music_Visualizer_CK/src/core/LabPreset.pde) | Validates and serializes the five bounded controls in [Preset Lab v1](preset_lab.md). |
 | `core/SceneParam.pde` | A named, bounded knob. The controller, keyboard and phone/web UI all drive the same object; `ParamAutoPilot` drifts it when nobody is playing. |
 
 ## Listening to the music
@@ -28,11 +30,14 @@ Paths are under `Music_Visualizer_CK/src/`.
 
 ## Drawing
 
+The global `core/TransitionEngine.pde` composites a frozen outgoing image with the live scene before safety and recording. Use `switchScene(index)` for queued changes. F2 cycles Fade (default), Ripple, Collapse, Mirrors, Colour, Portal, Shatter and Cut. Shift+F2 switches back to the previous scene for repeated previews. The console prints the selection. Shader transitions last two beats (0.45 to 2 seconds), or 750 ms without tempo. Headache-free mode and strobe protection force Fade.
+
 | Module | What it gives you |
 |---|---|
 | `core/ShaderCanvas.pde` | Plumbing for a full-screen shader scene: most of a new scene is then one `.glsl` file. |
 | `core/LaneShapes.pde` | Small versions of the familiar shapes, one per instrument lane (kick ring, bass rose, ...). |
 | `core/MathSprites.pde` | Sea creatures from equations: one function, a whole family; no image files. |
+| `core/PlasmaOrb.pde` | Glass sphere with a refracted plasma core. Call prepare() on entry, then drawOrb(pg, radius, phase, energy, charged) with no stroke and a ribbon fill. |
 | `core/ProceduralSkybox.pde` | Copyright-free generated skyboxes, plus the venue's own packs. Always load through `loadSkyboxByName()`. |
 | `scenes/GarbageFreeBezierFill.pde` | Filled bezier outlines without Processing's tessellator garbage (GC stutter). |
 | `core/HudRoundRect.pde` | Rounded HUD boxes without per-frame garbage. |

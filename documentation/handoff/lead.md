@@ -1,5 +1,45 @@
 # Lead handoff (living document)
 
+## 2026-12-18 - 3.1.2 release candidate
+
+Use local develop at merge 48b52d8. Its tree matches export e121e61.
+Fallback is tag 3.1.1. No release tag or push yet. Keep changes frozen
+until the user confirms the screen check and approves publication.
+Run the release steps in CLAUDE.md, date the changelog and verify the
+final tagged artifacts. Do not stage unrelated local files.
+
+The local Linux archive, Debian package, SHA256SUMS, captures and test
+reports are under .docker-out/3.1.2-rc-e121e61 in the main checkout.
+The untagged version is 0.0.0-20261218-e121e61. The optional native
+projectM helper requires a separate build. See documentation/preset_lab.md.
+
+- Full input smoke at 70d6911 passed 8118 checks on 41 rotation scenes.
+  The subsequent fullscreen fix passed its queue harness. Quick smoke
+  passed 492 checks on 4aa2e7b and again after merge. The final packaging
+  fix drains dpkg help output. Reserved names, generated list, lint,
+  compile, export, 3 cycles on 5 scenes and Maze speed (0.3%) passed.
+- 75 scenes, 41 in rotation. Preset Lab is manual. On a fresh Maze
+  press 2, then W Space J Space, then S S L W Space W. Wait for each
+  move. Check L3+R3, live sound, transitions and display recovery.
+  A short soak does not establish long-show stability.
+- Keep the separate gallery preview, unfinished audio startup, venue
+  LAN and skybox work outside this release. Recovery snapshots live in
+  codex/recover, codex/recover-venue-lan and codex/recover-skybox.
+  Preserve ignored settings and uncommitted files in older worktrees.
+  The earlier candidate notes below are historical.
+
+## 2026-12-18 earlier local candidate
+
+The older release notes below predate 3.1.1. Develop is at 6ee62a2.
+Review codex/stable-lab at runtime commit a74c554. The audio follow-up adds live silence gating, kick response and an M overlay. Run bash scripts/test/live-beat.sh and check in-place highlights on beats and continuous motion when Firefox pauses. Application settings,
+preset blending, worker stress tests and the isolated GPU probe are in
+this candidate. Full smoke passed twice. Keep the desktop on the standard
+shader and optional CPU pipe. The JOGL shared image test requires EGL.
+Do not load it into the running sketch. See HANDOFF.md before integration.
+Visual and laptop checks remain. No publication or develop merge performed.
+
+## Earlier notes
+
 Who this is for: whoever takes over as **lead** next (any model, or a human).
 The lead merges into `develop`, keeps the board healthy and makes the calls
 workers cannot. Read `AGENTS.md` first; this file is only "where we are".

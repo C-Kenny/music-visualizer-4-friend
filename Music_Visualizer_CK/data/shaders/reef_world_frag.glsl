@@ -173,7 +173,8 @@ void main() {
     float a = fract((q.x + q.y) * SCALE_ROWS), b = fract((q.x - q.y) * SCALE_ROWS);
     float edge = min(min(a, 1.0 - a), min(b, 1.0 - b));
     float scales = 1.0 - SCALE_EDGE_DARK * (1.0 - smoothstep(0.0, SCALE_EDGE_WIDTH, edge)) - 0.08 * (a + b - 1.0);
-    float line = exp(-pow((q.y - LATERAL_LINE_HEIGHT) / LATERAL_LINE_WIDTH, 2.0));
+    float offsetY = (q.y - LATERAL_LINE_HEIGHT) / LATERAL_LINE_WIDTH;
+    float line = exp(-offsetY * offsetY);
     base *= mix(1.0, scales * (1.0 - LATERAL_LINE_DARK * line), detail);
     // Rainbow sheen at glancing angles: the hue shifts along the body.
     float glancing = pow(1.0 - max(dot(n, toCamera), 0.0), SHEEN_SHARPNESS);
@@ -201,9 +202,23 @@ void main() {
   lit = min(lit + extra, vec3(1.0));
   lit += (1.0 - lit) * glint;
 
+  if (u_mode > 1.5 && !eye) {
+    float foil = dot(n, toCamera);
+    float sweep = sin(8.0*foil + 4.0*vLocal.x/u_fishSize + u_time*2.2);
+    vec3 enamel = mix(vec3(.40,.015,.58), vec3(1.0,.035,.45), .5+.5*sweep);
+    lit = mix(lit, enamel*(.56+.44*sun), .72);
+    lit += vec3(.32,.53,.61) * pow(max(0.0, sweep), 18.0);
+  }
+
   if (u_caustics > 0.0 && !eye) {
-    float net = cellBorders(vWorld.xz / CAUSTIC_SIZE, u_time * CAUSTIC_SPEED);
-    float strength = u_caustics * CAUSTIC_STRENGTH * max(0.0, -n.y) * sunlight * detail * (1.0 + CAUSTIC_BEAT_BOOST * u_beat);
+    // Trace back to the surface along the sun direction so a moving
+    // ribbon of light wraps from a fish's back onto its flank.
+    vec2 pool = (vWorld.xz - vWorld.y * u_sun.xz / min(u_sun.y, -0.1)) / CAUSTIC_SIZE;
+    float tide = u_time * CAUSTIC_SPEED;
+    pool += 0.18 * sin(pool.yx * 2.7 + vec2(tide, -0.7 * tide));
+    pool += 0.055 * cos(pool.yx * 6.3 - tide);
+    float net = cellBorders(pool, tide);
+    float strength = u_caustics * CAUSTIC_STRENGTH * max(0.0, facingSun) * sunlight * detail * (1.0 + CAUSTIC_BEAT_BOOST * u_beat);
     lit += SUN_COLOUR * net * strength * (0.3 + 0.7 * dot(base, vec3(0.299, 0.587, 0.114)));
   }
 

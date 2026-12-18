@@ -123,7 +123,8 @@ DEB="dist/${PKG}_${VERSION}_${ARCH}.deb"
 
 # --root-owner-group: file ownership becomes root:root regardless of build user
 # (skip --root-owner-group on older dpkg-deb; fall back to fakeroot if needed)
-if dpkg-deb --help 2>&1 | grep -q -- '--root-owner-group'; then
+# Drain help output so early grep exit cannot trigger SIGPIPE under pipefail.
+if dpkg-deb --help 2>&1 | grep -- '--root-owner-group' >/dev/null; then
   dpkg-deb --build --root-owner-group "$ROOT" "$DEB"
 else
   fakeroot dpkg-deb --build "$ROOT" "$DEB"

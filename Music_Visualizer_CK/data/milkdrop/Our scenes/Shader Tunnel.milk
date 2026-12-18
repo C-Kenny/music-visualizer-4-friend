@@ -1,0 +1,134 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+fRating=4.000
+fGammaAdj=1.000
+fDecay=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=0
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=1
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.500
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=1.000
+wave_g=1.000
+wave_b=1.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b2n=0.000
+b3n=0.000
+b1x=1.000
+b2x=1.000
+b3x=1.000
+b1ed=0.250
+per_frame_1=dt = min(1/max(fps, 1), 0.1);
+per_frame_2=follow = min(1, dt*6);
+per_frame_3=s_bass = s_bass + (min(1, max(0, bass_att*0.5)) - s_bass)*follow;
+per_frame_4=s_mid = s_mid + (min(1, max(0, mid_att*0.5)) - s_mid)*follow;
+per_frame_5=s_high = s_high + (min(1, max(0, treb_att*0.5)) - s_high)*follow;
+per_frame_6=travel = travel + dt*(0.35 + 0.9*s_bass);
+per_frame_7=avg_bass = avg_bass + (bass - avg_bass)*min(1, dt*2);
+per_frame_8=hit = above(bass, avg_bass*1.4 + 0.1)*above(time, last_hit + 0.25);
+per_frame_9=last_hit = if(hit, time, last_hit);
+per_frame_10=pulse = max(hit, pulse*pow(0.001, dt));
+per_frame_11=q1 = travel;
+per_frame_12=q2 = s_bass;
+per_frame_13=q3 = s_mid;
+per_frame_14=q4 = s_high;
+per_frame_15=q5 = pulse;
+warp_1=`shader_body
+warp_2=`{
+warp_3=`    ret = float3(0, 0, 0);
+warp_4=`}
+comp_1=`// Faithful flavour: the tunnel exactly, no feedback.
+comp_2=`// data/shaders/tunnel.glsl translated to MilkDrop HLSL, shared by the
+comp_3=`// faithful and trip flavours. Comments in tunnel.glsl explain the maths.
+comp_4=`// Inputs from per_frame.eel: q1 travel, q2 bass, q3 mid, q4 high, q5 beat.
+comp_5=`// Knobs at their defaults: twist 1, spokes 12. Whole numbers are written
+comp_6=`// without ".0" (projectM 3.1.12 rejects "1.0", see build.py).
+comp_7=`
+comp_8=`float stripe(float x, float width)
+comp_9=`{
+comp_10=`    float distanceFromLine = abs(frac(x) - 0.5);
+comp_11=`    return 1 - smoothstep(0, width, distanceFromLine);
+comp_12=`}
+comp_13=`
+comp_14=`float3 palette(float t)
+comp_15=`{
+comp_16=`    return 0.5 + 0.5 * cos(6.2831853 * (t + float3(0, 0.33, 0.67)));
+comp_17=`}
+comp_18=`
+comp_19=`// The tunnel at screen position uv01 (0..1, as MilkDrop's uv).
+comp_20=`float3 tunnel(float2 uv01)
+comp_21=`{
+comp_22=`    float2 p = (uv01 - 0.5) * float2(texsize.x / texsize.y, 1);
+comp_23=`    float radius = length(p);
+comp_24=`    float angle = atan2(p.y, p.x);
+comp_25=`    float depth = 1 / (radius + 0.05);
+comp_26=`
+comp_27=`    float rings = stripe(depth * 0.35 + q1, 0.05 + 0.10 * q2);
+comp_28=`    float spokes = stripe(angle / 6.2831853 * 12 + depth * 0.05, 0.05);
+comp_29=`    float pattern = max(rings, spokes * 0.7);
+comp_30=`
+comp_31=`    float3 colour = palette(depth * 0.05 + q1 * 0.08 + q3 * 0.25 + time * 0.02) * pattern;
+comp_32=`    colour += palette(depth * 0.05 + 0.5) * 0.06 * (0.5 + q4);
+comp_33=`    colour *= smoothstep(0.02, 0.40, radius);
+comp_34=`    colour *= 1 + 0.20 * q5;
+comp_35=`    return colour;
+comp_36=`}
+comp_37=`
+comp_38=`shader_body
+comp_39=`{
+comp_40=`    ret = tunnel(uv);
+comp_41=`}

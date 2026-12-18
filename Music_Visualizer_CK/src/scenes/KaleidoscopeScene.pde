@@ -1,5 +1,11 @@
 // KaleidoscopeScene - Scene 24
 //
+// NEEDS FIXING (2026-12-19): hidden from LB/RB and number-key cycling until a
+// later update fixes it (commented out of CURATED_SCENE_ORDER in
+// Music_Visualizer_CK.pde). The user flagged it on the controller walk-through;
+// what exactly is wrong is still to be written down. Still reachable via
+// .devscene and the web picker for work on the fix.
+//
 // A GPU glass kaleidoscope.  A structured source buffer (concentric coloured
 // rings + radial spokes + caustic highlights) is folded by kaleidoscope.glsl
 // into N mirror-symmetric wedges.  The shader adds chromatic aberration,

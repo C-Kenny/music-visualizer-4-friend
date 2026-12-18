@@ -13,6 +13,7 @@ class AudioAnalyser {
   float mid;       // Normalised 0..1
   float high;      // Normalised 0..1
   float master;    // Overall RMS level / amplitude
+  float accentPulse;
   boolean isBeat;  // True on the frame a beat onset fires
 
   // ── Instruments (InstrumentLanes.pde) ─────────────────────────────────────
@@ -106,7 +107,12 @@ class AudioAnalyser {
       tempoLocked = false;
       secondsLocked = 0;
     }
+    if (audio.liveQuiet()) isBeat = false;
     lanes.update(audio);
+    // Avoid double accents from off-beat kicks once a reliable grid exists.
+    boolean onGrid = tempoLocked || (tempoLock != null && tempoLock.isLocked());
+    boolean accent = onGrid ? isBeat : kick.hit;
+    accentPulse = !audio.liveQuiet() && accent ? 1 : accentPulse * 0.85f;
     if (lanes.newSamples != null) {
       float sampleRate = audio.analysisSampleRate();
       if (sampleRate > 0 && sampleRate != pitch.sampleRate) pitch = new PitchTracker(sampleRate);
@@ -154,6 +160,8 @@ class AudioAnalyser {
       master = (lv + rv) / 2.0;
       if (audio.isDeviceInput() && audio.analysisOverride == null) master *= audio.deviceInputGain;
     }
+
+    if (audio.liveQuiet()) master = 0;
 
     // ── Rotation direction flip ───────────────────────────────────────────
     // Same pattern as HourglassScene: pre-scanned major drop + bass sanity +

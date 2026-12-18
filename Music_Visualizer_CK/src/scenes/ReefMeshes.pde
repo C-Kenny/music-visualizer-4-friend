@@ -84,6 +84,7 @@ class MeshBuilder {
 }
 
 class ReefMeshes {
+  ReefSpecimen specimen;
   UnderwaterReefScene reef;
   Reef3DView view;
   MathSprites sp;
@@ -118,6 +119,8 @@ class ReefMeshes {
     this.reef = reef;
     this.view = view;
     this.sp = reef.sprites;
+    if (reef instanceof NZReefScene) specimen=new ReefSpecimen("kina.txt",false);
+    if (reef instanceof CanadaReefScene) specimen=new ReefSpecimen("anemone.txt",true);
   }
 
   // Golden-ratio steps spread consecutive things evenly over 0..1, so neighbours differ.
@@ -243,6 +246,11 @@ class ReefMeshes {
 
   void critter(MeshBuilder still, MeshBuilder sway, int kind, float x, float z, float size, float seed, int a, int b, int c) {
     float ground = view.groundAt(x, z);
+    if (specimen!=null && specimen.faces!=null &&
+        kind==(specimen.plume ? CRITTER_ANEMONE : CRITTER_URCHIN)) {
+      specimen.place(specimen.plume ? sway : still,x,ground+size*.035,z,size,seed);
+      return;
+    }
     if (kind == CRITTER_STAR)         starfish(still, x, ground - 2, z, size, seed, a, b);
     else if (kind == CRITTER_URCHIN)  urchin(still, x, ground - size * 0.12, z, size, seed, a, b);
     else if (kind == CRITTER_ANEMONE) anemone(still, sway, x, ground, z, size, seed, a, b, c);
@@ -486,6 +494,7 @@ class ReefMeshes {
   PShape fish(PGraphics pg, FishLook look, float size) {
     MeshBuilder b = new MeshBuilder(pg);
     MeshVertex[] previous = null;
+    boolean flukes = look == reef.orcaLook || look == reef.dolphinLook;
     float step = 1.0 / sp.BODY_POINTS;
     for (int i = 0; i <= sp.BODY_POINTS; i++) {
       float u = i * step;
@@ -510,6 +519,15 @@ class ReefMeshes {
         float countershade = constrain((v - sp.COUNTERSHADE_FROM) / (sp.COUNTERSHADE_TO - sp.COUNTERSHADE_FROM), 0, 1);
         countershade = countershade * countershade * (3 - 2 * countershade);
         int c = lerpColor(lerpColor(look.body, look.belly, countershade), 0xFF000000, sp.STRIPE_DARKEN_3D * stripeDark);
+        // Markings run around both flanks, so they survive turns and rolls.
+        if (look == reef.orcaLook) {
+          if (sq((u-.24)/.096) + sq((v+.32)/.34) < 1) c = 0xFFF5FBFF;
+          if (sq((u-.64)/.11) + sq((v+.82)/.29) < 1) c = 0xFF8794A1;
+        } else if (look == reef.dolphinLook && (u < .14 || u > .82 || (u < .32 && abs(v) < .22))) {
+          c = 0xFF182532;
+        } else if (look == reef.copperLook && u > .33 && abs(v) < .10) {
+          c = 0xFFFFE3A6;
+        }
         ring[k] = new MeshVertex(x, v * radiusY, across * halfWidth, -slope, v / max(radiusY, 0.5), across / max(halfWidth, 0.5), c);
       }
       if (previous != null) b.band(previous, ring);
@@ -526,6 +544,15 @@ class ReefMeshes {
     MeshVertex notch = new MeshVertex(size * (0.5 + look.tailLength * sp.TAIL_NOTCH), 0, 0, 0, 0, 1, look.fin).moves(FISH_PART_FIN, 0, 0, 0);
     MeshVertex upperTip = new MeshVertex(tipX, -spread, 0, 0, 0, 1, lerpColor(look.fin, 0xFFFFFFFF, 0.1)).moves(FISH_PART_FIN, 0, 0, 0);
     MeshVertex lowerTip = new MeshVertex(tipX, spread, 0, 0, 0, 1, lerpColor(look.fin, 0xFFFFFFFF, 0.1)).moves(FISH_PART_FIN, 0, 0, 0);
+    if (flukes) {
+      // Cetaceans carry their flukes horizontally across the body.
+      for (MeshVertex corner : new MeshVertex[] {rootTop, rootBottom, upperTip, lowerTip, notch}) {
+        corner.z = corner.y;
+        corner.y = 0;
+        corner.ny = -1;
+        corner.nz = 0;
+      }
+    }
     b.triangle(rootTop, upperTip, notch);
     b.triangle(rootTop, notch, rootBottom);
     b.triangle(rootBottom, notch, lowerTip);

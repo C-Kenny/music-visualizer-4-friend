@@ -40,7 +40,7 @@ class Audio {
   // silence (or immediately when no capture line could be opened at all) we
   // feed the FFT and beat detector a gentle synthetic pulse so the visuals
   // keep breathing. Real signal returning switches it off on the same tick.
-  // Disable with config.IDLE_PULSE_ON_SIGNAL_LOSS = false.
+  // Opt in with MV_IDLE_PULSE=1. Otherwise silence stays silent.
   static final float SILENCE_PEAK_THRESHOLD         = 0.0005f; // same floor the AGC ignores
   static final int   SILENT_TICKS_BEFORE_IDLE_PULSE = 600;     // 10 s at the 60 Hz logic rate
   static final int   FALLBACK_BUFFER_SIZE           = 2048;    // used when no capture line opened
@@ -54,6 +54,11 @@ class Audio {
   final float[] IDLE_PULSE_TONE_SWELL_SECS = { 7, 11, 5 };         // slow, unrelated swell periods
   boolean idlePulseActive = false;  // read by the audio HUD badge + operator dashboard
   private int _silentTicks = 0;
+  float rawPeak, rawRms, mixRms;
+  boolean selectedPlayer;
+  boolean liveQuiet() {
+    return isUsingDeviceInput && analysisOverride == null && !idlePulseActive && _silentTicks > 0;
+  }
 
   // Master playback volume, linear 0..2.0 (1.0 = 100%, unchanged). Backed by
   // a persistent DevVolumeEffect in the player's effect chain rather than
@@ -354,16 +359,23 @@ class Audio {
         if (_playerBlock == null || _playerBlock.length != n) _playerBlock = new float[n];
         playerCapture.copyLatestBlock(_playerBlock);
       }
+      selectedPlayer = followingPlayer;
+      float energy = 0;
       float framePeak = 0;
       for (int i = 0; i < n && !captureLineMissing; i++) {
         float v = followingPlayer ? _playerBlock[i] : buffer.get(i);
+        _scaled[i] = v;
+        energy += v*v;
         if (v < 0) v = -v;
         if (v > framePeak) framePeak = v;
       }
 
+      rawPeak = framePeak;
+      rawRms = sqrt(energy / n);
+      mixRms = followingPlayer && buffer != null ? buffer.level() : rawRms;
       if (framePeak < SILENCE_PEAK_THRESHOLD) _silentTicks++;
       else _silentTicks = 0;
-      boolean fallbackAllowed = (config == null) || config.IDLE_PULSE_ON_SIGNAL_LOSS;
+      boolean fallbackAllowed = config != null && config.IDLE_PULSE_ON_SIGNAL_LOSS;
       boolean wasIdlePulseActive = idlePulseActive;
       idlePulseActive = fallbackAllowed
                         && (captureLineMissing || _silentTicks > SILENT_TICKS_BEFORE_IDLE_PULSE);
@@ -372,7 +384,7 @@ class Audio {
           ? "[Audio] NO SIGNAL on live input - idle pulse engaged so visuals keep moving"
           : "[Audio] live input signal is back - idle pulse off");
       }
-      if (idlePulseActive || captureLineMissing) {
+      if (idlePulseActive || liveQuiet()) {
         if (idlePulseActive) fillIdlePulse(_scaled, fft.timeSize(), captureLineMissing ? FALLBACK_SAMPLE_RATE : audioInput.sampleRate());
         else java.util.Arrays.fill(_scaled, 0);
         fft.forward(_scaled);
@@ -387,7 +399,7 @@ class Audio {
         deviceInputGain += (target - deviceInputGain) * 0.2f;
       }
       deviceInputGain = constrain(deviceInputGain, 1.0f, 200.0f);
-      for (int i = 0; i < n; i++) _scaled[i] = (followingPlayer ? _playerBlock[i] : buffer.get(i)) * deviceInputGain;
+      for (int i = 0; i < n; i++) _scaled[i] *= deviceInputGain;
       fft.forward(_scaled);
     } else {
       fft.forward(buffer);

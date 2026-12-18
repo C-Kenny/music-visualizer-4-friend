@@ -1,3 +1,7 @@
+The initial loading screen of the visualizer should be an HD render of the initial h3 emblem. the source image is quite old and low res, so we should rebuild it.
+
+Add a way for users to add their own scenes. It could be via drawing them, math forumulas or suggested prompts etc.
+
 Use audio device output instead of direct .mp3 that way can dynamically get YT/spotify/foobar etc
 
 "pipes 3d screensaver". Actually can we make this a screensaveer??

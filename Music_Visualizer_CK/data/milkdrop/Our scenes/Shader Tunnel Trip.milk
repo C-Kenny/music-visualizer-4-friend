@@ -1,0 +1,145 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+[preset00]
+fRating=4.000
+fGammaAdj=1.000
+fDecay=0.000
+fVideoEchoZoom=1.000
+fVideoEchoAlpha=0.000
+nVideoEchoOrientation=0
+nWaveMode=0
+bAdditiveWaves=0
+bWaveDots=0
+bWaveThick=0
+bModWaveAlphaByVolume=0
+bMaximizeWaveColor=0
+bTexWrap=1
+bDarkenCenter=0
+bRedBlueStereo=0
+bBrighten=0
+bDarken=0
+bSolarize=0
+bInvert=0
+fWaveAlpha=0.000
+fWaveScale=1.000
+fWaveSmoothing=0.500
+fWaveParam=0.000
+fModWaveAlphaStart=0.750
+fModWaveAlphaEnd=0.950
+fWarpAnimSpeed=1.000
+fWarpScale=1.000
+fZoomExponent=1.000
+fShader=0.000
+zoom=1.000
+rot=0.000
+cx=0.500
+cy=0.500
+dx=0.000
+dy=0.000
+warp=0.000
+sx=1.000
+sy=1.000
+wave_r=1.000
+wave_g=1.000
+wave_b=1.000
+wave_x=0.500
+wave_y=0.500
+ob_size=0.000
+ob_r=0.000
+ob_g=0.000
+ob_b=0.000
+ob_a=0.000
+ib_size=0.000
+ib_r=0.000
+ib_g=0.000
+ib_b=0.000
+ib_a=0.000
+nMotionVectorsX=0.000
+nMotionVectorsY=0.000
+mv_dx=0.000
+mv_dy=0.000
+mv_l=0.000
+mv_r=0.000
+mv_g=0.000
+mv_b=0.000
+mv_a=0.000
+b1n=0.000
+b2n=0.000
+b3n=0.000
+b1x=1.000
+b2x=1.000
+b3x=1.000
+b1ed=0.250
+per_frame_1=dt = min(1/max(fps, 1), 0.1);
+per_frame_2=follow = min(1, dt*6);
+per_frame_3=s_bass = s_bass + (min(1, max(0, bass_att*0.5)) - s_bass)*follow;
+per_frame_4=s_mid = s_mid + (min(1, max(0, mid_att*0.5)) - s_mid)*follow;
+per_frame_5=s_high = s_high + (min(1, max(0, treb_att*0.5)) - s_high)*follow;
+per_frame_6=travel = travel + dt*(0.35 + 0.9*s_bass);
+per_frame_7=avg_bass = avg_bass + (bass - avg_bass)*min(1, dt*2);
+per_frame_8=hit = above(bass, avg_bass*1.4 + 0.1)*above(time, last_hit + 0.25);
+per_frame_9=last_hit = if(hit, time, last_hit);
+per_frame_10=pulse = max(hit, pulse*pow(0.001, dt));
+per_frame_11=q1 = travel;
+per_frame_12=q2 = s_bass;
+per_frame_13=q3 = s_mid;
+per_frame_14=q4 = s_high;
+per_frame_15=q5 = pulse;
+per_frame_16=zoom = 1.012 + 0.025*pulse;
+per_frame_17=rot = 0.006*sin(time*0.21) + 0.012*s_bass;
+per_frame_18=warp = 0;
+warp_1=`// Feedback: last frame (already zoomed and turned by per_frame.eel), faded,
+warp_2=`// with the tunnel drawn on top. The fade is about 6 percent per frame, so
+warp_3=`// trails last roughly a second at 60 fps. Draw at uv, not uv_orig: on
+warp_4=`// projectM 3.1.12 uv_orig is not the plain screen position and the tunnel
+warp_5=`// drifts off-centre.
+warp_6=`// data/shaders/tunnel.glsl translated to MilkDrop HLSL, shared by the
+warp_7=`// faithful and trip flavours. Comments in tunnel.glsl explain the maths.
+warp_8=`// Inputs from per_frame.eel: q1 travel, q2 bass, q3 mid, q4 high, q5 beat.
+warp_9=`// Knobs at their defaults: twist 1, spokes 12. Whole numbers are written
+warp_10=`// without ".0" (projectM 3.1.12 rejects "1.0", see build.py).
+warp_11=`
+warp_12=`float stripe(float x, float width)
+warp_13=`{
+warp_14=`    float distanceFromLine = abs(frac(x) - 0.5);
+warp_15=`    return 1 - smoothstep(0, width, distanceFromLine);
+warp_16=`}
+warp_17=`
+warp_18=`float3 palette(float t)
+warp_19=`{
+warp_20=`    return 0.5 + 0.5 * cos(6.2831853 * (t + float3(0, 0.33, 0.67)));
+warp_21=`}
+warp_22=`
+warp_23=`// The tunnel at screen position uv01 (0..1, as MilkDrop's uv).
+warp_24=`float3 tunnel(float2 uv01)
+warp_25=`{
+warp_26=`    float2 p = (uv01 - 0.5) * float2(texsize.x / texsize.y, 1);
+warp_27=`    float radius = length(p);
+warp_28=`    float angle = atan2(p.y, p.x);
+warp_29=`    float depth = 1 / (radius + 0.05);
+warp_30=`
+warp_31=`    float rings = stripe(depth * 0.35 + q1, 0.05 + 0.10 * q2);
+warp_32=`    float spokes = stripe(angle / 6.2831853 * 12 + depth * 0.05, 0.05);
+warp_33=`    float pattern = max(rings, spokes * 0.7);
+warp_34=`
+warp_35=`    float3 colour = palette(depth * 0.05 + q1 * 0.08 + q3 * 0.25 + time * 0.02) * pattern;
+warp_36=`    colour += palette(depth * 0.05 + 0.5) * 0.06 * (0.5 + q4);
+warp_37=`    colour *= smoothstep(0.02, 0.40, radius);
+warp_38=`    colour *= 1 + 0.20 * q5;
+warp_39=`    return colour;
+warp_40=`}
+warp_41=`
+warp_42=`shader_body
+warp_43=`{
+warp_44=`    float3 previous = tex2D(sampler_main, uv).xyz;
+warp_45=`    float3 trails = previous * 0.94 - 0.004;
+warp_46=`    ret = max(trails, tunnel(uv));
+warp_47=`}
+comp_1=`// Show the feedback buffer with a soft glow, so trails read as light.
+comp_2=`shader_body
+comp_3=`{
+comp_4=`    float3 picture = tex2D(sampler_main, uv).xyz;
+comp_5=`    ret = picture + GetBlur1(uv) * 0.6;
+comp_6=`}

@@ -86,11 +86,11 @@ void loadSongToVisualize() {
       boolean haveSongToPlay = config.SONG_TO_VISUALIZE != null && config.SONG_TO_VISUALIZE.length() > 0;
       if (!haveSongToPlay) {
         // No capture line and nothing to play instead: stay in DEVICE mode.
-        // The instance we already have runs the idle pulse, and
+        // The instance we already have handles silence, and
         // retryMissingCaptureDevice() keeps trying to open the input.
-        System.err.println("[Audio] Device init failed and no song is queued - running idle pulse until an input appears.");
+        System.err.println("[Audio] Device init failed and no song is queued - waiting for an input.");
         config.SONG_PLAYING = true;
-        config.SONG_NAME = "No audio input - idle pulse";
+        config.SONG_NAME = "No audio input";
         return;
       }
       System.err.println("[Audio] Device init failed - falling back to FILE mode so the show keeps running.");
@@ -147,7 +147,7 @@ void loadSongToVisualize() {
 
 // Last resort when no audio file can be played. Switches to live capture;
 // if no capture line opens either, the same Audio instance still drives the
-// scenes with its idle pulse. Only gives up if even that cannot be built.
+// scenes with silence or the optional idle pulse. Only gives up if even that cannot be built.
 void fallBackToLiveInputOrIdlePulse() {
   System.err.println("[Audio] No playable audio file - switching to live input so the show keeps running.");
   if (audio != null) audio.stop();
@@ -157,7 +157,7 @@ void fallBackToLiveInputOrIdlePulse() {
   config.SONG_PLAYING = true;
   config.SONG_NAME = (audio.audioInput != null)
     ? "Live Audio: " + config.audioDeviceSelector.getSelectedDeviceName()
-    : "No audio source - idle pulse";
+    : "No audio source";
   if (audio.fft == null) {
     System.err.println("[FATAL] Could not set up any audio source at all. Exiting.");
     exit();
@@ -1137,7 +1137,9 @@ void handleKeyPressed() {
   if (key == TAB) { sceneSwitcher.toggle(); return; }
 
   // +/- nudge DEVICE input gain manually; ` 0 ` (zero) re-enables AGC.
-  if (audio != null && audio.isDeviceInput()) {
+  // A scene that claims these keys keeps them (MilkDrop votes with +/-).
+  boolean sceneClaimsKey = config.STATE >= 0 && config.STATE < SCENE_COUNT && scenes[config.STATE].claimsKey(key);
+  if (audio != null && audio.isDeviceInput() && !sceneClaimsKey) {
     if (key == '+' || key == '=') { audio.nudgeDeviceGain(1.5f); return; }
     if (key == '-' || key == '_') { audio.nudgeDeviceGain(1.0f / 1.5f); return; }
   }
@@ -1218,6 +1220,13 @@ void handleKeyPressed() {
       if (shift) textOverlay.cycleLayout();
       else       textOverlay.toggle();
     }
+    return;
+  }
+
+  if (key == CODED && keyCode == java.awt.event.KeyEvent.VK_F2) {
+    if (keyEvent != null && keyEvent.isShiftDown()) {
+      if (transitions.previous >= 0) switchScene(transitions.previous);
+    } else transitions.cycle();
     return;
   }
 
@@ -1525,10 +1534,10 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_SHADER,
   SCENE_WORM,
   SCENE_RECURSIVE_MANDALA,
-  SCENE_KALEIDOSCOPE,
+  // SCENE_KALEIDOSCOPE,       // hidden 2026-12-19: needs fixing, see KaleidoscopeScene.pde
   SCENE_VOID_BLOOM,
   // SCENE_CIRCUIT_MAZE,        // disabled - dynamic circuit maze, revisit later
-  SCENE_HOURGLASS,
+  // SCENE_HOURGLASS,          // hidden 2026-12-19 at the user's request, code kept
   SCENE_SACRED_GEOMETRY,
   // SCENE_MATH_WAVE - hotkey-only ('w'), excluded from rotation
   SCENE_TORUS_KNOT,
@@ -1545,13 +1554,13 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_STRANGE_ATTRACTOR,
   SCENE_HYPERSPACE_BLOOM,
   SCENE_FABLE_MURMURATION,
-  SCENE_SPATIAL_ORBIT,
+  // SCENE_SPATIAL_ORBIT,      // hidden 2026-12-19 at the user's request, code kept
   SCENE_PARALYZED,
   SCENE_SACRED_FRACTALS,
   SCENE_KART_RACE,
   SCENE_SHADER_TUNNEL,
   SCENE_COAST_GLOBE,
-  SCENE_SPRITE_LAB,
+  // SCENE_SPRITE_LAB stays available via .devscene for sprite debugging.
   SCENE_NZ_REEF,
   SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
@@ -1590,7 +1599,7 @@ int prevActiveScene() {
 
 // ── Scene crossfade ───────────────────────────────────────────────────────────
 // When a scene switch happens, the outgoing scene's last picture is kept as a
-// frozen snapshot and drawn on top of the incoming scene with decreasing alpha.
+// frozen snapshot and mixed with the incoming scene before strobe safety.
 // This gives a smooth dissolve without needing two live render buffers.
 //
 // The snapshot is copied on the graphics card (beginCrossfade): get() read the
@@ -1623,7 +1632,11 @@ PGraphics copyForDisplay(PGraphics source) {
 
 // Freeze the picture on screen as the crossfade's starting image. Scene only:
 // HUDs and overlays are drawn fresh on top every frame, so they don't ghost.
+TransitionEngine transitions = new TransitionEngine();
+
 void beginCrossfade() {
+  crossfadeActive = false;
+  if (!transitions.start()) return;
   PGraphics source = lastShownBuffer != null ? lastShownBuffer : sceneBuffer;
   if (source == null) return;
   if (crossfadeBuffer == null || crossfadeBuffer.width != width || crossfadeBuffer.height != height) {
@@ -1782,7 +1795,7 @@ void drawFrame() {
     // NEWT resize and Processing's animator restart need the GL lock.
     // Request them after setup releases it, especially on slow audio probes.
     if (!SMOKE_TEST_MODE) surface.setResizable(true);
-    frameRate(999);
+    frameRate(startupDrawTarget(SMOKE_TEST_MODE || frameClock.isFixed()));
     enableVsync();
   }
   if (frameBudget != null) frameBudget.frameStart();
@@ -1906,6 +1919,7 @@ void drawFrame() {
     audio.forward();
     audio.detectBeat();
     analyzer.update(audio);
+    recordLiveTrace();
     spatial.update(audio);
     if (dropChoreographer != null && audio.player != null) {
       dropChoreographer.update(audio.player.position());
@@ -1930,7 +1944,7 @@ void drawFrame() {
       sceneGuard.recordFailure(config.STATE, t);
     }
     if (autoSwitcher != null) autoSwitcher.tick();
-    if (paramAutoPilot != null) paramAutoPilot.tick(controller);
+    if (paramAutoPilot != null && !audio.liveQuiet()) paramAutoPilot.tick(controller);
     // The pickers read the controller's JustPressed edges, which last a whole
     // logic tick. Polled once per draw, one press fired 2 or 3 times at 144 fps
     // (X toggled a favourite on and off again, LB/RB/Y moved a scene 2-3 rows),
@@ -2072,6 +2086,7 @@ void drawFrame() {
     }
   }
 
+  toDisplay = transitions.compose(toDisplay, didRenderScene);
   image(toDisplay, 0, 0, width, height);
 
   // Strobe safety cap - measures luma jumps + flash rate on the final
@@ -2133,6 +2148,7 @@ void drawFrame() {
   if (!hideHuds) {
     float nextHudY = height - 10 * uiScale();
     nextHudY = drawAudioSourceBadge(nextHudY);
+    nextHudY = drawSceneInfoBadge(nextHudY);
     if (autoSwitcher != null) nextHudY = drawAutoSwitcherBadge(nextHudY);
     if (paramAutoPilot != null) nextHudY = drawAutoPilotBadge(nextHudY);
     if (postFX != null && postFX.anyEnabled()) nextHudY = drawPostFXBadge(nextHudY);
@@ -2165,34 +2181,6 @@ void drawFrame() {
   }
 
   addFPSToTitleBar();
-
-  // ── Crossfade overlay ───────────────────────────────────────────────────────
-  if (crossfadeActive) {
-    // Real time per draw (pretend time in test mode), capped like scene motion
-    // so the new scene's heavy first frame can't swallow the fade.
-    long now = frameNanos();
-    if (crossfadeLastNanos >= 0) {
-      crossfadeSeconds += min((now - crossfadeLastNanos) / NANOS_PER_SECOND, LONGEST_FRAME_SECONDS);
-    }
-    crossfadeLastNanos = now;
-    // A beat in the second half cuts the fade short (once per logic tick).
-    // Not while strobe safety is on: the crossfade is drawn after the
-    // limiter, so a jump from half to zero alpha would be an unchecked flash.
-    boolean strobeLimited = strobeSafety != null && strobeSafety.enabled;
-    if (didRenderScene && !config.HEADACHE_FREE_MODE && !strobeLimited && audio.beat.isOnset() && crossfadeSeconds > CROSSFADE_SECONDS / 2) {
-      crossfadeSeconds = CROSSFADE_SECONDS;
-    }
-
-    if (crossfadeSeconds >= CROSSFADE_SECONDS) {
-      crossfadeActive = false;
-    } else {
-      float alpha = map(crossfadeSeconds, 0, CROSSFADE_SECONDS, 255, 0);
-      blendMode(BLEND); 
-      tint(255, alpha);
-      image(crossfadeBuffer, 0, 0, width, height);
-      noTint();
-    }
-  }
 
   if (config.SHOW_METADATA && !hideHuds) {
     drawMetadataOverlay();
@@ -2493,7 +2481,47 @@ void drawWebControlBadge() {
   popStyle();
 }
 
-// Top-right HUD: current audio mode + source. RMS bar shows live signal so
+// Three seconds at the 60 Hz analysis rate. Only levels and event flags
+// are retained. The speaker monitor is a reference, never mixed into the trace.
+final int TRACE_TICKS = 180;
+float[] inputTrace = new float[TRACE_TICKS];
+int[] eventTrace = new int[TRACE_TICKS];
+int traceWrite;
+Audio traceSource;
+void recordLiveTrace() {
+  if (audio == null || !audio.isDeviceInput()) return;
+  if (audio != traceSource) {
+    traceSource = audio;
+    java.util.Arrays.fill(inputTrace, 0);
+    java.util.Arrays.fill(eventTrace, 0);
+  }
+  inputTrace[traceWrite] = constrain(1 + 20*log(max(audio.rawRms, 0.0001f))/log(10)/80, 0, 1);
+  eventTrace[traceWrite] = audio.liveQuiet() || audio.idlePulseActive ? 0 :
+    ((analyzer.kick.hit ? 1 : 0) | (analyzer.isBeat ? 2 : 0));
+  traceWrite = (traceWrite+1)%TRACE_TICKS;
+}
+
+String inputDb(float amplitude) {
+  return amplitude < 0.00001f ? "quiet" : round(20*log(amplitude)/log(10)) + " dB";
+}
+
+void drawLiveTrace(float x, float y, float w, float h) {
+  noStroke();
+  fill(10, 26, 28);
+  rect(x,y,w,h);
+  float dx = w/TRACE_TICKS;
+  for (int i=0; i<TRACE_TICKS; i++) {
+    int index = (traceWrite+i)%TRACE_TICKS;
+    float xx = x+i*dx;
+    float level = inputTrace[index]*(h-12);
+    fill(47, 201, 147);
+    if (level > 0) rect(xx, y+h-6-level, max(1,dx), level);
+    if ((eventTrace[index]&1)!=0) { fill(255,192,64); rect(xx,y,3,6); }
+    if ((eventTrace[index]&2)!=0) { fill(80,195,255); rect(xx,y+h-6,3,6); }
+  }
+}
+
+// Bottom-right HUD: current audio mode + source. RMS bar shows live signal so
 // silence (black-screen scenes) can't be confused with a broken mic.
 float drawAudioSourceBadge(float startY) {
   if (audio == null) return startY;
@@ -2521,6 +2549,7 @@ float drawAudioSourceBadge(float startY) {
   }
   String l2 = src;
   String l3 = audio.isDeviceInput() ? "'  source    +/-  gain" : "'  open source picker";
+  if (audio.isDeviceInput()) l3 = (audio.liveQuiet() ? "QUIET" : "INPUT " + inputDb(audio.rawRms)) + "   M details   ' source";
   if (audio.idlePulseActive) l3 = "NO SIGNAL - idle pulse running  ( '  pick source )";
 
   // Volume icon row - toggle with 'V'. Folded into this badge rather than
@@ -2533,13 +2562,24 @@ float drawAudioSourceBadge(float startY) {
   float lineH = 18 * uiScale();
   float[] b = hudWidthBounds();
   String title = audio.isDeviceInput() ? "=== AUDIO DEVICE ===" : "=== AUDIO FILE ===";
+  boolean trace = audio.isDeviceInput() && config.SHOW_METADATA;
+  float traceH = trace ? 52*uiScale() : 0;
   String[] raw = { title, l1, l2, l3 };
+  if (trace) {
+    String state = audio.idlePulseActive ? "Synthetic fallback" : audio.liveQuiet() ? "Quiet - beat gated" :
+      analyzer.hasTempo ? (analyzer.tempoLocked ? "Locked " : "Estimate ") + nf(analyzer.bpm,0,1) + " BPM" : "Finding tempo";
+    String levels = "Raw RMS " + inputDb(audio.rawRms) + "   Peak " + inputDb(audio.rawPeak);
+    String monitor = audio.selectedPlayer ? "Full mix " + inputDb(audio.mixRms) + " (reference only)" : "Device signal before gain";
+    String stream = audio.selectedPlayer && playerCapture != null ? playerCapture.captureStatus() :
+      (audio.audioInput == null ? "Device unavailable" : "Device open");
+    raw = new String[]{title,l1,l2,l3,stream,levels,monitor,state,"3s   Kick above   Beat below"};
+  }
   String[] lines = wrapHUDLines(raw, b[1]);
   float maxW = 0;
   for (String l : lines) { float w = textWidth(l); if (w > maxW) maxW = w; }
   float textW = constrain(maxW, b[0], b[1]);
   float boxW = textW + pad * 2;
-  float boxH = pad * 2 + lines.length * lineH + 12 + volRowH; // +12 for RMS bar
+  float boxH = pad * 2 + lines.length * lineH + 12 + volRowH + traceH; // +12 for RMS bar
   float boxX = width - boxW - 12 * uiScale();
   float boxY = startY - boxH;
 
@@ -2564,7 +2604,8 @@ float drawAudioSourceBadge(float startY) {
     drawSpeakerVolumeIcon(boxX + pad, rowTop + iconH, iconH, audio.volume);
   }
 
-  // Live RMS bar - pulled from FFT band energies (no extra audio touch needed).
+  if (trace) drawLiveTrace(boxX+pad, boxY+pad+lines.length*lineH, textW, traceH);
+  // File meter uses FFT energy. Live meter uses the selected pre-gain samples.
   float rms = 0;
   if (audio.fft != null) {
     int n = audio.fft.avgSize();
@@ -2577,7 +2618,7 @@ float drawAudioSourceBadge(float startY) {
   float barY = boxY + boxH - barH - pad * 0.4;
   fill(40);
   hudRoundRect(barX, barY, barW, barH, 2);
-  float fill01 = constrain(rms / 5.0, 0, 1);
+  float fill01 = audio.isDeviceInput() ? constrain(audio.rawRms*4,0,1) : constrain(rms / 5.0, 0, 1);
   fill(fill01 > 0.02 ? color(0, 255, 0) : color(120, 90, 90));
   hudRoundBar(barX, barY, barW * fill01, barH, 2);
 
@@ -2630,6 +2671,36 @@ void drawSpeakerVolumeIcon(float x, float yBottom, float h, float volume) {
   }
 
   popStyle();
+}
+
+// What the scene itself is showing now (MilkDrop: the preset), straight
+// above the AUDIO badge and in the same terminal style, so a preset reads
+// like the song does. Scenes opt in with IScene.hudBadgeLines().
+float drawSceneInfoBadge(float startY) {
+  if (config.STATE < 0 || config.STATE >= SCENE_COUNT) return startY;
+  if (sceneGuard != null && (sceneGuard.isBlacklisted(config.STATE) || sceneGuard.isRecovering())) return startY;
+  String[] raw;
+  try { raw = scenes[config.STATE].hudBadgeLines(); }
+  catch (Throwable ignored) { return startY; }   // a scene bug must never take the HUD down
+  if (raw == null || raw.length == 0) return startY;
+  pushStyle();
+  textFont(monoFont);
+  textSize(12 * uiScale());
+  float pad   = 14 * uiScale();
+  float lineH = 18 * uiScale();
+  float[] widthBounds = hudWidthBounds();
+  String[] lines = wrapHUDLines(raw, widthBounds[1]);
+  float widest = 0;
+  for (String l : lines) widest = max(widest, textWidth(l));
+  float boxW = constrain(widest, widthBounds[0], widthBounds[1]) + pad * 2;
+  float boxH = pad * 2 + lines.length * lineH;
+  float boxX = width - boxW - 12 * uiScale();
+  float boxY = startY - boxH;
+  rectMode(CORNER);
+  textAlign(LEFT, BASELINE);
+  drawTerminalPanelAt(lines, boxX, boxY, boxW, boxH, pad, lineH);
+  popStyle();
+  return boxY - 10 * uiScale();   // same gap the AUDIO badge leaves
 }
 
 float drawAutoSwitcherBadge(float startY) {

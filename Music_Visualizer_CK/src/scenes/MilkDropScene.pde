@@ -1,0 +1,482 @@
+// The one MilkDrop scene. J/K or D-pad left/right steps through every .milk
+// file in data/milkdrop plus the user's milkdrop folder (MV_MILK_DIR), R
+// rescans. MV_MILK_PRESET=<number or part of a name> picks the starting
+// preset, for testing one directly. Preset changes stay inside this scene and
+// never touch the numbered JSON or MilkDrop slots used by Preset Lab. When
+// <user milkdrop>/approved exists only it and the bundled presets are read
+// (documentation/milkdrop_approved_presets.md).
+// Presets the triage tool found broken for this engine are skipped; B shows
+// them again (tools/milkplay/triage, documentation/handoff/milkdrop_triage.md).
+class MilkDropScene extends PresetLabScene {
+  ArrayList<File> library = new ArrayList<File>();   // what J/K step through
+  ArrayList<File> everyPreset = new ArrayList<File>();
+  // Canonical path -> file size of presets triage marked broken. A preset
+  // whose size changed since triage is shown again: it may have been fixed.
+  java.util.HashMap<String, Long> broken = new java.util.HashMap<String, Long>();
+  volatile java.util.HashMap<String, Long> scannedBroken;
+  boolean showBroken;
+  int hiddenCount;
+  File selected;
+  int index;
+  String title = "No presets";
+  // Bottom-right HUD badge (IScene.hudBadgeLines), rebuilt only on a switch.
+  String[] badgeLines = { "=== MILKDROP ===", "No presets" };
+  // Internal up/down votes (+ and -), to track the good presets (MilkVotes.pde).
+  MilkVotes votes;
+  String selectedSha;      // SHA-256 of the preset on screen, for its votes
+  String selectedLabel = "", selectedPlace = "";
+  // Small confirmation at the bottom after a vote: holds, then fades out.
+  final float VOTE_NOTE_HOLD_SECONDS = 1.2f;
+  final float VOTE_NOTE_FADE_SECONDS = 0.6f;
+  String voteNote;
+  boolean voteNoteIsUp;
+  float secondsSinceVote = VOTE_NOTE_HOLD_SECONDS + VOTE_NOTE_FADE_SECONDS;
+  String location = "";
+  final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan   E fx";
+  MilkFx fx = new MilkFx();
+  String controls = keyHelp;
+
+  // PresetLabScene (the parent) stays out of LB/RB; this scene must not
+  // inherit that, or the bumpers can never reach MilkDrop.
+  boolean inRotation() { return true; }
+  boolean needsWarmUp() { return false; }
+  SceneParam[] getParams() { return fx.getParams(); }
+  String milkFailure(String reason) { return reason + " - shader preview"; }
+  String milkPlaying() { return "projectM"; }
+  void report(String msg) { status = msg; }
+  // Something the operator must act on (no presets, unreadable file, no
+  // helper): show the full footer with the path and the fix.
+  boolean statusNeedsAttention() {
+    return !(status.equals(milkPlaying()) || status.equals("Shader preview") || status.equals("Opening..."));
+  }
+
+  boolean usable(File file) {
+    return file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".milk")
+      && java.nio.file.Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+      && file.canRead() && file.length() > 0 && file.length() <= 1048576;
+  }
+
+  // Scan on a disposable worker. Only the draw thread publishes a new library.
+  java.util.concurrent.FutureTask<ArrayList<File>> scan;
+  File userFolder;
+  File approvedFolder;
+  boolean approvedOnly;
+
+  void collectPresets(File dir, ArrayList<File> found) {
+    if (Thread.currentThread().isInterrupted() || java.nio.file.Files.isSymbolicLink(dir.toPath())) return;
+    File[] files = dir.listFiles();
+    if (files == null) return;
+    java.util.Arrays.sort(files);
+    for (File file : files) {
+      if (Thread.currentThread().isInterrupted()) return;
+      if (file.getName().startsWith(".")) continue;  // .git of a fetched pack: thousands of files, no presets
+      // "! Transition" in Cream of the Crop: fades to black, meant only for
+      // crossfades between presets, so they look broken when browsed.
+      if (file.getName().startsWith("!") && file.isDirectory()) continue;
+      // Reading everything: the approved folder holds copies of presets
+      // already found in their original folders, so skip it.
+      if (!approvedOnly && file.equals(approvedFolder)) continue;
+      if (java.nio.file.Files.isDirectory(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        collectPresets(file, found);
+      else if (usable(file)) found.add(file);
+    }
+  }
+
+  // MV_MILK_DIR: one or more absolute folders, separated like PATH (":" on
+  // Linux and macOS, ";" on Windows). Relative entries are ignored.
+  ArrayList<File> extraFolders() {
+    ArrayList<File> list = new ArrayList<File>();
+    String custom = System.getenv("MV_MILK_DIR");
+    if (custom == null) return list;
+    for (String entry : custom.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+      File folder = new File(entry.trim());
+      if (!entry.trim().isEmpty() && folder.isAbsolute()) list.add(folder);
+    }
+    return list;
+  }
+
+  File realFolder(File dir) {
+    try { return dir.getCanonicalFile(); }
+    catch (IOException e) { return dir.getAbsoluteFile(); }
+  }
+
+  void rescan() {
+    if (scan != null) return;
+    final File bundled = new File(dataPath("milkdrop"));
+    final File local = new File(userDataDir(), "milkdrop");
+    userFolder = local;
+    if (votes == null) votes = new MilkVotes(local);
+    votes.load();
+    // Bundled first, then the user folder, then every MV_MILK_DIR folder.
+    // Presets are read where they are, never copied, so the footer always
+    // names the original file. Each folder is scanned once.
+    final ArrayList<File> folders = new ArrayList<File>();
+    folders.add(bundled);
+    // Approved presets only, when <user milkdrop>/approved exists: presets
+    // that drew a picture in triage, built by tools/milkplay/triage/approve.py.
+    // Why: documentation/milkdrop_approved_presets.md. MV_MILK_LIBRARY=all
+    // reads every folder as before (for debugging and triage).
+    approvedFolder = new File(local, "approved");
+    approvedOnly = approvedFolder.isDirectory() && !"all".equals(System.getenv("MV_MILK_LIBRARY"));
+    if (approvedOnly) {
+      folders.add(approvedFolder);
+    } else {
+      folders.add(local);
+      folders.addAll(extraFolders());
+    }
+    final File triage = triageFile(local);
+    scan = new java.util.concurrent.FutureTask<ArrayList<File>>(() -> {
+      scannedBroken = readTriage(triage);
+      ArrayList<File> found = new ArrayList<File>();
+      java.util.HashSet<File> seen = new java.util.HashSet<File>();
+      for (File folder : folders)
+        if (seen.add(realFolder(folder))) collectPresets(folder, found);
+      return found;
+    });
+    Thread worker = new Thread(scan, "MilkDrop library");
+    worker.setDaemon(true);
+    worker.start();
+  }
+
+  void finishScan() {
+    if (scan == null || !scan.isDone()) return;
+    try {
+      everyPreset = scan.get();
+      broken = scannedBroken != null ? scannedBroken : new java.util.HashMap<String, Long>();
+      applyFilter();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return;
+    } catch (java.util.concurrent.ExecutionException e) {
+      report("Cannot read library - R to retry");
+      return;
+    } finally {
+      scan = null;
+    }
+    index = Math.max(0, library.indexOf(selected));
+    if (selected == null) index = startingIndex();
+    loadPlayback();
+    selectPreset(0);
+  }
+
+  // Triage verdicts: MV_MILK_TRIAGE, else <user milkdrop>/triage.tsv, written
+  // by tools/milkplay/triage/export.py. Lines: engine, bucket, bytes, path
+  // (tab separated). Only rows for this engine (MV_MILK_ENGINE, default the
+  // projectM 3.1.12 helper) and buckets that draw nothing are kept.
+  static final String DEFAULT_MILK_ENGINE = "projectm-3.1.12";
+  final java.util.List<String> hiddenBuckets =
+    java.util.Arrays.asList("black", "shader_error", "load_error", "crash", "timeout");
+
+  File triageFile(File local) {
+    String custom = System.getenv("MV_MILK_TRIAGE");
+    if (custom != null && new File(custom).isAbsolute()) return new File(custom);
+    return new File(local, "triage.tsv");
+  }
+
+  java.util.HashMap<String, Long> readTriage(File file) {
+    java.util.HashMap<String, Long> found = new java.util.HashMap<String, Long>();
+    String engine = System.getenv("MV_MILK_ENGINE");
+    if (engine == null || engine.trim().isEmpty()) engine = DEFAULT_MILK_ENGINE;
+    if (!file.isFile()) return found;
+    try (java.io.BufferedReader in = java.nio.file.Files.newBufferedReader(file.toPath(),
+           java.nio.charset.StandardCharsets.UTF_8)) {
+      String line;
+      while ((line = in.readLine()) != null) {
+        String[] cell = line.split("\t", 4);
+        if (cell.length < 4 || !cell[0].equals(engine.trim()) || !hiddenBuckets.contains(cell[1])) continue;
+        try { found.put(cell[3], Long.parseLong(cell[2])); }
+        catch (NumberFormatException e) { }
+      }
+    } catch (IOException e) {
+      // No verdicts is safe: every preset stays visible.
+    }
+    return found;
+  }
+
+  boolean knownBroken(File file) {
+    Long bytes = broken.get(realFolder(file).getPath());
+    return bytes != null && bytes == file.length();
+  }
+
+  // Rebuild what J/K step through, keeping the current preset when it stays.
+  void applyFilter() {
+    ArrayList<File> shown = new ArrayList<File>();
+    for (File file : everyPreset) if (showBroken || !knownBroken(file)) shown.add(file);
+    hiddenCount = everyPreset.size() - shown.size();
+    library = shown;
+    controls = hiddenCount == 0 && !showBroken ? keyHelp
+      : keyHelp + (showBroken ? "   B hide broken" : "   B show " + hiddenCount + " broken");
+  }
+
+  void toggleBroken() {
+    if (broken.isEmpty()) return;
+    showBroken = !showBroken;
+    applyFilter();
+    index = Math.max(0, library.indexOf(selected));
+    selectPreset(0);
+  }
+
+  // The fetched texture pack (scripts/milkdrop/fetch-presets.sh) puts images in
+  // <user milkdrop>/textures/textures; projectM wants the folder above that.
+  String milkDataDir() {
+    if (userFolder == null) return null;
+    File pack = new File(userFolder, "textures");
+    return new File(pack, "textures").isDirectory() ? pack.getAbsolutePath() : null;
+  }
+
+  // Step to the first preset of the next (+1) or previous (-1) folder, so
+  // a pack sorted into themes (Fractal, Hypnotic, ...) is quick to browse.
+  void jumpFolder(int direction) {
+    if (library.isEmpty()) return;
+    File current = library.get(index).getParentFile();
+    int target = index;
+    for (int n = 0; n < library.size(); n++) {
+      target = Math.floorMod(target + direction, library.size());
+      if (!library.get(target).getParentFile().equals(current)) break;
+    }
+    File folder = library.get(target).getParentFile();
+    while (library.get(Math.floorMod(target - 1, library.size())).getParentFile().equals(folder)
+           && Math.floorMod(target - 1, library.size()) != index) target = Math.floorMod(target - 1, library.size());
+    selectPreset(target - index);
+  }
+
+  // MV_MILK_PRESET: a 1-based number, or text found in a file name.
+  int startingIndex() { return startingIndex(System.getenv("MV_MILK_PRESET")); }
+  int startingIndex(String wanted) {
+    if (wanted == null || wanted.trim().isEmpty() || library.isEmpty()) return 0;
+    wanted = wanted.trim();
+    if (wanted.matches("[0-9]{1,4}")) return Math.min(library.size(), Math.max(1, Integer.parseInt(wanted))) - 1;
+    String needle = wanted.toLowerCase(java.util.Locale.ROOT);
+    for (int i = 0; i < library.size(); i++)
+      if (library.get(i).getName().toLowerCase(java.util.Locale.ROOT).contains(needle)) return i;
+    return 0;
+  }
+
+  void selectPreset(int step) {
+    if (library.isEmpty()) {
+      if (scan != null) return;
+      stopMilk();
+      milkFrame = null;
+      selected = null;
+      title = "No presets";
+      badgeLines = new String[] { "=== MILKDROP ===", "No presets", "Add a .milk file and press R" };
+      location = realFolder(userFolder).getPath();
+      report("Add a .milk file and press R");
+      return;
+    }
+    index = Math.floorMod(index + step, library.size());
+    selected = library.get(index);
+    location = realFolder(selected).getPath();
+    String name = selected.getName();
+    String label = name.substring(0, name.length()-5);
+    if (index < 10 && label.matches("[0-9]{2} .+")) label = label.substring(3);
+    String folder = selected.getParentFile().getName();
+    title = (index+1) + "/" + library.size() + "   " + (folder.equals("milkdrop") ? "" : folder + " / ") + label;
+    println("[MilkDrop] preset " + title);
+    selectedLabel = label;
+    selectedPlace = (index+1) + " of " + library.size() + (folder.equals("milkdrop") ? "" : "   " + folder);
+    selectedSha = votes != null ? votes.sha256Of(selected) : null;
+    rebuildBadge();
+    preset.alternate = index % 2 == 1;
+    preset.blend = (index % 3) * 0.18f;
+    knobs[1].value = ((index+1) * 0.37f) % 1f;
+    knobs[2].value = 6 + index % 10;
+    String renderer = System.getenv("MV_MILK_RENDERER");
+    if (!usable(selected)) report("File unavailable - R to rescan");
+    else if (SMOKE_TEST_MODE || frameClock.isFixed()) report("Shader preview");
+    else if (renderer == null || !new File(renderer).isAbsolute() || !new File(renderer).canExecute())
+      report("Shader preview - set MV_MILK_RENDERER");
+    else {
+      // Keep the old image during startup unless the new size could differ.
+      if (step == 0) { stopMilk(); milkFrame = null; }
+      // Same helper, next preset: no restart, the picture changes in ~20 ms.
+      else if (pipe != null && !pipe.unhealthy() && pipe.switchTo(selected.toPath())) {
+        report(milkPlaying());
+        return;
+      }
+      openMilk(renderer, selected.toPath());
+      report("Opening...");
+      return;
+    }
+    stopMilk();
+    milkFrame = null;
+  }
+
+  void onEnter() {
+    travel = linePulse = 0;
+    surfaceLab.restartClock();
+    surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
+    rescan();
+  }
+
+  void onExit() {
+    if (scan != null) scan.cancel(true);
+    scan = null;
+    stopMilk();
+    milkFrame = null;
+  }
+  // + and = (same key without Shift) vote up, - and _ vote down. In live
+  // mode these keys nudge input gain everywhere else; here voting wins.
+  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_".indexOf(k) >= 0; }
+  void handleKey(char k) {
+    if (k == 'j') selectPreset(-1);
+    if (k == 'k') selectPreset(1);
+    if (k == 'J') jumpFolder(-1);
+    if (k == 'K') jumpFolder(1);
+    if (k == 'r' || k == 'R') rescan();
+    if (k == 'b' || k == 'B') toggleBroken();
+    if (k == 'e') fx.nextLook();
+    if (k == 'E') fx.reset();
+    if (k == '+' || k == '=') castVote(1);
+    if (k == '-' || k == '_') castVote(-1);
+  }
+  boolean claimsDpad() { return true; }
+  void applyController(Controller c) {
+    if (c.dpadLeftJustReleased && !c.dLeftWasChorded) selectPreset(-1);
+    else if (c.dpadRightJustReleased && !c.dRightWasChorded) selectPreset(1);
+    else if (c.dpadUpJustReleased && !c.dUpWasChorded) jumpFolder(-1);
+    else if (c.dpadDownJustReleased && !c.dDownWasChorded) jumpFolder(1);
+    fx.applyController(c);
+  }
+  ControllerLayout[] getControllerLayout() {
+    return new ControllerLayout[] { new ControllerLayout("D-pad left/right", "Previous / next preset"),
+                                    new ControllerLayout("D-pad up/down", "Previous / next folder"),
+                                    new ControllerLayout("LStick", "Spin / zoom (stays)"),
+                                    new ControllerLayout("RStick", "Swirl / fisheye (springs back)"),
+                                    new ControllerLayout("LT", "Kaleidoscope"),
+                                    new ControllerLayout("RT", "Colour cycle"),
+                                    new ControllerLayout("A", "Reset effects") };
+  }
+  String[] getCodeLines() { return new String[] { title, location, status, controls, fx.describe() }; }
+
+  void drawScene(PGraphics pg) {
+    finishScan();
+    super.drawScene(pg);
+    fx.apply(pg);
+    // The preset name lives in the bottom-right HUD badge, like the song
+    // (hudBadgeLines). The footer only shows a scan or a problem; the full
+    // path is in the ` code overlay.
+    secondsSinceVote += frameClock.frameSeconds;
+    if (scan != null || statusNeedsAttention()) drawFooter(pg);
+    else drawVoteNote(pg);
+  }
+
+  // Bottom centre, small and brief: confirms a vote was saved without
+  // covering the picture. Green for up, amber for down (or not saved).
+  void drawVoteNote(PGraphics pg) {
+    if (voteNote == null) return;
+    float fade = constrain((VOTE_NOTE_HOLD_SECONDS + VOTE_NOTE_FADE_SECONDS - secondsSinceVote) / VOTE_NOTE_FADE_SECONDS, 0, 1);
+    if (fade <= 0) return;
+    float size = Math.max(12f, pg.height / 70f);
+    float pad = size * 0.6f;
+    pg.pushStyle();
+    pg.textSize(size);
+    float w = pg.textWidth(voteNote);
+    float x = (pg.width - w) / 2;
+    float y = pg.height - size * 1.4f - pad * 3;
+    pg.rectMode(CORNER);
+    pg.noStroke();
+    pg.fill(4, 9, 18, 170 * fade);
+    pg.rect(x - pad, y, w + 2 * pad, size * 1.4f + pad, pad);
+    pg.textAlign(LEFT, TOP);
+    if (voteNoteIsUp) pg.fill(0, 255, 0, 230 * fade);
+    else pg.fill(255, 176, 64, 230 * fade);
+    pg.text(voteNote, x, y + pad * 0.5f);
+    pg.popStyle();
+  }
+
+  String[] hudBadgeLines() { return badgeLines; }
+
+  void rebuildBadge() {
+    badgeLines = new String[] { "=== MILKDROP ===", selectedLabel, selectedPlace,
+      votes != null ? votes.describe(selectedSha) : "",
+      "D-pad left/right: preset   up/down: folder" };
+  }
+
+  // + up, - down. Logged with the preset's path so the log reads on its own.
+  void castVote(int vote) {
+    if (selected == null || votes == null) return;
+    if (votes.cast(selected, selectedSha, vote)) {
+      println("[MilkDrop] vote " + (vote > 0 ? "+1 " : "-1 ") + selectedLabel + "   " + votes.describe(selectedSha));
+      int score = votes.score(selectedSha);
+      voteNote = (vote > 0 ? "Voted up" : "Voted down") + "   score " + (score > 0 ? "+" : "") + score;
+    } else {
+      report("Vote not saved - see log");
+      voteNote = "Vote not saved";
+    }
+    voteNoteIsUp = vote > 0;
+    secondsSinceVote = 0;
+    rebuildBadge();
+  }
+
+  // Reflow only on selection or resize, never shorten the path or split a
+  // surrogate pair. Prefer directory boundaries when they fit.
+  ArrayList<String> pathLines = new ArrayList<String>();
+  String laidOutPath;
+  float lastWidth, lastSize;
+
+  void wrapPath(PGraphics pg, float w, float size) {
+    if (location.equals(laidOutPath) && w == lastWidth && size == lastSize) return;
+    laidOutPath = location;
+    lastWidth = w;
+    lastSize = size;
+    pathLines.clear();
+    int start = 0;
+    while (start < location.length()) {
+      int end = start, slash = start;
+      float used = 0;
+      while (end < location.length()) {
+        int next = location.offsetByCodePoints(end, 1);
+        used += pg.textWidth(location.substring(end, next));
+        if (used > w && end > start) break;
+        if (location.charAt(end) == File.separatorChar) slash = next;
+        end = next;
+      }
+      if (end < location.length() && slash > start+1) end = slash;
+      pathLines.add(location.substring(start, end));
+      start = end;
+    }
+  }
+
+  void drawFooter(PGraphics pg) {
+    float size = Math.max(12f, pg.height / 60f);
+    float pad = size * 0.8f;
+    float w = Math.min(pg.width - 4*pad, size * 56);
+    float x = (pg.width - w) / 2;
+
+    pg.pushStyle();
+    pg.textSize(size);
+    wrapPath(pg, w, size);
+    float lineHeight = size * 1.4f;
+    float boxHeight = (pathLines.size()+1)*lineHeight + 2*pad;
+    float y = pg.height - boxHeight - pad;
+    pg.textAlign(LEFT, TOP);
+    pg.rectMode(CORNER);
+    pg.noStroke();
+    pg.fill(4, 9, 18, 200);
+    pg.rect(x-pad, y, w+2*pad, boxHeight, pad);
+    pg.fill(125, 241, 211);
+    String heading = "MilkDrop   " + title + "   |   " + (scan == null ? status : "Scanning...");
+    pg.text(fitText(pg, heading, w), x, y+pad);
+    pg.fill(235);
+    for (int i=0; i<pathLines.size(); i++)
+      pg.text(pathLines.get(i), x, y+pad+(i+1)*lineHeight);
+    pg.fill(178, 200, 220);
+    float spare = w - pg.textWidth(heading) - pad;
+    String hint = pg.textWidth(controls) < spare ? controls : "J/K   D-pad   R rescan";
+    if (pg.textWidth(hint) < spare) pg.text(hint, x+w-pg.textWidth(hint), y+pad);
+    pg.popStyle();
+  }
+
+  String fitText(PGraphics pg, String line, float width) {
+    if (pg.textWidth(line) <= width) return line;
+    int lo = 0, hi = line.length();
+    while (lo+1 < hi) {
+      int n = (lo+hi)/2;
+      String shortened = line.substring(0,n/3) + "..." + line.substring(line.length()-n+n/3);
+      if (pg.textWidth(shortened) <= width) lo = n;
+      else hi = n;
+    }
+    return line.substring(0,lo/3) + "..." + line.substring(line.length()-lo+lo/3);
+  }
+}
