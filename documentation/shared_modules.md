@@ -30,6 +30,8 @@ Paths are under `Music_Visualizer_CK/src/`.
 
 ## Drawing
 
+The global `core/TransitionEngine.pde` composites a frozen outgoing image with the live scene before safety and recording. Use `switchScene(index)` for queued changes. F2 cycles Fade (default), Ripple, Collapse, Mirrors, Colour, Portal, Shatter and Cut. Shift+F2 switches back to the previous scene for repeated previews. The console prints the selection. Shader transitions last two beats (0.45 to 2 seconds), or 750 ms without tempo. Headache-free mode and strobe protection force Fade.
+
 | Module | What it gives you |
 |---|---|
 | `core/ShaderCanvas.pde` | Plumbing for a full-screen shader scene: most of a new scene is then one `.glsl` file. |

@@ -1221,6 +1221,13 @@ void handleKeyPressed() {
     return;
   }
 
+  if (key == CODED && keyCode == java.awt.event.KeyEvent.VK_F2) {
+    if (keyEvent != null && keyEvent.isShiftDown()) {
+      if (transitions.previous >= 0) switchScene(transitions.previous);
+    } else transitions.cycle();
+    return;
+  }
+
   // F8 toggles per-phase frame budget HUD (perf diagnostic).
   if (keyCode == java.awt.event.KeyEvent.VK_F8) {
     if (frameBudget != null) frameBudget.toggle();
@@ -1590,7 +1597,7 @@ int prevActiveScene() {
 
 // ── Scene crossfade ───────────────────────────────────────────────────────────
 // When a scene switch happens, the outgoing scene's last picture is kept as a
-// frozen snapshot and drawn on top of the incoming scene with decreasing alpha.
+// frozen snapshot and mixed with the incoming scene before strobe safety.
 // This gives a smooth dissolve without needing two live render buffers.
 //
 // The snapshot is copied on the graphics card (beginCrossfade): get() read the
@@ -1623,7 +1630,11 @@ PGraphics copyForDisplay(PGraphics source) {
 
 // Freeze the picture on screen as the crossfade's starting image. Scene only:
 // HUDs and overlays are drawn fresh on top every frame, so they don't ghost.
+TransitionEngine transitions = new TransitionEngine();
+
 void beginCrossfade() {
+  crossfadeActive = false;
+  if (!transitions.start()) return;
   PGraphics source = lastShownBuffer != null ? lastShownBuffer : sceneBuffer;
   if (source == null) return;
   if (crossfadeBuffer == null || crossfadeBuffer.width != width || crossfadeBuffer.height != height) {
@@ -2073,6 +2084,7 @@ void drawFrame() {
     }
   }
 
+  toDisplay = transitions.compose(toDisplay, didRenderScene);
   image(toDisplay, 0, 0, width, height);
 
   // Strobe safety cap - measures luma jumps + flash rate on the final
@@ -2166,34 +2178,6 @@ void drawFrame() {
   }
 
   addFPSToTitleBar();
-
-  // ── Crossfade overlay ───────────────────────────────────────────────────────
-  if (crossfadeActive) {
-    // Real time per draw (pretend time in test mode), capped like scene motion
-    // so the new scene's heavy first frame can't swallow the fade.
-    long now = frameNanos();
-    if (crossfadeLastNanos >= 0) {
-      crossfadeSeconds += min((now - crossfadeLastNanos) / NANOS_PER_SECOND, LONGEST_FRAME_SECONDS);
-    }
-    crossfadeLastNanos = now;
-    // A beat in the second half cuts the fade short (once per logic tick).
-    // Not while strobe safety is on: the crossfade is drawn after the
-    // limiter, so a jump from half to zero alpha would be an unchecked flash.
-    boolean strobeLimited = strobeSafety != null && strobeSafety.enabled;
-    if (didRenderScene && !config.HEADACHE_FREE_MODE && !strobeLimited && audio.beat.isOnset() && crossfadeSeconds > CROSSFADE_SECONDS / 2) {
-      crossfadeSeconds = CROSSFADE_SECONDS;
-    }
-
-    if (crossfadeSeconds >= CROSSFADE_SECONDS) {
-      crossfadeActive = false;
-    } else {
-      float alpha = map(crossfadeSeconds, 0, CROSSFADE_SECONDS, 255, 0);
-      blendMode(BLEND); 
-      tint(255, alpha);
-      image(crossfadeBuffer, 0, 0, width, height);
-      noTint();
-    }
-  }
 
   if (config.SHOW_METADATA && !hideHuds) {
     drawMetadataOverlay();
