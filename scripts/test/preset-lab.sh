@@ -49,10 +49,50 @@ class LabTest {
 JAVA
 cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
 cat <<'JAVA'
+  // Exercise the actual IO thread even when no GPU or native binary is available.
+  void rendererFault(String mode, String reason) throws Exception {
+    PresetLabScene scene = new PresetLabScene();
+    scene.onEnter();
+    String saved = scene.preset.encode();
+    String binary = Path.of(mode.equals("missing") ? "absent" : "fault.py").toAbsolutePath().toString();
+    MilkFramePipe worker = new MilkFramePipe(binary, Path.of(mode));
+    scene.pipe = worker;
+    worker.start();
+    try {
+      worker.submit(null);
+      if (mode.equals("stall")) {
+        long start = System.nanoTime();
+        while (!Files.exists(Path.of("stalled")) && System.nanoTime()-start < 3000000000L)
+          Thread.sleep(5);
+        assert Files.exists(Path.of("stalled")) && worker.child.isAlive();
+        synchronized (worker) {
+          worker.pendingSince -= 6000000000L;
+        }
+      } else {
+        worker.join(3000);
+        assert !worker.isAlive() : mode;
+      }
+      assert worker.unhealthy() && worker.failure.startsWith(reason) : mode + ": " + worker.failure;
+      assert worker.frameCount == 0 && !worker.fresh;
+      assert !scene.drawMilk(new PGraphics()) && scene.pipe == null;
+      assert saved.equals(scene.preset.encode());
+      worker.join(2000);
+      assert !worker.isAlive() : mode;
+      if (worker.child != null) assert worker.child.waitFor(2, java.util.concurrent.TimeUnit.SECONDS);
+      else assert mode.equals("missing");
+    } finally {
+      scene.onExit();
+    }
+  }
+
   public static void main(String[] args) throws Exception {
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
     LabTest source=new LabTest();
+    source.rendererFault("missing", "Cannot start");
+    source.rendererFault("header", "Bad frame header");
+    source.rendererFault("partial", "Renderer stopped");
+    source.rendererFault("stall", "Renderer timed out");
     MilkFramePipe test=source.new MilkFramePipe("",Path.of("."));
     test.submitStereo(source.left(), source.right());
     java.nio.ByteBuffer pcm=java.nio.ByteBuffer.wrap(test.pending).order(java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -127,6 +167,21 @@ cat <<'JAVA'
 }
 JAVA
 } >"$tmp/LabTest.java"
+cat >"$tmp/fault.py" <<'PYTHON'
+#!/usr/bin/env python3
+from pathlib import Path
+import sys
+import time
+
+mode = Path(sys.argv[1]).name
+assert sys.argv[2] == "--stereo" and len(sys.stdin.buffer.read(2048)) == 2048
+sys.stdout.buffer.write(b"BAD!" if mode == "header" else b"MLK1" + bytes(16))
+sys.stdout.buffer.flush()
+if mode == "stall":
+    Path("stalled").touch()
+    time.sleep(15)  # Long enough to detect a failed kill, bounded if the JVM exits.
+PYTHON
+chmod +x "$tmp/fault.py"
 cp -r examples/preset_lab "$tmp/preset-lab"
 for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
 (cd "$tmp" && javac LabTest.java && java -ea LabTest)
