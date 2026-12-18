@@ -389,6 +389,9 @@ class SceneSwitcher {
             } catch (Exception ignored) {}
           }
           if (!newOrder.isEmpty()) {
+            // Scenes added since the order was saved go at the end, or a
+            // saved file would hide every newer scene from LB/RB for good.
+            for (int s : activeOrder) if (!newOrder.contains(s)) newOrder.add(s);
             activeOrder = newOrder;
           }
         } else if (line.startsWith("FAVORITES=")) {

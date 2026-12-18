@@ -40,7 +40,7 @@ class LabTest {
     void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} void filter(PShader s){filters++;}
     // Text and box calls used by MilkDropScene's footer.
     void pushStyle(){} void popStyle(){} void textSize(float z){} void textAlign(int a,int b){} void rectMode(int m){}
-    void noStroke(){} void fill(int... c){} void rect(float x,float y,float w,float h,float r){} void text(String t,float x,float y){}
+    void noStroke(){} void fill(int... c){} void fill(int a,float b){} void fill(int a,int b,int c,float d){} void rect(float x,float y,float w,float h,float r){} void text(String t,float x,float y){}
     float textWidth(String t){return t.length()*7;} }
   int LEFT, TOP;
   class PShader { void set(String id, float... v){} }
