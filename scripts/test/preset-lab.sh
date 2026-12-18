@@ -50,7 +50,8 @@ class LabTest {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}
   }
-  class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dLeftWasChorded,dRightWasChorded; }
+  class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
+    dLeftWasChorded,dRightWasChorded,dUpWasChorded,dDownWasChorded; }
   class ControllerLayout { ControllerLayout(String a,String b){} }
   PShader loadShader(String name){return null;}
   void println(String msg){System.out.println(msg);}
@@ -118,10 +119,10 @@ cat <<'JAVA'
     assert !scene.needsWarmUp() && !scene.inRotation();
     assert scene.library.size()==10 : "bundled presets: "+scene.library.size();
     assert scene.pipe==null && scene.title.startsWith("1/10") && scene.title.endsWith("Orbit") : scene.title;
-    scene.handleKey('K');
+    scene.handleKey('k');
     assert scene.title.startsWith("2/10") && scene.title.endsWith("Tide") : scene.title;
-    scene.handleKey('J');
-    scene.handleKey('J');
+    scene.handleKey('j');
+    scene.handleKey('j');
     assert scene.title.startsWith("10/10") && scene.title.endsWith("Eclipse") : scene.title;
     Controller pad = new Controller();
     pad.dpadRightJustReleased = true;
@@ -129,6 +130,30 @@ cat <<'JAVA'
     assert scene.title.startsWith("1/10") : scene.title;
     assert scene.pipe==null : "smoke mode must not start the helper";
     scene.onExit();
+    // A fetched pack: theme folders, a .git to skip, textures for the helper.
+    Path orbit = Path.of("data/milkdrop/01 Orbit.milk");
+    for (String f : new String[]{"milkdrop/A/a.milk", "milkdrop/B/b.milk", "milkdrop/.git/hidden.milk", "milkdrop/! Transition/fade.milk"}) {
+      Files.createDirectories(Path.of(f).getParent());
+      Files.copy(orbit, Path.of(f));
+    }
+    MilkDropScene browse = scannedScene();
+    assert browse.library.size()==12 : "with pack: "+browse.library.size();
+    assert browse.milkDataDir()==null;
+    browse.handleKey('K');
+    assert browse.title.startsWith("11/12") && browse.title.endsWith("A / a") : browse.title;
+    browse.handleKey('K');
+    assert browse.title.endsWith("B / b") : browse.title;
+    browse.handleKey('K');
+    assert browse.title.startsWith("1/12") : browse.title;
+    browse.handleKey('J');
+    assert browse.title.endsWith("B / b") : browse.title;
+    browse.handleKey('J');
+    assert browse.title.endsWith("A / a") : browse.title;
+    browse.handleKey('J');
+    assert browse.title.startsWith("1/12") : "back to the first bundled preset: "+browse.title;
+    Files.createDirectories(Path.of("milkdrop/textures/textures"));
+    assert browse.milkDataDir()!=null && browse.milkDataDir().endsWith("textures");
+    browse.onExit();
     SMOKE_TEST_MODE=false;
     if (System.getenv("MV_MILK_RENDERER") != null) {
       MilkDropScene live = scannedScene();
@@ -142,7 +167,7 @@ cat <<'JAVA'
         }
         assert live.showingMilk && uploads>0;
         live.showingMilk=false;
-        live.handleKey('K');
+        live.handleKey('k');
       }
       MilkFramePipe last = live.pipe;
       live.onExit();

@@ -112,8 +112,11 @@ class PresetLabScene implements IScene {
     holdingMilk = keepLast;
     nextSample = System.nanoTime();
     pipe = new MilkFramePipe(renderer, file, milkSize);
+    pipe.dataDir = milkDataDir();
     pipe.start();
   }
+
+  String milkDataDir() { return null; }
 
   String milkFailure(String reason) { return reason + ". Restored JSON preset"; }
   String milkPlaying() { return "Playing " + milkSlot + ".milk"; }

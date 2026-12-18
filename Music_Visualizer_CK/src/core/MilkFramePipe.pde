@@ -17,6 +17,8 @@ class MilkFramePipe extends Thread {
   volatile boolean stopped;
   volatile Process child;
   volatile String failure = "Renderer timed out";
+  // Folder holding textures/ for presets that sample images, or null.
+  volatile String dataDir;
   volatile int frameCount;
   // A paused host can go arbitrarily long without asking for another frame.
   long pendingSince;
@@ -150,6 +152,7 @@ class MilkFramePipe extends Thread {
       // Older mono helpers require exactly one argument. Fail closed on mismatch.
       ProcessBuilder builder = new ProcessBuilder(binary, file.toAbsolutePath().toString(), "--stereo");
       builder.environment().put("MV_MILK_SIZE", cols + "x" + rows);
+      if (dataDir != null) builder.environment().put("MV_MILK_DATA", dataDir);
       java.nio.ByteBuffer sharedFrame = openSharedFrame();
       if (sharedFrame != null) builder.environment().put("MV_MILK_SHM", sharedPath.toString());
       builder.environment().put("EGL_PLATFORM", "surfaceless");

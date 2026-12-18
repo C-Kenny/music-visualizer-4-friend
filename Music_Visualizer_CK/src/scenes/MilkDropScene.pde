@@ -9,7 +9,7 @@ class MilkDropScene extends PresetLabScene {
   int index;
   String title = "No presets";
   String location = "";
-  String controls = "J/K or D-pad left/right   R rescan";
+  String controls = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan";
 
   boolean inRotation() { return false; }
   boolean needsWarmUp() { return false; }
@@ -35,6 +35,10 @@ class MilkDropScene extends PresetLabScene {
     java.util.Arrays.sort(files);
     for (File file : files) {
       if (Thread.currentThread().isInterrupted()) return;
+      if (file.getName().startsWith(".")) continue;  // .git of a fetched pack: thousands of files, no presets
+      // "! Transition" in Cream of the Crop: fades to black, meant only for
+      // crossfades between presets, so they look broken when browsed.
+      if (file.getName().startsWith("!") && file.isDirectory()) continue;
       if (java.nio.file.Files.isDirectory(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
         collectPresets(file, found);
       else if (usable(file)) found.add(file);
@@ -83,6 +87,30 @@ class MilkDropScene extends PresetLabScene {
     selectPreset(0);
   }
 
+  // The fetched texture pack (scripts/milkdrop/fetch-presets.sh) puts images in
+  // <user milkdrop>/textures/textures; projectM wants the folder above that.
+  String milkDataDir() {
+    if (userFolder == null) return null;
+    File pack = new File(userFolder, "textures");
+    return new File(pack, "textures").isDirectory() ? pack.getAbsolutePath() : null;
+  }
+
+  // Step to the first preset of the next (+1) or previous (-1) folder, so
+  // a pack sorted into themes (Fractal, Hypnotic, ...) is quick to browse.
+  void jumpFolder(int direction) {
+    if (library.isEmpty()) return;
+    File current = library.get(index).getParentFile();
+    int target = index;
+    for (int n = 0; n < library.size(); n++) {
+      target = Math.floorMod(target + direction, library.size());
+      if (!library.get(target).getParentFile().equals(current)) break;
+    }
+    File folder = library.get(target).getParentFile();
+    while (library.get(Math.floorMod(target - 1, library.size())).getParentFile().equals(folder)
+           && Math.floorMod(target - 1, library.size()) != index) target = Math.floorMod(target - 1, library.size());
+    selectPreset(target - index);
+  }
+
   // MV_MILK_PRESET: a 1-based number, or text found in a file name.
   int startingIndex() {
     String wanted = System.getenv("MV_MILK_PRESET");
@@ -112,7 +140,8 @@ class MilkDropScene extends PresetLabScene {
     String name = selected.getName();
     String label = name.substring(0, name.length()-5);
     if (index < 10 && label.matches("[0-9]{2} .+")) label = label.substring(3);
-    title = (index+1) + "/" + library.size() + "   " + label;
+    String folder = selected.getParentFile().getName();
+    title = (index+1) + "/" + library.size() + "   " + (folder.equals("milkdrop") ? "" : folder + " / ") + label;
     preset.alternate = index % 2 == 1;
     preset.blend = (index % 3) * 0.18f;
     knobs[1].value = ((index+1) * 0.37f) % 1f;
@@ -148,17 +177,22 @@ class MilkDropScene extends PresetLabScene {
   }
   boolean claimsKey(char k) { return "jJkKrR".indexOf(k) >= 0; }
   void handleKey(char k) {
-    if (k == 'j' || k == 'J') selectPreset(-1);
-    if (k == 'k' || k == 'K') selectPreset(1);
+    if (k == 'j') selectPreset(-1);
+    if (k == 'k') selectPreset(1);
+    if (k == 'J') jumpFolder(-1);
+    if (k == 'K') jumpFolder(1);
     if (k == 'r' || k == 'R') rescan();
   }
   boolean claimsDpad() { return true; }
   void applyController(Controller c) {
     if (c.dpadLeftJustReleased && !c.dLeftWasChorded) selectPreset(-1);
     else if (c.dpadRightJustReleased && !c.dRightWasChorded) selectPreset(1);
+    else if (c.dpadUpJustReleased && !c.dUpWasChorded) jumpFolder(-1);
+    else if (c.dpadDownJustReleased && !c.dDownWasChorded) jumpFolder(1);
   }
   ControllerLayout[] getControllerLayout() {
-    return new ControllerLayout[] { new ControllerLayout("D-pad left/right", "Previous / next preset") };
+    return new ControllerLayout[] { new ControllerLayout("D-pad left/right", "Previous / next preset"),
+                                    new ControllerLayout("D-pad up/down", "Previous / next folder") };
   }
   String[] getCodeLines() { return new String[] { title, location, status, controls }; }
 

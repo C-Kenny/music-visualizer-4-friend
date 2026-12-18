@@ -122,3 +122,6 @@ profiles/
 
 # Per-machine performance settings (see performance.env.example)
 performance.env
+
+# Community MilkDrop presets fetched per machine (no licence, never commit)
+Music_Visualizer_CK/milkdrop/

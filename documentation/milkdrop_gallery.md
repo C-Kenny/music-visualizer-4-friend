@@ -5,9 +5,33 @@ automatic rotation). Switch presets inside it:
 
 | Input | Action |
 |---|---|
-| K or D-pad right | Next preset |
-| J or D-pad left | Previous preset |
+| k or D-pad right | Next preset |
+| j or D-pad left | Previous preset |
+| Shift+K or D-pad down | First preset of the next folder |
+| Shift+J or D-pad up | First preset of the previous folder |
 | R | Rescan the preset folders |
+
+## Big community packs (download per machine, never commit)
+
+The bundled ten are deliberately simple originals. For the classic trippy
+MilkDrop look, fetch projectM's "Cream of the Crop" pack (9,795 presets in
+theme folders: Dancer, Drawing, Fractal, Geometric, Hypnotic, Particles,
+Reaction, Sparkle, Supernova, Waveform) plus the texture pack:
+
+```sh
+bash scripts/milkdrop/fetch-presets.sh            # into Music_Visualizer_CK/milkdrop (gitignored)
+bash scripts/milkdrop/fetch-presets.sh /some/dir  # elsewhere; then MV_MILK_DIR=/some/dir
+```
+
+These presets carry no licence (authors keep copyright; projectM only
+assumes public domain), so like skyboxes they stay on the machine that
+fetched them and never go into git or a release. The scene skips the
+`! Transition` folder (fade-to-black presets meant for crossfades) and
+`.git`. Textures are found automatically in `<milkdrop folder>/textures`.
+
+Sweep on the RX 6750 XT at 1080p, 40 presets across all folders: every
+preset renders in 4 to 7 ms a frame; about one in six stays black with
+projectM 3.1.12, most likely shader features it does not support.
 
 Presets come from `data/milkdrop/` (ten original designs below) plus your
 own `.milk` files in `<user data>/milkdrop/` or the folder in `MV_MILK_DIR`.

@@ -42,7 +42,10 @@ int main(int argc, char** argv) {
     settings.windowHeight = height;
     settings.fps = 60;
     settings.shuffleEnabled = false;
-    settings.datadir = ".";
+    // projectM looks for textures in <datadir>/textures. MV_MILK_DATA points at
+    // the fetched texture pack (scripts/milkdrop/fetch-presets.sh).
+    const char* dataDir = std::getenv("MV_MILK_DATA");
+    settings.datadir = dataDir && *dataDir ? dataDir : ".";
     projectM player(settings, projectM::FLAG_DISABLE_PLAYLIST_LOAD);
     player.projectM_resetGL(width, height);
     player.addPresetURL(argv[1], "local", {3, 3});
