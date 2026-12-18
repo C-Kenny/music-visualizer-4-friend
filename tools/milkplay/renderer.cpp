@@ -7,6 +7,7 @@
 #include <libprojectM/projectM.hpp>
 #include <cstdio>
 #include <unistd.h>
+#include <fcntl.h>
 #include <sys/prctl.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -23,7 +24,11 @@ int main(int argc, char** argv) {
     const int height = width * 9 / 16;
     rlimit noCore{0, 0};
     setrlimit(RLIMIT_CORE, &noCore);
-    FILE* frames = fdopen(dup(STDOUT_FILENO), "wb");
+    const int frameFd = dup(STDOUT_FILENO);
+    // Bigger pipe, fewer wakeups per frame (8 MB at 1080p). Best effort: the
+    // kernel caps it at /proc/sys/fs/pipe-max-size, 1 MB by default.
+    fcntl(frameFd, F_SETPIPE_SZ, 1 << 20);
+    FILE* frames = fdopen(frameFd, "wb");
     if (!frames || dup2(STDERR_FILENO, STDOUT_FILENO) < 0 || argc != 3 ||
         std::string(argv[2]) != "--stereo") return 2;
     if (SDL_setenv("SDL_VIDEODRIVER", "offscreen", 1) || SDL_Init(SDL_INIT_VIDEO)) return 3;
@@ -50,6 +55,15 @@ int main(int argc, char** argv) {
     while (fread(pcm, sizeof(pcm), 1, stdin) == 1) {
         player.pcm()->addPCM16(pcm);
         player.renderFrame();
+        // The sketch uploads these bytes as they are, alpha included, so make
+        // every pixel opaque on the GPU first. State is restored for projectM.
+        GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        if (scissor) glEnable(GL_SCISSOR_TEST);
         glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data());
         if (glGetError() != GL_NO_ERROR) return 6;
         if (fwrite("MLK1", 4, 1, frames) != 1 ||

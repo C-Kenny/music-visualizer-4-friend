@@ -1,11 +1,18 @@
 // One disposable worker per preset. The sketch thread only exchanges buffers.
 // Neither pipe I/O nor process startup holds the buffer lock.
+//
+// Frames stay as the helper's raw bottom-up BGRA bytes, in three direct
+// buffers: the worker fills one, one waits ready, the sketch uploads one.
+// The sketch hands its buffer straight to glTexSubImage2D, so the render
+// thread does no per-pixel work: no row flip, no ARGB to RGBA conversion,
+// no int[] copy. Those loops cost several ms a frame at 1080p and capped
+// the usable MV_MILK_SIZE.
 class MilkFramePipe extends Thread {
   final int cols, rows;
   final String binary;
   final java.nio.file.Path file;
   final byte[] pending = new byte[2048];
-  int[] ready;
+  java.nio.ByteBuffer writing, ready, shown;
   boolean requested, fresh;
   volatile boolean stopped;
   volatile Process child;
@@ -31,7 +38,9 @@ class MilkFramePipe extends Thread {
            "1920x1080".equals(sizeSetting) ? 1920 :
            "1280x720".equals(sizeSetting) ? 1280 : "960x540".equals(sizeSetting) ? 960 : 640;
     rows = cols * 9 / 16;
-    ready = new int[cols * rows];
+    writing = frameBuffer();
+    ready = frameBuffer();
+    shown = frameBuffer();
     binary = path;
     file = source;
     setDaemon(true);
@@ -65,11 +74,24 @@ class MilkFramePipe extends Thread {
     pending[offset+1] = (byte)(v >> 8);
   }
 
-  synchronized boolean copyFrame(int[] dest) {
+  java.nio.ByteBuffer frameBuffer() {
+    return java.nio.ByteBuffer.allocateDirect(cols * rows * 4).order(java.nio.ByteOrder.nativeOrder());
+  }
+
+  // Sketch thread: swap in the newest frame, if any. Pointer swap only.
+  synchronized boolean takeFrame() {
     if (!fresh) return false;
-    System.arraycopy(ready, 0, dest, 0, ready.length);
+    java.nio.ByteBuffer previous = shown;
+    shown = ready;
+    ready = previous;
     fresh = false;
     return true;
+  }
+
+  // The frame the sketch owns until its next takeFrame(): bottom-up BGRA rows.
+  java.nio.ByteBuffer shownFrame() {
+    shown.rewind();
+    return shown;
   }
 
   synchronized boolean unhealthy() {
@@ -81,6 +103,12 @@ class MilkFramePipe extends Thread {
     interrupt();
     Process p = child;
     if (p != null && p.isAlive()) p.toHandle().destroyForcibly();
+  }
+
+  void readFully(java.nio.channels.ReadableByteChannel input, java.nio.ByteBuffer target) throws IOException {
+    while (target.hasRemaining()) {
+      if (input.read(target) < 0) throw new java.io.EOFException();
+    }
   }
 
   public void run() {
@@ -95,10 +123,8 @@ class MilkFramePipe extends Thread {
       child = builder.start();
       if (stopped) return; // finally closes a child started during cancellation.
       byte[] pcm = new byte[pending.length];
-      byte[] raw = new byte[cols * rows * 4];
-      int[] back = new int[cols * rows];
-      java.nio.IntBuffer pixels = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
-      try (java.io.DataInputStream input = new java.io.DataInputStream(child.getInputStream());
+      java.nio.ByteBuffer header = java.nio.ByteBuffer.allocate(4);
+      try (java.nio.channels.ReadableByteChannel input = java.nio.channels.Channels.newChannel(child.getInputStream());
            java.io.OutputStream output = child.getOutputStream()) {
         while (!stopped) {
           synchronized (this) {
@@ -109,17 +135,18 @@ class MilkFramePipe extends Thread {
           }
           output.write(pcm);
           output.flush();
-          if (input.readInt() != 0x4d4c4b31) {
+          header.clear();
+          readFully(input, header);
+          if (header.getInt(0) != 0x4d4c4b31) {
             failure = "Bad frame header. Rebuild helper";
             break;
           }
-          input.readFully(raw);
-          pixels.rewind();
-          for (int row = rows-1; row >= 0; row--) pixels.get(back, row*cols, cols);
+          writing.clear();
+          readFully(input, writing);
           synchronized (this) {
-            int[] recycle = ready;
-            ready = back;
-            back = recycle;
+            java.nio.ByteBuffer recycle = ready;
+            ready = writing;
+            writing = recycle;
             frameCount++;
             fresh = true;
             outstanding = requested;

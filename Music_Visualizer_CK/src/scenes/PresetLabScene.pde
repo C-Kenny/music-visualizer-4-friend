@@ -42,6 +42,8 @@ class PresetLabScene implements IScene {
 
   MilkFramePipe pipe;
   PImage milkFrame;
+  PGraphics milkUploadedTo;   // the canvas whose texture holds the shown frame
+  final int GL_BGRA = 0x80E1; // desktop GL; PGL has no constant for it
   boolean showingMilk, holdingMilk;
   int milkSlot = 1;
   long nextSample;
@@ -65,7 +67,7 @@ class PresetLabScene implements IScene {
       }
       String size = options.getProperty("size");
       String rate = options.getProperty("fps", "60");
-      if (size != null && !size.matches("640x360|960x540|1280x720")) throw new IOException();
+      if (size != null && !size.matches("640x360|960x540|1280x720|1920x1080|2560x1440|3840x2160")) throw new IOException();
       if (!rate.matches("30|60")) throw new IOException();
       if (size != null) milkSize = size;
       if (rate.equals("30")) samplePeriod = 33333333L;
@@ -127,9 +129,14 @@ class PresetLabScene implements IScene {
       nextSample = nextSample + samplePeriod;
       if (nextSample <= now) nextSample = now + samplePeriod;
     }
-    if (milkFrame == null) milkFrame = createImage(pipe.cols, pipe.rows, RGB);
-    if (pipe.copyFrame(milkFrame.pixels)) {
-      milkFrame.updatePixels();
+    if (milkFrame == null || milkFrame.width != pipe.cols || milkFrame.height != pipe.rows) {
+      milkFrame = createImage(pipe.cols, pipe.rows, ARGB);
+      milkUploadedTo = null;
+    }
+    boolean fresh = pipe.takeFrame();
+    // A new frame, or a different canvas than last time (its own texture).
+    if (fresh || (showingMilk && milkUploadedTo != pg)) uploadMilkFrame(pg);
+    if (fresh) {
       if (!showingMilk) report("Playing " + milkSlot + ".milk");
       showingMilk = true;
       holdingMilk = false;
@@ -139,6 +146,25 @@ class PresetLabScene implements IScene {
       pg.image(milkFrame, 0, 0, pg.width, pg.height);
     }
     return showingMilk || holdingMilk;
+  }
+
+  // Upload the helper's bytes as they are. BGRA matches its little-endian
+  // pixels, and invertedY lets Processing flip the bottom-up rows while
+  // drawing, so no pixel is touched in Java.
+  void uploadMilkFrame(PGraphics pg) {
+    processing.opengl.Texture texture = ((processing.opengl.PGraphicsOpenGL)pg).getTexture(milkFrame);
+    if (texture == null) return;
+    texture.invertedY(true);
+    PGL pgl = pg.beginPGL();
+    pgl.bindTexture(texture.glTarget, texture.glName);
+    pgl.pixelStorei(PGL.UNPACK_ALIGNMENT, 4);
+    pgl.texSubImage2D(texture.glTarget, 0, 0, 0, pipe.cols, pipe.rows, GL_BGRA, PGL.UNSIGNED_BYTE, pipe.shownFrame());
+    // Smaller-than-source draws sample the mipmaps, which would still be
+    // black: Processing only rebuilds them on its own updatePixels path.
+    if (texture.usingMipmaps()) pgl.generateMipmap(texture.glTarget);
+    pgl.bindTexture(texture.glTarget, 0);
+    pg.endPGL();
+    milkUploadedTo = pg;
   }
 
   void drawScene(PGraphics pg) {

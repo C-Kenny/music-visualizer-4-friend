@@ -145,7 +145,8 @@ void draw(){
       throw new RuntimeException("Expected motion and bass response");
   } else if(get(80,45)!=0xffff0000 || get(240,45)!=0xff00ff00 ||
      get(80,135)!=0xff0000ff || get(240,135)!=0xffffffff)
-    throw new RuntimeException("P3D quadrants wrong");
+    throw new RuntimeException("P3D quadrants wrong: "+hex(get(80,45))+" "+hex(get(240,45))+" "
+      +hex(get(80,135))+" "+hex(get(240,135))+" want FFFF0000 FF00FF00 FF0000FF FFFFFFFF");
   MilkFramePipe worker=lab.pipe;
   Process renderer=worker.child;
   lab.onExit();

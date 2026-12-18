@@ -34,7 +34,6 @@ class Stress {
 JAVA
 cat Music_Visualizer_CK/src/core/MilkFramePipe.pde
 cat <<'JAVA'
-  int[] display = new int[640*360];
 
   MilkFramePipe worker(String mode) {
     return new MilkFramePipe(Path.of("helper").toAbsolutePath().toString(), Path.of(mode), "640x360");
@@ -64,11 +63,12 @@ cat <<'JAVA'
       } else if (mode.equals("play")) {
         for (int i=0; i<frames; i++) {
           if (i>0) p.submit(null);
-          while (!p.copyFrame(display)) {
+          while (!p.takeFrame()) {
             assert !p.unhealthy() : p.failure;
             Thread.sleep(1);
           }
-          assert display[0]==0xff21160b && display[display.length-1]==display[0];
+          java.nio.ByteBuffer shown = p.shownFrame();
+          assert shown.getInt(0)==0xff21160b && shown.getInt(shown.capacity()-4)==shown.getInt(0);
         }
         assert p.frameCount==frames;
       }
