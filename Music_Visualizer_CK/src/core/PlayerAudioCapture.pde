@@ -110,6 +110,18 @@ class PlayerAudioCapture {
       // Nothing playing. Never followed anyone: the full mix stays on.
       // Otherwise stay on the last player (sticky); if its stream went away,
       // look for it again so it is back as soon as it plays.
+      // Exception: an app pinned in the ' picker (NowPlaying) that is paused.
+      // Sticking to the last player would keep e.g. Firefox; wait on the
+      // pinned app in silence instead.
+      String pinned = nowPlaying != null ? nowPlaying.pinnedPlayer() : null;
+      String idleName = nowPlaying != null ? nowPlaying.idlePlayerName() : null;
+      boolean pinnedIsWaiting = pinned != null && pinned.equalsIgnoreCase(idleName);
+      if (pinnedIsWaiting && !pinned.equalsIgnoreCase(followedPlayer)) {
+        if (recorder != null) stopRecording("pinned " + pinned);
+        followedPlayer = null;
+        followedSerial = null;
+        followedPid = -1;
+      }
       if (followedPlayer != null && recorder != null && recorder.isAlive()) return;
       if (followedPlayer != null) {
         playingPid = followedPid;
