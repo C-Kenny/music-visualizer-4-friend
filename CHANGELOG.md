@@ -3,6 +3,22 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.2.1 - 2026-12-19
+
+Rate MilkDrop presets while they play, and keep your favourites.
+
+**New**
+- MilkDrop: press + or - to vote a preset up or down, and D to add a
+  stand-out preset to your favourites. A short note at the bottom confirms
+  each one.
+- Press U to step through only the presets you have not rated yet, only the
+  rated ones, or only your favourites. It carries on where you left off after
+  a restart.
+
+**Improved**
+- The app keeps a simple record of how long each scene is on screen. It stays
+  on your computer and is never sent anywhere.
+
 ## 3.2.0 - 2026-12-19
 
 A MilkDrop scene you can play with the controller, and Maze Puzzle now follows the camera.
