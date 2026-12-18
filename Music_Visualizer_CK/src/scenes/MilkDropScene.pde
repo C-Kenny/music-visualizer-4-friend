@@ -20,12 +20,13 @@ class MilkDropScene extends PresetLabScene {
   int index;
   String title = "No presets";
   String location = "";
-  final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan";
+  final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan   E fx";
+  MilkFx fx = new MilkFx();
   String controls = keyHelp;
 
   boolean inRotation() { return false; }
   boolean needsWarmUp() { return false; }
-  SceneParam[] getParams() { return null; }
+  SceneParam[] getParams() { return fx.getParams(); }
   String milkFailure(String reason) { return reason + " - shader preview"; }
   String milkPlaying() { return "projectM"; }
   void report(String msg) { status = msg; }
@@ -282,7 +283,7 @@ class MilkDropScene extends PresetLabScene {
     stopMilk();
     milkFrame = null;
   }
-  boolean claimsKey(char k) { return "jJkKrRbB".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "jJkKrRbBeE".indexOf(k) >= 0; }
   void handleKey(char k) {
     if (k == 'j') selectPreset(-1);
     if (k == 'k') selectPreset(1);
@@ -290,6 +291,8 @@ class MilkDropScene extends PresetLabScene {
     if (k == 'K') jumpFolder(1);
     if (k == 'r' || k == 'R') rescan();
     if (k == 'b' || k == 'B') toggleBroken();
+    if (k == 'e') fx.nextLook();
+    if (k == 'E') fx.reset();
   }
   boolean claimsDpad() { return true; }
   void applyController(Controller c) {
@@ -297,16 +300,23 @@ class MilkDropScene extends PresetLabScene {
     else if (c.dpadRightJustReleased && !c.dRightWasChorded) selectPreset(1);
     else if (c.dpadUpJustReleased && !c.dUpWasChorded) jumpFolder(-1);
     else if (c.dpadDownJustReleased && !c.dDownWasChorded) jumpFolder(1);
+    fx.applyController(c);
   }
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] { new ControllerLayout("D-pad left/right", "Previous / next preset"),
-                                    new ControllerLayout("D-pad up/down", "Previous / next folder") };
+                                    new ControllerLayout("D-pad up/down", "Previous / next folder"),
+                                    new ControllerLayout("LStick", "Spin / zoom (stays)"),
+                                    new ControllerLayout("RStick", "Swirl / fisheye (springs back)"),
+                                    new ControllerLayout("LT", "Kaleidoscope"),
+                                    new ControllerLayout("RT", "Colour cycle"),
+                                    new ControllerLayout("A", "Reset effects") };
   }
-  String[] getCodeLines() { return new String[] { title, location, status, controls }; }
+  String[] getCodeLines() { return new String[] { title, location, status, controls, fx.describe() }; }
 
   void drawScene(PGraphics pg) {
     finishScan();
     super.drawScene(pg);
+    fx.apply(pg);
     drawFooter(pg);
   }
 

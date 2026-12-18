@@ -100,6 +100,7 @@ class ParamAutoPilot {
     }
 
     for (int i = 0; i < knobs.length; i++) {
+      if (!knobs[i].drifts) continue;
       float wander = (noise(noiseSeed[i], noiseTime) * 2 - 1) * WANDER_SPAN;
       float targetNorm = constrain(wanderCenterNorm[i] + wander + beatKickNorm[i], 0, 1);
       knobs[i].setNorm(lerp(knobs[i].norm(), targetNorm, FOLLOW_LERP * strength));

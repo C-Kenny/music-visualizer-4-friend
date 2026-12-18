@@ -73,3 +73,24 @@ Your own collections (2026-12-18 sweep at 1080p): Milkdrop original pack
 failure is projectM 3.1.12 rejecting the preset's shader ("Failed to compile
 shader"); projectM 4 translates far more, but Debian only packages 3.1.12, so
 upgrading means building projectM 4 and bundling it.
+
+## Live effects (controller and keyboard)
+
+One shader pass over the finished MilkDrop picture (`data/shaders/milk_fx.glsl`,
+`src/scenes/MilkFx.pde`), so it works with every preset on either engine.
+
+| Input | Effect |
+|---|---|
+| Left stick | spin (left/right) and zoom (up/down); hold to keep going, it stays where you leave it |
+| Right stick | swirl and fisheye bulge; springs back when released |
+| LT | kaleidoscope, 2 to 12 mirrored slices by how far it is held |
+| RT | colours cycle while held |
+| A | reset every effect |
+| `e` / `E` | next ready-made look (kaleidoscope, spin tunnel, whirlpool, mirror bloom) / reset |
+| kick drum | small zoom punch (`FX Kick punch` knob) |
+
+The resting values are scene knobs, so the phone/web remote shows sliders
+for them. The idle auto-pilot leaves them alone (`SceneParam.drifts = false`):
+drifting them would spin presets and add kaleidoscopes with nobody playing.
+`MV_MILK_FX_LOOK=<n>` starts on a look, for testing. Effects stay on while
+browsing presets. With every effect at rest the pass is skipped entirely.

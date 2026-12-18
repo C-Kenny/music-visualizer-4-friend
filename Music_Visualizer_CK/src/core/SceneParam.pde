@@ -21,6 +21,9 @@ class SceneParam {
   float  min, max;
   float  value;
   float  deflt;
+  // false: ParamAutoPilot leaves this knob alone (for knobs whose drift
+  // would change the picture too much, e.g. the MilkDrop live effects).
+  boolean drifts = true;
 
   SceneParam(String id, String label, float min, float max, float value) {
     this.id = id;

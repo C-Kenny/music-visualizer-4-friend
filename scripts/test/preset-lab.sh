@@ -37,23 +37,32 @@ class LabTest {
   int uploads;
   void uploadBgraTexture(PGraphics pg, PImage image, java.nio.ByteBuffer bgra, int w, int h){uploads++;}
   class PGraphics { int pixelWidth,pixelHeight,width,height;
-    void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){}
+    void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} void filter(PShader s){filters++;}
     // Text and box calls used by MilkDropScene's footer.
     void pushStyle(){} void popStyle(){} void textSize(float z){} void textAlign(int a,int b){} void rectMode(int m){}
     void noStroke(){} void fill(int... c){} void rect(float x,float y,float w,float h,float r){} void text(String t,float x,float y){}
     float textWidth(String t){return t.length()*7;} }
   int LEFT, TOP;
   class PShader { void set(String id, float... v){} }
-  class TestPulse { float accentPulse; }
+  class Lane { boolean hit; }
+  class TestPulse { float accentPulse; Lane kick=new Lane(); }
   TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}
   }
   class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
-    dLeftWasChorded,dRightWasChorded,dUpWasChorded,dDownWasChorded; }
+    dLeftWasChorded,dRightWasChorded,dUpWasChorded,dDownWasChorded,aJustPressed;
+    float lx=960,ly=540,rx=960,ry=540,lt,rt; }   // sticks centred like the real controller
+  int width=1920,height=1080;
+  float TWO_PI=6.2831855f;
+  float abs(float v){return Math.abs(v);}
+  float ease(float k){return k;}
+  float decay(float k){return k;}
+  boolean newTick(){return true;}
+  int filters;
   class ControllerLayout { ControllerLayout(String a,String b){} }
-  PShader loadShader(String name){return null;}
+  PShader loadShader(String name){return new PShader();}
   void println(String msg){System.out.println(msg);}
   void routeParamsToSticks(Controller c,SceneParam[] p){}
   void handleParamKey(char k){}
@@ -66,7 +75,7 @@ class LabTest {
   float constrain(float v,float a,float b){return Math.max(a,Math.min(b,v));}
 JAVA
 cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
-cat Music_Visualizer_CK/src/scenes/MilkDropScene.pde
+cat Music_Visualizer_CK/src/scenes/MilkDropScene.pde Music_Visualizer_CK/src/scenes/MilkFx.pde
 cat <<'JAVA'
   // Exercise the actual IO thread even when no GPU or native binary is available.
   void rendererFault(String mode, String reason) throws Exception {
@@ -216,7 +225,40 @@ cat <<'JAVA'
       last.join(2000);
       assert !last.isAlive();
     }
+    milkFxChecks();
     println("MilkDrop scene passed");
+  }
+
+  // Live effects: no pass while idle, a look or a trigger turns it on, A
+  // resets, and the auto-pilot never drifts these knobs.
+  void milkFxChecks() {
+    frameSeconds = 1/60f;
+    MilkFx f = new MilkFx();
+    PGraphics pg = new PGraphics(); pg.width = 1920; pg.height = 1080;
+    for (SceneParam p : f.getParams()) assert !p.drifts : p.id + " must not drift";
+    int before = filters;
+    f.applyController(new Controller());
+    f.apply(pg);
+    assert filters == before : "idle effects must not cost a pass";
+    f.nextLook();
+    assert f.LOOK_NAMES[f.look].equals("kaleidoscope") && f.pMirror.value == 6;
+    f.apply(pg);
+    assert filters == before + 1;
+    Controller pad = new Controller();
+    pad.lt = 1;
+    for (int i = 0; i < 120; i++) f.applyController(pad);
+    assert f.mirrorLive > 11 : "LT held: " + f.mirrorLive;
+    pad.lt = 0; pad.ly = 0;                    // left stick fully up: zoom in
+    float zoom = f.pZoom.value;
+    f.applyController(pad); f.apply(pg);
+    assert f.pZoom.value > zoom : "zoom " + zoom + " -> " + f.pZoom.value;
+    pad.ly = 540; pad.aJustPressed = true;
+    f.applyController(pad);
+    assert f.look == 0 && f.pZoom.value == 1 && f.pMirror.value == 0;
+    for (int i = 0; i < 400; i++) { pad.aJustPressed = false; f.applyController(pad); f.apply(pg); }
+    int settled = filters;
+    f.apply(pg);
+    assert filters == settled : "after reset and release the pass stops again";
   }
 
   public static void main(String[] args) throws Exception {

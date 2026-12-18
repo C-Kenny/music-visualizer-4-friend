@@ -113,6 +113,9 @@ the 4.1.8 headers 2026-12-18). Controls that work for every preset:
   the original. Changing these restarts the preset, so it suits presets
   "flavours", not live knobs.
 
+**Built 2026-12-18 (MVP of the "our side" option):** controller/keyboard
+effects layer, see "Live effects" in `documentation/milkdrop_gallery.md`.
+
 Protocol sketch for controls (not built): keep the 2048-byte PCM block,
 then send a fixed 32-byte control block after it when the helper was
 started with `--controls` (reply tag stays `MLK2`): touch x, y, pressure,
