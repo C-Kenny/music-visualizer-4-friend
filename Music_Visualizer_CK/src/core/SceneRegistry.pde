@@ -122,6 +122,7 @@ void registerNewScenes(SceneRegistry r) {
   r.add(new MeridianScene());
   r.add(new MirrorTideScene());
   r.add(new PresetLabScene());
+  r.add(new MuseumScene());
   r.add(new SeedlightScene());
 }
 
