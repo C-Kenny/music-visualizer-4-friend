@@ -20,6 +20,7 @@ class LabTest {
     int size(){return 1;}
     float get(int i){return sample;}
   }
+  boolean liveQuiet(){return false;}
   boolean isDeviceInput(){return false;}
   AudioBuffer left(){return new AudioBuffer(2);}
   AudioBuffer right(){return new AudioBuffer(-2);}
@@ -29,6 +30,8 @@ class LabTest {
   class PGraphics { int pixelWidth,pixelHeight,width,height;
     void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} }
   class PShader { void set(String id, float... v){} }
+  class TestPulse { float kickPulse; }
+  TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}

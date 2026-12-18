@@ -74,7 +74,9 @@ class ControllerLayout { ControllerLayout(String a,String b){} }
 void routeParamsToSticks(Controller c,SceneParam[] p){}
 void handleParamKey(char k){}
 int selectedParamIndex;
-class ShaderCanvas {
+class TestPulse { float kickPulse; }
+  TestPulse analyzer=new TestPulse();
+  class ShaderCanvas {
   float smoothBass,smoothMid,smoothHigh;
   void restartClock(){}
   void draw(PGraphics pg,PShader effect,SceneParam[] p){}
@@ -86,6 +88,7 @@ class AudioBuffer {
   float get(int i){return sample;}
 }
 class TestAudio {
+  boolean liveQuiet(){return false;}
   boolean isDeviceInput(){return System.getenv("MILK_BRIDGE")!=null;}
   AudioBuffer left(){return new AudioBuffer(1);}
   AudioBuffer right(){return new AudioBuffer(-1);}

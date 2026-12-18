@@ -12,6 +12,7 @@ class PresetLabScene implements IScene {
       s.set("uResolution", (float)target.pixelWidth, (float)target.pixelHeight);
       s.set("uTime", travel);
       s.set("uBass", smoothBass);
+      s.set("uKick", analyzer.kickPulse);
       s.set("uMid", smoothMid);
       s.set("uHigh", smoothHigh);
       s.set("uMode", preset.silkAmount());
@@ -116,7 +117,7 @@ class PresetLabScene implements IScene {
       return false;
     }
     long now = System.nanoTime();
-    if (now >= nextSample) {
+    if ((!holdingMilk && !showingMilk || !audio.liveQuiet()) && now >= nextSample) {
       if (audio.isDeviceInput()) pipe.submit(audio.analysisSamples());
       else pipe.submitStereo(audio.left(), audio.right());
       nextSample = nextSample + samplePeriod;
@@ -139,7 +140,7 @@ class PresetLabScene implements IScene {
   void drawScene(PGraphics pg) {
     if (drawMilk(pg)) return;
     if (effect == null) effect = loadShader("preset_lab.glsl");
-    travel += min(frameClock.frameSeconds, 0.1f) * knobs[0].value;
+    if (!audio.liveQuiet()) travel += min(frameClock.frameSeconds, 0.1f) * knobs[0].value;
     pg.background(0);
     surfaceLab.draw(pg, effect, null);
   }
