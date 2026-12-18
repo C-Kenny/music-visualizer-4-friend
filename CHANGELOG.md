@@ -9,7 +9,7 @@ Maze Puzzle now follows the camera. Collect the prism, then reach the exit.
 
 **New**
 - Explore Seedlight, Museum and Octave Earth, or blend patterns in Preset Lab.
-- Cycle through six scene transitions with F2. Hold Shift to go backwards.
+- Use F2 to choose a transition, including six new effects. Shift+F2 returns to the previous scene.
 
 **Improved**
 - See more detail in the reef, coast, Glass Choir and radial spectrum.
