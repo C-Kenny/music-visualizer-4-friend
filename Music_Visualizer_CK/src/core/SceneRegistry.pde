@@ -120,6 +120,16 @@ void registerNewScenes(SceneRegistry r) {
   r.add(new GhostBandScene());
   r.add(new GlassChoirScene());
   r.add(new MeridianScene());
+  r.add(new MilkCascadeScene());
+  r.add(new MilkCometScene());
+  r.add(new MilkCompassScene());
+  r.add(new MilkEclipseScene());
+  r.add(new MilkHaloScene());
+  r.add(new MilkHelixScene());
+  r.add(new MilkLanternScene());
+  r.add(new MilkLotusScene());
+  r.add(new MilkOrbitScene());
+  r.add(new MilkTideScene());
   r.add(new MirrorTideScene());
   r.add(new PresetLabScene());
 }
