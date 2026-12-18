@@ -3,6 +3,30 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.3.0 - 2026-12-19
+
+Scenes that keep surprising you, even when nobody touches the controller.
+
+**New**
+- Prism Codex: the points glide into letters, star constellations (Orion,
+  the Big Dipper, the Southern Cross and more) and shapes like a heart or a
+  lightning bolt. Once per song it spells the song title. Press X for the
+  next figure, Y to spell the title.
+- Gravity Strings: when left alone it changes on its own every few bars
+  (spacing, shape, strings, wells), floats in quiet parts and sags in loud
+  ones, and the kick, snare and hats each pluck their own strings.
+- Live mode: pick which app to listen to (for example Spotify while Firefox
+  is open too). Press ' to choose.
+
+**Improved**
+- MilkDrop presets now change on the beat. Press W to change them at once
+  instead.
+- Octave Earth runs much more smoothly.
+
+**Fixed**
+- Sim Lab and Sim Cube play real table tennis: the ball bounces before each
+  hit, players aim over the net, and every table shows its net.
+
 ## 3.2.2 - 2026-12-19
 
 Behind-the-scenes fixes only. The app is the same as 3.2.1.

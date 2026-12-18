@@ -4,6 +4,8 @@
 //   • [FILE]   Random song / Browse / current song
 //   • [DEVICE] each Java AudioSystem input mixer (ALSA/CoreAudio/WASAPI)
 //   • [DEVICE] each PulseAudio/PipeWire source on Linux (monitors included)
+//   • [APP]    live mode: follow Auto (first app playing) or one pinned app,
+//              e.g. Spotify while a Firefox tab also plays (NowPlaying.pde)
 //
 // Picking a Pulse source on Linux: we shell to `pactl set-default-source`
 // before opening Java's `default` mixer. Prior source is saved and restored
@@ -17,6 +19,7 @@ class AudioSourceSwitcher {
   static final int KIND_FILE_BROWSE = 1;
   static final int KIND_DEVICE_JAVA = 2;  // payload = Java mixer index
   static final int KIND_DEVICE_PULSE = 3; // payload = Pulse source name
+  static final int KIND_APP = 4;          // payload = app display name, null = Auto
 
   class Entry {
     int kind;
@@ -26,6 +29,7 @@ class AudioSourceSwitcher {
     String pulseName;
     boolean isMonitor;
     boolean isRecommended;
+    String appName;      // KIND_APP: "Spotify", or null for Auto
   }
 
   ArrayList<Entry> entries = new ArrayList<Entry>();
@@ -90,6 +94,23 @@ class AudioSourceSwitcher {
           break;
         }
       }
+    }
+
+    // ── 1b. Which app live mode listens to (Linux, players seen by NowPlaying) ─
+    if (isLinux() && nowPlaying != null) {
+      String pinned = nowPlaying.pinnedPlayer();
+      Entry auto = new Entry();
+      auto.kind = KIND_APP;
+      auto.label = "[APP] Auto";
+      auto.detail = "LIVE  ·  first app playing" + (pinned == null ? "  ·  ON" : "");
+      entries.add(auto);
+      java.util.HashSet<String> listed = new java.util.HashSet<String>();
+      for (String[] player : nowPlaying.knownPlayers()) {
+        if (!listed.add(player[0].toLowerCase())) continue;   // two Firefox windows: one row
+        entries.add(appEntry(player[0], player[1].toLowerCase(), pinned));
+      }
+      // A pinned app that is closed right now still gets a row, to unpin it.
+      if (pinned != null && !listed.contains(pinned.toLowerCase())) entries.add(appEntry(pinned, "not running", pinned));
     }
 
     // ── 2. FILE options ─────────────────────────────────────────────────────
@@ -230,6 +251,16 @@ class AudioSourceSwitcher {
     return true;
   }
 
+  Entry appEntry(String name, String status, String pinned) {
+    Entry e = new Entry();
+    e.kind = KIND_APP;
+    e.appName = name;
+    e.label = "[APP] " + name + " only";
+    boolean isPinned = name.equalsIgnoreCase(pinned);
+    e.detail = "LIVE  ·  " + (status.isEmpty() ? "?" : status) + (isPinned ? "  ·  ON" : "");
+    return e;
+  }
+
   void commit() {
     if (entries.isEmpty()) { isOpen = false; return; }
     Entry e = entries.get(cursor);
@@ -256,25 +287,40 @@ class AudioSourceSwitcher {
         if (audio != null) audio.stop();
         loadSongToVisualize();
         break;
-      case KIND_DEVICE_PULSE:
-        chooseCaptureSource(e.pulseName);
-        config.AUDIO_INPUT_MODE = "DEVICE";
-        // Open Java's `default` mixer; loadSongToVisualize() then moves just
-        // that stream to the chosen source (PulseRouting.pde).
-        if (config.audioDeviceSelector != null) {
-          for (int i = 0; i < config.audioDeviceSelector.getDeviceCount(); i++) {
-            String n = config.audioDeviceSelector.deviceNames.get(i);
-            if (n != null && n.toLowerCase().startsWith("default")) {
-              config.audioDeviceSelector.selectDevice(i);
-              config.SELECTED_AUDIO_DEVICE_INDEX = i;
-              break;
-            }
+      case KIND_APP:
+        nowPlaying.pinPlayer(e.appName);
+        // Already live: the next poll (about 2 s) moves to the app. From a
+        // file, switch to live listening on the recommended monitor first.
+        if (audio == null || !audio.isDeviceInput()) {
+          for (Entry monitor : entries) {
+            if (monitor.isRecommended) { commitPulse(monitor.pulseName); break; }
           }
         }
-        if (audio != null) audio.stop();
-        loadSongToVisualize();
+        break;
+      case KIND_DEVICE_PULSE:
+        commitPulse(e.pulseName);
         break;
     }
+  }
+
+  // Live listening on one Pulse source (a monitor or a mic).
+  void commitPulse(String pulseName) {
+    chooseCaptureSource(pulseName);
+    config.AUDIO_INPUT_MODE = "DEVICE";
+    // Open Java's `default` mixer; loadSongToVisualize() then moves just
+    // that stream to the chosen source (PulseRouting.pde).
+    if (config.audioDeviceSelector != null) {
+      for (int i = 0; i < config.audioDeviceSelector.getDeviceCount(); i++) {
+        String n = config.audioDeviceSelector.deviceNames.get(i);
+        if (n != null && n.toLowerCase().startsWith("default")) {
+          config.audioDeviceSelector.selectDevice(i);
+          config.SELECTED_AUDIO_DEVICE_INDEX = i;
+          break;
+        }
+      }
+    }
+    if (audio != null) audio.stop();
+    loadSongToVisualize();
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -362,6 +408,10 @@ class AudioSourceSwitcher {
     }
     if (e.kind == KIND_DEVICE_PULSE) {
       return e.pulseName != null && e.pulseName.equals(chosenCaptureSource);
+    }
+    if (e.kind == KIND_APP && nowPlaying != null) {
+      String pinned = nowPlaying.pinnedPlayer();
+      return e.appName == null ? pinned == null : e.appName.equalsIgnoreCase(pinned);
     }
     return false;
   }

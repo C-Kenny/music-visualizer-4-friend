@@ -336,6 +336,10 @@ class SimCubeScene implements IScene {
     return ranking;
   }
 
+  // Net look, in virtual court units (the court is 1920 wide).
+  static final float NET_THICKNESS = 6, NET_TAPE_HEIGHT = 12, NET_OVERHANG = 30;
+  static final float NET_MESH_GREY = 150, NET_MESH_OPACITY = 200;
+
   // One mini 3D court in the current local frame. Layout: the table surface sits
   // at local y=0, the net at local x=0, and the table's depth runs along z. All
   // sizes are baked in with `worldScale` (we never call pg.scale(), which would
@@ -378,14 +382,18 @@ class SimCubeScene implements IScene {
     pg.vertex((leftHomeX  - netX) * worldScale, 0,  halfDepth * worldScale);
     pg.endShape(CLOSE);
 
-    // Net (a vertical quad across the depth at x=0).
-    pg.noStroke(); pg.fill(220, 230, 245, 90);
-    pg.beginShape(QUAD);
-    pg.vertex(0, 0,                     -halfDepth * worldScale);
-    pg.vertex(0, -netHeight * worldScale, -halfDepth * worldScale);
-    pg.vertex(0, -netHeight * worldScale,  halfDepth * worldScale);
-    pg.vertex(0, 0,                      halfDepth * worldScale);
-    pg.endShape(CLOSE);
+    // Net across the depth at x=0. A flat sheet vanished whenever the orbit
+    // looked along it (many cards at once), so it has thickness, a solid mesh
+    // and a white top tape like a real net: visible from every angle.
+    float netThickness = NET_THICKNESS * worldScale, tapeHeight = NET_TAPE_HEIGHT * worldScale;
+    float netDepth = (halfDepth + NET_OVERHANG) * 2 * worldScale;
+    pg.noStroke();
+    pg.fill(NET_MESH_GREY, NET_MESH_GREY, NET_MESH_GREY + 20, NET_MESH_OPACITY);
+    drawBoxAt(pg, 0, -(netHeight * worldScale - tapeHeight) / 2, 0,
+              netThickness, netHeight * worldScale - tapeHeight, netDepth);
+    pg.fill(245, 248, 255);
+    drawBoxAt(pg, 0, -netHeight * worldScale + tapeHeight / 2, 0,
+              netThickness * 1.6, tapeHeight, netDepth);
 
     // Paddles.
     pg.noStroke(); pg.fill(90, 170, 255);

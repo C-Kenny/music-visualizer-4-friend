@@ -10,6 +10,12 @@
 // Windows (System Media Transport Controls) and macOS (Now Playing) are not
 // wired yet: there, NowPlaying stays silent and the live label is shown.
 //
+// Pinned app: with Firefox and Spotify both "playing", the first player found
+// used to win. The ' source picker can pin one app by its display name
+// ("Spotify"); then only that app counts, playing or paused, so its track and
+// its audio stream are followed (PlayerAudioCapture). If the pinned app is not
+// running, Auto applies again. Saved in <user data>/.audio_app.
+//
 // Threading: the asking happens on a daemon thread, every POLL_INTERVAL_MS,
 // each command time-limited by runShellWithTimeout() (TimedShell.pde). The
 // drawing thread only reads two volatile strings in applyToSongName(), so a
@@ -48,10 +54,44 @@ class NowPlaying {
   private String shownTrack = null;
   private String labelBeforeTrack = null;
 
-  private String cachedBusName = null;
-  private String cachedIdentity = null;
+  // Display name per bus name, asked once per player (poll thread only).
+  private final java.util.HashMap<String, String> identityByBus = new java.util.HashMap<String, String>();
+  // Pinned app's display name, or null for Auto. Read by the poll thread.
+  private volatile String pinnedPlayer = null;
+  // Every player seen on the last poll, for the picker: { display name, status }.
+  private volatile java.util.List<String[]> knownPlayers = new ArrayList<String[]>();
+  final String PIN_FILE = ".audio_app";
+
+  /** Display name of the pinned app ("Spotify"), or null for Auto. */
+  String pinnedPlayer() { return pinnedPlayer; }
+
+  /** Players seen on the last poll, { display name, "Playing"/"Paused"/... }. */
+  java.util.List<String[]> knownPlayers() { return knownPlayers; }
+
+  /** Pin one app by display name, or null for Auto. Saved for the next start. */
+  void pinPlayer(String displayName) {
+    pinnedPlayer = (displayName == null || displayName.trim().isEmpty()) ? null : displayName.trim();
+    try {
+      java.nio.file.Files.write(new File(userDataPath(PIN_FILE)).toPath(),
+        (pinnedPlayer == null ? "" : pinnedPlayer).getBytes("UTF-8"));
+    } catch (Exception notSaved) {
+      println("[NowPlaying] app choice not saved: " + notSaved.getMessage());
+    }
+    println("[NowPlaying] following " + (pinnedPlayer == null ? "Auto (first app playing)" : pinnedPlayer + " only"));
+  }
+
+  private void loadPin() {
+    try {
+      String saved = new String(java.nio.file.Files.readAllBytes(new File(userDataPath(PIN_FILE)).toPath()), "UTF-8").trim();
+      pinnedPlayer = saved.isEmpty() ? null : saved;
+      if (pinnedPlayer != null) println("[NowPlaying] following " + pinnedPlayer + " only (pinned)");
+    } catch (Exception none) {
+      pinnedPlayer = null;   // no file yet: Auto
+    }
+  }
 
   void start() {
+    loadPin();
     if (config.OS_TYPE == null || !config.OS_TYPE.toLowerCase().contains("linux")) return;
     Thread poller = new Thread(new Runnable() {
       public void run() {
@@ -126,10 +166,15 @@ class NowPlaying {
   String playingPlayerName() { return latestPlayerPid > 0 || latestTrack != null ? latestPlayerName : null; }
 
   private void pollOnce() {
-    String playing = findPlayingPlayer();
+    ArrayList<String[]> players = listPlayers();   // { bus name, display name, status }
+    java.util.List<String[]> seen = new ArrayList<String[]>();
+    for (String[] player : players) seen.add(new String[] { player[1], player[2] });
+    knownPlayers = seen;
+    String[] choice = choosePlayers(players, pinnedPlayer);
+    String playing = choice[0];
     latestPlayerPid = (playing == null) ? -1 : readOwnerPid(playing);
     if (playing == null) {
-      String idle = findAnyPlayer();
+      String idle = choice[1];
       idlePlayerPid = (idle == null) ? -1 : readOwnerPid(idle);
       idlePlayerName = (idle == null) ? null : readIdentity(idle);
     }
@@ -149,15 +194,38 @@ class NowPlaying {
     latestTrack = artistAndTitle[0].length() > 0 ? artistAndTitle[0] + " - " + artistAndTitle[1] : artistAndTitle[1];
   }
 
-  // Any MPRIS player at all, playing or not.
-  private String findAnyPlayer() {
+  // Every MPRIS player: { bus name, display name, PlaybackStatus }. One bus
+  // listing per poll; a player's display name is asked only once.
+  private ArrayList<String[]> listPlayers() {
+    ArrayList<String[]> players = new ArrayList<String[]>();
     String busList = runShellWithTimeout("busctl --user list --no-legend", BUS_TIME_LIMIT_MS);
-    if (busList == null) return null;
+    if (busList == null) return players;
     for (String line : busList.split("\n")) {
       String busName = line.trim().split("\\s+")[0];
-      if (busName.startsWith(MPRIS_PREFIX) && busName.matches(SAFE_BUS_NAME)) return busName;
+      if (!busName.startsWith(MPRIS_PREFIX) || !busName.matches(SAFE_BUS_NAME)) continue;
+      JSONObject status = readProperty(busName, "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
+      players.add(new String[] { busName, readIdentity(busName), status != null ? status.getString("data", "") : "" });
     }
-    return null;
+    return players;
+  }
+
+  // { the player to follow while it plays, the player to wait on when none
+  // plays }. Auto: the first one playing, else the first one at all. Pinned:
+  // only that app (playing, or paused = wait on it); not running = Auto.
+  String[] choosePlayers(java.util.List<String[]> players, String pinned) {
+    if (pinned != null) {
+      for (String[] player : players) {
+        if (player[1].equalsIgnoreCase(pinned)) {
+          return new String[] { "Playing".equals(player[2]) ? player[0] : null, player[0] };
+        }
+      }
+    }
+    String playing = null, any = null;
+    for (String[] player : players) {
+      if (any == null) any = player[0];
+      if (playing == null && "Playing".equals(player[2])) playing = player[0];
+    }
+    return new String[] { playing, any };
   }
 
   // D-Bus knows which process owns a bus name: "u 12345" -> 12345.
@@ -167,20 +235,6 @@ class NowPlaying {
     String[] parts = reply.trim().split("\\s+");
     if (parts.length < 2) return -1;
     try { return Long.parseLong(parts[1]); } catch (NumberFormatException notANumber) { return -1; }
-  }
-
-  // First player whose PlaybackStatus is "Playing". Paused or stopped players
-  // are skipped: their music is not what the visuals are reacting to.
-  private String findPlayingPlayer() {
-    String busList = runShellWithTimeout("busctl --user list --no-legend", BUS_TIME_LIMIT_MS);
-    if (busList == null) return null;
-    for (String line : busList.split("\n")) {
-      String busName = line.trim().split("\\s+")[0];
-      if (!busName.startsWith(MPRIS_PREFIX) || !busName.matches(SAFE_BUS_NAME)) continue;
-      JSONObject status = readProperty(busName, "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
-      if (status != null && "Playing".equals(status.getString("data", ""))) return busName;
-    }
-    return null;
   }
 
   // { artists, title }, or null. Artists are a list in MPRIS (a track can have
@@ -211,15 +265,16 @@ class NowPlaying {
     return new String[] { artists, title };
   }
 
-  // The player's own display name ("Spotify", "VLC media player"). Only asked
-  // again when a different player starts playing.
+  // The player's own display name ("Spotify", "VLC media player"), asked once
+  // per player.
   private String readIdentity(String busName) {
-    if (busName.equals(cachedBusName)) return cachedIdentity;
+    String known = identityByBus.get(busName);
+    if (known != null) return known;
     JSONObject identity = readProperty(busName, "org.mpris.MediaPlayer2", "Identity");
     String name = identity != null ? identity.getString("data", "").trim() : "";
-    cachedBusName = busName;
-    cachedIdentity = name.length() > 0 ? name : busName.substring(MPRIS_PREFIX.length());
-    return cachedIdentity;
+    if (name.length() == 0) name = busName.substring(MPRIS_PREFIX.length());
+    identityByBus.put(busName, name);
+    return name;
   }
 
   private String stringField(JSONObject fields, String key) {

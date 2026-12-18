@@ -21,7 +21,315 @@ class PrismCodexScene implements IScene {
   float[][] nodeX = { new float[6], new float[10], new float[14] };
   float[][] nodeY = { new float[6], new float[10], new float[14] };
 
+  // ── Letters (asked 2026-12-19: the lattice was hard to read). Every
+  // LETTER_EVERY_BEATS beats all 30 nodes glide off their rings into one
+  // letter, hold it for LETTER_HOLD_BEATS, then glide back into orbit. While a
+  // letter shows, the ring beams fade and beams trace the letter's strokes.
+  // X shows a letter now. Words can come later from the same glyphs.
+  // Two looks take turns, letter by letter: all 30 nodes make a big letter,
+  // or (the user's picture) the outer ring keeps orbiting and frames a letter
+  // made by the 16 inner nodes, sized so its corners stay inside the circle.
+  static final int   LETTER_EVERY_BEATS = 16;
+  static final int   LETTER_HOLD_BEATS  = 8;
+  static final float LETTER_GLIDE       = 0.06;   // ease() rate in and out
+  static final float LETTER_HEIGHT      = 0.62;   // of the smaller screen side
+  static final float PRISM_SHRINK_FOR_LETTER = 0.6;
+  static final int   NODE_TOTAL = 6 + 10 + 14;
+  static final int   INNER_NODES = 6 + 10;
+  // Letter height = this x the outer ring radius: its corners (half-diagonal
+  // 0.6 x height for a 4:6 letter) then sit at about 0.8 of the radius.
+  static final float FRAMED_LETTER_TO_RADIUS = 1.3;
+  boolean letterFramed = false;    // this letter: inside the outer ring (else all nodes);
+                                   // flips before each letter, so the framed look comes first
+  int   letterPointCount = NODE_TOTAL;
+  float outerRadius = 0;
+  // Strokes on a 4 wide x 6 tall grid, y down; "|" starts a new stroke.
+  final String[] LETTER_STROKES = {
+    "0,6 2,0 4,6|1,3 3,3",                                   // A
+    "0,6 0,0 3,0 4,1 4,2 3,3 0,3|3,3 4,4 4,5 3,6 0,6",       // B
+    "4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5",                       // C
+    "0,0 0,6 3,6 4,5 4,1 3,0 0,0",                           // D
+    "4,0 0,0 0,6 4,6|0,3 3,3",                               // E
+    "4,0 0,0 0,6|0,3 3,3",                                   // F
+    "4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5 4,3 2,3",               // G
+    "0,0 0,6|4,0 4,6|0,3 4,3",                               // H
+    "1,0 3,0|2,0 2,6|1,6 3,6",                               // I
+    "1,0 4,0|3,0 3,5 2,6 1,6 0,5",                           // J
+    "0,0 0,6|4,0 0,4|1,3 4,6",                               // K
+    "0,0 0,6 4,6",                                           // L
+    "0,6 0,0 2,3 4,0 4,6",                                   // M
+    "0,6 0,0 4,6 4,0",                                       // N
+    "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0",                   // O
+    "0,6 0,0 3,0 4,1 4,2 3,3 0,3",                           // P
+    "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0|2,4 4,6",           // Q
+    "0,6 0,0 3,0 4,1 4,2 3,3 0,3|2,3 4,6",                   // R
+    "4,1 3,0 1,0 0,1 0,2 1,3 3,3 4,4 4,5 3,6 1,6 0,5",       // S
+    "0,0 4,0|2,0 2,6",                                       // T
+    "0,0 0,5 1,6 3,6 4,5 4,0",                               // U
+    "0,0 2,6 4,0",                                           // V
+    "0,0 1,6 2,3 3,6 4,0",                                   // W
+    "0,0 4,6|4,0 0,6",                                       // X
+    "0,0 2,3 4,0|2,3 2,6",                                   // Y
+    "0,0 4,0 0,6 4,6"                                        // Z
+  };
+  // Shapes (asked 2026-12-19, with constellations): strokes like the letters,
+  // any grid; fitted into the same 4:6 box so they frame the same way.
+  final String[] SHAPE_NAMES = { "Heart", "Star", "Infinity", "Note", "Lightning", "Star of David" };
+  final String[] SHAPE_STROKES = {
+    "3,6 0.6,3.4 0,2 0.3,0.8 1.2,0.1 2.2,0.2 3,1.2 3.8,0.2 4.8,0.1 5.7,0.8 6,2 5.4,3.4 3,6",
+    "3,0 4.88,5.79 -0.04,2.21 6.04,2.21 1.12,5.79 3,0",
+    "6,3 5.70,4.25 4.87,4.56 3.67,3.69 2.33,2.31 1.13,1.44 0.30,1.75 0,3 0.30,4.25 1.13,4.56 2.33,3.69 3.67,2.31 4.87,1.44 5.70,1.75 6,3",
+    "1.8,6 0.6,6 0,5.3 0.4,4.6 1.6,4.6 2.2,5.3 1.8,6|2.2,5.3 2.2,0 4,1.4 4,2.6",
+    "3.6,0 1,3.4 2.6,3.4 1.6,6 5,2.3 3.3,2.3 4.6,0 3.6,0",
+    "3,0 5.60,4.50 0.40,4.50 3,0|3,6 0.40,1.50 5.60,1.50 3,6"
+  };
+  // Constellations: real stars (right ascension in hours, declination in
+  // degrees) projected flat as seen in the sky (east on the left, north up);
+  // lines are the usual stick figures, as pairs of star numbers. Only the
+  // stars take nodes; spare nodes stay in orbit as extra stars.
+  final String[] CONSTELLATION_NAMES = { "Big Dipper", "Orion", "Cassiopeia", "Southern Cross", "Cygnus", "Leo" };
+  final float[][] CONSTELLATION_STARS = {
+    { 11.06,61.75, 11.03,56.38, 11.90,53.69, 12.26,57.03, 12.90,55.96, 13.40,54.93, 13.79,49.31 },
+    { 5.92,7.41, 5.42,6.35, 5.59,9.93, 5.68,-1.94, 5.60,-1.20, 5.53,-0.30, 5.80,-9.67, 5.24,-8.20 },
+    { 0.15,59.15, 0.68,56.54, 0.95,60.72, 1.43,60.24, 1.91,63.67 },
+    { 12.44,-63.10, 12.80,-59.69, 12.52,-57.11, 12.25,-58.75, 12.36,-60.40 },
+    { 20.69,45.28, 20.37,40.26, 20.77,33.97, 19.75,45.13, 19.51,27.96 },
+    { 10.14,11.97, 10.12,16.76, 10.33,19.84, 10.28,23.42, 9.88,26.01, 9.76,23.77, 11.24,20.52, 11.82,14.57, 11.24,15.43 }
+  };
+  final int[][] CONSTELLATION_LINES = {
+    { 0,1, 1,2, 2,3, 3,0, 3,4, 4,5, 5,6 },                 // bowl, then the handle
+    { 2,0, 2,1, 0,3, 1,5, 5,4, 4,3, 3,6, 5,7 },            // head, shoulders, belt, legs
+    { 0,1, 1,2, 2,3, 3,4 },                                // the W
+    { 2,0, 1,3 },                                          // the cross
+    { 0,1, 1,4, 3,1, 1,2 },                                // the Northern Cross
+    { 0,1, 1,2, 2,3, 3,4, 4,5, 2,6, 6,7, 7,8, 8,0, 6,8 }  // sickle and body
+  };
+  static final int FIGURE_LETTER = 0, FIGURE_CONSTELLATION = 1, FIGURE_SHAPE = 2, FIGURE_KINDS = 3;
+  int   figureKind = FIGURE_SHAPE;   // advances before each figure: letters come first
+  String figureName = "";
+  // Lines between figure points (pairs of point numbers).
+  final int[] edgeFrom = new int[NODE_TOTAL * 2], edgeTo = new int[NODE_TOTAL * 2];
+  int edgeCount = 0;
+
+  int   letterIndex = -1;          // which letter shows (or last showed)
+  boolean letterWanted = false;    // true while the letter should be on screen
+  int   letterBeatsLeft = 0;       // hold countdown, in beats
+  int   beatsSinceLetter = 0;
+  float letterAmount = 0;          // 0 = orbit, 1 = letter
+  final float[] letterX = new float[NODE_TOTAL], letterY = new float[NODE_TOTAL];  // -0.5..0.5 of height
+  final int[] nodeForPoint = new int[NODE_TOTAL];   // letter point -> node (ring-major index)
+  // Where each node sits in the letter, eased toward its target, so a new
+  // letter (spelling) glides from the last one instead of jumping.
+  final float[] nodeLetterX = new float[NODE_TOTAL], nodeLetterY = new float[NODE_TOTAL];
+  static final float LETTER_TO_LETTER_GLIDE = 0.12;
+
+  // Easter egg: once per song the next letter slot spells the song title,
+  // SPELL_BEATS_PER_LETTER beats a letter, inside the ring. Y spells it now.
+  static final int SPELL_BEATS_PER_LETTER = 2;
+  static final int SPELL_MOST_LETTERS = 24;
+  String spelling = "";             // letters left to show (A-Z and spaces)
+  String spelledWord = "";          // the whole word, for the HUD
+  String lastSpelledSong = "";
+
   PrismCodexScene() {}
+
+  // 0..1 eased with a soft start and end.
+  float smoothStep(float edge0, float edge1, float x) {
+    float t = constrain((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // Picks the next figure, lays its points out and matches nodes to them.
+  // Each slot: the next kind (letter, constellation, shape), and the framed
+  // and all-node looks take turns.
+  int lastShape = -1, lastConstellation = -1;
+  void startLetter() {
+    spelling = "";
+    figureKind = (figureKind + 1) % FIGURE_KINDS;
+    boolean framed = !letterFramed;
+    if (figureKind == FIGURE_LETTER) {
+      int next;
+      do next = (int)random(LETTER_STROKES.length); while (next == letterIndex);
+      showLetter(next, framed, LETTER_HOLD_BEATS);
+    } else if (figureKind == FIGURE_SHAPE) {
+      do lastShape = (int)random(SHAPE_STROKES.length); while (SHAPE_STROKES.length > 1 && lastShape == shapeShown);
+      shapeShown = lastShape;
+      showFigure(FIGURE_SHAPE, SHAPE_NAMES[lastShape], SHAPE_STROKES[lastShape], -1, framed, LETTER_HOLD_BEATS);
+    } else {
+      int next;
+      do next = (int)random(CONSTELLATION_NAMES.length); while (CONSTELLATION_NAMES.length > 1 && next == lastConstellation);
+      lastConstellation = next;
+      showFigure(FIGURE_CONSTELLATION, CONSTELLATION_NAMES[next], null, next, framed, LETTER_HOLD_BEATS);
+    }
+  }
+  int shapeShown = -1;
+
+  void showLetter(int index, boolean framed, int holdBeats) {
+    letterIndex = index;
+    showFigure(FIGURE_LETTER, str((char)('A' + index)), LETTER_STROKES[index], -1, framed, holdBeats);
+  }
+
+  // strokes for letters and shapes; constellation >= 0 for a constellation.
+  void showFigure(int kind, String name, String strokes, int constellation, boolean framed, int holdBeats) {
+    boolean wasShowing = letterAmount > 0.02;
+    figureKind = kind;
+    figureName = name;
+    letterFramed = framed;
+    if (constellation >= 0) layoutConstellation(constellation);
+    else {
+      letterPointCount = letterFramed ? INNER_NODES : NODE_TOTAL;
+      layoutLetter(strokes);
+    }
+    matchNodesToLetter();
+    // From orbit, the letter grows out of where the nodes are; mid-word the
+    // nodes keep their letter spots and glide on to the next letter.
+    if (!wasShowing) {
+      int k = 0;
+      for (int ring = 0; ring < 3; ring++)
+        for (int i = 0; i < nodeX[ring].length; i++, k++) { nodeLetterX[k] = nodeX[ring][i]; nodeLetterY[k] = nodeY[ring][i]; }
+    }
+    letterWanted = true;
+    letterBeatsLeft = holdBeats;
+    beatsSinceLetter = 0;
+  }
+
+  // The playing song's title, A-Z and single spaces only, or "" if none.
+  String songWord() {
+    String name = (nowPlaying != null && nowPlaying.shownTitle() != null) ? nowPlaying.shownTitle() : config.SONG_NAME;
+    if (name == null || name.startsWith("Live Audio") || name.startsWith("No audio")) return "";
+    String word = name.toUpperCase().replaceAll("[^A-Z ]", " ").replaceAll(" +", " ").trim();
+    return word.length() > SPELL_MOST_LETTERS ? word.substring(0, SPELL_MOST_LETTERS).trim() : word;
+  }
+
+  void startSpelling() {
+    String word = songWord();
+    if (word.isEmpty()) { startLetter(); return; }
+    spelledWord = word;
+    spelling = word;
+    lastSpelledSong = word;
+    spellNextLetter();
+  }
+
+  // Shows the next letter of `spelling`; a space adds a beat to the letter before.
+  void spellNextLetter() {
+    int extraBeats = 0;
+    while (spelling.startsWith(" ")) { spelling = spelling.substring(1); extraBeats++; }
+    if (spelling.isEmpty()) { letterWanted = false; return; }
+    char c = spelling.charAt(0);
+    spelling = spelling.substring(1);
+    if (extraBeats > 0 && letterWanted) { letterBeatsLeft += extraBeats; spelling = c + spelling; return; }
+    showLetter(c - 'A', true, SPELL_BEATS_PER_LETTER);
+  }
+
+  // Corners first (so V keeps its point), then the leftover points split the
+  // longest stretches, so the strokes read as evenly beaded lines.
+  void layoutLetter(String glyph) {
+    edgeCount = 0;
+    String[] strokes = glyph.split("\\|");
+    ArrayList<float[]> corners = new ArrayList<float[]>();   // per stroke: x0,y0,x1,y1,...
+    int cornerCount = 0;
+    for (String stroke : strokes) {
+      String[] pts = stroke.trim().split(" ");
+      float[] xy = new float[pts.length * 2];
+      for (int i = 0; i < pts.length; i++) {
+        String[] c = pts[i].split(",");
+        xy[i*2] = Float.parseFloat(c[0]); xy[i*2+1] = Float.parseFloat(c[1]);
+      }
+      corners.add(xy);
+      cornerCount += pts.length;
+    }
+    // pieces[s][k]: how many parts segment k of stroke s is split into
+    ArrayList<int[]> pieces = new ArrayList<int[]>();
+    for (float[] xy : corners) { int[] p = new int[xy.length/2 - 1]; java.util.Arrays.fill(p, 1); pieces.add(p); }
+    for (int extra = cornerCount; extra < letterPointCount; extra++) {
+      int bestStroke = 0, bestSegment = 0; float bestPiece = -1;
+      for (int si = 0; si < corners.size(); si++) {
+        float[] xy = corners.get(si);
+        for (int k = 0; k < pieces.get(si).length; k++) {
+          float piece = dist(xy[k*2], xy[k*2+1], xy[k*2+2], xy[k*2+3]) / pieces.get(si)[k];
+          if (piece > bestPiece) { bestPiece = piece; bestStroke = si; bestSegment = k; }
+        }
+      }
+      pieces.get(bestStroke)[bestSegment]++;
+    }
+    int n = 0;
+    for (int si = 0; si < corners.size() && n < letterPointCount; si++) {
+      float[] xy = corners.get(si);
+      int first = n;
+      letterX[n] = xy[0]; letterY[n] = xy[1]; n++;
+      for (int k = 0; k < pieces.get(si).length; k++)
+        for (int part = 1; part <= pieces.get(si)[k] && n < letterPointCount; part++) {
+          float t = (float)part / pieces.get(si)[k];
+          letterX[n] = lerp(xy[k*2], xy[k*2+2], t); letterY[n] = lerp(xy[k*2+1], xy[k*2+3], t); n++;
+        }
+      for (int i = first; i < n - 1; i++) addEdge(i, i + 1);
+    }
+    for (; n < letterPointCount; n++) { letterX[n] = letterX[n-1]; letterY[n] = letterY[n-1]; }
+    fitFigure();
+  }
+
+  void addEdge(int a, int b) {
+    if (edgeCount < edgeFrom.length) { edgeFrom[edgeCount] = a; edgeTo[edgeCount] = b; edgeCount++; }
+  }
+
+  // Centres the figure and scales it into a 4 wide x 6 tall box of height 1
+  // (-0.5..0.5), so every figure frames inside the ring like a letter does.
+  void fitFigure() {
+    float left = Float.MAX_VALUE, right = -Float.MAX_VALUE, top = Float.MAX_VALUE, bottom = -Float.MAX_VALUE;
+    for (int i = 0; i < letterPointCount; i++) {
+      left = min(left, letterX[i]); right = max(right, letterX[i]);
+      top = min(top, letterY[i]);   bottom = max(bottom, letterY[i]);
+    }
+    float size = max(max(bottom - top, (right - left) * 1.5), 0.001);
+    float midX = (left + right) / 2, midY = (top + bottom) / 2;
+    for (int i = 0; i < letterPointCount; i++) { letterX[i] = (letterX[i] - midX) / size; letterY[i] = (letterY[i] - midY) / size; }
+  }
+
+  // Stars only: as many points as stars, lines from the stick figure.
+  void layoutConstellation(int which) {
+    float[] stars = CONSTELLATION_STARS[which];
+    int count = stars.length / 2;
+    float meanRa = 0, meanDec = 0;
+    for (int i = 0; i < count; i++) { meanRa += stars[i*2] / count; meanDec += stars[i*2+1] / count; }
+    float squeeze = cos(radians(meanDec));   // RA degrees shrink away from the equator
+    letterPointCount = count;
+    edgeCount = 0;
+    for (int i = 0; i < count; i++) {
+      letterX[i] = -(stars[i*2] - meanRa) * 15 * squeeze;   // east (bigger RA) on the left
+      letterY[i] = -(stars[i*2+1] - meanDec);                // north up
+    }
+    int[] lines = CONSTELLATION_LINES[which];
+    for (int i = 0; i + 1 < lines.length; i += 2) addEdge(lines[i], lines[i+1]);
+    fitFigure();
+  }
+
+  // Node k and letter point j are paired in order of their angle around the
+  // centre, so nodes glide outward/inward without crossing over each other.
+  void matchNodesToLetter() {
+    int count = letterPointCount;   // the first `count` nodes, ring-major: inner rings first
+    Integer[] nodes = new Integer[count], points = new Integer[count];
+    final float[] nodeAngle = new float[NODE_TOTAL], pointAngle = new float[NODE_TOTAL];
+    int k = 0;
+    for (int ring = 0; ring < 3; ring++)
+      for (int i = 0; i < nodeX[ring].length && k < count; i++, k++) { nodes[k] = k; nodeAngle[k] = atan2(nodeY[ring][i], nodeX[ring][i]); }
+    for (int j = 0; j < count; j++) { points[j] = j; pointAngle[j] = atan2(letterY[j], letterX[j]); }
+    java.util.Arrays.sort(nodes,  (a, b) -> Float.compare(nodeAngle[a], nodeAngle[b]));
+    java.util.Arrays.sort(points, (a, b) -> Float.compare(pointAngle[a], pointAngle[b]));
+    for (int r = 0; r < count; r++) nodeForPoint[points[r]] = nodes[r];
+  }
+
+  // Counts beats: a letter every LETTER_EVERY_BEATS, held LETTER_HOLD_BEATS.
+  void letterBeat() {
+    if (letterWanted) {
+      if (--letterBeatsLeft > 0) return;
+      if (!spelling.isEmpty()) spellNextLetter();
+      else { letterWanted = false; spelledWord = ""; }
+    } else if (++beatsSinceLetter >= LETTER_EVERY_BEATS && letterAmount < 0.02) {
+      String word = songWord();
+      if (!word.isEmpty() && !word.equals(lastSpelledSong)) startSpelling();   // new song: spell it once
+      else startLetter();
+    }
+  }
 
   boolean rendersEveryFrame() { return true; }
 
@@ -42,6 +350,10 @@ class PrismCodexScene implements IScene {
     if (c.aJustPressed) { beatGlow = 1.0; beatFlash = 1.0; burstPhase = 1.0; }
     // B button → flip ring rotation direction immediately
     if (c.bJustPressed) ringDirSign = -ringDirSign;
+    // X button → a letter now
+    if (c.xJustPressed) startLetter();
+    // Y button → spell the song title now
+    if (c.yJustPressed) startSpelling();
   }
 
   String[] getCodeLines() {
@@ -70,6 +382,7 @@ class PrismCodexScene implements IScene {
       beatFlash = 1.0;
       spinKick = 1.0;
       beatCounter++;
+      letterBeat();
       // Every 4th beat: hard hit - flip rotation direction + radial burst
       if (beatCounter % 4 == 0) {
         ringDirSign = -ringDirSign;
@@ -80,6 +393,7 @@ class PrismCodexScene implements IScene {
     beatFlash *= decay(0.78);          // faster decay = sharper blink
     spinKick  *= decay(0.90);
     burstPhase *= decay(0.94);
+    letterAmount = lerp(letterAmount, letterWanted ? 1 : 0, ease(LETTER_GLIDE));
     bassPulse = lerp(bassPulse, analyzer.bass, ease(0.18));
     hueShift += stepAt60(0.4 + analyzer.high * 1.5 + triggerHue * 3.0);
 
@@ -153,10 +467,12 @@ class PrismCodexScene implements IScene {
       float ringEnergy = energies[ring];
       float radius = baseRadius * (ring + 1)
         * (1.0 + ringEnergy * 0.05 + beatGlow * 0.04 + bassPulse * 0.18 + burstPhase * 0.25);
+      if (ring == 2) outerRadius = radius;
       float ringRotation = spin * ringDirSign * (ring % 2 == 0 ? 1.0 : -1.35) + ring * PI / 7.0;
 
       pg.noFill();
-      pg.stroke(80 + ring * 50, 120 + ring * 35, 220 + ring * 10, 85);
+      boolean framing = letterFramed && ring == 2;   // the outer ring frames the letter: stays bright
+      pg.stroke(80 + ring * 50, 120 + ring * 35, 220 + ring * 10, framing ? 85 : 85 * (1 - 0.7 * smoothStep(0, 1, letterAmount)));
       pg.strokeWeight(1.5 + ringEnergy * 0.22);
       pg.ellipse(0, 0, radius * 2, radius * 2);
 
@@ -169,6 +485,21 @@ class PrismCodexScene implements IScene {
         nodeY[ring][i] = y;
       }
     }
+    float shown = smoothStep(0, 1, letterAmount);
+    if (shown > 0.001 && letterIndex >= 0) {
+      float letterSize = letterFramed ? outerRadius * FRAMED_LETTER_TO_RADIUS
+                                      : min(pg.width, pg.height) * LETTER_HEIGHT * (1.0 + bassPulse * 0.04 + beatGlow * 0.03);
+      float glide = ease(LETTER_TO_LETTER_GLIDE);
+      for (int j = 0; j < letterPointCount; j++) {
+        int node = nodeForPoint[j];
+        int ring = node < 6 ? 0 : node < 16 ? 1 : 2;
+        int i = node - (ring == 0 ? 0 : ring == 1 ? 6 : 16);
+        nodeLetterX[node] = lerp(nodeLetterX[node], letterX[j] * letterSize, glide);
+        nodeLetterY[node] = lerp(nodeLetterY[node], letterY[j] * letterSize, glide);
+        nodeX[ring][i] = lerp(nodeX[ring][i], nodeLetterX[node], shown);
+        nodeY[ring][i] = lerp(nodeY[ring][i], nodeLetterY[node], shown);
+      }
+    }
 
     // beams between neighboring rings - RT trigger and burst add cross-links
     int extraLinks = (int)(triggerDensity * 3 + burstPhase * 2);
@@ -178,13 +509,14 @@ class PrismCodexScene implements IScene {
         for (int k = 0; k <= 1 + extraLinks; k++) {
           int target = (i + k) % nextLen;
           drawBeam(pg, nodeX[ring][i], nodeY[ring][i], nodeX[ring + 1][target], nodeY[ring + 1][target],
-            energies[ring], energies[ring + 1], ring);
+            energies[ring], energies[ring + 1], ring, 1 - shown);
         }
       }
     }
     // Burst: bright radial spokes from center to outer ring on every hard beat
-    if (burstPhase > 0.05) {
-      pg.stroke(255, 255, 255, 200 * burstPhase);
+    if (shown > 0.001) drawLetterBeams(pg, energies, shown);
+    if (burstPhase > 0.05 && shown < 0.5) {
+      pg.stroke(255, 255, 255, 200 * burstPhase * (1 - shown * 2));
       pg.strokeWeight(1.0 + burstPhase * 2.0);
       int outer = nodeX.length - 1;
       for (int i = 0; i < nodeX[outer].length; i++) {
@@ -205,9 +537,24 @@ class PrismCodexScene implements IScene {
     }
   }
 
-  void drawBeam(PGraphics pg, float x1, float y1, float x2, float y2, float e1, float e2, int ring) {
+  // Beams along the figure's lines.
+  void drawLetterBeams(PGraphics pg, float[] energies, float shown) {
+    for (int e = 0; e < edgeCount; e++) {
+      int a = nodeForPoint[edgeFrom[e]], b = nodeForPoint[edgeTo[e]];
+      int ra = a < 6 ? 0 : a < 16 ? 1 : 2, rb = b < 6 ? 0 : b < 16 ? 1 : 2;
+      int ia = a - (ra == 0 ? 0 : ra == 1 ? 6 : 16), ib = b - (rb == 0 ? 0 : rb == 1 ? 6 : 16);
+      pg.strokeWeight(2.2 + beatFlash * 2.0);
+      pg.colorMode(HSB, 360, 100, 100, 255);
+      pg.stroke((190 + hueShift * 0.6) % 360, 55 - beatFlash * 35, 100, (150 + beatGlow * 60 + beatFlash * 45) * shown);
+      pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
+      pg.colorMode(RGB, 255);
+    }
+  }
+
+  void drawBeam(PGraphics pg, float x1, float y1, float x2, float y2, float e1, float e2, int ring, float fade) {
+    if (fade < 0.01) return;
     float similarity = 1.0 - min(1.0, abs(e1 - e2) / 8.0);
-    float alpha = 35 + similarity * 90 + beatGlow * 28 + beatFlash * 110;
+    float alpha = (35 + similarity * 90 + beatGlow * 28 + beatFlash * 110) * fade;
     float weight = 0.8 + (e1 + e2) * 0.12 + beatFlash * 1.6;
     pg.colorMode(HSB, 360, 100, 100, 255);
     float hue = (200 + ring * 35 + hueShift * 0.6) % 360;
@@ -219,7 +566,8 @@ class PrismCodexScene implements IScene {
 
   void drawCentralPrism(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
     float prismRadius = min(pg.width, pg.height)
-      * (0.07 + lowEnergy * 0.003 + beatGlow * 0.012 + bassPulse * 0.045 + beatFlash * 0.025);
+      * (0.07 + lowEnergy * 0.003 + beatGlow * 0.012 + bassPulse * 0.045 + beatFlash * 0.025)
+      * (1 - PRISM_SHRINK_FOR_LETTER * smoothStep(0, 1, letterAmount));
     float innerRadius = prismRadius * 0.52;
     float prismRotation = -spin * 2.6 * ringDirSign;
 
@@ -264,12 +612,17 @@ class PrismCodexScene implements IScene {
   void drawHud(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
     sceneHUD(pg, "Prism Orbit", new String[]{
       "low / mid / high: " + nf(lowEnergy,1,2) + " / " + nf(midEnergy,1,2) + " / " + nf(highEnergy,1,2),
-      "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2)
+      "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2),
+      !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
+      : letterWanted ? (figureKind == FIGURE_LETTER ? "letter " : "") + figureName + (letterFramed ? " in the ring" : figureKind == FIGURE_CONSTELLATION ? "" : " from every node") + " for " + letterBeatsLeft + " beats"
+                   : "next letter in " + max(0, LETTER_EVERY_BEATS - beatsSinceLetter) + " beats   X: now   Y: spell the song"
     });
   }
 
   void onEnter() {
     background(0);
+    letterWanted = false; letterAmount = 0; beatsSinceLetter = 0;
+    spelling = ""; spelledWord = "";
   }
 
   void onExit() {}
@@ -277,6 +630,7 @@ class PrismCodexScene implements IScene {
   void handleKey(char k) {}
 
   ControllerLayout[] getControllerLayout() {
-    return new ControllerLayout[] {};
+    return new ControllerLayout[] { new ControllerLayout("X", "Show a letter now"),
+                                    new ControllerLayout("Y", "Spell the song title") };
   }
 }
