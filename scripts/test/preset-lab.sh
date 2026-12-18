@@ -10,6 +10,9 @@ cat <<'JAVA'
 import java.io.*;
 import java.nio.file.*;
 class LabTest {
+  boolean SMOKE_TEST_MODE, fixed;
+  boolean isFixed(){return fixed;}
+  String dataPath(String name){return "data/"+name;}
   String userDataDir() { return "."; }
   interface IScene {}
   int RGB, CORNER;
@@ -52,6 +55,7 @@ class LabTest {
   float constrain(float v,float a,float b){return Math.max(a,Math.min(b,v));}
 JAVA
 cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
+cat Music_Visualizer_CK/src/scenes/Milk*Scene.pde
 cat <<'JAVA'
   // Exercise the actual IO thread even when no GPU or native binary is available.
   void rendererFault(String mode, String reason) throws Exception {
@@ -89,7 +93,55 @@ cat <<'JAVA'
     }
   }
 
+  void galleryChecks() throws Exception {
+    MilkGalleryScene[] entries = {new MilkOrbitScene(), new MilkTideScene(), new MilkLanternScene(), new MilkHaloScene(), new MilkCometScene(), new MilkLotusScene(), new MilkHelixScene(), new MilkCompassScene(), new MilkCascadeScene(), new MilkEclipseScene()};
+    int id=0;
+    for(MilkGalleryScene entry:entries) {
+      ++id;
+      assert !entry.needsWarmUp() && !entry.inRotation();
+      SMOKE_TEST_MODE=true;
+      entry.onEnter();
+      assert entry.pipe==null;
+      entry.onExit();
+      SMOKE_TEST_MODE=false;
+      fixed=true;
+      entry.onEnter();
+      assert entry.pipe==null;
+      entry.onExit();
+      fixed=false;
+      for(int visit=0;visit<2;visit++) {
+        entry.onEnter();
+        MilkFramePipe active=entry.pipe;
+        try {
+          if(System.getenv("MV_MILK_RENDERER")==null) {
+            assert active==null;
+            entry.drawScene(new PGraphics());
+          } else {
+            assert active.file.equals(Path.of("data/milkdrop/"+id+".milk"));
+            long start=System.nanoTime();
+            while(!entry.showingMilk && System.nanoTime()-start<6000000000L) {
+              entry.drawMilk(new PGraphics());
+              Thread.sleep(10);
+            }
+            assert entry.showingMilk && entry.milkFrame!=null;
+          }
+        } finally {
+          entry.onExit();
+          assert entry.pipe==null && entry.milkFrame==null;
+          if(active!=null) {
+            active.join(2000);
+            assert !active.isAlive();
+            active.child.waitFor(2,java.util.concurrent.TimeUnit.SECONDS);
+            assert !active.child.isAlive();
+          }
+        }
+      }
+    }
+    println("MilkDrop gallery lifecycle passed");
+  }
+
   public static void main(String[] args) throws Exception {
+    new LabTest().galleryChecks();
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
     LabTest source=new LabTest();
@@ -230,6 +282,8 @@ if mode == "stall":
 PYTHON
 chmod +x "$tmp/fault.py"
 cp examples/blend/4.json "$tmp/blend.json"
+mkdir "$tmp/data"
+cp -r Music_Visualizer_CK/data/milkdrop "$tmp/data/"
 cp -r examples/preset_lab "$tmp/preset-lab"
 for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
 (cd "$tmp" && javac LabTest.java && java -ea LabTest)
