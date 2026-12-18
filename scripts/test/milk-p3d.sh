@@ -34,7 +34,7 @@ cd "$tmp"
 mkdir MilkTest preset-lab
 mkdir MilkTest/data
 cp /src/Music_Visualizer_CK/data/preset_lab.glsl MilkTest/data/
-cp /src/Music_Visualizer_CK/src/{core/SceneParam,core/LabPreset,core/MilkFramePipe,scenes/PresetLabScene}.pde MilkTest/
+cp /src/Music_Visualizer_CK/src/{core/SceneParam,core/LabPreset,core/MilkFramePipe,core/MilkTextureUpload,scenes/PresetLabScene}.pde MilkTest/
 cp /src/tools/milkplay/orbit.milk preset-lab/1.milk
 export MV_MILK_RENDERER="$tmp/frames"
 cat >frames <<'PY'

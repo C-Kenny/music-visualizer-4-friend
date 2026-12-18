@@ -9,6 +9,7 @@ python3 tools/preset_exchange.py examples/preset_exchange/orbit.milk "$tmp/impor
 cat <<'JAVA'
 import java.io.*;
 import java.nio.file.*;
+import java.util.ArrayList;
 class LabTest {
   boolean SMOKE_TEST_MODE, fixed;
   boolean isFixed(){return fixed;}
@@ -29,10 +30,19 @@ class LabTest {
   AudioBuffer left(){return new AudioBuffer(2);}
   AudioBuffer right(){return new AudioBuffer(-2);}
   float[] analysisSamples(){return new float[512];}
-  class PImage {int[] pixels; void updatePixels(){}}
-  PImage createImage(int w,int h,int kind){PImage img=new PImage(); img.pixels=new int[w*h]; return img;}
+  int ARGB;
+  class PImage {int[] pixels; int width,height; void updatePixels(){}}
+  PImage createImage(int w,int h,int kind){PImage img=new PImage(); img.pixels=new int[w*h]; img.width=w; img.height=h; return img;}
+  // No OpenGL here: the real upload lives in MilkTextureUpload.pde.
+  int uploads;
+  void uploadBgraTexture(PGraphics pg, PImage image, java.nio.ByteBuffer bgra, int w, int h){uploads++;}
   class PGraphics { int pixelWidth,pixelHeight,width,height;
-    void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} }
+    void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){}
+    // Text and box calls used by MilkDropScene's footer.
+    void pushStyle(){} void popStyle(){} void textSize(float z){} void textAlign(int a,int b){} void rectMode(int m){}
+    void noStroke(){} void fill(int... c){} void rect(float x,float y,float w,float h,float r){} void text(String t,float x,float y){}
+    float textWidth(String t){return t.length()*7;} }
+  int LEFT, TOP;
   class PShader { void set(String id, float... v){} }
   class TestPulse { float accentPulse; }
   TestPulse analyzer=new TestPulse();
@@ -40,7 +50,7 @@ class LabTest {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}
   }
-  class Controller {}
+  class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dLeftWasChorded,dRightWasChorded; }
   class ControllerLayout { ControllerLayout(String a,String b){} }
   PShader loadShader(String name){return null;}
   void println(String msg){System.out.println(msg);}
@@ -55,7 +65,7 @@ class LabTest {
   float constrain(float v,float a,float b){return Math.max(a,Math.min(b,v));}
 JAVA
 cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
-cat Music_Visualizer_CK/src/scenes/Milk*Scene.pde
+cat Music_Visualizer_CK/src/scenes/MilkDropScene.pde
 cat <<'JAVA'
   // Exercise the actual IO thread even when no GPU or native binary is available.
   void rendererFault(String mode, String reason) throws Exception {
@@ -93,55 +103,58 @@ cat <<'JAVA'
     }
   }
 
-  void galleryChecks() throws Exception {
-    MilkGalleryScene[] entries = {new MilkOrbitScene(), new MilkTideScene(), new MilkLanternScene(), new MilkHaloScene(), new MilkCometScene(), new MilkLotusScene(), new MilkHelixScene(), new MilkCompassScene(), new MilkCascadeScene(), new MilkEclipseScene()};
-    int id=0;
-    for(MilkGalleryScene entry:entries) {
-      ++id;
-      assert !entry.needsWarmUp() && !entry.inRotation();
-      SMOKE_TEST_MODE=true;
-      entry.onEnter();
-      assert entry.pipe==null;
-      entry.onExit();
-      SMOKE_TEST_MODE=false;
-      fixed=true;
-      entry.onEnter();
-      assert entry.pipe==null;
-      entry.onExit();
-      fixed=false;
-      for(int visit=0;visit<2;visit++) {
-        entry.onEnter();
-        MilkFramePipe active=entry.pipe;
-        try {
-          if(System.getenv("MV_MILK_RENDERER")==null) {
-            assert active==null;
-            entry.drawScene(new PGraphics());
-          } else {
-            assert active.file.equals(Path.of("data/milkdrop/"+id+".milk"));
-            long start=System.nanoTime();
-            while(!entry.showingMilk && System.nanoTime()-start<6000000000L) {
-              entry.drawMilk(new PGraphics());
-              Thread.sleep(10);
-            }
-            assert entry.showingMilk && entry.milkFrame!=null;
-          }
-        } finally {
-          entry.onExit();
-          assert entry.pipe==null && entry.milkFrame==null;
-          if(active!=null) {
-            active.join(2000);
-            assert !active.isAlive();
-            active.child.waitFor(2,java.util.concurrent.TimeUnit.SECONDS);
-            assert !active.child.isAlive();
-          }
+  MilkDropScene scannedScene() throws Exception {
+    MilkDropScene scene = new MilkDropScene();
+    scene.rescan();
+    scene.scan.get(5, java.util.concurrent.TimeUnit.SECONDS);
+    scene.finishScan();
+    return scene;
+  }
+
+  // One scene, every preset reachable with J/K, wrapping both ways.
+  void milkDropChecks() throws Exception {
+    SMOKE_TEST_MODE=true;
+    MilkDropScene scene = scannedScene();
+    assert !scene.needsWarmUp() && !scene.inRotation();
+    assert scene.library.size()==10 : "bundled presets: "+scene.library.size();
+    assert scene.pipe==null && scene.title.startsWith("1/10") && scene.title.endsWith("Orbit") : scene.title;
+    scene.handleKey('K');
+    assert scene.title.startsWith("2/10") && scene.title.endsWith("Tide") : scene.title;
+    scene.handleKey('J');
+    scene.handleKey('J');
+    assert scene.title.startsWith("10/10") && scene.title.endsWith("Eclipse") : scene.title;
+    Controller pad = new Controller();
+    pad.dpadRightJustReleased = true;
+    scene.applyController(pad);
+    assert scene.title.startsWith("1/10") : scene.title;
+    assert scene.pipe==null : "smoke mode must not start the helper";
+    scene.onExit();
+    SMOKE_TEST_MODE=false;
+    if (System.getenv("MV_MILK_RENDERER") != null) {
+      MilkDropScene live = scannedScene();
+      for (int step=0; step<2; step++) {
+        MilkFramePipe active = live.pipe;
+        assert active != null && active.file.equals(live.selected.toPath());
+        long start=System.nanoTime();
+        while(!live.showingMilk && System.nanoTime()-start<6000000000L) {
+          live.drawMilk(new PGraphics());
+          Thread.sleep(10);
         }
+        assert live.showingMilk && uploads>0;
+        live.showingMilk=false;
+        live.handleKey('K');
       }
+      MilkFramePipe last = live.pipe;
+      live.onExit();
+      assert live.pipe==null && live.milkFrame==null;
+      last.join(2000);
+      assert !last.isAlive();
     }
-    println("MilkDrop gallery lifecycle passed");
+    println("MilkDrop scene passed");
   }
 
   public static void main(String[] args) throws Exception {
-    new LabTest().galleryChecks();
+    new LabTest().milkDropChecks();
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
     LabTest source=new LabTest();
@@ -200,7 +213,8 @@ cat <<'JAVA'
         }
         assert scene.showingMilk && scene.milkSlot==pass+1;
         int lit=0;
-        for(int pixel:scene.milkFrame.pixels) if((pixel&0xffffff)!=0) lit++;
+        java.nio.ByteBuffer shown=scene.pipe.shownFrame();
+        for(int i=0;i<shown.capacity();i+=4) if((shown.getInt(i)&0xffffff)!=0) lit++;
         assert lit>100;
         if(pass==0) scene.handleKey('K');
       }

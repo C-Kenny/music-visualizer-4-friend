@@ -1,0 +1,241 @@
+// The one MilkDrop scene. J/K or D-pad left/right steps through every .milk
+// file in data/milkdrop plus the user's milkdrop folder (MV_MILK_DIR), R
+// rescans. MV_MILK_PRESET=<number or part of a name> picks the starting
+// preset, for testing one directly. Preset changes stay inside this scene and
+// never touch the numbered JSON or MilkDrop slots used by Preset Lab.
+class MilkDropScene extends PresetLabScene {
+  ArrayList<File> library = new ArrayList<File>();
+  File selected;
+  int index;
+  String title = "No presets";
+  String location = "";
+  String controls = "J/K or D-pad left/right   R rescan";
+
+  boolean inRotation() { return false; }
+  boolean needsWarmUp() { return false; }
+  SceneParam[] getParams() { return null; }
+  String milkFailure(String reason) { return reason + " - shader preview"; }
+  String milkPlaying() { return "projectM"; }
+  void report(String msg) { status = msg; }
+
+  boolean usable(File file) {
+    return file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".milk")
+      && java.nio.file.Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+      && file.canRead() && file.length() > 0 && file.length() <= 1048576;
+  }
+
+  // Scan on a disposable worker. Only the draw thread publishes a new library.
+  java.util.concurrent.FutureTask<ArrayList<File>> scan;
+  File userFolder;
+
+  void collectPresets(File dir, ArrayList<File> found) {
+    if (Thread.currentThread().isInterrupted() || java.nio.file.Files.isSymbolicLink(dir.toPath())) return;
+    File[] files = dir.listFiles();
+    if (files == null) return;
+    java.util.Arrays.sort(files);
+    for (File file : files) {
+      if (Thread.currentThread().isInterrupted()) return;
+      if (java.nio.file.Files.isDirectory(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        collectPresets(file, found);
+      else if (usable(file)) found.add(file);
+    }
+  }
+
+  File realFolder(File dir) {
+    try { return dir.getCanonicalFile(); }
+    catch (IOException e) { return dir.getAbsoluteFile(); }
+  }
+
+  void rescan() {
+    if (scan != null) return;
+    final File bundled = new File(dataPath("milkdrop"));
+    String custom = System.getenv("MV_MILK_DIR");
+    final File local = custom != null && new File(custom).isAbsolute()
+      ? new File(custom) : new File(userDataDir(), "milkdrop");
+    userFolder = local;
+    scan = new java.util.concurrent.FutureTask<ArrayList<File>>(() -> {
+      ArrayList<File> found = new ArrayList<File>();
+      collectPresets(bundled, found);
+      if (!realFolder(local).equals(realFolder(bundled))) collectPresets(local, found);
+      return found;
+    });
+    Thread worker = new Thread(scan, "MilkDrop library");
+    worker.setDaemon(true);
+    worker.start();
+  }
+
+  void finishScan() {
+    if (scan == null || !scan.isDone()) return;
+    try {
+      library = scan.get();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return;
+    } catch (java.util.concurrent.ExecutionException e) {
+      report("Cannot read library - R to retry");
+      return;
+    } finally {
+      scan = null;
+    }
+    index = Math.max(0, library.indexOf(selected));
+    if (selected == null) index = startingIndex();
+    loadPlayback();
+    selectPreset(0);
+  }
+
+  // MV_MILK_PRESET: a 1-based number, or text found in a file name.
+  int startingIndex() {
+    String wanted = System.getenv("MV_MILK_PRESET");
+    if (wanted == null || wanted.trim().isEmpty() || library.isEmpty()) return 0;
+    wanted = wanted.trim();
+    if (wanted.matches("[0-9]{1,4}")) return Math.min(library.size(), Math.max(1, Integer.parseInt(wanted))) - 1;
+    String needle = wanted.toLowerCase(java.util.Locale.ROOT);
+    for (int i = 0; i < library.size(); i++)
+      if (library.get(i).getName().toLowerCase(java.util.Locale.ROOT).contains(needle)) return i;
+    return 0;
+  }
+
+  void selectPreset(int step) {
+    if (library.isEmpty()) {
+      if (scan != null) return;
+      stopMilk();
+      milkFrame = null;
+      selected = null;
+      title = "No presets";
+      location = realFolder(userFolder).getPath();
+      report("Add a .milk file and press R");
+      return;
+    }
+    index = Math.floorMod(index + step, library.size());
+    selected = library.get(index);
+    location = realFolder(selected).getPath();
+    String name = selected.getName();
+    String label = name.substring(0, name.length()-5);
+    if (index < 10 && label.matches("[0-9]{2} .+")) label = label.substring(3);
+    title = (index+1) + "/" + library.size() + "   " + label;
+    preset.alternate = index % 2 == 1;
+    preset.blend = (index % 3) * 0.18f;
+    knobs[1].value = ((index+1) * 0.37f) % 1f;
+    knobs[2].value = 6 + index % 10;
+    String renderer = System.getenv("MV_MILK_RENDERER");
+    if (!usable(selected)) report("File unavailable - R to rescan");
+    else if (SMOKE_TEST_MODE || frameClock.isFixed()) report("Shader preview");
+    else if (renderer == null || !new File(renderer).isAbsolute() || !new File(renderer).canExecute())
+      report("Shader preview - set MV_MILK_RENDERER");
+    else {
+      // Keep the old image during startup unless the new size could differ.
+      if (step == 0) { stopMilk(); milkFrame = null; }
+      openMilk(renderer, selected.toPath());
+      report("Opening...");
+      return;
+    }
+    stopMilk();
+    milkFrame = null;
+  }
+
+  void onEnter() {
+    travel = linePulse = 0;
+    surfaceLab.restartClock();
+    surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
+    rescan();
+  }
+
+  void onExit() {
+    if (scan != null) scan.cancel(true);
+    scan = null;
+    stopMilk();
+    milkFrame = null;
+  }
+  boolean claimsKey(char k) { return "jJkKrR".indexOf(k) >= 0; }
+  void handleKey(char k) {
+    if (k == 'j' || k == 'J') selectPreset(-1);
+    if (k == 'k' || k == 'K') selectPreset(1);
+    if (k == 'r' || k == 'R') rescan();
+  }
+  boolean claimsDpad() { return true; }
+  void applyController(Controller c) {
+    if (c.dpadLeftJustReleased && !c.dLeftWasChorded) selectPreset(-1);
+    else if (c.dpadRightJustReleased && !c.dRightWasChorded) selectPreset(1);
+  }
+  ControllerLayout[] getControllerLayout() {
+    return new ControllerLayout[] { new ControllerLayout("D-pad left/right", "Previous / next preset") };
+  }
+  String[] getCodeLines() { return new String[] { title, location, status, controls }; }
+
+  void drawScene(PGraphics pg) {
+    finishScan();
+    super.drawScene(pg);
+    drawFooter(pg);
+  }
+
+  // Reflow only on selection or resize, never shorten the path or split a
+  // surrogate pair. Prefer directory boundaries when they fit.
+  ArrayList<String> pathLines = new ArrayList<String>();
+  String laidOutPath;
+  float lastWidth, lastSize;
+
+  void wrapPath(PGraphics pg, float w, float size) {
+    if (location.equals(laidOutPath) && w == lastWidth && size == lastSize) return;
+    laidOutPath = location;
+    lastWidth = w;
+    lastSize = size;
+    pathLines.clear();
+    int start = 0;
+    while (start < location.length()) {
+      int end = start, slash = start;
+      float used = 0;
+      while (end < location.length()) {
+        int next = location.offsetByCodePoints(end, 1);
+        used += pg.textWidth(location.substring(end, next));
+        if (used > w && end > start) break;
+        if (location.charAt(end) == File.separatorChar) slash = next;
+        end = next;
+      }
+      if (end < location.length() && slash > start+1) end = slash;
+      pathLines.add(location.substring(start, end));
+      start = end;
+    }
+  }
+
+  void drawFooter(PGraphics pg) {
+    float size = Math.max(11f, Math.min(17f, pg.height / 68f));
+    float pad = size * 0.8f;
+    float w = Math.min(pg.width - 4*pad, size * 56);
+    float x = (pg.width - w) / 2;
+
+    pg.pushStyle();
+    pg.textSize(size);
+    wrapPath(pg, w, size);
+    float lineHeight = size * 1.4f;
+    float boxHeight = (pathLines.size()+1)*lineHeight + 2*pad;
+    float y = pg.height - boxHeight - pad;
+    pg.textAlign(LEFT, TOP);
+    pg.rectMode(CORNER);
+    pg.noStroke();
+    pg.fill(4, 9, 18, 200);
+    pg.rect(x-pad, y, w+2*pad, boxHeight, pad);
+    pg.fill(125, 241, 211);
+    String heading = "MilkDrop   " + title + "   |   " + (scan == null ? status : "Scanning...");
+    pg.text(fitText(pg, heading, w), x, y+pad);
+    pg.fill(235);
+    for (int i=0; i<pathLines.size(); i++)
+      pg.text(pathLines.get(i), x, y+pad+(i+1)*lineHeight);
+    pg.fill(178, 200, 220);
+    float spare = w - pg.textWidth(heading) - pad;
+    String hint = pg.textWidth(controls) < spare ? controls : "J/K   D-pad   R rescan";
+    if (pg.textWidth(hint) < spare) pg.text(hint, x+w-pg.textWidth(hint), y+pad);
+    pg.popStyle();
+  }
+
+  String fitText(PGraphics pg, String line, float width) {
+    if (pg.textWidth(line) <= width) return line;
+    int lo = 0, hi = line.length();
+    while (lo+1 < hi) {
+      int n = (lo+hi)/2;
+      String shortened = line.substring(0,n/3) + "..." + line.substring(line.length()-n+n/3);
+      if (pg.textWidth(shortened) <= width) lo = n;
+      else hi = n;
+    }
+    return line.substring(0,lo/3) + "..." + line.substring(line.length()-lo+lo/3);
+  }
+}

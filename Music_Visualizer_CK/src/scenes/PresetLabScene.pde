@@ -43,7 +43,6 @@ class PresetLabScene implements IScene {
   MilkFramePipe pipe;
   PImage milkFrame;
   PGraphics milkUploadedTo;   // the canvas whose texture holds the shown frame
-  final int GL_BGRA = 0x80E1; // desktop GL; PGL has no constant for it
   boolean showingMilk, holdingMilk;
   int milkSlot = 1;
   long nextSample;
@@ -84,42 +83,47 @@ class PresetLabScene implements IScene {
     showingMilk = holdingMilk = false;
   }
 
-  java.nio.file.Path milkFolder() { return folder(); }
-  int milkSearchCount() { return 99; }
-
   void startMilk(int direction) {
     String path = System.getenv("MV_MILK_RENDERER");
     if (path == null || !new File(path).isAbsolute() || !new File(path).canExecute()) {
       report("Set MV_MILK_RENDERER to the optional helper");
       return;
     }
-    java.nio.file.Path directory = milkFolder();
+    java.nio.file.Path directory = folder();
     if (java.nio.file.Files.isSymbolicLink(directory)) return;
-    for (int n = 0; n < milkSearchCount(); n++) {
+    for (int n = 0; n < 99; n++) {
       int id = 1 + (milkSlot - 1 + (direction == 0 ? n : (n+1)*direction) + 99) % 99;
       java.nio.file.Path f = directory.resolve(id + ".milk");
       if (!java.nio.file.Files.isRegularFile(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
       long size = f.toFile().length();
       if (size < 1 || size > 1048576) continue;
-      boolean keepLast = showingMilk || holdingMilk;
-      stopMilk();
-      holdingMilk = keepLast;
       milkSlot = id;
-      nextSample = System.nanoTime();
-      pipe = new MilkFramePipe(path, f, milkSize);
-      pipe.start();
+      openMilk(path, f);
       report("Opening " + id + ".milk");
       return;
     }
     report("No numbered .milk files");
   }
 
+  // Start a worker for one file, keeping the last picture up meanwhile.
+  void openMilk(String renderer, java.nio.file.Path file) {
+    boolean keepLast = showingMilk || holdingMilk;
+    stopMilk();
+    holdingMilk = keepLast;
+    nextSample = System.nanoTime();
+    pipe = new MilkFramePipe(renderer, file, milkSize);
+    pipe.start();
+  }
+
+  String milkFailure(String reason) { return reason + ". Restored JSON preset"; }
+  String milkPlaying() { return "Playing " + milkSlot + ".milk"; }
+
   boolean drawMilk(PGraphics pg) {
     if (pipe == null) return false;
     if (pipe.unhealthy()) {
       String reason = pipe.failure;
       stopMilk();
-      report(reason + ". Restored JSON preset");
+      report(milkFailure(reason));
       return false;
     }
     long now = System.nanoTime();
@@ -137,7 +141,7 @@ class PresetLabScene implements IScene {
     // A new frame, or a different canvas than last time (its own texture).
     if (fresh || (showingMilk && milkUploadedTo != pg)) uploadMilkFrame(pg);
     if (fresh) {
-      if (!showingMilk) report("Playing " + milkSlot + ".milk");
+      if (!showingMilk) report(milkPlaying());
       showingMilk = true;
       holdingMilk = false;
     }
@@ -148,22 +152,8 @@ class PresetLabScene implements IScene {
     return showingMilk || holdingMilk;
   }
 
-  // Upload the helper's bytes as they are. BGRA matches its little-endian
-  // pixels, and invertedY lets Processing flip the bottom-up rows while
-  // drawing, so no pixel is touched in Java.
   void uploadMilkFrame(PGraphics pg) {
-    processing.opengl.Texture texture = ((processing.opengl.PGraphicsOpenGL)pg).getTexture(milkFrame);
-    if (texture == null) return;
-    texture.invertedY(true);
-    PGL pgl = pg.beginPGL();
-    pgl.bindTexture(texture.glTarget, texture.glName);
-    pgl.pixelStorei(PGL.UNPACK_ALIGNMENT, 4);
-    pgl.texSubImage2D(texture.glTarget, 0, 0, 0, pipe.cols, pipe.rows, GL_BGRA, PGL.UNSIGNED_BYTE, pipe.shownFrame());
-    // Smaller-than-source draws sample the mipmaps, which would still be
-    // black: Processing only rebuilds them on its own updatePixels path.
-    if (texture.usingMipmaps()) pgl.generateMipmap(texture.glTarget);
-    pgl.bindTexture(texture.glTarget, 0);
-    pg.endPGL();
+    uploadBgraTexture(pg, milkFrame, pipe.shownFrame(), pipe.cols, pipe.rows);
     milkUploadedTo = pg;
   }
 
