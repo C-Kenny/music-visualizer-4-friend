@@ -42,6 +42,7 @@ class PresetLabScene implements IScene {
 
   MilkFramePipe pipe;
   PImage milkFrame;
+  PGraphics milkUploadedTo;   // the canvas whose texture holds the shown frame
   boolean showingMilk, holdingMilk;
   int milkSlot = 1;
   long nextSample;
@@ -65,7 +66,7 @@ class PresetLabScene implements IScene {
       }
       String size = options.getProperty("size");
       String rate = options.getProperty("fps", "60");
-      if (size != null && !size.matches("640x360|960x540|1280x720")) throw new IOException();
+      if (size != null && !size.matches("640x360|960x540|1280x720|1920x1080|2560x1440|3840x2160")) throw new IOException();
       if (!rate.matches("30|60")) throw new IOException();
       if (size != null) milkSize = size;
       if (rate.equals("30")) samplePeriod = 33333333L;
@@ -88,32 +89,44 @@ class PresetLabScene implements IScene {
       report("Set MV_MILK_RENDERER to the optional helper");
       return;
     }
-    if (java.nio.file.Files.isSymbolicLink(folder())) return;
+    java.nio.file.Path directory = folder();
+    if (java.nio.file.Files.isSymbolicLink(directory)) return;
     for (int n = 0; n < 99; n++) {
       int id = 1 + (milkSlot - 1 + (direction == 0 ? n : (n+1)*direction) + 99) % 99;
-      java.nio.file.Path f = folder().resolve(id + ".milk");
+      java.nio.file.Path f = directory.resolve(id + ".milk");
       if (!java.nio.file.Files.isRegularFile(f, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
       long size = f.toFile().length();
       if (size < 1 || size > 1048576) continue;
-      boolean keepLast = showingMilk || holdingMilk;
-      stopMilk();
-      holdingMilk = keepLast;
       milkSlot = id;
-      nextSample = System.nanoTime();
-      pipe = new MilkFramePipe(path, f, milkSize);
-      pipe.start();
+      openMilk(path, f);
       report("Opening " + id + ".milk");
       return;
     }
     report("No numbered .milk files");
   }
 
+  // Start a worker for one file, keeping the last picture up meanwhile.
+  void openMilk(String renderer, java.nio.file.Path file) {
+    boolean keepLast = showingMilk || holdingMilk;
+    stopMilk();
+    holdingMilk = keepLast;
+    nextSample = System.nanoTime();
+    pipe = new MilkFramePipe(renderer, file, milkSize);
+    pipe.dataDir = milkDataDir();
+    pipe.start();
+  }
+
+  String milkDataDir() { return null; }
+
+  String milkFailure(String reason) { return reason + ". Restored JSON preset"; }
+  String milkPlaying() { return "Playing " + milkSlot + ".milk"; }
+
   boolean drawMilk(PGraphics pg) {
     if (pipe == null) return false;
     if (pipe.unhealthy()) {
       String reason = pipe.failure;
       stopMilk();
-      report(reason + ". Restored JSON preset");
+      report(milkFailure(reason));
       return false;
     }
     long now = System.nanoTime();
@@ -123,10 +136,15 @@ class PresetLabScene implements IScene {
       nextSample = nextSample + samplePeriod;
       if (nextSample <= now) nextSample = now + samplePeriod;
     }
-    if (milkFrame == null) milkFrame = createImage(pipe.cols, pipe.rows, RGB);
-    if (pipe.copyFrame(milkFrame.pixels)) {
-      milkFrame.updatePixels();
-      if (!showingMilk) report("Playing " + milkSlot + ".milk");
+    if (milkFrame == null || milkFrame.width != pipe.cols || milkFrame.height != pipe.rows) {
+      milkFrame = createImage(pipe.cols, pipe.rows, ARGB);
+      milkUploadedTo = null;
+    }
+    boolean fresh = pipe.takeFrame();
+    // A new frame, or a different canvas than last time (its own texture).
+    if (fresh || (showingMilk && milkUploadedTo != pg)) uploadMilkFrame(pg);
+    if (fresh) {
+      if (!showingMilk) report(milkPlaying());
       showingMilk = true;
       holdingMilk = false;
     }
@@ -135,6 +153,11 @@ class PresetLabScene implements IScene {
       pg.image(milkFrame, 0, 0, pg.width, pg.height);
     }
     return showingMilk || holdingMilk;
+  }
+
+  void uploadMilkFrame(PGraphics pg) {
+    uploadBgraTexture(pg, milkFrame, pipe.shownFrame(), pipe.cols, pipe.rows);
+    milkUploadedTo = pg;
   }
 
   void drawScene(PGraphics pg) {

@@ -40,3 +40,26 @@ pacing. All 300 warmed requests finished within 16.67 ms. Invalid size
 also passed both cases at 640x360. Expect visible startup delay when
 switching presets. These short runs exclude Java, display, live audio and
 long-run contention. They cannot establish show frame rates.
+
+## Shared-memory frames (2026-12-18)
+
+The helper now reads pixels into a `/dev/shm` file the sketch maps
+(`MV_MILK_SHM`) and replies `MLK2`; the pipe no longer carries pixels.
+The sketch uploads the raw BGRA bytes with `glTexSubImage2D`, with no
+per-pixel Java work on the render thread. `MLK1` pipe frames remain a
+fallback. Measured on the RX 6750 XT with the real `MilkFramePipe` class
+and the orbit fixture: submit PCM, wait for the frame to be ready for
+upload, 65 warm frames. The old column also excludes the render-thread
+`updatePixels` conversion the new path removed.
+
+| Size | Old p50 / p95 ms | New p50 / p95 ms |
+|---|---:|---:|
+| 1280x720 | 11.35 / 13.61 | 3.08 / 6.57 |
+| 1920x1080 | 20.03 / 22.62 | 6.87 / 10.74 |
+| 2560x1440 | 31.99 / 34.97 | 8.38 / 11.43 |
+| 3840x2160 | 71.36 / 76.15 | 14.73 / 17.47 |
+
+Inside the helper at 1080p: render 2.1 ms, readback 3.2 ms. The old pipe
+spent 12.5 ms just moving the 8 MB frame. 1080p and 1440p now fit a 60 Hz
+preset clock with room to spare; 4K is borderline. Not yet measured on an
+integrated-graphics laptop or with the full show (effects, overlays, live audio).

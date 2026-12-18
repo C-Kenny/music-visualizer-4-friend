@@ -9,7 +9,11 @@ python3 tools/preset_exchange.py examples/preset_exchange/orbit.milk "$tmp/impor
 cat <<'JAVA'
 import java.io.*;
 import java.nio.file.*;
+import java.util.ArrayList;
 class LabTest {
+  boolean SMOKE_TEST_MODE, fixed;
+  boolean isFixed(){return fixed;}
+  String dataPath(String name){return "data/"+name;}
   String userDataDir() { return "."; }
   interface IScene {}
   int RGB, CORNER;
@@ -26,20 +30,39 @@ class LabTest {
   AudioBuffer left(){return new AudioBuffer(2);}
   AudioBuffer right(){return new AudioBuffer(-2);}
   float[] analysisSamples(){return new float[512];}
-  class PImage {int[] pixels; void updatePixels(){}}
-  PImage createImage(int w,int h,int kind){PImage img=new PImage(); img.pixels=new int[w*h]; return img;}
+  int ARGB;
+  class PImage {int[] pixels; int width,height; void updatePixels(){}}
+  PImage createImage(int w,int h,int kind){PImage img=new PImage(); img.pixels=new int[w*h]; img.width=w; img.height=h; return img;}
+  // No OpenGL here: the real upload lives in MilkTextureUpload.pde.
+  int uploads;
+  void uploadBgraTexture(PGraphics pg, PImage image, java.nio.ByteBuffer bgra, int w, int h){uploads++;}
   class PGraphics { int pixelWidth,pixelHeight,width,height;
-    void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} }
+    void imageMode(int m){} void image(PImage f,int x,int y,int w,int h){} void beginDraw(){} void endDraw(){} void background(int n){} void filter(PShader s){filters++;}
+    // Text and box calls used by MilkDropScene's footer.
+    void pushStyle(){} void popStyle(){} void textSize(float z){} void textAlign(int a,int b){} void rectMode(int m){}
+    void noStroke(){} void fill(int... c){} void fill(int a,float b){} void fill(int a,int b,int c,float d){} void rect(float x,float y,float w,float h,float r){} void text(String t,float x,float y){}
+    float textWidth(String t){return t.length()*7;} }
+  int LEFT, TOP;
   class PShader { void set(String id, float... v){} }
-  class TestPulse { float accentPulse; }
+  class Lane { boolean hit; }
+  class TestPulse { float accentPulse; Lane kick=new Lane(); }
   TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}
   }
-  class Controller {}
+  class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
+    dLeftWasChorded,dRightWasChorded,dUpWasChorded,dDownWasChorded,aJustPressed;
+    float lx=960,ly=540,rx=960,ry=540,lt,rt; }   // sticks centred like the real controller
+  int width=1920,height=1080;
+  float TWO_PI=6.2831855f;
+  float abs(float v){return Math.abs(v);}
+  float ease(float k){return k;}
+  float decay(float k){return k;}
+  boolean newTick(){return true;}
+  int filters;
   class ControllerLayout { ControllerLayout(String a,String b){} }
-  PShader loadShader(String name){return null;}
+  PShader loadShader(String name){return new PShader();}
   void println(String msg){System.out.println(msg);}
   void routeParamsToSticks(Controller c,SceneParam[] p){}
   void handleParamKey(char k){}
@@ -52,7 +75,24 @@ class LabTest {
   float constrain(float v,float a,float b){return Math.max(a,Math.min(b,v));}
 JAVA
 cat Music_Visualizer_CK/src/{core/SceneParam,core/MilkFramePipe,core/LabPreset,scenes/PresetLabScene}.pde
+cat Music_Visualizer_CK/src/scenes/MilkDropScene.pde Music_Visualizer_CK/src/scenes/MilkFx.pde
 cat <<'JAVA'
+  // A switching helper: only same-folder switches go in-band, and a preset
+  // that fails to load ends the worker, so the scene falls back as before.
+  void switchFailure() throws Exception {
+    MilkFramePipe worker = new MilkFramePipe(Path.of("fault.py").toAbsolutePath().toString(), Path.of("switch"));
+    worker.start();
+    worker.submit(null);
+    long start = System.nanoTime();
+    while (worker.frameCount < 1 && System.nanoTime()-start < 3000000000L) Thread.sleep(5);
+    assert worker.frameCount == 1 && worker.switchable : "helper did not offer switching";
+    assert !worker.switchTo(Path.of("/elsewhere/x.milk")) : "another folder needs a fresh helper";
+    assert worker.switchTo(Path.of("broken.milk")) && worker.current.equals(Path.of("broken.milk"));
+    worker.join(3000);
+    assert !worker.isAlive() && worker.unhealthy() && worker.failure.equals("Preset failed to load") : worker.failure;
+    assert !worker.switchTo(Path.of("again.milk")) : "a stopped worker takes no switches";
+  }
+
   // Exercise the actual IO thread even when no GPU or native binary is available.
   void rendererFault(String mode, String reason) throws Exception {
     PresetLabScene scene = new PresetLabScene();
@@ -89,7 +129,163 @@ cat <<'JAVA'
     }
   }
 
+  MilkDropScene scannedScene() throws Exception {
+    MilkDropScene scene = new MilkDropScene();
+    scene.rescan();
+    scene.scan.get(5, java.util.concurrent.TimeUnit.SECONDS);
+    scene.finishScan();
+    return scene;
+  }
+
+  // One scene, every preset reachable with J/K, wrapping both ways.
+  void milkDropChecks() throws Exception {
+    SMOKE_TEST_MODE=true;
+    MilkDropScene scene = scannedScene();
+    assert !scene.needsWarmUp() && !scene.inRotation();
+    // 10 bundled + 2 bundled scene ports (data/milkdrop/Our scenes) + the
+    // MV_MILK_DIR folder the script lists twice (scanned once).
+    assert scene.library.size()==13 : "bundled + extra presets: "+scene.library.size();
+    assert scene.pipe==null && scene.title.startsWith("1/13") && scene.title.endsWith("Orbit") : scene.title;
+    scene.handleKey('k');
+    assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
+    scene.handleKey('j');
+    scene.handleKey('j');
+    assert scene.title.startsWith("13/13") && scene.title.endsWith("X / x") : scene.title;
+    Controller pad = new Controller();
+    pad.dpadRightJustReleased = true;
+    scene.applyController(pad);
+    assert scene.title.startsWith("1/13") : scene.title;
+    assert scene.pipe==null : "smoke mode must not start the helper";
+    scene.onExit();
+    // A fetched pack: theme folders, a .git to skip, textures for the helper.
+    Path orbit = Path.of("data/milkdrop/01 Orbit.milk");
+    for (String f : new String[]{"milkdrop/A/a.milk", "milkdrop/B/b.milk", "milkdrop/.git/hidden.milk", "milkdrop/! Transition/fade.milk"}) {
+      Files.createDirectories(Path.of(f).getParent());
+      Files.copy(orbit, Path.of(f));
+    }
+    MilkDropScene browse = scannedScene();
+    assert browse.library.size()==15 : "with pack: "+browse.library.size();
+    assert browse.milkDataDir()==null;
+    String[] forward = {"11/15", "13/15", "14/15", "15/15", "1/15"};
+    String[] names = {"Our scenes / Shader Tunnel Trip", "A / a", "B / b", "X / x"};
+    for (int i = 0; i < 5; i++) {
+      browse.handleKey('K');
+      assert browse.title.startsWith(forward[i]) && (i == 4 || browse.title.endsWith(names[i])) : browse.title;
+    }
+    for (int i = 3; i >= 0; i--) {
+      browse.handleKey('J');
+      assert browse.title.endsWith(names[i]) : browse.title;
+    }
+    browse.handleKey('J');
+    assert browse.title.startsWith("1/15") : "back to the first bundled preset: "+browse.title;
+    // MV_MILK_PRESET: part of a name (any case) or a 1-based number.
+    assert browse.library.get(browse.startingIndex("tunnel trip")).getName().equals("Shader Tunnel Trip.milk");
+    assert browse.startingIndex("2") == 1 && browse.startingIndex("999") == 14 && browse.startingIndex("no such") == 0;
+    Files.createDirectories(Path.of("milkdrop/textures/textures"));
+    assert browse.milkDataDir()!=null && browse.milkDataDir().endsWith("textures");
+    browse.onExit();
+    // Triage verdicts: a/a.milk broken for this engine (hidden), b/b.milk
+    // broken only for another engine, x.milk broken but edited since (size
+    // differs) and a working bucket: both stay visible.
+    long size = Files.size(orbit);
+    String a = Path.of("milkdrop/A/a.milk").toRealPath().toString();
+    String b = Path.of("milkdrop/B/b.milk").toRealPath().toString();
+    String x = Path.of(System.getenv("MV_MILK_DIR").split(":")[0], "X", "x.milk").toRealPath().toString();
+    String first = Path.of("data/milkdrop/01 Orbit.milk").toRealPath().toString();
+    Files.writeString(Path.of("milkdrop/triage.tsv"),
+      "projectm-3.1.12\tshader_error\t" + size + "\t" + a + "\n"
+      + "projectm-4.1.8\tblack\t" + size + "\t" + b + "\n"
+      + "projectm-3.1.12\tblack\t" + (size + 1) + "\t" + x + "\n"
+      + "projectm-3.1.12\tdim\t" + size + "\t" + first + "\n"
+      + "not a row\n");
+    MilkDropScene triaged = scannedScene();
+    assert triaged.library.size()==14 && triaged.hiddenCount==1 : "hidden: "+triaged.hiddenCount;
+    assert triaged.controls.endsWith("B show 1 broken") : triaged.controls;
+    for (File f : triaged.library) assert !f.getName().equals("a.milk") : "broken preset still listed";
+    triaged.handleKey('k');
+    File kept = triaged.selected;
+    triaged.handleKey('b');
+    assert triaged.library.size()==15 && triaged.selected.equals(kept) && triaged.controls.endsWith("B hide broken");
+    triaged.handleKey('B');
+    assert triaged.library.size()==14 && triaged.selected.equals(kept) : triaged.title;
+    triaged.onExit();
+    Files.delete(Path.of("milkdrop/triage.tsv"));
+    // An approved folder: only bundled + approved presets are listed; the user
+    // folder's A/B packs and the MV_MILK_DIR folder are left out.
+    Files.createDirectories(Path.of("milkdrop/approved/Pack"));
+    Files.copy(orbit, Path.of("milkdrop/approved/Pack/p.milk"));
+    MilkDropScene approved = scannedScene();
+    assert approved.approvedOnly && approved.library.size()==13 : "approved: "+approved.library.size();
+    for (File f : approved.library)
+      assert !f.getName().equals("a.milk") && !f.getName().equals("x.milk") : "unapproved preset listed: "+f;
+    assert approved.library.get(12).getName().equals("p.milk");
+    approved.onExit();
+    Files.delete(Path.of("milkdrop/approved/Pack/p.milk"));
+    Files.delete(Path.of("milkdrop/approved/Pack"));
+    Files.delete(Path.of("milkdrop/approved"));
+    SMOKE_TEST_MODE=false;
+    if (System.getenv("MV_MILK_RENDERER") != null) {
+      MilkDropScene live = scannedScene();
+      MilkFramePipe startedWith = live.pipe;
+      for (int step=0; step<3; step++) {
+        MilkFramePipe active = live.pipe;
+        assert active != null && active.current.equals(live.selected.toPath());
+        // Presets in one folder share a helper that switches in place.
+        if (step > 0) assert active == startedWith && startedWith.switchable && startedWith.child.isAlive() : "switch restarted the helper";
+        int framesBefore = active.frameCount;
+        long start=System.nanoTime();
+        while(!live.showingMilk && System.nanoTime()-start<6000000000L) {
+          live.drawMilk(new PGraphics());
+          Thread.sleep(10);
+        }
+        assert live.showingMilk && uploads>0 && active.frameCount > framesBefore;
+        live.showingMilk=false;
+        live.handleKey('k');
+      }
+      MilkFramePipe last = live.pipe;
+      live.onExit();
+      assert live.pipe==null && live.milkFrame==null;
+      last.join(2000);
+      assert !last.isAlive();
+    }
+    milkFxChecks();
+    println("MilkDrop scene passed");
+  }
+
+  // Live effects: no pass while idle, a look or a trigger turns it on, A
+  // resets, and the auto-pilot never drifts these knobs.
+  void milkFxChecks() {
+    frameSeconds = 1/60f;
+    MilkFx f = new MilkFx();
+    PGraphics pg = new PGraphics(); pg.width = 1920; pg.height = 1080;
+    for (SceneParam p : f.getParams()) assert !p.drifts : p.id + " must not drift";
+    int before = filters;
+    f.applyController(new Controller());
+    f.apply(pg);
+    assert filters == before : "idle effects must not cost a pass";
+    f.nextLook();
+    assert f.LOOK_NAMES[f.look].equals("kaleidoscope") && f.pMirror.value == 6;
+    f.apply(pg);
+    assert filters == before + 1;
+    Controller pad = new Controller();
+    pad.lt = 1;
+    for (int i = 0; i < 120; i++) f.applyController(pad);
+    assert f.mirrorLive > 11 : "LT held: " + f.mirrorLive;
+    pad.lt = 0; pad.ly = 0;                    // left stick fully up: zoom in
+    float zoom = f.pZoom.value;
+    f.applyController(pad); f.apply(pg);
+    assert f.pZoom.value > zoom : "zoom " + zoom + " -> " + f.pZoom.value;
+    pad.ly = 540; pad.aJustPressed = true;
+    f.applyController(pad);
+    assert f.look == 0 && f.pZoom.value == 1 && f.pMirror.value == 0;
+    for (int i = 0; i < 400; i++) { pad.aJustPressed = false; f.applyController(pad); f.apply(pg); }
+    int settled = filters;
+    f.apply(pg);
+    assert filters == settled : "after reset and release the pass stops again";
+  }
+
   public static void main(String[] args) throws Exception {
+    new LabTest().milkDropChecks();
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
     LabTest source=new LabTest();
@@ -110,6 +306,7 @@ cat <<'JAVA'
     source.rendererFault("missing", "Cannot start");
     source.rendererFault("header", "Bad frame header");
     source.rendererFault("partial", "Renderer stopped");
+    source.switchFailure();
     source.rendererFault("stall", "Renderer timed out");
     MilkFramePipe test=source.new MilkFramePipe("",Path.of("."));
     Path config = Path.of("preset-lab/playback.properties");
@@ -148,7 +345,8 @@ cat <<'JAVA'
         }
         assert scene.showingMilk && scene.milkSlot==pass+1;
         int lit=0;
-        for(int pixel:scene.milkFrame.pixels) if((pixel&0xffffff)!=0) lit++;
+        java.nio.ByteBuffer shown=scene.pipe.shownFrame();
+        for(int i=0;i<shown.capacity();i+=4) if((shown.getInt(i)&0xffffff)!=0) lit++;
         assert lit>100;
         if(pass==0) scene.handleKey('K');
       }
@@ -221,6 +419,15 @@ import sys
 import time
 
 mode = Path(sys.argv[1]).name
+if mode == "switch":  # switching helper: one good frame, then every switch fails
+    out = sys.stdout.buffer
+    out.write(b"MLKR")
+    out.flush()
+    while len(block := sys.stdin.buffer.read(2048)) == 2048:
+        out.write(b"MLKS" + (1).to_bytes(4, sys.byteorder) if block.startswith(b"MV-MILK-SWITCH-1")
+                  else b"MLK1" + bytes(640 * 360 * 4))
+        out.flush()
+    sys.exit(0)
 assert sys.argv[2] == "--stereo" and len(sys.stdin.buffer.read(2048)) == 2048
 sys.stdout.buffer.write(b"BAD!" if mode == "header" else b"MLK1" + bytes(16))
 sys.stdout.buffer.flush()
@@ -230,9 +437,14 @@ if mode == "stall":
 PYTHON
 chmod +x "$tmp/fault.py"
 cp examples/blend/4.json "$tmp/blend.json"
+mkdir "$tmp/data"
+cp -r Music_Visualizer_CK/data/milkdrop "$tmp/data/"
 cp -r examples/preset_lab "$tmp/preset-lab"
 for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
-(cd "$tmp" && javac LabTest.java && java -ea LabTest)
+# An extra preset folder outside the user folder, listed twice to check it is scanned once.
+mkdir -p "$tmp/extra/X"
+cp tools/milkplay/orbit.milk "$tmp/extra/X/x.milk"
+(cd "$tmp" && javac LabTest.java && MV_MILK_DIR="$tmp/extra:$tmp/extra" java -ea LabTest)
 python3 tools/preset_exchange.py "$tmp/output.json" "$tmp/output.milk" --allow-lossy
 if [[ -n "${MV_MILK_RENDERER:-}" ]]; then
   # Exercise exported waves in projectM, including the precision comment.
