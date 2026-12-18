@@ -35,6 +35,8 @@ class PresetLabScene implements IScene {
     surfaceLab.restartClock();
     surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
     loadSlot(slot, 0);
+    loadPlayback();
+    milkFrame = null;
   }
 
   MilkFramePipe pipe;
@@ -42,6 +44,34 @@ class PresetLabScene implements IScene {
   boolean showingMilk, holdingMilk;
   int milkSlot = 1;
   long nextSample;
+  String milkSize;
+  long samplePeriod;
+
+  // Local machine settings stay independent of shared artwork.
+  void loadPlayback() {
+    milkSize = System.getenv("MV_MILK_SIZE");
+    samplePeriod = 16666667L;
+    java.nio.file.Path config = folder().resolve("playback.properties");
+    if (java.nio.file.Files.isSymbolicLink(folder()) ||
+        !java.nio.file.Files.isRegularFile(config, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+    try (java.io.InputStream input = java.nio.file.Files.newInputStream(config, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      byte[] data = input.readNBytes(1025);
+      if (data.length > 1024) throw new IOException();
+      java.util.Properties options = new java.util.Properties();
+      options.load(new java.io.ByteArrayInputStream(data));
+      for (String key : options.stringPropertyNames()) {
+        if (!key.equals("size") && !key.equals("fps")) throw new IOException();
+      }
+      String size = options.getProperty("size");
+      String rate = options.getProperty("fps", "60");
+      if (size != null && !size.matches("640x360|960x540|1280x720")) throw new IOException();
+      if (!rate.matches("30|60")) throw new IOException();
+      if (size != null) milkSize = size;
+      if (rate.equals("30")) samplePeriod = 33333333L;
+    } catch (IOException | IllegalArgumentException error) {
+      report("Invalid playback.properties. Using launch settings");
+    }
+  }
 
   void onExit() { stopMilk(); }
 
@@ -69,7 +99,7 @@ class PresetLabScene implements IScene {
       holdingMilk = keepLast;
       milkSlot = id;
       nextSample = System.nanoTime();
-      pipe = new MilkFramePipe(path, f);
+      pipe = new MilkFramePipe(path, f, milkSize);
       pipe.start();
       report("Opening " + id + ".milk");
       return;
@@ -89,7 +119,8 @@ class PresetLabScene implements IScene {
     if (now >= nextSample) {
       if (audio.isDeviceInput()) pipe.submit(audio.analysisSamples());
       else pipe.submitStereo(audio.left(), audio.right());
-      nextSample = Math.max(now, nextSample + 16666667L);
+      nextSample = nextSample + samplePeriod;
+      if (nextSample <= now) nextSample = now + samplePeriod;
     }
     if (milkFrame == null) milkFrame = createImage(pipe.cols, pipe.rows, RGB);
     if (pipe.copyFrame(milkFrame.pixels)) {

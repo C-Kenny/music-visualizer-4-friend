@@ -1,16 +1,11 @@
 // One disposable worker per preset. The sketch thread only exchanges buffers.
 // Neither pipe I/O nor process startup holds the buffer lock.
 class MilkFramePipe extends Thread {
-  final String sizeSetting = System.getenv("MV_MILK_SIZE");
-  final int cols = "3840x2160".equals(sizeSetting) ? 3840 :
-                   "2560x1440".equals(sizeSetting) ? 2560 :
-                   "1920x1080".equals(sizeSetting) ? 1920 :
-                   "1280x720".equals(sizeSetting) ? 1280 : "960x540".equals(sizeSetting) ? 960 : 640;
-  final int rows = cols * 9 / 16;
+  final int cols, rows;
   final String binary;
   final java.nio.file.Path file;
   final byte[] pending = new byte[2048];
-  int[] ready = new int[cols * rows];
+  int[] ready;
   boolean requested, fresh;
   volatile boolean stopped;
   volatile Process child;
@@ -27,6 +22,16 @@ class MilkFramePipe extends Thread {
   }
 
   MilkFramePipe(String path, java.nio.file.Path source) {
+    this(path, source, System.getenv("MV_MILK_SIZE"));
+  }
+
+  MilkFramePipe(String path, java.nio.file.Path source, String sizeSetting) {
+    cols = "3840x2160".equals(sizeSetting) ? 3840 :
+           "2560x1440".equals(sizeSetting) ? 2560 :
+           "1920x1080".equals(sizeSetting) ? 1920 :
+           "1280x720".equals(sizeSetting) ? 1280 : "960x540".equals(sizeSetting) ? 960 : 640;
+    rows = cols * 9 / 16;
+    ready = new int[cols * rows];
     binary = path;
     file = source;
     setDaemon(true);

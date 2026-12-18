@@ -54,6 +54,20 @@ cat <<'JAVA'
     scene.onEnter();
     LabTest source=new LabTest();
     MilkFramePipe test=source.new MilkFramePipe("",Path.of("."));
+    Path config = Path.of("preset-lab/playback.properties");
+    assert scene.samplePeriod == 16666667L;
+    Files.writeString(config, "size=960x540\nfps=30");
+    scene.onEnter();
+    MilkFramePipe configured=source.new MilkFramePipe("", Path.of("."), scene.milkSize);
+    assert configured.cols==960 && configured.rows==540 && scene.samplePeriod==33333333L;
+    for (String bad : new String[]{"size=1280x720\nfps=0", "size=bad\nfps=30", "other=1", "#".repeat(1025)}) {
+      Files.writeString(config, bad);
+      scene.onEnter();
+      assert scene.samplePeriod==16666667L && java.util.Objects.equals(scene.milkSize,System.getenv("MV_MILK_SIZE"));
+      assert scene.status.contains("Invalid playback");
+    }
+    Files.delete(config);
+    scene.onEnter();
     test.submitStereo(source.left(), source.right());
     java.nio.ByteBuffer pcm=java.nio.ByteBuffer.wrap(test.pending).order(java.nio.ByteOrder.LITTLE_ENDIAN);
     assert pcm.getShort(0)==32767 && pcm.getShort(1024)==-32767;
