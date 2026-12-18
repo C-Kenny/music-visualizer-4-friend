@@ -1,5 +1,13 @@
 # Known Issues & Learnings
 
+## Mirror Code jobs fail on GitLab and Codeberg (parked)
+
+**Status (2026-12-19):** known, parked on purpose. The user's call: functionality comes first, the mirrors get fixed later. A red "Mirror Code" run does not mean the release is broken. Check the **Release Build** run instead: both builds and both release mirrors passed for 3.2.0.
+
+**What fails:** the "Mirror Code" workflow that pushes every branch and tag on each push. On Codeberg the tag push is rejected (`! [rejected] 3.2.0 -> 3.2.0 (already exists)`, the same for 2.10.0, 3.0.0, 3.1.0 and 3.1.1). The tags are already there, so likely the release-mirror job creates them first, or they differ (lightweight vs annotated). On GitLab the push is refused with "fetch first" and runs pile up queued. Branches and releases still arrive (`git ls-remote` shows correct refs).
+
+**When fixing:** compare the tag objects on both sides, then either skip tags that already exist or let only one job push tags.
+
 ## Controller axis naming (GameControlPlus on Linux)
 
 **Problem:** Calling `c.stick.getSlider("lt").getValue()` or `"rt"` throws a `NullPointerException` - these named sliders don't exist on the Xbox controller config on Linux.
