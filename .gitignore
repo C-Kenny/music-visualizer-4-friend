@@ -118,3 +118,4 @@ profiles/
 .beatbench/
 /scores.txt
 /Music_Visualizer_CK/preset-lab/
+/Music_Visualizer_CK/display.properties
