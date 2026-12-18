@@ -2146,6 +2146,7 @@ void drawFrame() {
   if (!hideHuds) {
     float nextHudY = height - 10 * uiScale();
     nextHudY = drawAudioSourceBadge(nextHudY);
+    nextHudY = drawSceneInfoBadge(nextHudY);
     if (autoSwitcher != null) nextHudY = drawAutoSwitcherBadge(nextHudY);
     if (paramAutoPilot != null) nextHudY = drawAutoPilotBadge(nextHudY);
     if (postFX != null && postFX.anyEnabled()) nextHudY = drawPostFXBadge(nextHudY);
@@ -2668,6 +2669,36 @@ void drawSpeakerVolumeIcon(float x, float yBottom, float h, float volume) {
   }
 
   popStyle();
+}
+
+// What the scene itself is showing now (MilkDrop: the preset), straight
+// above the AUDIO badge and in the same terminal style, so a preset reads
+// like the song does. Scenes opt in with IScene.hudBadgeLines().
+float drawSceneInfoBadge(float startY) {
+  if (config.STATE < 0 || config.STATE >= SCENE_COUNT) return startY;
+  if (sceneGuard != null && (sceneGuard.isBlacklisted(config.STATE) || sceneGuard.isRecovering())) return startY;
+  String[] raw;
+  try { raw = scenes[config.STATE].hudBadgeLines(); }
+  catch (Throwable ignored) { return startY; }   // a scene bug must never take the HUD down
+  if (raw == null || raw.length == 0) return startY;
+  pushStyle();
+  textFont(monoFont);
+  textSize(12 * uiScale());
+  float pad   = 14 * uiScale();
+  float lineH = 18 * uiScale();
+  float[] widthBounds = hudWidthBounds();
+  String[] lines = wrapHUDLines(raw, widthBounds[1]);
+  float widest = 0;
+  for (String l : lines) widest = max(widest, textWidth(l));
+  float boxW = constrain(widest, widthBounds[0], widthBounds[1]) + pad * 2;
+  float boxH = pad * 2 + lines.length * lineH;
+  float boxX = width - boxW - 12 * uiScale();
+  float boxY = startY - boxH;
+  rectMode(CORNER);
+  textAlign(LEFT, BASELINE);
+  drawTerminalPanelAt(lines, boxX, boxY, boxW, boxH, pad, lineH);
+  popStyle();
+  return boxY - 10 * uiScale();   // same gap the AUDIO badge leaves
 }
 
 float drawAutoSwitcherBadge(float startY) {

@@ -141,11 +141,12 @@ cat <<'JAVA'
   void milkDropChecks() throws Exception {
     SMOKE_TEST_MODE=true;
     MilkDropScene scene = scannedScene();
-    assert !scene.needsWarmUp() && !scene.inRotation();
+    assert !scene.needsWarmUp() && scene.inRotation() : "MilkDrop must be reachable with LB/RB";
     // 10 bundled + 2 bundled scene ports (data/milkdrop/Our scenes) + the
     // MV_MILK_DIR folder the script lists twice (scanned once).
     assert scene.library.size()==13 : "bundled + extra presets: "+scene.library.size();
     assert scene.pipe==null && scene.title.startsWith("1/13") && scene.title.endsWith("Orbit") : scene.title;
+    assert scene.hudBadgeLines()[1].equals("Orbit") && scene.hudBadgeLines()[2].startsWith("1 of 13") : java.util.Arrays.toString(scene.hudBadgeLines());
     scene.handleKey('k');
     assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
     scene.handleKey('j');

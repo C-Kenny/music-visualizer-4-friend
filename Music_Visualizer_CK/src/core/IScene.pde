@@ -102,6 +102,14 @@ interface IScene {
   default SceneParam[] getParams() { return null; }
 
   /**
+   * Optional: lines for a small badge in the bottom-right HUD stack, drawn
+   * just above the AUDIO badge and in its style, e.g. MilkDrop's preset name.
+   * First line is the title row ("=== MILKDROP ==="). Called every frame, so
+   * return cached strings. Default: none (no badge).
+   */
+  default String[] hudBadgeLines() { return null; }
+
+  /**
    * Returns an array of strings to display in the code overlay.
    * Return an empty array if no overlay is needed.
    */

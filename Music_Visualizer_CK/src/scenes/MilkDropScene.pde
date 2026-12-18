@@ -19,6 +19,8 @@ class MilkDropScene extends PresetLabScene {
   File selected;
   int index;
   String title = "No presets";
+  // Bottom-right HUD badge (IScene.hudBadgeLines), rebuilt only on a switch.
+  String[] badgeLines = { "=== MILKDROP ===", "No presets" };
   String location = "";
   final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan   E fx";
   MilkFx fx = new MilkFx();
@@ -245,12 +247,12 @@ class MilkDropScene extends PresetLabScene {
       milkFrame = null;
       selected = null;
       title = "No presets";
+      badgeLines = new String[] { "=== MILKDROP ===", "No presets", "Add a .milk file and press R" };
       location = realFolder(userFolder).getPath();
       report("Add a .milk file and press R");
       return;
     }
     index = Math.floorMod(index + step, library.size());
-    secondsSinceSwitch = 0;
     selected = library.get(index);
     location = realFolder(selected).getPath();
     String name = selected.getName();
@@ -259,6 +261,9 @@ class MilkDropScene extends PresetLabScene {
     String folder = selected.getParentFile().getName();
     title = (index+1) + "/" + library.size() + "   " + (folder.equals("milkdrop") ? "" : folder + " / ") + label;
     println("[MilkDrop] preset " + title);
+    badgeLines = new String[] { "=== MILKDROP ===", label,
+      (index+1) + " of " + library.size() + (folder.equals("milkdrop") ? "" : "   " + folder),
+      "D-pad left/right: preset   up/down: folder" };
     preset.alternate = index % 2 == 1;
     preset.blend = (index % 3) * 0.18f;
     knobs[1].value = ((index+1) * 0.37f) % 1f;
@@ -331,68 +336,13 @@ class MilkDropScene extends PresetLabScene {
     finishScan();
     super.drawScene(pg);
     fx.apply(pg);
-    secondsSinceSwitch += frameClock.frameSeconds;
-    // The name shows in one place at a time: the big banner after a switch,
-    // then one small line. The full path is in the ` code overlay.
+    // The preset name lives in the bottom-right HUD badge, like the song
+    // (hudBadgeLines). The footer only shows a scan or a problem; the full
+    // path is in the ` code overlay.
     if (scan != null || statusNeedsAttention()) drawFooter(pg);
-    else if (!drawNameBanner(pg)) drawNameLine(pg);
   }
 
-  // After a switch: big name at the top, then one small line that always
-  // says what is on.
-  final float BANNER_SECONDS = 3.5f;
-  final float BANNER_FADE_SECONDS = 1;
-  float secondsSinceSwitch = 0;
-
-  // Returns false once the banner has faded out.
-  boolean drawNameBanner(PGraphics pg) {
-    float fade = constrain((BANNER_SECONDS + BANNER_FADE_SECONDS - secondsSinceSwitch) / BANNER_FADE_SECONDS, 0, 1);
-    if (fade <= 0 || selected == null) return false;
-    String name = selected.getName().substring(0, selected.getName().length()-5);
-    if (name.matches("[0-9]{2} .+")) name = name.substring(3);
-    float size = pg.height / 22f;
-    pg.pushStyle();
-    pg.textSize(size);
-    name = fitText(pg, name, pg.width * 0.85f);
-    String sub = (index + 1) + " of " + library.size() + "   " + selected.getParentFile().getName()
-      + "      D-pad left/right: preset   up/down: folder";
-    float subSize = size * 0.42f, pad = size * 0.45f, y = pg.height * 0.06f;
-    pg.textSize(subSize);
-    sub = fitText(pg, sub, pg.width * 0.85f);
-    float subWidth = pg.textWidth(sub);
-    pg.textSize(size);
-    float w = Math.max(pg.textWidth(name), subWidth);
-    float subY = y + size * 1.3f;
-    pg.rectMode(CORNER);
-    pg.noStroke();
-    pg.fill(4, 9, 18, 170 * fade);
-    pg.rect((pg.width - w) / 2 - pad, y - pad * 0.6f, w + 2 * pad, subY + subSize * 1.4f + pad - (y - pad * 0.6f), pad);
-    pg.textAlign(LEFT, TOP);
-    pg.fill(255, 255 * fade);
-    pg.text(name, (pg.width - pg.textWidth(name)) / 2, y);
-    pg.textSize(subSize);
-    pg.fill(178, 220, 210, 230 * fade);
-    pg.text(sub, (pg.width - subWidth) / 2, subY);
-    pg.popStyle();
-    return true;
-  }
-
-  void drawNameLine(PGraphics pg) {
-    float size = Math.max(13f, pg.height / 60f);
-    pg.pushStyle();
-    pg.textSize(size);
-    String line = fitText(pg, title, pg.width * 0.6f);
-    float pad = size * 0.5f, w = pg.textWidth(line);
-    float x = (pg.width - w) / 2, y = pg.height - size * 1.4f - 2 * pad;
-    pg.rectMode(CORNER);
-    pg.noStroke();
-    pg.fill(4, 9, 18, 150);
-    pg.rect(x - pad, y, w + 2 * pad, size * 1.4f + pad, pad);
-    pg.textAlign(LEFT, TOP);
-    pg.fill(125, 241, 211);
-    pg.text(line, x, y + pad * 0.5f);
-    pg.popStyle();
-  }
+  String[] hudBadgeLines() { return badgeLines; }
 
   // Reflow only on selection or resize, never shorten the path or split a
   // surrogate pair. Prefer directory boundaries when they fit.
