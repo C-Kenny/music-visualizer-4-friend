@@ -329,7 +329,7 @@ class PrismCodexScene implements IScene {
       spelledWord = "";
       letterWanted = false;
       if (!composing && !draft.trim().isEmpty()) {
-        spelledWord = spelling = draft.trim();
+        spelling = draft.trim();
         spellNextLetter();
       }
       draft = "";
@@ -452,16 +452,7 @@ class PrismCodexScene implements IScene {
       drawCentralPrism(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
     pg.popMatrix();
 
-    if (composing) {
-      pg.pushStyle();
-      pg.fill(255);
-      pg.textAlign(CENTER, CENTER);
-      pg.textSize(min(pg.width / 40.0, pg.height / 30.0));
-      pg.text(draft + "_", pg.width * 0.5, pg.height * 0.85);
-      pg.textSize(min(pg.width / 52.0, pg.height / 45.0));
-      pg.text("A-Z   " + draft.length() + "/" + SPELL_MOST_LETTERS + "    Backspace to edit    Enter to play", pg.width * 0.5, pg.height * 0.90);
-      pg.popStyle();
-    } else drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
+    if (!composing) drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
   }
 
@@ -659,7 +650,6 @@ class PrismCodexScene implements IScene {
 
   void drawHud(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
     sceneHUD(pg, "Prism Codex", new String[]{
-      "Enter: type a phrase",
       "low / mid / high: " + nf(lowEnergy,1,2) + " / " + nf(midEnergy,1,2) + " / " + nf(highEnergy,1,2),
       "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2),
       !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
