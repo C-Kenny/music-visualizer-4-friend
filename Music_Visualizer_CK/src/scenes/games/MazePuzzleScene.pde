@@ -125,7 +125,6 @@ class MazePuzzleScene implements IScene {
   // Each cell: x, y, z, then a bit mask of faces with no neighbouring block.
   ArrayList<int[]> boardCells = new ArrayList<int[]>();
   final int OPEN_POS_X = 1, OPEN_NEG_X = 2, OPEN_POS_Z = 4, OPEN_NEG_Z = 8, OPEN_TOP = 16, OPEN_BOTTOM = 32;
-  float boardCentreX, boardCentreZ, boardRadius;
   float diagonalMin, diagonalMax;           // range of x - z over the board, for the spectrum
   final float TILE_HUE_SPREAD = 70;         // hue change from the low corner to the high corner
   final float TILE_RIM_WIDTH = 6;
@@ -190,7 +189,6 @@ class MazePuzzleScene implements IScene {
   // so drawing needs no string work and skips faces hidden by neighbours.
   void rebuildBoardCells() {
     boardCells.clear();
-    float minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     diagonalMin = 1e9; diagonalMax = -1e9;
     for (String key : blocks) {
       String[] p = key.split(",");
@@ -203,13 +201,8 @@ class MazePuzzleScene implements IScene {
       if (!hasBlock(x, y+1, z)) exposed |= OPEN_TOP;
       if (!hasBlock(x, y-1, z)) exposed |= OPEN_BOTTOM;
       boardCells.add(new int[]{x, y, z, exposed});
-      minX = min(minX, x); maxX = max(maxX, x);
-      minZ = min(minZ, z); maxZ = max(maxZ, z);
       diagonalMin = min(diagonalMin, x - z); diagonalMax = max(diagonalMax, x - z);
     }
-    boardCentreX = (minX + maxX)/2*BLOCK_SIZE;
-    boardCentreZ = (minZ + maxZ)/2*BLOCK_SIZE;
-    boardRadius = dist(minX, minZ, maxX, maxZ)/2*BLOCK_SIZE;
   }
 
   // Level 1 - Tutorial: open platform, one ramp, one bridge, one spike.
@@ -355,8 +348,6 @@ class MazePuzzleScene implements IScene {
     if (!unlocked) drawRelic(pg, prisms[currentLevel], false);
     if (!shieldTaken) drawRelic(pg, shields[currentLevel], true);
     drawBall(pg);
-    backdrop.drawSpectrumRing(pg, boardCentreX, boardCentreZ, boardRadius,
-        smoothSpectrum, SPECTRUM_BANDS_USED, 195 + currentLevel*33, sceneSeconds(), beatFlash());
 
     // ── 2D overlay ──────────────────────────────────────────────────────
     pg.hint(PConstants.DISABLE_DEPTH_TEST);
