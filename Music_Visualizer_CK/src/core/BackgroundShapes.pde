@@ -25,10 +25,14 @@ void makeBackgroundShapeOwner() {
 
 // Cut a finished shape into triangles now, on this thread, instead of on its
 // first draw. Processing keeps that step to itself, so it is reached by
-// reflection; if a Processing update renames it, the shape just tessellates on
-// its first draw as before (slower, never broken).
-java.lang.reflect.Method tessellateMethod;
-boolean tessellateUnavailable = false;
+// reflection. Failing is always safe: the shape is marked to tessellate again
+// and its first draw on the draw thread does it, as before this file existed
+// (slower, never broken). updateTessellation runs tessellate, aggregate and
+// initModified, then asks for buffers; an exception half way would leave a
+// shape that says "tessellated" with no buffers, which is why it is reset.
+java.lang.reflect.Method tessellateMethod, retessellateMethod;
+boolean tessellateUnavailable = false;   // Processing renamed the methods: stop trying
+int tessellateFailures = 0;
 
 void tessellateNow(PShape shape) {
   if (shape == null || tessellateUnavailable || !(shape instanceof processing.opengl.PShapeOpenGL)) return;
@@ -36,13 +40,24 @@ void tessellateNow(PShape shape) {
     if (tessellateMethod == null) {
       tessellateMethod = processing.opengl.PShapeOpenGL.class.getDeclaredMethod("updateTessellation");
       tessellateMethod.setAccessible(true);
+      retessellateMethod = processing.opengl.PShapeOpenGL.class.getDeclaredMethod("markForTessellation");
+      retessellateMethod.setAccessible(true);
     }
+  } catch (Exception missing) {
+    tessellateUnavailable = true;
+    println("[BackgroundShapes] Processing has no updateTessellation here, shapes tessellate on first draw");
+    return;
+  }
+  try {
     tessellateMethod.invoke(shape);
   } catch (Exception e) {
-    tessellateUnavailable = true;
     Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
-    println("[BackgroundShapes] cannot tessellate ahead (" + cause + "), shapes tessellate on first draw");
-    StackTraceElement[] where = cause.getStackTrace();
-    for (int i = 0; i < Math.min(8, where.length); i++) println("[BackgroundShapes]   at " + where[i]);
+    if (tessellateFailures++ < 3) {   // the first few, with where they came from
+      println("[BackgroundShapes] cannot tessellate ahead (" + cause + "), this shape tessellates on first draw");
+      StackTraceElement[] where = cause.getStackTrace();
+      for (int i = 0; i < Math.min(8, where.length); i++) println("[BackgroundShapes]   at " + where[i]);
+    }
+    try { retessellateMethod.invoke(shape); }
+    catch (Exception notReset) { println("[BackgroundShapes] could not reset a shape: " + notReset); }
   }
 }
