@@ -1,5 +1,31 @@
 # Lead handoff (living document)
 
+## 2026-12-20 - 3.11.0 and 3.11.1 released
+
+scout acted as lead (user asked to release). Bluetooth remotes and media
+keys (MPRIS via bundled dbusjava library, documentation/media_keys.md),
+pause no longer shuffles to a random song, SceneBufferPool + load-once
+shaders (demo soak: 0 scenes making buffers/shaders per visit), licence
+notices in every download (data/licenses/).
+
+- Full smoke 39 scenes / 7722 checks, speed PASS (1.7 %), lint 0, soak PASS,
+  export OK. Release Build green, both mirrors green. Assets verified to
+  contain data/licenses/ and the dbus jars.
+- 3.11.1 hotfix (same app): CI library cache key now hashes the bundled
+  zips (was fixed processing-libs-v2 and served a cache without dbusjava).
+  Release Build, Smoke Test master + develop and both mirrors green.
+- New bundled library: every machine running from source needs
+  `bash scripts/build/ci-install-libs.sh` once; other agents'
+  Docker images need `scripts/docker.sh build`.
+- Security pass caught test-run settings.json (1920x1080, 1440p MilkDrop)
+  swept into a commit by git add -A; restored before release. Runtime
+  files now gitignored.
+- Local snap Processing 4.5.8 launcher segfaults in setenv (even
+  `processing cli --help`, clean env too), on and off since 2026-12-19
+  13:22. Exported builds (show.sh, docker export) are unaffected.
+- Open: NZReefScene +40 MB native per visit in soak; Windows media keys
+  (SMTC) not started; branch/worktree cleanup proposed to user, awaiting OK.
+
 ## 2026-12-19 (evening) - 3.8.0 released
 
 qol-scout acted as lead (user asked to release). Merged feat/milk-shuffle

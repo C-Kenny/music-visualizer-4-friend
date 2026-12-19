@@ -4,18 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."  # repo root (this file lives in scripts/test/)
 
-run_processing() {
-  if command -v snap >/dev/null 2>&1; then
-    snap run processing cli "$@"
-  elif [[ -x /snap/bin/processing ]]; then
-    /snap/bin/processing cli "$@"
-  elif command -v processing >/dev/null 2>&1; then
-    processing cli "$@"
-  else
-    echo "Processing CLI not found. Install Processing 4 CLI or make 'snap run processing cli' available." >&2
-    return 127
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/../dev/processing.sh"   # run_processing: picks Processing (documentation/architecture/06_local_toolchain.md)
 
 # ── Stage Build ───────────────────────────────────────────────────────────────
 BUILD_ROOT=".build"

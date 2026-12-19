@@ -61,18 +61,7 @@ done
 
 say() { echo "[show.sh] $*"; }
 
-run_processing() {
-  if command -v snap >/dev/null 2>&1 && snap list processing >/dev/null 2>&1; then
-    snap run processing cli "$@"
-  elif [[ -x /snap/bin/processing ]]; then
-    /snap/bin/processing cli "$@"
-  elif command -v processing >/dev/null 2>&1; then
-    processing cli "$@"
-  else
-    echo "Processing CLI not found. Install Processing 4, or use --no-build with an existing build." >&2
-    return 127
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/dev/processing.sh"   # run_processing: picks Processing (documentation/architecture/06_local_toolchain.md)
 
 # Same staging as run.sh / release.yml: flatten the .pde tree and bundle the
 # resources the exported app looks for under data/.
