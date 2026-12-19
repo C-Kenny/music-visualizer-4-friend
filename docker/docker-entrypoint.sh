@@ -20,6 +20,8 @@
 #   capture  Xvfb + dummy audio sink, scripts/test/capture-scene.sh <scenes>; pictures into /out/capture
 #   vnc      Xvfb + x11vnc on :5900, runs the visualizer for viewing over VNC
 #   host     uses the host X server ($DISPLAY + mounted socket), no Xvfb
+#   desktop  scripts/docker.sh run: the host's screen, sound, GPU, controller,
+#            media keys and music, running as the host user (see run_desktop)
 set -euo pipefail
 
 MODE="${1:-${MV_MODE:-vnc}}"
@@ -345,6 +347,35 @@ run_visualizer() {
   exec ./run.sh "$@"
 }
 
+# Desktop mode (scripts/docker.sh run). Root only sets up, then the sketch runs
+# as the host user, because the host's sound server and D-Bus (media keys) only
+# talk to the user who owns them, and files it writes stay the user's own.
+# Your dev overrides come along (.devvolume above all: without it the first
+# song plays at full volume); test-only state is still left out.
+DESKTOP_DEV_FILES=(.devvolume .devsong .devscene .devmode .resolution .display)
+run_desktop() {
+  [[ -n "${DISPLAY:-}" ]] || { echo "[docker] ERROR: desktop mode needs DISPLAY" >&2; exit "$EXIT_USAGE"; }
+  [[ -n "${HOST_UID:-}" && -n "${HOST_GID:-}" ]] || { echo "[docker] ERROR: desktop mode needs HOST_UID and HOST_GID" >&2; exit "$EXIT_USAGE"; }
+  stage_work_tree
+  local name
+  for name in "${DESKTOP_DEV_FILES[@]}"; do
+    [[ -f "$SOURCE_DIR/$SKETCH_NAME/$name" ]] && cp "$SOURCE_DIR/$SKETCH_NAME/$name" "$WORK_DIR/$SKETCH_NAME/$name"
+  done
+  # /root is private, so the user gets its own copy of the libraries, and a
+  # home folder for Processing's preferences, both inside the throwaway /work.
+  mkdir -p "$WORK_DIR/sketchbook" "$WORK_DIR/home"
+  cp -a /root/sketchbook/libraries "$WORK_DIR/sketchbook/"
+  chown -R "$HOST_UID:$HOST_GID" "$WORK_DIR"
+  export HOME="$WORK_DIR/home"
+  export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Dprocessing.sketchbook.folder=$WORK_DIR/sketchbook"
+  local group_flags=(--clear-groups)
+  [[ -n "${MV_EXTRA_GROUPS:-}" ]] && group_flags=(--groups "$MV_EXTRA_GROUPS")
+  log "desktop mode: running as host user $HOST_UID, screen $DISPLAY"
+  [[ -n "${PULSE_SERVER:-}" ]] || log "no host sound server found: the visualizer will be silent"
+  cd "$WORK_DIR"
+  exec setpriv --reuid="$HOST_UID" --regid="$HOST_GID" "${group_flags[@]}" ./run.sh "$@"
+}
+
 case "$MODE" in
   compile) run_compile ;;
   export)  run_export ;;
@@ -354,6 +385,7 @@ case "$MODE" in
   soak)    run_soak ;;
   capture) run_capture "$@" ;;
   vnc|host) run_visualizer "$@" ;;
+  desktop) run_desktop "$@" ;;
   shell)   exec bash "$@" ;;
-  *) echo "usage: mv-entrypoint compile|export|smoke|speed|alloc|soak|capture|vnc|host|shell" >&2; exit "$EXIT_USAGE" ;;
+  *) echo "usage: mv-entrypoint compile|export|smoke|speed|alloc|soak|capture|vnc|host|desktop|shell" >&2; exit "$EXIT_USAGE" ;;
 esac
