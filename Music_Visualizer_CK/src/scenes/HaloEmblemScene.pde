@@ -130,6 +130,19 @@ class HaloEmblemScene implements IScene {
 
   // Split the startup rotor at the valleys so each fin can change colour
   // and the animated count can vary continuously from its eight-blade pose.
+  //
+  // Curves are sampled here instead of quadraticVertex/bezierVertex: those
+  // give every generated point the fill current at the call, so a curve
+  // cannot change colour along its length. With one vertex() per sample the
+  // rainbow can colour each point by its angle around the rotor, and the
+  // two fins meeting at a valley share that colour, so the ring has no seams.
+  final int   CURVE_SAMPLES      = 10;    // points per blade curve
+  final float RAINBOW_SATURATION = 220;   // of 255
+  final float RAINBOW_DRIFT      = 0.4;   // hue degrees per 60 Hz frame
+  boolean rainbowNow;
+  float   finTurn;        // rotation of the fin being drawn, in the rotor
+  float   rainbowOffset;  // hue offset this frame, degrees
+
   void drawBezierFins(PGraphics pg, float fins, boolean clockwise) {
     pg.pushStyle();
     pg.pushMatrix();
@@ -138,21 +151,18 @@ class HaloEmblemScene implements IScene {
     pg.rotate(radians(animationFrames() - 1) / 2.0);
     float pitch = TWO_PI / fins;
     float lift = (config.BEZIER_Y_OFFSET + 50) * 0.06;
-    if (config.RAINBOW_FINS) pg.colorMode(HSB, 360, 255, 255);
+    rainbowNow = config.RAINBOW_FINS;
+    rainbowOffset = animationFrames() * RAINBOW_DRIFT + config.GLOBAL_REDNESS * 60;
+    if (rainbowNow) pg.colorMode(HSB, 360, 255, 255);
+    if (config.APPEAR_HAND_DRAWN) {
+      pg.noStroke();
+      if (!rainbowNow) pg.fill(#9B3232);
+    } else {
+      pg.noFill();
+      pg.strokeWeight(0.32);
+      if (!rainbowNow) pg.stroke(#9B3232);
+    }
     for (int i = 0; i < fins; i++) {
-      if (config.RAINBOW_FINS) {
-        float hue = (i / fins * 360 + animationFrames() * 0.4 + config.GLOBAL_REDNESS * 60) % 360;
-        pg.fill(hue, 220, 255);
-        pg.stroke(hue, 220, 255);
-      } else {
-        pg.fill(#9B3232);
-        pg.stroke(#9B3232);
-      }
-      if (config.APPEAR_HAND_DRAWN) pg.noStroke();
-      else {
-        pg.noFill();
-        pg.strokeWeight(0.32);
-      }
       // The last blade grows into the remaining arc. Drawing a full
       // blade there would leave a second tip over the first one.
       float fraction = min(1.0, fins - i);
@@ -163,23 +173,56 @@ class HaloEmblemScene implements IScene {
       float rimY = -14.08 * cos(halfPitch);
       float stretch = valleyX / 7.654;
       float angle = i * pitch - (1 - fraction) * pitch / 2;
+      finTurn = clockwise ? -angle : angle;
       pg.pushMatrix();
-      pg.rotate(clockwise ? -angle : angle);
+      pg.rotate(finTurn);
       pg.beginShape();
-      pg.vertex(-valleyX, valleyY);
-      pg.quadraticVertex(-6.12*stretch, lerp(valleyY, -27.2 + lift, fraction),
-                         -11.46*stretch, lerp(valleyY, -29.96 + lift, fraction));
-      pg.bezierVertex(-4.87*stretch, lerp(valleyY, -29.72 + lift, fraction),
-                       3.43*stretch, lerp(valleyY, -22.42 + lift, fraction),
-                       valleyX, valleyY);
-      pg.vertex(rimX, rimY);
+      rotorVertex(pg, -valleyX, valleyY);
+      quadraticSamples(pg, -valleyX, valleyY,
+                       -6.12*stretch, lerp(valleyY, -27.2 + lift, fraction),
+                       -11.46*stretch, lerp(valleyY, -29.96 + lift, fraction));
+      cubicSamples(pg, -11.46*stretch, lerp(valleyY, -29.96 + lift, fraction),
+                   -4.87*stretch, lerp(valleyY, -29.72 + lift, fraction),
+                    3.43*stretch, lerp(valleyY, -22.42 + lift, fraction),
+                    valleyX, valleyY);
+      rotorVertex(pg, rimX, rimY);
       // Tangents at the rim endpoints intersect on the vertical axis.
-      pg.quadraticVertex(0, -14.08/cos(halfPitch), -rimX, rimY);
+      quadraticSamples(pg, rimX, rimY, 0, -14.08/cos(halfPitch), -rimX, rimY);
       pg.endShape(CLOSE);
       pg.popMatrix();
     }
     pg.popMatrix();
     pg.popStyle();
+  }
+
+  // One rotor point. In rainbow mode its hue follows its angle around the
+  // rotor (fin turn + its own angle from straight up), so it never jumps.
+  void rotorVertex(PGraphics pg, float x, float y) {
+    if (rainbowNow) {
+      float aroundRotor = finTurn + atan2(x, -y);
+      float hue = ((degrees(aroundRotor) + rainbowOffset) % 360 + 360) % 360;
+      if (config.APPEAR_HAND_DRAWN) pg.fill(hue, RAINBOW_SATURATION, 255);
+      else pg.stroke(hue, RAINBOW_SATURATION, 255);
+    }
+    pg.vertex(x, y);
+  }
+
+  // Points after the start of a quadratic curve (start is already placed).
+  void quadraticSamples(PGraphics pg, float x0, float y0, float cx, float cy, float x1, float y1) {
+    for (int k = 1; k <= CURVE_SAMPLES; k++) {
+      float t = k / (float) CURVE_SAMPLES, u = 1 - t;
+      rotorVertex(pg, u*u*x0 + 2*u*t*cx + t*t*x1, u*u*y0 + 2*u*t*cy + t*t*y1);
+    }
+  }
+
+  // Points after the start of a cubic curve (start is already placed).
+  void cubicSamples(PGraphics pg, float x0, float y0, float c1x, float c1y,
+                    float c2x, float c2y, float x1, float y1) {
+    for (int k = 1; k <= CURVE_SAMPLES; k++) {
+      float t = k / (float) CURVE_SAMPLES, u = 1 - t;
+      float a = u*u*u, b = 3*u*u*t, c = 3*u*t*t, d = t*t*t;
+      rotorVertex(pg, a*x0 + b*c1x + c*c2x + d*x1, a*y0 + b*c1y + c*c2y + d*y1);
+    }
   }
 
   void applyBlendModeOnDrop(int intensityOutOfTen) {
