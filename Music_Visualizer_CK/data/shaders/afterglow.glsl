@@ -162,6 +162,102 @@ vec3 watcher(vec2 uv,float t){
     return c*smoothstep(-.003,.004,lid)*smoothstep(.01,.14,openEye);
 }
 
+// Spray follows the impact point while two shallow rings expand away from it.
+vec3 splash(vec2 p,float age,float strength,float px){
+    if(age<=0. || age>1.75) return vec3(0.);
+    float d=length(p*vec2(1.,3.8));
+    float ring=halo(d-.18*sqrt(age),380.)+.46*halo(d-.14*sqrt(age),310.);
+    float foam=ring*(1.-smoothstep(.12,1.75,age))*.52;
+    if(age<.72 && abs(p.x)<.18 && p.y>-.016){
+        float spray=0.;
+        for(int i=0;i<26;i++){
+            float f=float(i);
+            vec2 speed=vec2(hash(vec2(f,4.))-.5,hash(vec2(8.,f))*.36+.22);
+            vec2 at=age*vec2(speed.x*.66,speed.y*strength-1.02*age);
+            spray+=halo(length((p-at)*vec2(1.,.58)),1./max(.0014,px))*
+                   smoothstep(-.004,.008,at.y);
+        }
+        // Air entrained under the disc makes a white plume at impact.
+        vec2 mist=vec2(p.x,p.y-age*.23);
+        float plume=length(mist*vec2(.84,1.));
+        float flecks=haze(mist*79.)+.47*haze(mist*261.);
+        foam+=windowAt(age,0.,.68,.16)*smoothstep(.27,1.25,flecks)
+              *halo(plume,24.)*smoothstep(-.012,.003,p.y)*1.7;
+        foam+=spray+.67*halo(p.y,105.)*halo(p.x,11.)*(1.-smoothstep(.02,.54,age));
+    }
+    return vec3(.52,.81,1.)*foam*strength;
+}
+
+vec3 breach(vec3 col, vec2 p, float age, float wave, float px){
+    // Rear view. The ray recedes as it launches, taking the broad back
+    // clear first. The tail follows the pitching body with a delay.
+    float t=age-8.5;
+    if(t < -1.18 || t>2.45) return col;
+    float air=t/.69;
+    float height=.177*(1.-air*air);
+    vec2 q=p-vec2(.11*t,-.111+.036*t);
+    float water=smoothstep(-px,px,q.y+.006*wave);
+    float shadow=length(vec2(q.x*.45,q.y+.012*wave));
+    col*=1.-.48*halo(shadow,32.)*(1.-water);
+    if(abs(t)<.97 && abs(q.x)<.23){
+        float pitch=atan(-.512*air,.21);
+        float roll=.095+.16*sin(3.*t+.12);
+        vec2 local=spin(roll)*(q-vec2(0,height))/(1.-t*.20);
+        float span=clamp(abs(local.x)/.133,0.,1.);
+        float flex=.038+.036*cos(4.3*t+span*1.2);
+        float arc=-flex*span*span*(2.3-1.3*span);
+        float chord=local.y-arc;
+        float thickness=(.011+.038*abs(sin(pitch+.19)))*exp(-span*span*9.)
+                       +.012*(1.-span*span);
+        float edge=max(abs(local.x)-.133,abs(chord)-thickness);
+        float tip=max(abs(local.x)-.009,abs(chord+thickness)-.016+abs(local.x)*1.6);
+        edge=min(edge,tip);
+        float whip=smoothstep(-.15,.65,t);
+        vec2 end=vec2(-.012-.077*whip,mix(-.094,.092,whip));
+        vec2 root=vec2(0,-thickness*.83);
+        float f=clamp(dot(local-root,end)/dot(end,end),0.,1.);
+        vec2 bend=vec2(-end.y,end.x)*(.30*sin(f*3.14159));
+        float tail=length(local-root-end*f-bend)-.0018+.0013*f;
+        vec3 skin=vec3(.009,.02,.035)+vec3(.026,.067,.081)*(1.-span);
+        float glint=halo(chord-thickness*.62,205.)*(.44+.56*haze(local*330.));
+        skin+=vec3(.78,.68,.54)*glint+vec3(.21,.4,.46)*halo(edge,634.);
+        skin+=vec3(.28,.44,.55)*halo(span-.24,16.)*halo(chord,59.);
+        col=mix(col,skin,water*(1.-smoothstep(-px*.6,px*.65,edge)));
+        col=mix(col,vec3(.016,.033,.043),water*(1.-smoothstep(-px*.45,px*.65,tail)));
+    }
+    col+=splash(p-vec2(-.076,-.136),t+.78,.93,px);
+    col+=splash(p-vec2(.076,-.086),t-.57,1.18,px);
+    return col;
+}
+
+// Fractures cut through a layer of clear ice. Use projected coordinates
+// so distant cracks compress towards the shore. Frost gathers at their edges.
+vec3 frozenLake(vec3 reflection,vec2 lake,float depth,float px){
+    vec2 sheet=vec2(lake.x,1.)/(depth+.21);
+    float sediment=haze(sheet*4.)+.41*haze(sheet*15.)+.14*haze(sheet*54.);
+    float frost=smoothstep(.61,1.35,sediment)*(.33+.67*smoothstep(.1,.78,abs(lake.x)));
+    float scuff=haze(sheet*vec2(14.,131.));
+    float rim=exp(-depth*67.);
+    vec3 ice=mix(vec3(.022,.086,.16),vec3(.31,.59,.71),frost*.66+.12*scuff);
+    vec3 col=mix(ice,reflection,clamp(.69+.24*rim-frost*.53-depth*.96,.16,.82));
+    col+=vec3(.43,.73,.92)*rim*(.4+.6*scuff);
+    float shards=0.;
+    for(int i=0;i<5;i++){
+        float f=float(i);
+        float x=sheet.x+(mod(f,2.)-.5)*(1.12+f*.77);
+        float y=sheet.y-2.63-.25*sin(f*17.);
+        float run=x+.16*y;
+        float seam=y+(.57-.23*f)*run+.27*abs(run-.22)-.33*abs(run+.31);
+        seam+=.016*(haze(sheet*15.)-.5);
+        float fork=seam+.65*(run-.055);
+        float fade=windowAt(run,-.93,.78,.35);
+        float edge=min(abs(seam),max(abs(fork),abs(run-.29)-.235));
+        float width=max(.003,px*5.);
+        shards+=fade*(.36*halo(edge,1./width)+.09*halo(edge,32.));
+    }
+    return col+vec3(.56,.84,1.)*shards*smoothstep(.02,.11,depth);
+}
+
 // Surface wakes stay in lake space. The submerged bodies follow wave refraction.
 vec3 wildlife(vec3 col,vec2 p,float wave,float px) {
     float age=encounter.y;
@@ -219,44 +315,24 @@ vec3 wildlife(vec3 col,vec2 p,float wave,float px) {
             col=mix(col,skin,life*(1.-smoothstep(-px*.45,px*.65,edge)));
             col+=vec3(.53,.63,.72)*halo(h,780.)*halo(q.x,63.)*life*.64;
         }
-    }else if(kind==1 || kind==4){
+    }else if(kind==1){
+        col=breach(col,p,age,wave,px);
+    }else if(kind==4){
         float jump=windowAt(age,5.,11.,2.9);
-        q.y-=jump*(kind==4?.35:.23)-.013*wave;
+        q.y-=jump*.35-.013*wave;
         q=spin(.42*cos(age*1.2))*q;
-        if(kind==1){
-            // Bank into the leap. The stroke travels from shoulders to tips.
-            q=spin(-.43)*q;
-            float span=clamp(abs(q.x)/.104,0.,1.);
-            float flap=sin(age*3.6-span*1.45);
-            float chord=q.y-span*span*(.041*flap-.018);
-            float top=.035*exp(-span*span*4.)+.013*sin(span*3.14159);
-            float bottom=-.044*exp(-span*span*15.)-.012*(1.-span);
-            float wing=max(abs(q.x)-.104,max(chord-top,bottom-chord));
-            float horn=max(abs(q.y-.039)-.013,abs(abs(q.x)-.012-.003*sin(q.y*110.))-.0035);
-            float body=min(wing,horn);
-            float trail=-q.y-.034;
-            float curve=q.x+.32*trail*sin(age*2.+trail*18.);
-            float tail=max(abs(curve)-.002+.012*trail,max(-trail,trail-.115));
-            vec3 hide=vec3(.018,.049,.089)+vec3(.06,.19,.24)*(1.-span);
-            hide+=aqua*.31*halo(wing,490.);
-            hide+=aqua*.5*halo(length(vec2(abs(q.x)-.019,q.y-.021)),475.);
-            float spots=hash(floor(vec2(abs(q.x),q.y)*153.));
-            hide+=aqua*.47*smoothstep(.87,.99,spots)*smoothstep(.07,.45,span);
-            col=mix(col,hide,life*(1.-smoothstep(-px*.5,px*.6,min(body,tail))));
-        }else{
-            float edge;
-            // Taper the tail stock, arc the spine and split the flukes.
-            q.y-=.014*cos(q.x*19.+age);
-            float girth=.035+.022*smoothstep(-.11,.07,q.x);
-            edge=length(vec2(q.x*.29,q.y))-girth;
-            float flukes=abs(q.x+.132+.52*abs(q.y))-.022+.29*abs(q.y);
-            float flipper=length(spin(.69)*(q-vec2(.012,-.047))*vec2(1.,.28))-.016;
-            edge=min(edge,min(flukes,flipper));
-            vec3 hide=vec3(.017,.086,.15)+aqua*halo(edge,194.)*.57;
-            hide+=aqua*.21*halo(sin(q.y*315.+q.x*18.),2.)*smoothstep(.0,.04,-q.y);
-            col=mix(col,hide,life*(1.-smoothstep(0.,px,edge)));
-            col+=aqua*life*halo(length(q-vec2(.124,.003)),228.);
-        }
+        float edge;
+        // Taper the tail stock, arc the spine and split the flukes.
+        q.y-=.014*cos(q.x*19.+age);
+        float girth=.035+.022*smoothstep(-.11,.07,q.x);
+        edge=length(vec2(q.x*.29,q.y))-girth;
+        float flukes=abs(q.x+.132+.52*abs(q.y))-.022+.29*abs(q.y);
+        float flipper=length(spin(.69)*(q-vec2(.012,-.047))*vec2(1.,.28))-.016;
+        edge=min(edge,min(flukes,flipper));
+        vec3 hide=vec3(.017,.086,.15)+aqua*halo(edge,194.)*.57;
+        hide+=aqua*.21*halo(sin(q.y*315.+q.x*18.),2.)*smoothstep(.0,.04,-q.y);
+        col=mix(col,hide,life*(1.-smoothstep(0.,px,edge)));
+        col+=aqua*life*halo(length(q-vec2(.124,.003)),228.);
         col+=aqua*.62*life*halo(p.y+.088+.012*wave,110.)*halo(q.x,9.)*sin(jump*3.14);
     }else if(kind==2 || kind==6){
         q.y-=.62+.092*sin(age*1.21);
@@ -322,7 +398,10 @@ void main() {
     float depth = max(0.,-p.y);
     float grain = hash(gl_FragCoord.xy + floor(mod(u_time,64.)*8.));
     float wave = 0.;
-    if (depth>0.) {
+    if (depth>0. && world==1) {
+        // Unlike liquid water the frozen reflection has no travelling ripples.
+        p.y=depth*1.54+.002*(haze(p*vec2(41.,87.))-.5);
+    }else if (depth>0.) {
         // Intersect two crossing wave trains in perspective. Keep the
         // shoreline fixed while nearer reflections break up in the wind.
         vec2 lake = vec2(p.x,1.)/(depth+.055);
@@ -447,13 +526,16 @@ void main() {
         float light=smoothstep(.869,.98,hash(floor(town)));
         rock+=honey*light*windowAt(edge,.008,.076,.012)*smoothstep(.25,.48,abs(p.x))
              *halo(length(fract(town)-.5),5.)*(.5+encounter.w);
-        if(world==1) rock+=vec3(.48,.79,1.)*exp(-abs(edge)*65.);
+        if(world==1){
+            float snow=smoothstep(.26,.79,fog+.24*haze(vec2(x*130.,p.y*57.)));
+            rock=mix(rock,vec3(.84,.63,.56),snow*exp(-abs(edge)*39.));
+        }
         if(world==2) rock+=fire*halo(sin(x*39.+haze(p*17.)*3.),14.)*1.5;
         if(world==4) rock+=vec3(.05,.83,.31)*halo(edge,67.)*fog;
         if(world==5) rock*=.3;
         col = mix(col,rock,smoothstep(-px,px,edge));
     }
-    if (depth>0.) {
+    if (depth>0. && world!=1) {
         float fresnel = .54+.42*exp(-depth*10.);
         col *= vec3(.85,.8,.99)*fresnel*(1.+.6*wave);
         col += vec3(.15,.18,.31)*exp(-depth*120.)*(.35+mist);
@@ -463,18 +545,7 @@ void main() {
     }
     if(world==1){
         col=col.bgr*vec3(.91,1.34,1.14);
-        if(depth>0.) {
-            // Sparse, open fissures in perspective. Leave the central
-            // reflection clear and fade the far ice into the shore.
-            vec2 ice=vec2(abs(lakePoint.x),depth);
-            float side=sign(lakePoint.x);
-            float run=ice.x-.45+side*.081;
-            float seam=ice.y-.13+.23*run-.37*abs(run-.1)+.22*abs(run+.018);
-            float split=seam+.67*(run-.055);
-            float line=halo(seam,650.)*windowAt(run,-.09,.4,.07)
-                      +.52*halo(split,680.)*windowAt(run,.05,.176,.025);
-            col+=vec3(.16,.28,.34)*line*smoothstep(.035,.17,depth);
-        }
+        if(depth>0.) col=frozenLake(col,lakePoint,depth,px);
     }else if(world==2){
         col=col*vec3(1.4,.53,.23);
         if(depth>0.) col+=fire*pow(.5+.5*sin(wave*8.+depth*113.),4.);
@@ -491,7 +562,9 @@ void main() {
     }else if(world==6){
         col+=honey*exp(-r*6.)*(1.3+u_bass)+fire*halo(r-.13,29.);
     }
-    if(clock>=20.) col=wildlife(col,lakePoint,wave,px);
+    bool aquatic=encounter.x<1.5 || encounter.x==3. || encounter.x==4. || encounter.x==5. || encounter.x==8.;
+    if(clock>=20. && (world!=1 || (!aquatic && depth==0.)))
+        col=wildlife(col,lakePoint,wave,px);
     if(clock<20.){
         vec2 anchor=uv-helm.xy*.17;
         float a=atan(anchor.y,anchor.x);
