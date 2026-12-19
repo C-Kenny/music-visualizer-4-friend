@@ -197,9 +197,9 @@ void addPlace(javax.swing.JPanel places, final javax.swing.JFileChooser chooser,
 // ── Controller in the chooser window ──────────────────────────────────────
 // The window runs on Swing's thread; the visualizer keeps reading the pad
 // every frame and hands each press to Swing. Like the music menu:
-//   D-pad up/down (hold to scroll)  highlight a file or folder
-//   A or D-pad right                open the folder, or play the song
-//   B or D-pad left                 up one folder (at the top: close)
+//   D-pad or left stick up/down     highlight a file or folder (hold to scroll)
+//   A or right                      open the folder, or play the song
+//   B or left                       up one folder (at the top: close)
 //   LB / RB                         previous / next place (library, drives, home)
 //   Start or Y                      pick (the highlighted folder, else this one)
 //   Back                            close the window
@@ -215,7 +215,7 @@ void driveMatrixChooser(Controller c) {
   c.lbWasChorded = c.rbWasChorded = c.backWasChorded = c.startWasChorded = true;
   c.l3WasChorded = c.r3WasChorded = true;
 
-  int step = c.dpadUpJustPressed ? -1 : c.dpadDownJustPressed ? 1 : 0;
+  int step = menuUp(c) ? -1 : menuDown(c) ? 1 : 0;   // D-pad or left stick (MenuStick.pde)
   if (c.dpadUpHeld || c.dpadDownHeld) {
     padScrollHeldSeconds += frameClock.frameSeconds;
     if (step == 0 && padScrollHeldSeconds > PAD_REPEAT_DELAY_SECONDS) {
@@ -227,8 +227,8 @@ void driveMatrixChooser(Controller c) {
     padScrollRepeatIn = 0;
   }
   final int move = step;
-  final boolean enter = c.aJustPressed || c.dpadRightJustPressed;
-  final boolean up = c.bJustPressed || c.dpadLeftJustPressed;
+  final boolean enter = c.aJustPressed || menuRight(c);
+  final boolean up = c.bJustPressed || menuLeft(c);
   final boolean pick = c.startJustPressed || c.yJustPressed;
   final boolean close = c.backJustPressed;
   final int place = c.lbJustPressed ? -1 : c.rbJustPressed ? 1 : 0;
