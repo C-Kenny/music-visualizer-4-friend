@@ -27,6 +27,21 @@ class HaloEmblemScene implements IScene {
   // PGraphics it's handed, so a square buffer makes the radial pattern fit the
   // square pillarbox region instead of being compressed into a center slice.
   PGraphics tunnelBuf;
+
+  // ── White points: inner tip position, in emblem units ────────────────────
+  // The scene is drawn on the 70-unit trace of core/Emblem.pde. In the source
+  // image (media/h3_emblem.jpg) each white point's inner tip sits 4.57 units
+  // from the centre, so it shows as a small white triangle inside the red ring.
+  // Scene 1 bounces its points between 10 % and 30 % of the screen away,
+  // which hid the tips under the ring; here they rest at the source pose,
+  // loud mids push them out a little and they settle back.
+  final float TIP_FROM_CORNER_AT_REST = 39.57; // 35 (centre) + 4.57
+  final float TIP_MAX_MUSIC_PUSH      = 2.5;   // units pushed out at full mids
+  final float TIP_SETTLE_RATE         = 0.08;  // share of the gap closed per 60 Hz frame
+  final float TIP_KEY_STEP            = 1.0;   // d / D key step
+  final float TIP_KEY_LIMIT           = 10.0;  // keys never move it further than this
+  float tipMusicPush = 0;   // follows analyzer.mid
+  float tipKeyPush   = 0;   // set with d (in) and D (out)
   
   HaloEmblemScene(PApplet parent) {
     this.tunnel = new Tunnel();
@@ -39,13 +54,10 @@ class HaloEmblemScene implements IScene {
     s1OffsetX    = (width - s1Size) / 2.0;
 
     // Initialize diamond variables formerly in Config.pde
-    config.DIAMOND_DISTANCE_FROM_CENTER = s1Size * 0.07;
     config.DIAMOND_RIGHT_EDGE_X          = s1Size * (65.0 / 70);
     config.DIAMOND_LEFT_EDGE_X           = s1Size * (50.8 / 70);
     config.DIAMOND_RIGHT_EDGE_Y          = s1Size * (50.8 / 70);
     config.DIAMOND_LEFT_EDGE_Y           = s1Size * (65.0 / 70);
-    config.MAX_DIAMOND_DISTANCE          = s1Size * 0.3;
-    config.MIN_DIAMOND_DISTANCE          = s1Size * 0.1;
   }
 
   void applyController(Controller c) {
@@ -82,9 +94,10 @@ class HaloEmblemScene implements IScene {
   }
 
   // Lower right point of the 70-unit Emblem.pde trace, mirrored by the caller.
-  void drawDiamond(PGraphics pg, float distanceFromCenter) {
+  // pushOut moves only the inner tip along the diagonal, in emblem units.
+  void drawDiamond(PGraphics pg, float pushOut) {
     float unit = s1Size / 70.0;
-    float tip = 39.57 * unit + (distanceFromCenter - s1Size * 0.07) * 0.32;
+    float tip = (TIP_FROM_CORNER_AT_REST + pushOut) * unit;
     float dx = config.DIAMOND_WIDTH_OFFSET;
     float dy = config.DIAMOND_HEIGHT_OFFSET;
     pg.noStroke();
@@ -93,17 +106,17 @@ class HaloEmblemScene implements IScene {
   }
 
   void drawInnerDiamonds(PGraphics pg) {
-    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(0.5, 0.5); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
-    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(-0.5, 0.5); pg.translate(-s1Size, 0); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
-    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(-0.5,-0.5); pg.translate(-s1Size, -s1Size); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
-    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(0.5,-0.5); pg.translate(0, -s1Size); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(0.5, 0.5); drawDiamond(pg, tipPush()); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(-0.5, 0.5); pg.translate(-s1Size, 0); drawDiamond(pg, tipPush()); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(-0.5,-0.5); pg.translate(-s1Size, -s1Size); drawDiamond(pg, tipPush()); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(0,0,0); pg.scale(0.5,-0.5); pg.translate(0, -s1Size); drawDiamond(pg, tipPush()); pg.popMatrix();
   }
 
   void drawDiamonds(PGraphics pg) {
-    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(-1,1); pg.translate(-s1Size, 0); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
-    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(1, 1); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
-    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(-1,-1); pg.translate(-s1Size, -s1Size); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
-    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(1,-1); pg.translate(0, -s1Size); drawDiamond(pg, config.DIAMOND_DISTANCE_FROM_CENTER); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(-1,1); pg.translate(-s1Size, 0); drawDiamond(pg, tipPush()); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(1, 1); drawDiamond(pg, tipPush()); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(-1,-1); pg.translate(-s1Size, -s1Size); drawDiamond(pg, tipPush()); pg.popMatrix();
+    pg.pushMatrix(); pg.fill(#DDDBDC); pg.scale(1,-1); pg.translate(0, -s1Size); drawDiamond(pg, tipPush()); pg.popMatrix();
   }
 
   void drawInnerCircle(PGraphics pg) {
@@ -177,12 +190,10 @@ class HaloEmblemScene implements IScene {
     }
   }
 
-  void modifyDiamondCenterPoint(boolean closerToCenter) {
-    if (closerToCenter) {
-      config.DIAMOND_DISTANCE_FROM_CENTER = config.DIAMOND_DISTANCE_FROM_CENTER + (width * 0.02);
-    } else {
-      config.DIAMOND_DISTANCE_FROM_CENTER = config.DIAMOND_DISTANCE_FROM_CENTER - (width * 0.02);
-    }
+  float tipPush() { return tipMusicPush + tipKeyPush; }
+
+  void moveTipsByKey(float direction) {
+    tipKeyPush = constrain(tipKeyPush + direction * TIP_KEY_STEP, -TIP_FROM_CORNER_AT_REST + 35, TIP_KEY_LIMIT);
   }
 
   // Draws on every screen refresh except while the Plasma background is on:
@@ -211,8 +222,9 @@ class HaloEmblemScene implements IScene {
     config.DIAMOND_LEFT_EDGE_X  = s1Size * (50.8 / 70);
     config.DIAMOND_RIGHT_EDGE_Y = s1Size * (50.8 / 70);
     config.DIAMOND_LEFT_EDGE_Y  = s1Size * (65.0 / 70);
-    config.MAX_DIAMOND_DISTANCE = s1Size * 0.3;
-    config.MIN_DIAMOND_DISTANCE = s1Size * 0.1;
+
+    // Elapsed-time easing, so the tips move the same at 60 and 144 Hz.
+    tipMusicPush = lerp(tipMusicPush, analyzer.mid * TIP_MAX_MUSIC_PUSH, ease(TIP_SETTLE_RATE));
 
     pg.stroke(0);
     pg.noStroke();
@@ -285,12 +297,6 @@ class HaloEmblemScene implements IScene {
     }
     
     pg.stroke(255);
-
-    if (config.DIAMOND_DISTANCE_FROM_CENTER >= config.MAX_DIAMOND_DISTANCE) {
-      config.INCREMENT_DIAMOND_DISTANCE = false;
-    } else if (config.DIAMOND_DISTANCE_FROM_CENTER <= config.MIN_DIAMOND_DISTANCE) {
-      config.INCREMENT_DIAMOND_DISTANCE = true;
-    }
 
     if (config.APPEAR_HAND_DRAWN) {
       pg.fill(#DDDBDC);
@@ -439,10 +445,6 @@ class HaloEmblemScene implements IScene {
       changeDashedLineSpeed(0.2);
     }
 
-    if (analyzer.mid > 0.8) {
-      modifyDiamondCenterPoint(config.INCREMENT_DIAMOND_DISTANCE);
-    }
-
     if (config.canChangeFinDirection && analyzer.high > 0.1) {
       changeFinRotation();
     }
@@ -485,9 +487,9 @@ class HaloEmblemScene implements IScene {
 
   void handleKey(char k) {
     if (k == 'd') {
-      modifyDiamondCenterPoint(false);
+      moveTipsByKey(-1);
     } else if (k == 'D') {
-      modifyDiamondCenterPoint(true);
+      moveTipsByKey(1);
     } else if (k == 'r') {
       config.DIAMOND_RIGHT_EDGE_X += 20;
       config.DIAMOND_LEFT_EDGE_X -= 20;
