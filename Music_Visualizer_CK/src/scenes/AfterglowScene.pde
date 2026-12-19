@@ -43,6 +43,10 @@ class AfterglowScene extends PerformanceShaderScene {
 
   void tickVoyage(float dt) {
     elapsed += dt;
+    if (!config.USING_CONTROLLER && (charging || bothHeld)) {
+      charging = bothHeld = triggerLatch = false;
+      triggerHold = charge = aimX = aimY = 0;
+    }
     cooldown = max(0, cooldown-dt);
     if (bothHeld && !triggerLatch) {
       triggerHold += dt;
@@ -61,6 +65,7 @@ class AfterglowScene extends PerformanceShaderScene {
         nextVisit = 4;
       }
     }
+    if (!config.USING_CONTROLLER) aimX = aimY = 0;
     float follow = 1-exp(-4*dt);
     steerX = lerp(steerX,aimX,follow);
     steerY = lerp(steerY,aimY,follow);

@@ -176,6 +176,14 @@ vec3 wildlife(vec3 col,vec2 p,float wave,float px) {
         float fish=length((fract(shoal)-.5)*vec2(.44,1.));
         col+=aqua*halo(fish,16.)*smoothstep(.84,.99,seed)*(.9-.68*encounter.w);
     }
+    if(p.y<0. && encounter.w<.55){
+        // Ruins just beneath the surface. Quiet passages reveal their outlines.
+        vec2 town=vec2(p.x+.014*wave,p.y+.012*wave);
+        float pillar=abs(fract(town.x*15.)-.5);
+        float roof=-.086-.062*hash(vec2(floor(town.x*15.),2.));
+        float line=max(pillar-.13,(town.y-roof)*8.);
+        col+=aqua*halo(line,24.)*(.55-encounter.w)*smoothstep(.33,.64,abs(p.x))*.55;
+    }
     if(age>17.)return col;
     float life=windowAt(age,0.,17.,1.4);
     vec2 q=p-vec2((age-8.5)*.163,-.113+.028*sin(age*.84));
@@ -186,25 +194,41 @@ vec3 wildlife(vec3 col,vec2 p,float wave,float px) {
         float wake=abs(q.y)-behind*.155;
         col+=aqua*life*halo(wake+.006*wave,520.)*exp(-behind*5.)*step(q.x,0.)*.63;
         float body=length((q+vec2(.04,.021+.013*wave))*vec2(.24,1.));
-        col=mix(col,vec3(.003,.012,.025),life*(1.-smoothstep(.026,.046,body)));
+        col=mix(col,vec3(.003,.012,.025),life*(.64+.29*wave)*(1.-smoothstep(.009,.046,body)));
         float h=q.y+.003*wave;
-        float fin=max(-h,max(h-.057,max(q.x-.022+h*.72+h*h*8.,-.039-q.x-h*.22)));
+        float fin=max(-h,max(h-.057,max(q.x-.022+h*.72+h*h*8.,-.021-q.x-h*.52+.008*sin(h*71.))));
         float tail=max(-h,max(h-.033,abs(q.x+.165+h*.65)-.013+h*.33));
         float edge=min(fin,tail);
         col=mix(col,vec3(.014,.022,.043)+aqua*halo(edge,760.)*.49,
                 life*(1.-smoothstep(0.,px/scale,edge)));
         col+=aqua*halo(h,380.)*halo(q.x,19.)*life;
-        if(kind==5)col+=aqua*halo(length(q-vec2(.066,-.018)),100.)*life;
+        if(kind==5){
+            col+=aqua*halo(length(q-vec2(.066,-.018)),145.)*life;
+            col+=aqua*life*.65*halo(sin(q.x*520.+q.y*28.),5.)
+                *windowAt(q.x,-.025,.049,.016)*windowAt(q.y,-.036,-.004,.01);
+        }
     }else if(kind==1 || kind==4){
         float jump=windowAt(age,5.,11.,2.9);
         q.y-=jump*(kind==4?.35:.23)-.013*wave;
         q=spin(.42*cos(age*1.2))*q;
         float wing=abs(q.x);
         float wingY=q.y-.063*sin(4.*age)*wing*7.;
-        float edge=kind==1?abs(wingY)-.043+.3*wing:
-                   length(q*vec2(.34,1.))-.058;
-        col=mix(col,vec3(.017,.086,.15)+aqua*halo(edge,150.)*.5,life*(1.-smoothstep(0.,px,edge)));
-        col+=aqua*life*halo(q.x,530.)*windowAt(q.y,-.135,0.,.02);
+        float edge=abs(wingY)-.043+.3*wing;
+        if(kind==4){
+            // Taper the tail stock, arc the spine and split the flukes.
+            q.y-=.014*cos(q.x*19.+age);
+            float girth=.035+.022*smoothstep(-.11,.07,q.x);
+            edge=length(vec2(q.x*.29,q.y))-girth;
+            float flukes=abs(q.x+.132+.52*abs(q.y))-.022+.29*abs(q.y);
+            float flipper=length(spin(.69)*(q-vec2(.012,-.047))*vec2(1.,.28))-.016;
+            edge=min(edge,min(flukes,flipper));
+        }
+        vec3 hide=vec3(.017,.086,.15)+aqua*halo(edge,194.)*.57;
+        hide+=aqua*.21*halo(sin(q.y*315.+q.x*18.),2.)*smoothstep(.0,.04,-q.y);
+        col=mix(col,hide,life*(1.-smoothstep(0.,px,edge)));
+        if(kind==4)col+=aqua*life*halo(length(q-vec2(.124,.003)),228.);
+        else col+=aqua*life*halo(q.x,530.)*windowAt(q.y,-.135,0.,.02);
+        col+=aqua*.62*life*halo(p.y+.088+.012*wave,110.)*halo(q.x,9.)*sin(jump*3.14);
     }else if(kind==2 || kind==6){
         q.y-=.62+.092*sin(age*1.21);
         if(kind==6){
@@ -252,7 +276,7 @@ void main() {
     vec2 uv = (gl_FragCoord.xy-.5*u_resolution)/u_resolution.y;
     float clock = journey.x;
     int world = int(journey.y);
-    float pull = windowAt(clock,2.,20.,6.);
+    float pull = smoothstep(1.8,6.25,clock)*(1.-smoothstep(16.65,20.,clock));
     float falling = windowAt(clock,4.,18.,3.);
     float awake = windowAt(encounter.z,0.,9.,1.4);
     float t = u_phase;
@@ -348,10 +372,20 @@ void main() {
     col += (honey*exp(-abs(front)*200.)+fire*.42)*lens;
     float bank = abs(p.x+travel*.65);
     if (awake>0.) {
+        // A gate and a fleet travel between the two illuminated pylons.
+        vec2 gate=vec2((bank-.59)*2.2,p.y-.387);
+        col+=vec3(.17,.82,1.)*awake*halo(length(gate)-.203,199.);
+        for(int ship=0;ship<4;ship++){
+            float id=float(ship);
+            float f=fract(encounter.z*.18+id*.068);
+            vec2 craft=p-vec2(mix(-.55,.55,f),.39-.24*sin(f*3.14159)+id*.007);
+            col+=honey*awake*halo(length(craft),214.);
+            col+=vec3(.19,.64,1.)*awake*halo(craft.y,640.)*windowAt(craft.x,-.085,0.,.009);
+        }
         float y=.385+.025*sin(t*.66+sign(p.x)*2.)+.03;
         float beam=abs(p.y-y*(bank/.59)-centre.y*(1.-bank/.59));
         col+=honey*awake*step(bank,.59)*smoothstep(.17,.22,r)*(.93*halo(beam,480.)+.24*halo(beam,85.));
-        float lift=fract(p.y*3.-journey.w*.6);
+        float lift=fract(p.y*3.-journey.w*.6)*smoothstep(.17,.27,r);
         col+=vec3(.22,.74,1.)*awake*halo(fract(p.x*57.)-.5,12.)*lift*lift*exp(-abs(p.x)*5.);
     }
     float energy = awake*1.45+ .64+.42*u_beat+.42*u_mid;
@@ -423,10 +457,10 @@ void main() {
         float a=atan(anchor.y,anchor.x);
         float rain=haze(vec2(a*70.,length(anchor)*12.+clock*5.));
         col+=vec3(.16,.69,1.)*rain*rain*rain*windowAt(clock,2.,7.,1.7)*length(anchor);
-        float conduit=windowAt(clock,5.1,18.1,1.6);
+        float conduit=windowAt(clock,5.9,18.8,1.4);
         if(conduit>0.) col=mix(col,crossing(uv,clock),conduit);
         float dark=windowAt(clock,10.7,journey.z>.5?17.6:14.4,1.18);
-        col=mix(col,vec3(.12,.039,.045)*halo(length(uv)-.044-.015*u_beat,92.),dark);
+        col=mix(col,vec3(.42,.13,.095)*halo(length(uv)-.044-.015*u_beat,92.),dark);
         if(journey.z>.5 && clock>12.8 && clock<16.6)
             col=watcher(uv,clock);
     }
