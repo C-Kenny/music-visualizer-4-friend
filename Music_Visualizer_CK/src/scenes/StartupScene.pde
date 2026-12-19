@@ -38,6 +38,7 @@ class StartupScene implements IScene {
   // Row boxes as fractions of the picture, for the mouse.
   float[] rowTop = new float[ROW_NAMES.length], rowBottom = new float[ROW_NAMES.length];
   float menuLeft, menuRight;
+  float valueSplit;   // clicks left of this (fraction of the width) step back
 
   boolean inRotation() { return false; }
   boolean rendersEveryFrame() { return true; }
@@ -73,6 +74,9 @@ class StartupScene implements IScene {
       if (keyCode == RIGHT) change(1);
       return;
     }
+    // A mouse click also arrives here as a space (mousePressed forwards it):
+    // ignore that one, handleMousePressed() decides what the click hit.
+    if (k == ' ' && clickForwardedAsSpace) return;
     if (k == ENTER || k == RETURN || k == ' ') activate();
   }
 
@@ -85,18 +89,41 @@ class StartupScene implements IScene {
     if (c.startJustPressed) start();
   }
 
+  // Mouse: hovering a row selects it, a left click on a row uses it, a
+  // right click or the left part of a setting steps back, the wheel steps
+  // the setting under the mouse. Clicks off the menu do nothing.
   void handleMousePressed(int button, float x, float y) {
+    int hit = rowAt(x, y);
+    if (hit < 0) return;
+    row = hit;
+    boolean back = button == RIGHT || x / width < valueSplit;
+    if (hit == ROW_FIRST_SCENE || hit == ROW_SHOW_AT_LAUNCH) change(back ? -1 : 1);
+    else if (button == LEFT) activate();
+  }
+
+  void handleMouseWheel(int delta) {
+    int hit = rowAt(mouseX, mouseY);
+    if (hit < 0) return;
+    row = hit;
+    change(delta > 0 ? 1 : -1);
+  }
+
+  int rowAt(float x, float y) {
     float fx = x / width, fy = y / height;
-    if (fx < menuLeft || fx > menuRight) return;
-    for (int i = 0; i < ROW_NAMES.length; i++) {
-      if (fy >= rowTop[i] && fy <= rowBottom[i]) {
-        row = i;
-        // Click the right half of a setting to step forward, the left to step back.
-        if (i == ROW_FIRST_SCENE) change(fx > (menuLeft + menuRight) / 2 ? 1 : -1);
-        else activate();
-        return;
-      }
-    }
+    if (fx < menuLeft || fx > menuRight) return -1;
+    for (int i = 0; i < ROW_NAMES.length; i++) if (fy >= rowTop[i] && fy <= rowBottom[i]) return i;
+    return -1;
+  }
+
+  // Hover follows the mouse only when it moves, so a resting pointer never
+  // fights the arrow keys or the D-pad.
+  float lastMouseX = -1, lastMouseY = -1;
+  void followHover() {
+    if (mouseX == lastMouseX && mouseY == lastMouseY) return;
+    lastMouseX = mouseX;
+    lastMouseY = mouseY;
+    int hit = rowAt(mouseX, mouseY);
+    if (hit >= 0) row = hit;
   }
 
   void moveRow(int step) { row = Math.floorMod(row + step, ROW_NAMES.length); }
@@ -161,6 +188,7 @@ class StartupScene implements IScene {
     float nudgeNow = beatNudge * (1 - exp(-3 * dt));
     beatNudge -= nudgeNow;
     rotorAngle += TWO_PI * ROTOR_TURNS_PER_SECOND * dt + nudgeNow;
+    followHover();
     rowHighlight = lerp(rowHighlight, row, 1 - exp(-14 * dt));
 
     pg.pushStyle();
@@ -233,14 +261,17 @@ class StartupScene implements IScene {
       pg.textSize(size);
       pg.text(fitText(pg, values[i], menuWidth), left, y + size * 0.55f);
     }
+    pg.textSize(size);
+    valueSplit = (left + pg.textWidth("<  " + choiceLabel() + "  >") / 2) / pg.width;
     menuLeft = (left - size * 0.6f) / pg.width;
     menuRight = (right + size * 0.6f) / pg.width;
 
     pg.fill(TEXT, 140);
     pg.textSize(size * 0.6f);
     float hintsTop = top + ROW_NAMES.length * rowHeight + size;
-    pg.text(fitText(pg, "Arrows/D-pad: choose   Enter/A: select   Start: go", menuWidth), left, hintsTop);
-    pg.text(fitText(pg, "Tab: all scenes   ': music source   ?: every key", menuWidth), left, hintsTop + size * 1.1f);
+    pg.text(fitText(pg, "Arrows/D-pad: choose and change   Enter/A: select", menuWidth), left, hintsTop);
+    pg.text(fitText(pg, "Mouse: click a row or its < >, wheel to change", menuWidth), left, hintsTop + size * 1.1f);
+    pg.text(fitText(pg, "Start button: go   Tab: all scenes   ?: every key", menuWidth), left, hintsTop + size * 2.2f);
   }
 
   // Shorten with "..." so a long song name never runs off the screen.
