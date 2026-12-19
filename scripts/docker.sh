@@ -9,6 +9,7 @@
 #   scripts/docker.sh speed <scene>[,<scene>...]       same scene at pretend 60 and 144 fps, compared
 #   scripts/docker.sh alloc <scene>[,...]|all          memory allocated per drawn frame, per scene (JFR)
 #   scripts/docker.sh soak [--minutes N] [--cycles N] [--dwell S] [--scenes a,b]
+#                                        (MV_DEMO_MODE=1: synthetic pad input on every scene)
 #                                        long run through every scene: memory / thread / file leaks
 #   scripts/docker.sh capture <scene>[,<scene>...] [--song FILE] [--start S]
 #                                        pictures + contact sheet of a scene reacting to a song
@@ -219,7 +220,7 @@ case "$command_name" in
     run_in_container "$soak_limit_seconds" \
       -e SOAK_MINUTES="$soak_minutes" -e SOAK_CYCLES="$soak_cycles" -e SOAK_DWELL="$soak_dwell" \
       -e SOAK_SCENES="$soak_scenes" -e SOAK_RESOLUTION="${SOAK_RESOLUTION:-}" \
-      -e SOAK_REPORT_ARGS="${SOAK_REPORT_ARGS:-}" \
+      -e SOAK_REPORT_ARGS="${SOAK_REPORT_ARGS:-}" -e MV_DEMO_MODE="${MV_DEMO_MODE:-}" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" soak
     ;;
   capture)
