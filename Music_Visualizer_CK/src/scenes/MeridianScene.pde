@@ -12,11 +12,24 @@ class MeridianScene implements IScene {
   SceneParam zoom = new SceneParam("zoom","Scale",.6,1.12,1);
   SceneParam[] params = {warmth,zoom,strength};
   SceneParam[] getParams(){return params;}
-  PShape mesh(String name){
-    PShape m=loadShape("meridian/"+name+".obj");
+  // owner null: the draw thread's renderer. Otherwise the background
+  // renderer, and tessellated right away (BackgroundShapes.pde).
+  PShape mesh(PGraphics owner,String name){
+    PShape m=owner==null?loadShape("meridian/"+name+".obj"):owner.loadShape("meridian/"+name+".obj");
     m.disableStyle();
+    if(owner!=null)tessellateNow(m);
     return m;
   }
+  synchronized void loadMeshes(PGraphics owner){
+    if(crown!=null)return;
+    PShape c=mesh(owner,"Crown");
+    studs=mesh(owner,"Studs"); posts=mesh(owner,"Pillars");
+    glass=mesh(owner,"Crystal"); sand=mesh(owner,"Sand");
+    crown=c;   // last: crown!=null means all five are there
+  }
+  // Startup screen, background thread: reading and cutting the five models
+  // was most of this scene's warm-up.
+  void prepareOffThread(){ if(backgroundShapeOwner!=null)loadMeshes(backgroundShapeOwner); }
   // Advance by one display delta per refresh, consuming each logic event once.
   boolean rendersEveryFrame(){return true;}
   boolean needsWarmUp(){return true;}
@@ -27,9 +40,8 @@ class MeridianScene implements IScene {
     finally { pg.endDraw(); }
   }
   void onEnter(){
+    loadMeshes(null);
     if(mat==null){
-      crown=mesh("Crown"); studs=mesh("Studs"); posts=mesh("Pillars");
-      glass=mesh("Crystal"); sand=mesh("Sand");
       starfield=loadShader("meridian/starfield.glsl");
       mat=loadShader("meridian/metal.frag","meridian/metal.vert");
     }

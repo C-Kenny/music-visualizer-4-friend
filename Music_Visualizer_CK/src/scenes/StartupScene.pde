@@ -425,6 +425,8 @@ void noteStartupInput() { startupLastInputMs = millis(); }
 // Off-thread warm-up, every scene in turn, on one low-priority thread.
 void startOffThreadPrep() {
   offThreadPrepStarted = true;
+  try { makeBackgroundShapeOwner(); }   // 3D shapes get built on the thread below (BackgroundShapes.pde)
+  catch (Throwable t) { println("[WARMUP] no background renderer, 3D shapes build on the draw thread: " + t); }
   Thread prep = new Thread(() -> {
     for (IScene sc : scenes) {
       if (sc == null || !sc.needsWarmUp()) continue;
