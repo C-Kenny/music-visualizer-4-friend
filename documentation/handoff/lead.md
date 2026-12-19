@@ -1,5 +1,21 @@
 # Lead handoff (living document)
 
+## 2026-12-19 (night) - 3.4.0 released
+
+Tagged and pushed (master, develop, tag). Contents: feat/alt-enter
+(Alt+Enter = fullscreen), scene/maze-vis (Maze reacts to the music) and a
+table tennis fix: the receiver could touch the serve before its bounce
+(rally volleys were already faulted; TableTennis3DScene inherits gravity
+and rules from TableTennisScene, unlike the Sim Lab port). Full smoke 456
+checks, export and pre-push passed. The user asked to release without
+waiting for a screen check.
+
+- Still not seen on screen: Alt+Enter, new Maze look, Sim Cube nets,
+  OctaveEarth, live-mode app picker (' key).
+- Unmerged docs-only branches: codex/ideas, codex/reef-coasts,
+  codex/test-audio.
+- bug.txt (L3+R3 crash, old 3.1.1 segfault) unverified on current build.
+
 ## 2026-12-19 (later) - on develop, not released
 
 All headless checks pass. Seen and approved on screen by the user:

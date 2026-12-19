@@ -60,6 +60,21 @@ require_image() {
 
 # shellcheck source=lib/progress.sh
 source "$REPO_ROOT/scripts/lib/progress.sh"
+# shellcheck source=lib/check-stamps.sh
+source "$REPO_ROOT/scripts/lib/check-stamps.sh"
+
+# The mounted folder is stampable when it equals HEAD before AND after the
+# run (an edit made mid-run must not earn a pass). Call with "before" first.
+stampable_head=""
+note_stampable() {
+  if [[ "$1" == before ]]; then
+    stampable_head=""
+    stamp_worktree_is_head && stampable_head="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+    return 0
+  fi
+  [[ -n "$stampable_head" ]] && stamp_worktree_is_head \
+    && [[ "$(git -C "$REPO_ROOT" rev-parse HEAD)" == "$stampable_head" ]]
+}
 
 CONTAINER_NAME=""
 remove_container() {
@@ -103,8 +118,10 @@ case "$command_name" in
     ;;
   compile)
     require_image
+    note_stampable before
     run_with_progress compile run_in_container "$COMPILE_TIMEOUT_SECONDS" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" compile
+    note_stampable after && stamp_write compile || true
     ;;
   export)
     require_image
@@ -128,6 +145,8 @@ case "$command_name" in
       -v "$OUT_DIR:/out" \
       -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e MV_VERSION="$release_version" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" export
+    # Built from HEAD's own files, so the stamp holds whatever the folder has.
+    stamp_write export || true
     ;;
   smoke)
     require_image
@@ -145,10 +164,19 @@ case "$command_name" in
     smoke_step=smoke; (( quick_mode == 0 )) && smoke_step=smoke-full
     # A subset is timed apart, or its short run would spoil the full run's estimate.
     [[ -n "$chosen_scenes" ]] && smoke_step="$smoke_step-subset"
+    note_stampable before
     run_with_progress "$smoke_step" run_in_container "$((SMOKE_INNER_TIMEOUT_SECONDS + SMOKE_OUTER_MARGIN_SECONDS))" \
       -e SMOKETEST_QUICK="$quick_mode" -e SMOKE_TIMEOUT_SECONDS="$SMOKE_INNER_TIMEOUT_SECONDS" \
       -e SMOKETEST_SCENES="$chosen_scenes" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" smoke
+    smoke_status=$?
+    # Every scene passed (quick or --full; --full covers quick): the hook's
+    # smoke run is done for this code.
+    if [[ $smoke_status -eq 0 && -z "$chosen_scenes" \
+          && "$(head -1 "$OUT_DIR/smoketest_result" 2>/dev/null)" == "PASS" ]]; then
+      note_stampable after && stamp_write smoke || true
+    fi
+    exit "$smoke_status"
     ;;
   speed)
     require_image
