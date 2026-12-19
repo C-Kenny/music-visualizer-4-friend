@@ -3,6 +3,29 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.11.1 - 2026-12-20
+
+Same app as 3.11.0; this release fixes the project's automatic checks.
+
+**Fixed**
+- The automatic test run now picks up newly bundled libraries, so it
+  passes again for 3.11.0's Bluetooth support.
+
+## 3.11.0 - 2026-12-20
+
+Control the music from your couch with a Bluetooth remote.
+
+**New**
+- Bluetooth remotes and media keys: play / pause, next and previous on a
+  keyboard, headset or Bluetooth speaker remote now control the song, and
+  the desktop's media widget shows what is playing. Linux for now.
+
+**Fixed**
+- Pausing a song no longer jumps to a random new song a moment later.
+- Long shows use less memory: eight scenes stopped making new picture
+  buffers and effects every time they came round.
+- Downloads now include the licences of the libraries the app is built on.
+
 ## 3.10.0 - 2026-12-19
 
 Smoother start-up and smoother scenes.

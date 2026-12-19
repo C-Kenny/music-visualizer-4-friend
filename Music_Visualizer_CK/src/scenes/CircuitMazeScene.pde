@@ -25,6 +25,10 @@ class CircuitMazeScene implements IScene {
   CircuitGate[][] downGates;
   boolean[][] reachable;
   boolean[][] letterMask;
+  // The text the mask was traced from: the mask is only redrawn when it
+  // changes, not on every visit or regenerate (each trace made a buffer + font).
+  String letterMaskText = null;
+  PFont letterFont;
 
   boolean hasCompletePath = false;
   float lampGlow = 0.0;
@@ -46,6 +50,8 @@ class CircuitMazeScene implements IScene {
   }
 
   void updateLetterGrid(String text) {
+    if (letterMask != null && text.equals(letterMaskText)) return;
+    letterMaskText = text;
     cols = max(20, text.length() * 12);
     rows = 14;
     letterMask = new boolean[cols][rows];
@@ -59,7 +65,8 @@ class CircuitMazeScene implements IScene {
     pg.stroke(255);
     pg.strokeWeight(scale * 0.4);
     pg.textAlign(CENTER, CENTER);
-    pg.textFont(createFont("Arial Bold", 10));
+    if (letterFont == null) letterFont = createFont("Arial Bold", 10);
+    pg.textFont(letterFont);
     pg.textSize(rows * scale * 0.9);
     pg.text(text, pg.width * 0.5, pg.height * 0.5);
     pg.loadPixels();
@@ -79,6 +86,7 @@ class CircuitMazeScene implements IScene {
       }
     }
     pg.endDraw();
+    pg.dispose();
   }
 
   boolean isLetterNode(int x, int y) {

@@ -82,14 +82,8 @@ class PentagonalVortexScene implements IScene {
 
   // ── IScene lifecycle ───────────────────────────────────────────────────────
   void onEnter() {
-    // onEnter() can run again without an onExit() in between, so keep a
-    // buffer that is already the right size and free one that is not:
-    // replacing it unfreed would leave a full-screen GPU buffer behind.
-    if (buf == null || buf.width != sceneBuffer.width || buf.height != sceneBuffer.height) {
-      if (buf != null) buf.dispose();
-      buf = createGraphics(sceneBuffer.width, sceneBuffer.height, P3D);
-      buf.smooth(4);
-    }
+    // Borrowed from the shared pool, not made per visit (see SceneBufferPool).
+    buf = sceneBuffers.borrow(this, buf, sceneBuffer.width, sceneBuffer.height, P3D, 4);
     tunnelOffset = 0; hueOffset = 0;
     rotation = 0; wavePhase = 2.0; waveAlpha = 0;
   }
@@ -97,7 +91,7 @@ class PentagonalVortexScene implements IScene {
   boolean rendersEveryFrame() { return true; }
 
   void onExit() {
-    if (buf != null) { buf.dispose(); buf = null; }
+    sceneBuffers.release(buf); buf = null;
   }
 
   // ── Controller ────────────────────────────────────────────────────────────
@@ -187,11 +181,7 @@ class PentagonalVortexScene implements IScene {
 
   // ── 3D TUNNEL ─────────────────────────────────────────────────────────────
   void drawTunnel(PGraphics pg) {
-    if (buf == null || buf.width != pg.width || buf.height != pg.height) {
-      if (buf != null) buf.dispose();
-      buf = createGraphics(pg.width, pg.height, P3D);
-      buf.smooth(4);
-    }
+    buf = sceneBuffers.borrow(this, buf, pg.width, pg.height, P3D, 4);
 
     // Scroll - constant speed, no audio speed changes
     tunnelSpeed   = lerp(tunnelSpeed, targetSpeed, ease(0.04));

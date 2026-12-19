@@ -16,9 +16,20 @@ usually work too.
 ```bash
 git clone https://github.com/C-Kenny/music-visualizer-4-friend.git
 cd music-visualizer-4-friend
-bash scripts/build/ci-install-libs.sh   # once: install the bundled libraries
+bash scripts/dev/install-processing.sh # once: the project's own Processing 4.5.2 (no system changes)
 ./run.sh                                # opens a file picker, choose a song
 ```
+
+`install-processing.sh` puts Processing 4.5.2 (the version CI uses), its
+settings and the bundled libraries in the gitignored `.tools/` folder, like a
+virtualenv; `run.sh` and `show.sh` use it automatically and keep its libraries
+up to date. Why, and how it works:
+[local toolchain](architecture/06_local_toolchain.md).
+
+Without it, the scripts fall back to the Processing snap; then install the
+libraries with `bash scripts/build/ci-install-libs.sh`, and re-run it when a release adds a bundled library (3.11.0
+added `dbusjava` for [media keys](media_keys.md)); without it the sketch
+does not compile.
 
 Other ways to start it:
 

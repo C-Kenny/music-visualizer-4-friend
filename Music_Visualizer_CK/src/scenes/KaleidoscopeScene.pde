@@ -81,7 +81,7 @@ class KaleidoscopeScene implements IScene {
   void onEnter() {
     rotation = 0; manualRot = 0;
     zoom = 0.65; beatFlash = 0;
-    kaleidoShader = loadShader("kaleidoscope_3d.glsl");
+    if (kaleidoShader == null) kaleidoShader = loadShader("kaleidoscope_3d.glsl");
   }
 
   void onExit() {}

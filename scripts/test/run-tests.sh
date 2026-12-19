@@ -3,17 +3,7 @@
 # Usage: scripts/test/run-tests.sh
 set -euo pipefail
 
-run_processing() {
-  if command -v snap >/dev/null 2>&1; then
-    snap run processing cli "$@"
-  elif [[ -x /snap/bin/processing ]]; then
-    /snap/bin/processing cli "$@"
-  elif command -v processing >/dev/null 2>&1; then
-    processing cli "$@"
-  else
-    fail "Processing CLI not found. Install Processing 4 CLI or make 'snap run processing cli' available."
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/../dev/processing.sh"   # run_processing: picks Processing (documentation/architecture/06_local_toolchain.md)
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"  # this file lives in scripts/test/
 SKETCH_DIR="$REPO_ROOT/Music_Visualizer_CK"

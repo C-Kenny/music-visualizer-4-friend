@@ -50,6 +50,13 @@ for skybox_dir in "$REPO_ROOT"/media/skyboxes/*/; do
     cp -r "$skybox_dir" "$BUILD/data/media/skyboxes/"
   fi
 done
+# Third-party notices travel with every build: MIT, BSD and LGPL all ask that
+# the copyright and licence text go along with copies of the code. data/ is
+# carried into each per-OS bundle, so this one copy covers tar.gz, zip and .deb.
+mkdir -p "$BUILD/data/licenses"
+cp "$SKETCH/libraries/THIRD_PARTY_LICENSES.md" "$BUILD/data/licenses/processing-libraries.md"
+cp "$SKETCH/code/THIRD_PARTY_LICENSES.md" "$BUILD/data/licenses/bundled-jars.md"
+[ -f "$REPO_ROOT/LICENSE" ] && cp "$REPO_ROOT/LICENSE" "$BUILD/data/licenses/music-visualizer.txt"
 [ -d "$REPO_ROOT/web/remote" ] && mkdir -p "$BUILD/data/web" && cp -r "$REPO_ROOT/web/remote" "$BUILD/data/web/remote"
 
 # Keep the legacy dev-layout symlink so sketchPath("../../media/...") also

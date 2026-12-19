@@ -66,6 +66,11 @@ media/inspiration/
 *.log
 Music_Visualizer_CK/data/crash_log.txt
 Music_Visualizer_CK/scores.txt
+# Written by a run when the user data folder is the sketch folder (run.sh, tests)
+Music_Visualizer_CK/startup_first_scene.txt
+Music_Visualizer_CK/music_library.txt
+Music_Visualizer_CK/music_folder.txt
+Music_Visualizer_CK/song_browser_folder.txt
 
 # Per-machine live-show user data (auto-seeded on first run)
 Music_Visualizer_CK/setlist.txt
@@ -114,6 +119,9 @@ Music_Visualizer_CK/.resolution
 Music_Visualizer_CK/metrics/
 profiles/
 .docker-out/
+# Project-local toolchain (scripts/dev/install-processing.sh): Processing 4.5.2,
+# its settings and sketchbook. Like a venv: delete to undo.
+.tools/
 
 # Beat bench data: decoded song excerpts, reference beats, results (local only:
 # the songs are copyrighted and must never be committed). Tooling: scripts/beatbench/

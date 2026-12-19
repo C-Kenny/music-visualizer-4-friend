@@ -17,6 +17,7 @@ it automatically.
 | [03 Sound to numbers](03_sound_to_numbers.md) | How music becomes `bass`, `kick.hit`, `beatPhase`, with a worked example |
 | [04 Frame loop](04_frame_loop.md) | What `draw()` does every frame, in order, and why logic runs at 60 Hz |
 | [05 Phones and network](05_phones_and_network.md) | How a phone joins, controls scenes, and watches the stream |
+| [06 Local toolchain](06_local_toolchain.md) | Which Processing runs the sketch, why the project brings its own copy in `.tools/`, Docker for agents |
 
 The maths behind the audio numbers is in [`documentation/math/`](../math/README.md);
 these pages show the *flow*, the math pages show the *formulas*.
@@ -32,6 +33,7 @@ of the things below, update the page in the same change:
 | `Audio.pde`, `AudioAnalyser.pde`, `InstrumentLanes.pde`, `BeatClock*.pde`, `PitchTracker.pde` | 03 |
 | `draw()` / `drawFrame()` in `Music_Visualizer_CK.pde`, `PostFXStack.pde`, crossfade | 04 |
 | `FeatureFlagServer.pde`, `ControllerWebSocket.pde`, `WebController.pde`, `Streamer.pde`, `web/remote/*` | 05 |
+| `scripts/dev/processing.sh`, `scripts/dev/install-processing.sh`, the Processing version anywhere | 06 |
 | A new input, output or subsystem | 01, plus the page it belongs to |
 
 Each page starts with a `source:` list of the files it describes.
