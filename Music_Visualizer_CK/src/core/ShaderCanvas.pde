@@ -185,7 +185,10 @@ class ShaderCanvas {
   // changes size.
   PGraphics lowResFor(PGraphics pg, float scale) {
     if (pg.width != cachedForWidth || pg.height != cachedForHeight) {
-      for (int i = 0; i < lowResBuffers.length; i++) lowResBuffers[i] = null;
+      for (int i = 0; i < lowResBuffers.length; i++) {
+        if (lowResBuffers[i] != null) lowResBuffers[i].dispose();
+        lowResBuffers[i] = null;
+      }
       cachedForWidth = pg.width;
       cachedForHeight = pg.height;
     }

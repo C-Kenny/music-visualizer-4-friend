@@ -33,7 +33,7 @@ class ShaderTunnelScene implements IScene {
   SceneParam[] shaderParams = { pTwist, pSpokes };
 
   void onEnter() {
-    shader = loadShader("shaders/tunnel.glsl");   // per scene
+    if (shader == null) shader = loadShader("shaders/tunnel.glsl");   // once: a reload per visit leaks a GL program
     canvas.restartClock();
   }
 

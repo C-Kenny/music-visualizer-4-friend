@@ -51,7 +51,7 @@ class CoastGlobeScene implements IScene {
   SceneParam[] shaderParams = { pLife };
 
   void onEnter() {
-    shader = loadShader("shaders/globe_coasts.glsl");
+    if (shader == null) shader = loadShader("shaders/globe_coasts.glsl");   // once, not per visit
     if (!atlasReady) {
       // Built once. Takes a fraction of a second, so it happens on first entry
       // and not on every scene change.
