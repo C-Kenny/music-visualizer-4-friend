@@ -142,13 +142,15 @@ void main() {
     col += (starfield(bent*55.)+starfield(bent*119.)*.6)*smoothstep(.12,.45,p.y);
     col += meteors(p,sky.x,sky.y);
     // Twin satellites cross once in a long passage, or on the player's cue.
-    if (sky.z<23.) {
+    if (sky.z<20.) {
         for (int i=0; i<2; ++i) {
             float f = float(i);
-            vec2 moon = p-vec2((sky.z-11.)*.153-.23*f,.57+.055*sin(sky.z*.55)-f*.086);
+            // Start just outside the current view, even on an ultrawide.
+            float span = .5*u_resolution.x/(u_resolution.y*zoom)+.12;
+            vec2 moon = p-vec2((sky.z-8.)*span*.125-.23*f,.57+.055*sin(sky.z*.55)-f*.086);
             float mr = .064-.038*f;
             float md = length(moon)-mr;
-            float sunward = max(0.,dot(-moon,normalize(q+vec2(.0001)))/mr);
+            float sunward = max(0.,dot(-moon,q/max(r,.001))/mr);
             col = mix(night*.63,col,smoothstep(-px,px,md));
             col += vec3(.62,.84,1.)*(.14+sunward)*exp(-abs(md)*130.);
         }
@@ -185,7 +187,7 @@ void main() {
     float bank = abs(p.x+travel*.65);
     float energy = .64+.42*u_beat+.42*u_mid;
     if (bank>.32 && bank<.91) {
-        float anchor = .565+.055*sign(p.x);
+        float anchor = .59+.036*sign(p.x);
         float lift = .385+.025*sin(t*.66+sign(p.x)*2.);
         col = needle(col,vec2(bank-anchor,p.y-lift),.196,px,energy);
         col = needle(col,vec2(bank-anchor-.116,p.y-lift+.075),.106,px,energy);

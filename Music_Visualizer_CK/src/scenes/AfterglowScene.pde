@@ -83,16 +83,16 @@ class AfterglowScene extends PerformanceShaderScene {
   }
 
   boolean claimsKey(char k) {
-    return super.claimsKey(k) || "gGmMnNa".indexOf(k) >= 0;
+    return super.claimsKey(k) || "!@#a".indexOf(k) >= 0;
   }
 
   void handleKey(char k) {
     super.handleKey(k);
     switch (k) {
       case 'a': pulseAge = 0; break;
-      case 'm': case 'M': shower(); break;
-      case 'n': case 'N': transit(); break;
-      case 'g': case 'G': fly = !fly; break;
+      case '!': shower(); break;
+      case '@': transit(); break;
+      case '#': fly = !fly; break;
       case 'x': resetSky(); break;
     }
   }
@@ -101,9 +101,9 @@ class AfterglowScene extends PerformanceShaderScene {
     ControllerLayout[] guide = super.getControllerLayout();
     int n = guide.length;
     guide = java.util.Arrays.copyOf(guide, n + 4);
-    guide[n] = new ControllerLayout("L3+X / G", "Camera sweep");
-    guide[n+1] = new ControllerLayout("L3+A / M", "Meteor shower");
-    guide[n+2] = new ControllerLayout("L3+B / N", "Moon transit");
+    guide[n] = new ControllerLayout("L3+X / #", "Camera sweep");
+    guide[n+1] = new ControllerLayout("L3+A / !", "Meteor shower");
+    guide[n+2] = new ControllerLayout("L3+B / @", "Moon transit");
     guide[n+3] = new ControllerLayout("L3+Y / x", "Reset");
     return guide;
   }
@@ -111,7 +111,7 @@ class AfterglowScene extends PerformanceShaderScene {
   String[] getCodeLines() {
     String[] guide = super.getCodeLines();
     guide = java.util.Arrays.copyOf(guide, guide.length + 1);
-    guide[guide.length-1] = "g Camera sweep   m Meteors   n Moon transit";
+    guide[guide.length-1] = "! Meteors   @ Moon transit   # Camera sweep";
     return guide;
   }
 }
