@@ -662,12 +662,6 @@ int warmUpPending = -1;           // the scene the loading screen is showing; wa
 boolean warmUpDone = false;
 int warmUpStarted = -1;
 
-int warmUpTotal() {
-  int n = 0;
-  for (IScene sc : scenes) if (sc != null && sc.needsWarmUp()) n++;
-  return n;
-}
-
 int findNextWarmUp() {
   while (warmUpNextScene < scenes.length) {
     int i = warmUpNextScene++;
@@ -680,7 +674,6 @@ int findNextWarmUp() {
 boolean warmUpStep() {
   if (warmUpDone) return false;
   if (warmUpStarted < 0) warmUpStarted = millis();
-  int doneSoFar = 0;
   if (warmUpPending >= 0) {
     IScene sc = scenes[warmUpPending];
     int sceneStarted = millis();
@@ -706,29 +699,31 @@ boolean warmUpStep() {
     println("[WARMUP] done in " + (millis() - warmUpStarted) + " ms");
     return false;
   }
-  int total = warmUpTotal(), index = 0;
-  for (int i = 0; i < warmUpPending; i++) if (scenes[i] != null && scenes[i].needsWarmUp()) index++;
-  drawLoadingScreen(scenes[warmUpPending].getClass().getSimpleName(), index, total);
+  drawLoadingScreen();
   return true;
 }
 
-// Plain loading card: what is being prepared, and a progress bar.
-void drawLoadingScreen(String what, int done, int total) {
-  final float BAR_WIDTH_SHARE = 0.3, BAR_HEIGHT = 6;
-  background(0);
+// Share the antialiased scene buffer during warm-up. It is cleared on exit.
+final Emblem loadingEmblem = new Emblem();
+void drawLoadingScreen() {
+  pushStyle();
+  colorMode(RGB, 255);
+  background(99, 97, 98);
   blendMode(BLEND);
-  if (monoFont != null) textFont(monoFont);
-  textAlign(CENTER, CENTER);
-  fill(170, 220, 210);
-  textSize(18);
-  text("preparing " + what.replace("Scene", "") + "  (" + (done + 1) + "/" + total + ")", width / 2, height / 2 - 24);
-  float barWidth = width * BAR_WIDTH_SHARE;
-  noStroke();
-  fill(40, 60, 60);
-  rect(width / 2 - barWidth / 2, height / 2, barWidth, BAR_HEIGHT);
-  fill(120, 230, 210);
-  rect(width / 2 - barWidth / 2, height / 2, barWidth * done / max(1, total), BAR_HEIGHT);
-  textAlign(LEFT, BASELINE);
+  imageMode(CENTER);
+  rectMode(CORNER);
+  noTint();
+  float side = min(width * 0.92, height * 0.80);
+  float seconds = (millis() - warmUpStarted) * 0.001;
+  sceneBuffer.beginDraw();
+  sceneBuffer.resetMatrix();
+  sceneBuffer.camera();
+  sceneBuffer.background(#636162);
+  loadingEmblem.drawLayers(sceneBuffer, sceneBuffer.width * 0.5, sceneBuffer.height * 0.5,
+                           side * sceneBuffer.height / height, 0, seconds * 0.25, 0);
+  sceneBuffer.endDraw();
+  image(sceneBuffer, width * 0.5, height * 0.5, width, height);
+  popStyle();
 }
 
 void settings() {
