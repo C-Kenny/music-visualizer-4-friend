@@ -120,6 +120,7 @@ void registerNewScenes(SceneRegistry r) {
   r.add(new ClaudeLoomScene());
   r.add(new GhostBandScene());
   r.add(new GlassChoirScene());
+  r.add(new HaloEmblemScene(this));
   r.add(new MeridianScene());
   r.add(new MilkDropScene());
   r.add(new MirrorTideScene());
