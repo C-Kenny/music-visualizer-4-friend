@@ -148,7 +148,7 @@ class AppSettings {
   }
 
   // ── Reading ──────────────────────────────────────────────────────────
-  void ensureLoaded() {
+  synchronized void ensureLoaded() {
     if (loaded) return;
     loaded = true;
     java.io.File file = new java.io.File(userDataPath(FILE_NAME));
@@ -178,7 +178,7 @@ class AppSettings {
 
   // The value in force: environment variable, then the store or the file,
   // then the default.
-  String get(String key) {
+  synchronized String get(String key) {
     ensureLoaded();
     Setting s = all.get(key);
     if (s == null) return "";
@@ -219,7 +219,7 @@ class AppSettings {
     set(key, next);
   }
 
-  void set(String key, String value) {
+  synchronized void set(String key, String value) {
     ensureLoaded();
     Setting s = all.get(key);
     if (s == null || s.indexOf(value) < 0 || lockedBy(s) != null) return;
@@ -244,7 +244,49 @@ class AppSettings {
     if (key.equals("antialiasing")) sceneBufferRebuildWanted = true;   // rebuilt at the next frame, like a resize
   }
 
-  void save() {
+  // ── The web panel ────────────────────────────────────────────────────
+  // Changes from the web arrive on the HTTP thread; they wait here and are
+  // applied at the start of the next frame (frame rate needs the draw thread).
+  final java.util.concurrent.ConcurrentLinkedQueue<String[]> webChanges =
+    new java.util.concurrent.ConcurrentLinkedQueue<String[]>();
+
+  void requestFromWeb(String key, String value) { webChanges.add(new String[] { key, value }); }
+
+  void drainWebChanges() {
+    for (String[] change = webChanges.poll(); change != null; change = webChanges.poll()) set(change[0], change[1]);
+  }
+
+  // Every setting the web panel does not already list as a flag.
+  synchronized String webJson() {
+    JSONArray list = new JSONArray();
+    for (Setting s : all.values()) {
+      if (s.store instanceof FlagStore) continue;   // shown in the flag list already
+      JSONObject o = new JSONObject();
+      o.setString("key", s.key);
+      o.setString("group", s.group);
+      o.setString("label", s.label);
+      o.setString("help", s.help);
+      JSONArray options = new JSONArray();
+      for (int i = 0; i < s.values.length; i++) {
+        if (s.key.equals("profile") && s.values[i].equals("custom") && !get(s.key).equals("custom")) continue;
+        JSONObject opt = new JSONObject();
+        opt.setString("value", s.values[i]);
+        opt.setString("label", s.valueLabels[i]);
+        options.append(opt);
+      }
+      o.setJSONArray("options", options);
+      o.setString("value", get(s.key));
+      String locked = lockedBy(s);
+      if (locked != null) o.setString("lockedBy", locked);
+      o.setBoolean("nextLaunch", changedSinceLaunch(s));
+      list.append(o);
+    }
+    JSONObject root = new JSONObject();
+    root.setJSONArray("settings", list);
+    return root.toString();
+  }
+
+  synchronized void save() {
     JSONObject out = new JSONObject();
     out.setInt("version", FILE_VERSION);
     JSONObject stored = new JSONObject();

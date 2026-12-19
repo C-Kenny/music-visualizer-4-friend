@@ -52,5 +52,13 @@ declared with `inProfile`. Changing one of those by hand makes the profile
 | `auto_switch` | now | web flag `AUTO_SWITCH_MODE` |
 | `startup_screen` | next launch | web flag `STARTUP_SCREEN` |
 
-Not yet: the web panel does not list the engine's own settings, and there is
-no "Restart now" button.
+## Web panel
+
+The web panel's front page lists the same settings under SETTINGS, except
+those that are web flags already (calm mode, auto switch, start screen:
+they stay in the CONFIG list). `GET /settings` returns them as JSON;
+`POST /settings` with `{"key": ..., "value": ...}` needs the admin login.
+A web change is queued and applied by the draw thread at the next frame,
+because frame rate has to be set there.
+
+Not yet: no "Restart now" button.

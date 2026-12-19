@@ -108,7 +108,8 @@ void openMatrixChooser(final int mode) {
       }
       String[] titles = { "Choose a song", "Choose a folder to shuffle", "Add a folder to your music library" };
       String[] approve = { "Play", "Shuffle this folder", "Add to library" };
-      chooser.setApproveButtonText(approve[mode]);
+      // With a pad, the folder windows say which button picks the folder.
+      chooser.setApproveButtonText(folders && controller != null && controller.isConnected() ? approve[mode] + "  (Start)" : approve[mode]);
       chooser.setDialogType(javax.swing.JFileChooser.CUSTOM_DIALOG);
 
       final javax.swing.JDialog dialog = new javax.swing.JDialog((java.awt.Frame) null, titles[mode], true);
@@ -141,6 +142,13 @@ void openMatrixChooser(final int mode) {
       dialog.getContentPane().add(chooser, java.awt.BorderLayout.CENTER);
       dialog.setSize(1100, 640);
       dialog.setLocationRelativeTo(null);
+      matrixChooser = chooser;
+      matrixChooserFolders = folders;
+      matrixPlaces.clear();
+      for (File f : libraryFolders) if (f.isDirectory()) matrixPlaces.add(f);
+      for (File d : connectedDrives()) if (d.isDirectory()) matrixPlaces.add(d);
+      matrixPlaces.add(new File(System.getProperty("user.home")));
+      matrixPlaceIndex = -1;
       dialog.setVisible(true);   // blocks here until the window closes
 
       File choice = picked[0];
@@ -155,6 +163,7 @@ void openMatrixChooser(final int mode) {
       if (mode == CHOOSE_SONG) selectInput("Select song to visualize", "fileSelected");
       else if (mode == CHOOSE_SHUFFLE_FOLDER) selectInput("Pick any song in the folder to shuffle", "folderSelected");
     } finally {
+      matrixChooser = null;
       matrixChooserOpen = false;
     }
   });
@@ -183,4 +192,102 @@ void addPlace(javax.swing.JPanel places, final javax.swing.JFileChooser chooser,
   row.setEnabled(here);
   row.addActionListener(e -> chooser.setCurrentDirectory(where));
   places.add(row);
+}
+
+// ── Controller in the chooser window ──────────────────────────────────────
+// The window runs on Swing's thread; the visualizer keeps reading the pad
+// every frame and hands each press to Swing. Like the music menu:
+//   D-pad up/down (hold to scroll)  highlight a file or folder
+//   A or D-pad right                open the folder, or play the song
+//   B or D-pad left                 up one folder (at the top: close)
+//   LB / RB                         previous / next place (library, drives, home)
+//   Start or Y                      pick (the highlighted folder, else this one)
+//   Back                            close the window
+volatile javax.swing.JFileChooser matrixChooser;   // null when no window is open
+volatile boolean matrixChooserFolders;
+final ArrayList<File> matrixPlaces = new ArrayList<File>();
+int matrixPlaceIndex = -1;
+final float PAD_REPEAT_DELAY_SECONDS = 0.4f, PAD_REPEAT_EVERY_SECONDS = 0.06f;
+float padScrollHeldSeconds, padScrollRepeatIn;
+
+void driveMatrixChooser(Controller c) {
+  // These buttons do other things in the show; the window has them now.
+  c.lbWasChorded = c.rbWasChorded = c.backWasChorded = c.startWasChorded = true;
+  c.l3WasChorded = c.r3WasChorded = true;
+
+  int step = c.dpadUpJustPressed ? -1 : c.dpadDownJustPressed ? 1 : 0;
+  if (c.dpadUpHeld || c.dpadDownHeld) {
+    padScrollHeldSeconds += frameClock.frameSeconds;
+    if (step == 0 && padScrollHeldSeconds > PAD_REPEAT_DELAY_SECONDS) {
+      padScrollRepeatIn -= frameClock.frameSeconds;
+      if (padScrollRepeatIn <= 0) { step = c.dpadUpHeld ? -1 : 1; padScrollRepeatIn = PAD_REPEAT_EVERY_SECONDS; }
+    }
+  } else {
+    padScrollHeldSeconds = 0;
+    padScrollRepeatIn = 0;
+  }
+  final int move = step;
+  final boolean enter = c.aJustPressed || c.dpadRightJustPressed;
+  final boolean up = c.bJustPressed || c.dpadLeftJustPressed;
+  final boolean pick = c.startJustPressed || c.yJustPressed;
+  final boolean close = c.backJustPressed;
+  final int place = c.lbJustPressed ? -1 : c.rbJustPressed ? 1 : 0;
+  if (move == 0 && !enter && !up && !pick && !close && place == 0) return;
+  javax.swing.SwingUtilities.invokeLater(() -> padInChooser(move, enter, up, pick, close, place));
+}
+
+// On Swing's thread.
+void padInChooser(int move, boolean enter, boolean up, boolean pick, boolean close, int place) {
+  javax.swing.JFileChooser chooser = matrixChooser;
+  if (chooser == null) return;
+  if (close) { chooser.cancelSelection(); return; }
+  if (place != 0 && !matrixPlaces.isEmpty()) {
+    matrixPlaceIndex = Math.floorMod(matrixPlaceIndex + place, matrixPlaces.size());
+    chooser.setCurrentDirectory(matrixPlaces.get(matrixPlaceIndex));
+    return;
+  }
+  javax.swing.JList list = findFileList(chooser);
+  Object value = list != null ? list.getSelectedValue() : null;
+  File highlighted = value instanceof File ? (File) value : null;
+  if (move != 0 && list != null) {
+    int count = list.getModel().getSize();
+    if (count == 0) return;
+    int i = list.getSelectedIndex();
+    i = i < 0 ? 0 : Math.max(0, Math.min(count - 1, i + move));
+    list.setSelectedIndex(i);
+    list.ensureIndexIsVisible(i);
+    return;
+  }
+  if (up) {
+    File parent = chooser.getFileSystemView().getParentDirectory(chooser.getCurrentDirectory());
+    if (parent == null) chooser.cancelSelection();
+    else chooser.setCurrentDirectory(parent);
+    return;
+  }
+  if (enter && highlighted != null) {
+    if (highlighted.isDirectory()) chooser.setCurrentDirectory(highlighted);
+    else if (!matrixChooserFolders) { chooser.setSelectedFile(highlighted); chooser.approveSelection(); }
+    return;
+  }
+  if (pick) {
+    if (matrixChooserFolders) {
+      chooser.setSelectedFile(highlighted != null && highlighted.isDirectory() ? highlighted : chooser.getCurrentDirectory());
+      chooser.approveSelection();
+    } else if (highlighted != null && highlighted.isFile()) {
+      chooser.setSelectedFile(highlighted);
+      chooser.approveSelection();
+    }
+  }
+}
+
+// The chooser's file list (Swing builds it inside the chooser).
+javax.swing.JList findFileList(java.awt.Container root) {
+  for (java.awt.Component child : root.getComponents()) {
+    if (child instanceof javax.swing.JList) return (javax.swing.JList) child;
+    if (child instanceof java.awt.Container) {
+      javax.swing.JList inside = findFileList((java.awt.Container) child);
+      if (inside != null) return inside;
+    }
+  }
+  return null;
 }

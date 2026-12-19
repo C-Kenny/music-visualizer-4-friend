@@ -88,6 +88,9 @@
   .row:last-child { border-bottom: none; }
   .label { flex: 1; padding-right: 16px; text-transform: uppercase; letter-spacing: 0.08em; font-size: 18px; }
   .control { flex: 0 0 280px; text-align: right; }
+  .setting-group { margin: 18px 0 2px; font-size: 14px; letter-spacing: 0.15em; color: var(--green-dim); }
+  .setting-help { display: block; margin-top: 4px; font-size: 13px; text-transform: none; letter-spacing: 0.02em; color: var(--green-dim); opacity: 0.85; }
+  .setting-help.note { color: var(--green); opacity: 1; }
 
   /* Checkboxes — boxed [X]/[ ] style */
   input[type=checkbox] {
@@ -238,8 +241,11 @@
     <span class="dot">[●]</span>
   </div>
   <div class="body">
-    <h1>&gt; CONFIG</h1>
     <div class="status" id="status">connecting</div>
+    <h1>&gt; SETTINGS</h1>
+    <div id="settings"></div>
+
+    <h1 style="margin-top:28px;">&gt; CONFIG</h1>
     <div id="flags"></div>
 
     <h1 style="margin-top:28px;">&gt; SCENES</h1>
@@ -255,6 +261,7 @@
 const HOST = location.protocol === "file:" ? "http://127.0.0.1:8080" : "";
 const ENDPOINT = HOST + "/featureflags";
 const SCENE_ENDPOINT = HOST + "/scene";
+const SETTINGS_ENDPOINT = HOST + "/settings";
 const POLL_MS = 1500;
 let schema = [];
 let values = {};
@@ -383,6 +390,96 @@ function syncFlagValues() {
   }
 }
 
+// ── Settings (the same list as the startup screen's Settings page) ──
+let settingsList = [];
+let settingsBuiltSig = "";
+let settingControls = {};   // key -> { select, help }
+let settingsDirty = new Set();
+
+async function fetchSettings() {
+  const r = await fetch(SETTINGS_ENDPOINT);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return (await r.json()).settings;
+}
+
+async function postSetting(key, value) {
+  const r = await fetch(SETTINGS_ENDPOINT, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key, value }),
+  });
+  if (r.status === 401) { handle401(); throw new Error("admin login required"); }
+  if (!r.ok) throw new Error("HTTP " + r.status);
+}
+
+function settingsSig() {
+  return settingsList.map(s => s.key + ":" + s.options.map(o => o.value).join(",")).join("|");
+}
+
+function settingNote(s) {
+  if (s.lockedBy) return { text: "Set by " + s.lockedBy + " for this run", note: true };
+  if (s.nextLaunch) return { text: "Takes effect when you next start the visualizer", note: true };
+  return { text: s.help, note: false };
+}
+
+function buildSettings() {
+  settingsBuiltSig = settingsSig();
+  settingControls = {};
+  const root = document.getElementById("settings");
+  root.innerHTML = "";
+  let group = "";
+  for (const s of settingsList) {
+    if (s.group !== group) {
+      group = s.group;
+      const head = document.createElement("div");
+      head.className = "setting-group";
+      head.textContent = group.toUpperCase();
+      root.appendChild(head);
+    }
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("div");
+    label.className = "label";
+    label.textContent = s.label;
+    const help = document.createElement("span");
+    help.className = "setting-help";
+    label.appendChild(help);
+    const ctl = document.createElement("div");
+    ctl.className = "control";
+    const sel = document.createElement("select");
+    for (const opt of s.options) {
+      const o = document.createElement("option");
+      o.value = opt.value; o.textContent = opt.label;
+      sel.appendChild(o);
+    }
+    sel.onchange = async () => {
+      settingsDirty.add(s.key);
+      try { await postSetting(s.key, sel.value); }
+      catch (e) { setStatus("post failed: " + e.message, true); }
+      setTimeout(() => settingsDirty.delete(s.key), 1600);
+    };
+    ctl.appendChild(sel);
+    row.appendChild(label); row.appendChild(ctl);
+    root.appendChild(row);
+    settingControls[s.key] = { select: sel, help };
+  }
+}
+
+function renderSettings() {
+  if (settingsSig() !== settingsBuiltSig) buildSettings();
+  for (const s of settingsList) {
+    const c = settingControls[s.key];
+    if (!c) continue;
+    c.select.disabled = !!s.lockedBy;
+    const n = settingNote(s);
+    c.help.textContent = n.text;
+    c.help.className = "setting-help" + (n.note ? " note" : "");
+    if (settingsDirty.has(s.key) || document.activeElement === c.select) continue;
+    if (c.select.value !== s.value) c.select.value = s.value;
+  }
+}
+
 function setStatus(msg, isErr) {
   const el = document.getElementById("status");
   el.textContent = msg;
@@ -442,7 +539,8 @@ function renderScenes() {
 
 async function poll() {
   try {
-    const [data, scenes] = await Promise.all([fetchFlags(), fetchScenes()]);
+    const [data, scenes, settings] = await Promise.all([fetchFlags(), fetchScenes(), fetchSettings().catch(() => null)]);
+    if (settings) { settingsList = settings; renderSettings(); }
     schema = data.schema;
     const merged = { ...data.values };
     for (const k of dirty) if (k in values) merged[k] = values[k];

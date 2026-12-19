@@ -132,7 +132,7 @@ class SongBrowser {
   }
 
   void applyController(Controller c) {
-    if (matrixChooserOpen) return;
+    if (matrixChooserOpen) { driveMatrixChooser(c); return; }
     if (c.dpadUpJustPressed) move(-1);
     if (c.dpadDownJustPressed) move(1);
     if (c.aJustPressed || c.dpadRightJustPressed) choose();
