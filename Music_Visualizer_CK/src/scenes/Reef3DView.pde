@@ -389,13 +389,39 @@ class Reef3DView {
     meshes = null;   // rebuilt on the next frame, for the new layout
   }
 
+  // Background thread (startup screen): the floor and every shape, built and
+  // tessellated through the background renderer (BackgroundShapes.pde). If the
+  // draw thread reaches the reef first it waits on the lock, then finds them.
+  void buildAhead(PGraphics owner) {
+    synchronized (reef) {
+      if (floorY == null || floorBuiltForWidth != reef.worldWidth) buildFloor();
+      if (meshes != null || meshesFailed) return;
+      try {
+        ReefMeshes built = new ReefMeshes(reef, this);
+        built.build(owner);
+        tessellateNow(built.still);
+        tessellateNow(built.sway);
+        tessellateNow(built.lureShape);
+        for (PShape fish : built.fishShapes.values()) tessellateNow(fish);
+        meshes = built;
+      } catch (RuntimeException e) {
+        println("[Reef3D] background build failed, building on first use: " + e.getMessage());
+      }
+    }
+  }
+
   boolean meshesReady(PGraphics pg) {
     if (meshesFailed) return false;
     try {
       if (worldShader == null) worldShader = loadShader("shaders/reef_world_frag.glsl", "shaders/reef_world_vert.glsl");
       if (meshes == null) {
-        meshes = new ReefMeshes(reef, this);
-        meshes.build(pg);
+        synchronized (reef) {
+          if (meshes == null) {
+            ReefMeshes built = new ReefMeshes(reef, this);
+            built.build(pg);
+            meshes = built;
+          }
+        }
       }
       return true;
     } catch (RuntimeException e) {
@@ -1118,7 +1144,7 @@ class Reef3DView {
   // ---- the frame -----------------------------------------------------------------------
 
   void draw(PGraphics pg, float dt, int view) {
-    if (floorY == null || floorBuiltForWidth != reef.worldWidth) buildFloor();
+    synchronized (reef) { if (floorY == null || floorBuiltForWidth != reef.worldWidth) buildFloor(); }
     updateCamera(dt, view);
     portal.update(dt, view);
     if (portal.drivesCamera()) portal.steerCamera();

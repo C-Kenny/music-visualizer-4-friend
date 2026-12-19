@@ -376,15 +376,54 @@ class UnderwaterReefScene implements IScene {
   // Subclasses fill in the cast here.
   void configure() {}
 
-  void onEnter() {
-    if (!configured) {
-      randomSeed(11);
-      configure();
-      configured = true;
+  // The reef's own random numbers. Same formula as Processing's random(), so
+  // randomSeed(11) grows exactly the same reef, but no other code takes numbers
+  // from it: the reef can be grown on the background thread (prepareOffThread)
+  // while the startup screen keeps calling random() on the draw thread.
+  final java.util.Random reefRandom = new java.util.Random();
+  void randomSeed(long seed) { reefRandom.setSeed(seed); }
+  float random(float high) {
+    if (high == 0 || high != high) return 0;
+    float value;
+    do { value = reefRandom.nextFloat() * high; } while (value == high);
+    return value;
+  }
+  float random(float low, float high) {
+    if (low >= high) return low;
+    float value;
+    do { value = random(high - low) + low; } while (value == high);
+    return value;
+  }
+
+  // Grown once; synchronized because the background thread may be doing it.
+  synchronized void growOnce() {
+    if (configured) return;
+    randomSeed(11);
+    configure();
+    configured = true;
+  }
+
+  FishLook makeLureLook() { return new FishLook(0.20, 0.50, 0.60, 0.26, 0.22, 0xFFD80883, 0xFFFF93D9, 0xFF7418B7); }
+
+  // Startup screen, background thread: grow the reef and build its 3D shapes
+  // (all Java work), so warmUp() on the draw thread only compiles shaders and
+  // uploads. The 3D views use a fixed world width, set here as drawScene would.
+  void prepareOffThread() {
+    if (backgroundShapeOwner == null) return;
+    growOnce();
+    synchronized (this) {
+      if (lureLook == null) lureLook = makeLureLook();
+      if (view3D == null) view3D = new Reef3DView(this);
+      if (view != VIEW_SIDE) worldWidth = WORLD_WIDTH_3D;
     }
-    lureLook = new FishLook(0.20, 0.50, 0.60, 0.26, 0.22, 0xFFD80883, 0xFFFF93D9, 0xFF7418B7);
+    view3D.buildAhead(backgroundShapeOwner);
+  }
+
+  void onEnter() {
+    growOnce();
+    lureLook = makeLureLook();
     sprites.lit = true;
-    if (view3D == null) view3D = new Reef3DView(this);
+    synchronized (this) { if (view3D == null) view3D = new Reef3DView(this); }
     view3D.portal.sceneEntered();
     lastNs = -1;
     loadWaterShaders();
