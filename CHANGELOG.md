@@ -3,6 +3,21 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.12.0 - 2026-12-20
+
+Two new scenes and a proper app icon.
+
+**New**
+- Afterglow: a ringed planet eclipses a mountain lake. The ridges follow
+  the music, snares launch meteor showers, big drops send a wave through
+  the sky, and rare visitors surface in the lake. The horizon stays
+  still, so it is comfortable to watch on a big screen.
+- Halo Emblem: the original emblem scene redrawn as clean shapes, true
+  to the emblem it was based on, with the same moving fins, waveform and
+  controls. The rainbow colours now blend smoothly around the ring.
+- The app has its own icon: the emblem, sharp in the taskbar, the window
+  title and the app menu.
+
 ## 3.11.2 - 2026-12-20
 
 Clearer about where it runs.
