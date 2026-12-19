@@ -32,29 +32,12 @@ the same moves change each scene in its own way.
 
 ## Install
 
-Download the latest build from [Releases](https://github.com/C-Kenny/music-visualizer-4-friend/releases).
+Download the latest build from [Releases](https://github.com/C-Kenny/music-visualizer-4-friend/releases). Only Linux is supported for now.
 
 - **Linux:** `sudo dpkg -i music-visualizer_*.deb`, then run `music-visualizer`.
-- **Windows:** unzip `MusicVisualizer-windows*.zip` and run the app inside.
 
 A file picker opens: choose a song and you're in. To react to Spotify,
 YouTube or a DJ mixer instead, press **`'`** and pick an audio source.
-
-### Supported systems
-
-Every release is built for these, all 64-bit (x86-64). The automatic tests
-run on Linux; Windows builds are not tested automatically.
-
-| System | Download |
-|---|---|
-| Debian 12 or newer, Ubuntu 22.04 or newer (and distros built on them, like Mint or Pop!_OS) | `.deb` |
-| Other Linux | `MusicVisualizer-linux-amd64.tar.gz` (unpack and run, Java is included) |
-| Windows 10 and 11 | `MusicVisualizer-windows-amd64.zip` |
-
-Not supported: macOS (Processing's exporter fails for it), ARM machines
-such as a Raspberry Pi, and Debian 11 or Ubuntu 20.04, which cannot open
-the `.deb` (use the `.tar.gz` there). Any graphics with OpenGL works,
-including a laptop's built-in graphics.
 
 ## Controls
 
