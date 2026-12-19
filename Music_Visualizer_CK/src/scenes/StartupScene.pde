@@ -160,8 +160,18 @@ class StartupScene implements IScene {
     int target = chosenScene();
     writeStartupText(STARTUP_FIRST_SCENE_FILE,
       firstSceneChoice == RANDOM_CHOICE ? STARTUP_RANDOM_KEY : sceneKey(target));
+    closeEveryPanel();
     println("[Startup] starting on " + sceneDisplayName(target));
     switchSceneDirect(target);   // crossfades out of this screen
+  }
+
+  // The show starts clean: no picker, list or help left open from the menu.
+  void closeEveryPanel() {
+    songBrowser.close();
+    settingsPage.close();
+    if (audioSwitcher != null) audioSwitcher.isOpen = false;
+    if (sceneSwitcher != null) sceneSwitcher.isOpen = false;
+    if (helpOverlay != null) helpOverlay.visible = false;
   }
 
   int chosenScene() {
