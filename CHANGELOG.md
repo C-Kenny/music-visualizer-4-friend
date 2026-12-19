@@ -3,6 +3,20 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.4.0 - 2026-12-19
+
+Maze Puzzle becomes a real visualizer, and fullscreen gets an easier key.
+
+**Improved**
+- Maze Puzzle: the tiles light up with the music, kicks send rings of
+  light out from the ball, a ring of spectrum bars stands around the board,
+  and the sky and planet feel far away instead of blurry and close.
+- Alt+Enter now switches fullscreen on and off, like F11. Handy on
+  desktops that keep F11 for themselves.
+
+**Fixed**
+- Table tennis: the receiver can no longer hit the serve before it bounces.
+
 ## 3.3.0 - 2026-12-19
 
 Scenes that keep surprising you, even when nobody touches the controller.
