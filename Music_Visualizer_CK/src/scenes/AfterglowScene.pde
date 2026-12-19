@@ -160,7 +160,8 @@ class AfterglowScene extends PerformanceShaderScene {
         new SceneParam("lens", "Zoom", 0.7, 1.45, 1),
         new SceneParam("rehearse", "Rehearsal interval (s, 0 off)", 0, 30, 0),
         new SceneParam("visitor", "Visitor (0 cycle, 1-9 repeat)", 0, 9, 0),
-        new SceneParam("dive", "Eye duration (s)", 6, 26, 12)
+        new SceneParam("dive", "Eye duration (s)", 6, 26, 12),
+        new SceneParam("anchors", "Fixed edge dots (0 off)", 0, 1, 0)
       }, "Gravity wave", "Edge-on rings", "Ice age");
     // No wandering zoom or parameter drift. The shader adds musical
     // movement around the exact values chosen by the performer.
@@ -243,6 +244,29 @@ class AfterglowScene extends PerformanceShaderScene {
     if (analyzer.snare.hit && meteorAge > 2.6) shower();
   }
 
+  // Use the full scene buffer so adaptive shader resolution, orbit tilt
+  // and camera controls cannot change the reference positions.
+  void drawScene(PGraphics pg) {
+    super.drawScene(pg);
+    float opacity = knobs[8].value;
+    if (opacity <= 0) return;
+    float unit = min(pg.width,pg.height);
+    float diameter = max(5,unit*.009);
+    pg.pushStyle();
+    pg.colorMode(RGB,255);
+    pg.ellipseMode(CENTER);
+    pg.strokeWeight(max(1,diameter*.23));
+    pg.stroke(9,16,25,230*opacity);
+    pg.fill(204,222,232,255*opacity);
+    for (int i = 0; i < 5; i++) {
+      float y = pg.height*(.18+.16*i);
+      float inset = unit*.037;
+      pg.ellipse(inset,y,diameter,diameter);
+      pg.ellipse(pg.width-inset,y,diameter,diameter);
+    }
+    pg.popStyle();
+  }
+
   void setSceneInputs(float dt) {
     tickVoyage(dt);
     float calm = config.calmFactor();
@@ -313,12 +337,13 @@ class AfterglowScene extends PerformanceShaderScene {
 
   boolean claimsKey(char k) {
     return super.claimsKey(k) || (interval > 0 && (k == ',' || k == '.')) ||
-           "!@#a$%^&*();".indexOf(k) >= 0;
+           "!@#a$%^&*();W".indexOf(k) >= 0;
   }
 
   void handleKey(char k) {
     super.handleKey(k);
     switch (k) {
+      case 'W': knobs[8].set(knobs[8].value > 0 ? 0 : 1); break;
       case ';': knobs[5].set(round(knobs[5].value) == 0 ? 5 : 0); break;
       case ',': case '.':
         if (interval > 0) {
@@ -360,7 +385,7 @@ class AfterglowScene extends PerformanceShaderScene {
   String[] getCodeLines() {
     String[] guide = super.getCodeLines();
     guide = java.util.Arrays.copyOf(guide, guide.length + 2);
-    guide[guide.length-2] = "! Meteors   @ Moon transit   # Side drift";
+    guide[guide.length-2] = "! Meteors   @ Moon transit   # Side drift   W Edge dots";
     guide[guide.length-1] = "$ Eye   % World   ^ Spires   & Shark   ( Auto eye " + (autoEye ? "on" : "off");
     return guide;
   }
