@@ -3,24 +3,45 @@
 //
 // A shape's slow part is Java work in Processing: adding the corners and
 // cutting them into triangles ("tessellating"). Every PShape does that with
-// its renderer's one Tessellator, so two threads must never build through the
-// same renderer. The background thread therefore gets its own renderer, a
-// tiny offscreen one that is never drawn into; the shapes it builds draw
-// normally into any other renderer. The first draw then only uploads the
-// finished triangles to the graphics card, which is quick.
+// its renderer's Tessellator, and an offscreen renderer does NOT have its
+// own: Processing hands it the main window's (getPrimaryPG().tessellator).
+// So the background thread gets a tiny offscreen renderer that is never drawn
+// into, and a fresh Tessellator of its own, set by reflection before any
+// shape is made. Without that second step both threads share one tessellator
+// and corrupt each other: on the user's GPU the reef's shapes failed
+// (splitRawIndices ArrayIndexOutOfBounds) and so did the startup screen's own
+// drawing. Docker race test, 12 big shapes built while the main thread
+// tessellates every frame: shared tessellator 11 worker + 4 main-thread
+// errors; own tessellator 0 + 0.
 //
-// Measured in Docker on Processing 4.5.2 (100,000 triangles): built on the
-// draw thread 272 ms of frozen frames; built here, 30 ms on the draw thread.
+// The shapes it builds draw normally into any other renderer; the first draw
+// only uploads the finished triangles to the graphics card. Measured in
+// Docker (100,000 triangles): built on the draw thread 272 ms of frozen
+// frames; built here, 30 ms on the draw thread.
 
 PGraphics backgroundShapeOwner;   // made on the draw thread, then used by the background thread only
 
 // Call on the draw thread before the background thread starts: the renderer
 // needs one beginDraw() there to get its OpenGL handle.
+// If it cannot have its own tessellator, there is no background renderer and
+// every scene builds its shapes on the draw thread, as before.
 void makeBackgroundShapeOwner() {
   if (backgroundShapeOwner != null) return;
-  backgroundShapeOwner = createGraphics(8, 8, P3D);
-  backgroundShapeOwner.beginDraw();
-  backgroundShapeOwner.endDraw();
+  PGraphics owner = createGraphics(8, 8, P3D);
+  owner.beginDraw();
+  owner.endDraw();
+  try {
+    java.lang.reflect.Field field = processing.opengl.PGraphicsOpenGL.class.getDeclaredField("tessellator");
+    field.setAccessible(true);
+    Class<?> tessellatorClass = Class.forName("processing.opengl.PGraphicsOpenGL$Tessellator");
+    java.lang.reflect.Constructor<?> make = tessellatorClass.getDeclaredConstructor();
+    make.setAccessible(true);
+    field.set(owner, make.newInstance());
+    if (field.get(owner) == field.get(g)) throw new IllegalStateException("still shares the window's tessellator");
+    backgroundShapeOwner = owner;
+  } catch (Exception e) {
+    println("[BackgroundShapes] no private tessellator (" + e + "): shapes build on the draw thread");
+  }
 }
 
 // Cut a finished shape into triangles now, on this thread, instead of on its
