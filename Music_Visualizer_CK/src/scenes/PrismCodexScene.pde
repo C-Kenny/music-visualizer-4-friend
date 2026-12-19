@@ -25,7 +25,7 @@ class PrismCodexScene implements IScene {
   // LETTER_EVERY_BEATS beats all 30 nodes glide off their rings into one
   // letter, hold it for LETTER_HOLD_BEATS, then glide back into orbit. While a
   // letter shows, the ring beams fade and beams trace the letter's strokes.
-  // X shows a letter now. Words can come later from the same glyphs.
+  // X advances the figure. Y spells the current title.
   // Two looks take turns, letter by letter: all 30 nodes make a big letter,
   // or (the user's picture) the outer ring keeps orbiting and frames a letter
   // made by the 16 inner nodes, sized so its corners stay inside the circle.
@@ -208,8 +208,9 @@ class PrismCodexScene implements IScene {
     letterFramed = framed;
     if (constellation >= 0) layoutConstellation(constellation);
     else {
-      letterPointCount = letterFramed ? INNER_NODES : NODE_TOTAL;
+      letterPointCount = name.equals(":") ? 2 : (letterFramed ? INNER_NODES : NODE_TOTAL);
       layoutLetter(strokes);
+      if (name.equals(":")) { letterY[0] = -0.2; letterY[1] = 0.2; }
     }
     matchNodesToLetter();
     // From orbit, the letter grows out of where the nodes are; mid-word the
@@ -390,7 +391,7 @@ class PrismCodexScene implements IScene {
   }
 
   void showDigit(char c) {
-    String glyph = c == ':' ? "0,0 0,0.14|0,3 0,3.14" : digits[c-'0'];
+    String glyph = c == ':' ? "0,0|0,3" : digits[c-'0'];
     showFigure(FIGURE_SHAPE, str(c), glyph, -1, true, 1);
   }
 
@@ -497,10 +498,10 @@ class PrismCodexScene implements IScene {
 
   void drawDial(PGraphics pg) {
     float radius = min(pg.width, pg.height)*0.36;
-    float unit = max(1, radius/200);
+    float unit = max(1.1, radius/200);
     pg.noFill();
     pg.stroke(133, 195, 255, 75);
-    pg.strokeWeight(unit*0.7);
+    pg.strokeWeight(max(1, unit*0.7));
     pg.ellipse(0, 0, 2*radius, 2*radius);
     pg.noStroke();
     for (int i=0; i<12; i++) {
@@ -700,7 +701,10 @@ class PrismCodexScene implements IScene {
       float ringEnergy = energies[ring];
       float radius = baseRadius * (ring + 1)
         * (1.0 + ringEnergy * 0.05 + beatGlow * 0.04 + bassPulse * 0.18 + burstPhase * 0.25);
-      if (ring == 2) outerRadius = radius;
+      if (ring == 2) {
+        radius = min(radius, min(pg.width, pg.height)*0.45);
+        outerRadius = radius;
+      }
       float ringRotation = spin * ringDirSign * (ring % 2 == 0 ? 1.0 : -1.35) + ring * PI / 7.0;
 
       pg.noFill();
@@ -770,9 +774,13 @@ class PrismCodexScene implements IScene {
       int a = nodeForPoint[edgeFrom[e]], b = nodeForPoint[edgeTo[e]];
       int ra = a < 6 ? 0 : a < 16 ? 1 : 2, rb = b < 6 ? 0 : b < 16 ? 1 : 2;
       int ia = a - (ra == 0 ? 0 : ra == 1 ? 6 : 16), ib = b - (rb == 0 ? 0 : rb == 1 ? 6 : 16);
-      pg.strokeWeight(max(1.4, pg.height * 0.00165) + edgeLight * 0.65);
+      float weight = max(1.8, pg.height * 0.0018) + edgeLight * 0.65;
+      pg.strokeWeight(weight*3.5);
+      pg.stroke(125, 194, 255, 22*shown);
+      pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
+      pg.strokeWeight(weight);
       pg.colorMode(HSB, 360, 100, 100, 255);
-      pg.stroke((190 + hueShift * 0.6) % 360, 55 - beatFlash * 35, 100, (150 + beatGlow * 60 + beatFlash * 45) * shown);
+      pg.stroke((190 + hueShift * 0.6) % 360, 32 - beatFlash * 22, 100, (208 + beatGlow * 28 + beatFlash * 19) * shown);
       pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
       pg.colorMode(RGB, 255);
       float along = travel * edgeCount - e;
