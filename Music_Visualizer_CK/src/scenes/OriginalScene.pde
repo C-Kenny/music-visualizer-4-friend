@@ -303,12 +303,16 @@ class OriginalScene implements IScene {
         pg.strokeWeight(4);
         pg.strokeCap(ROUND);
         pg.stroke(r_line, g_line, b_line);
+        // Independent pairs preserve round caps and both audio reads per
+        // segment. Submit one shape instead of one per sample pair.
+        if (wBufSz > 1) pg.beginShape(LINES);
         for (int i = 0; i < wBufSz - 1; i++) {
           float x1 = map(i,   0, wBufSz, 0, s1Size);
           float x2 = map(i+1, 0, wBufSz, 0, s1Size);
-          pg.line(x1, s1Size/2.0 + audio.rightSample(i)   * config.WAVE_MULTIPLIER,
-                  x2, s1Size/2.0 + audio.rightSample(i+1) * config.WAVE_MULTIPLIER);
+          pg.vertex(x1, s1Size/2.0 + audio.rightSample(i)   * config.WAVE_MULTIPLIER);
+          pg.vertex(x2, s1Size/2.0 + audio.rightSample(i+1) * config.WAVE_MULTIPLIER);
         }
+        if (wBufSz > 1) pg.endShape();
       pg.popStyle();
     }
 

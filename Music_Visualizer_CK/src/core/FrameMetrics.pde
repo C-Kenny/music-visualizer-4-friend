@@ -33,6 +33,7 @@
  * Read them with:   python3 scripts/frame_report.py   (newest session by default)
  */
 class FrameMetrics {
+  static final String RELEASE_BUILD_ID = "development";
   final float SLOW_MS = 1000.0 / 30;         // slower than 30 fps: a visible stutter
   final float HITCH_MS = 100;                // a tenth of a second or worse: a visible freeze
   final int   HISTOGRAM_MS = 250;            // 1 ms buckets up to this; slower lands in the last one
@@ -80,8 +81,14 @@ class FrameMetrics {
   }
 
   SceneStats[] stats = new SceneStats[SCENE_COUNT];
-  ArrayList<String> pendingSlowLines = new ArrayList<String>();
-  long slowLogged = 0;
+  // Append-only for the session. The writer can read a published prefix
+  // outside the render lock because existing rows are never overwritten.
+  final float[] slowSeconds = new float[SLOW_LOG_LIMIT];
+  final int[] slowScene = new int[SLOW_LOG_LIMIT];
+  final float[] slowMs = new float[SLOW_LOG_LIMIT];
+  final boolean[] slowSwitch = new boolean[SLOW_LOG_LIMIT];
+  final long[] slowPhaseUs = new long[SLOW_LOG_LIMIT * FrameBudget.N_PHASES];
+  int slowLogged = 0, slowFlushed = 0;
   int lastScene = -1, framesSinceSwitch = 0;
   int lastFlushMs = 0;
   final String sessionStamp = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new java.util.Date());
@@ -112,16 +119,12 @@ class FrameMetrics {
       st.slow++;
       if (ms >= HITCH_MS) st.hitches++;
       if (slowLogged < SLOW_LOG_LIMIT) {
-        slowLogged++;
-        StringBuilder line = new StringBuilder();
-        line.append((System.currentTimeMillis() - sessionStartMs) / 1000.0).append(',')
-            .append(scene).append(',').append(st.name).append(',')
-            .append(String.format(java.util.Locale.ROOT, "%.1f", ms)).append(',')
-            .append(framesSinceSwitch < SWITCH_FRAMES ? "switch" : "");
-        for (int i = 0; i < FrameBudget.N_PHASES; i++) {
-          line.append(',').append(String.format(java.util.Locale.ROOT, "%.1f", phaseUs[i] / 1000.0));
-        }
-        pendingSlowLines.add(line.toString());
+        int row = slowLogged++;
+        slowSeconds[row] = (System.currentTimeMillis() - sessionStartMs) / 1000.0;
+        slowScene[row] = scene;
+        slowMs[row] = ms;
+        slowSwitch[row] = framesSinceSwitch < SWITCH_FRAMES;
+        System.arraycopy(phaseUs, 0, slowPhaseUs, row * FrameBudget.N_PHASES, FrameBudget.N_PHASES);
       }
     }
     if (millis() - lastFlushMs > FLUSH_SECONDS * 1000) {
@@ -151,11 +154,12 @@ class FrameMetrics {
 
   void flush() {
     String json;
-    ArrayList<String> lines;
+    String runtime = runtimeMetrics();
+    int first, end;
     synchronized (this) {
-      json = toJson();
-      lines = pendingSlowLines;
-      pendingSlowLines = new ArrayList<String>();
+      json = toJson(runtime);
+      first = slowFlushed;
+      end = slowFlushed = slowLogged;
     }
     try {
       java.io.File dir = new java.io.File(metricsDir());
@@ -170,20 +174,51 @@ class FrameMetrics {
         for (String label : frameBudget.LABELS) out.write("," + label + "_ms");
         out.write("\n");
       }
-      for (String line : lines) out.write(line + "\n");
+      StringBuilder line = new StringBuilder(128);
+      for (int row = first; row < end; row++) {
+        line.setLength(0);
+        int scene = slowScene[row];
+        line.append(slowSeconds[row]).append(',').append(scene).append(',').append(stats[scene].name)
+            .append(',').append(String.format(java.util.Locale.ROOT, "%.1f", slowMs[row])).append(',')
+            .append(slowSwitch[row] ? "switch" : "");
+        for (int i = 0; i < FrameBudget.N_PHASES; i++) {
+          long us = slowPhaseUs[row * FrameBudget.N_PHASES + i];
+          line.append(',').append(String.format(java.util.Locale.ROOT, "%.1f", us / 1000.0));
+        }
+        out.write(line.append('\n').toString());
+      }
       out.close();
     } catch (Exception e) {
       println("[FrameMetrics] could not save: " + e.getMessage());
     }
   }
 
-  String toJson() {
+  // Only called by the writer. MXBean counters cover the JVM lifetime.
+  // Collection time is not a stop-the-world pause measurement.
+  String runtimeMetrics() {
+    try {
+      java.lang.management.MemoryUsage heap = java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+      long collections = 0, gcMs = 0;
+      for (java.lang.management.GarbageCollectorMXBean bean : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+        long count = bean.getCollectionCount(), timeMs = bean.getCollectionTime();
+        if (count >= 0) collections += count;
+        if (timeMs >= 0) gcMs += timeMs;
+      }
+      return "  \"heap_used_bytes\": " + heap.getUsed() + ", \"heap_max_bytes\": " + heap.getMax()
+          + ", \"gc_count\": " + collections + ", \"gc_time_ms\": " + gcMs + ",\n";
+    } catch (RuntimeException unavailable) {
+      return "";
+    }
+  }
+
+  String toJson(String runtime) {
     StringBuilder j = new StringBuilder();
     j.append("{\n  \"session\": \"").append(sessionStamp).append("\",\n");
     j.append("  \"window\": \"").append(width).append('x').append(height).append("\",\n");
+    j.append("  \"build\": \"").append(RELEASE_BUILD_ID).append("\",\n").append(runtime);
     // Smoke tests and fixed-step captures are not someone watching: the
     // screen-time report (scripts/scene_time.py) leaves them out.
-    j.append("  \"automated\": ").append(SMOKE_TEST_MODE || frameClock.isFixed()).append(",\n");
+    j.append("  \"automated\": ").append(SMOKE_TEST_MODE || frameClock.isFixed() || "1".equals(System.getenv(SOAK_ENV))).append(",\n");
     j.append("  \"slow_ms\": ").append(String.format(java.util.Locale.ROOT, "%.1f", SLOW_MS)).append(",\n");
     j.append("  \"hitch_ms\": ").append(HITCH_MS).append(",\n");
     j.append("  \"phases\": [");

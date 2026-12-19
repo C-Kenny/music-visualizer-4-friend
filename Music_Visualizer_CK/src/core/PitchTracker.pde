@@ -98,6 +98,9 @@ class PitchTracker {
     int shortest = Math.max(2, shortestPeriod()), longest = longestPeriod();
     difference[0] = 1;
     double runningSum = 0;
+    int bestShift = -1;
+    double deepest = Double.MAX_VALUE;
+    boolean inDip = false;
     for (int shift = 1; shift <= longest; shift++) {
       double sum = 0;
       for (int i = 0; i < COMPARE_SAMPLES; i++) {
@@ -106,21 +109,16 @@ class PitchTracker {
       }
       runningSum += sum;
       difference[shift] = runningSum > 0 ? sum * shift / runningSum : 1;
-    }
-
-    int bestShift = -1;
-    for (int shift = shortest; shift <= longest; shift++) {
-      if (difference[shift] < MATCH_THRESHOLD) {
-        while (shift + 1 <= longest && difference[shift + 1] < difference[shift]) shift++;
+      if (shift < shortest) continue;
+      // The first non-decreasing neighbour closes the first qualifying
+      // dip and supplies the last sample needed for interpolation.
+      if (inDip) {
+        if (!(difference[shift] < difference[bestShift])) break;
         bestShift = shift;
-        break;
-      }
-    }
-    if (bestShift < 0) {
-      // Nothing under the threshold: take the deepest dip, with low confidence.
-      double deepest = Double.MAX_VALUE;
-      for (int shift = shortest; shift <= longest; shift++) {
-        if (difference[shift] < deepest) { deepest = difference[shift]; bestShift = shift; }
+      } else if (difference[shift] < deepest) {
+        deepest = difference[shift];
+        bestShift = shift; // Also the fallback if no dip qualifies.
+        inDip = deepest < MATCH_THRESHOLD;
       }
     }
 

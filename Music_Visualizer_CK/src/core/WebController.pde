@@ -138,7 +138,7 @@ class WebController {
   }
 
   // Aggregate sticks across contributing clients with fresh stick data.
-  float[] aggregateSticks() {
+  void aggregateSticks(float[] out) {
     float lx = 0, ly = 0, rx = 0, ry = 0;
     long now = System.currentTimeMillis();
     for (java.util.Map.Entry<String, PerClientInput> e : inputs.entrySet()) {
@@ -147,7 +147,8 @@ class WebController {
       if ((now - p.lastStickMs) >= STICK_TIMEOUT_MS) continue;
       lx += p.lx; ly += p.ly; rx += p.rx; ry += p.ry;
     }
-    return new float[] { clamp1(lx), clamp1(ly), clamp1(rx), clamp1(ry) };
+    out[0] = clamp1(lx); out[1] = clamp1(ly);
+    out[2] = clamp1(rx); out[3] = clamp1(ry);
   }
 
   float clamp1(float v) { return v < -1 ? -1 : (v > 1 ? 1 : v); }
@@ -175,6 +176,12 @@ class WebController {
   // nothing even though sticks and held buttons worked.
   boolean[] previousHeld = new boolean[BTN_COUNT];
 
+  // Only applyTo on the render thread uses these. Keep previousHeld
+  // independent so the last client disconnect still emits releases.
+  private final boolean[] orHeld = new boolean[BTN_COUNT];
+  private final boolean[] orEdge = new boolean[BTN_COUNT];
+  private final float[] agg = new float[4];
+
   void applyTo(Controller c) {
     long now = System.currentTimeMillis();
 
@@ -185,7 +192,7 @@ class WebController {
       if ((now - e.getValue().lastStickMs) < STICK_TIMEOUT_MS) { anyFreshStick = true; break; }
     }
     if (anyFreshStick) {
-      float[] agg = aggregateSticks();
+      aggregateSticks(agg);
       c.lx = map(agg[0], -1, 1, 0, width);
       c.ly = map(agg[1], -1, 1, 0, height);
       c.rx = map(agg[2], -1, 1, 0, width);
@@ -194,8 +201,8 @@ class WebController {
 
     // Triggers + buttons in one pass
     float lt = 0, rt = 0;
-    boolean[] orHeld = new boolean[BTN_COUNT];
-    boolean[] orEdge = new boolean[BTN_COUNT];
+    java.util.Arrays.fill(orHeld, false);
+    java.util.Arrays.fill(orEdge, false);
     for (java.util.Map.Entry<String, PerClientInput> e : inputs.entrySet()) {
       if (!isContributing(e.getKey())) continue;
       PerClientInput p = e.getValue();
