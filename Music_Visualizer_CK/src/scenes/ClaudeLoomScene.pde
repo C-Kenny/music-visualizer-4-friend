@@ -137,7 +137,7 @@ class ClaudeLoomScene implements IScene {
   static final float NEUTRAL_MUSIC_SHARE = 0.5; // own style: how much of the song's colour tints neutral parts
   static final int   SPARSE_TIE         = 6;    // song-filled: around the picture the warp is tied down every 6th
   static final int   BEATS_PER_PICTURE  = 128;  // hands off: weave a picture this often
-  static final int   PICTURE_BEAT_OFFSET = 48;
+  static final int   PICTURE_BEAT_OFFSET = 16;  // the first comes soon after hands-off starts
   static final int PICTURE_OWN = 0, PICTURE_DAMASK = 1, PICTURE_SONG_FILLED = 2, PICTURE_BROCADE = 3, PICTURE_TONAL = 4;
   final String[] pictureStyleNames = { "own style", "damask", "song-filled", "brocade", "tonal" };
 
@@ -736,9 +736,11 @@ class ClaudeLoomScene implements IScene {
     // A picture now and then; the friend's emblem, in its own style, most often.
     if (beatsCounted % BEATS_PER_PICTURE == PICTURE_BEAT_OFFSET && titlePicksLeft == 0
         && pictureRowsLeft == 0 && pictures.size() > 0) {
-      boolean emblem = random(1) < 0.5;
+      // The first is always the emblem in its own style; after that, half the time.
+      boolean first = beatsCounted < BEATS_PER_PICTURE;
+      boolean emblem = first || random(1) < 0.5;
       pictureIndex = emblem ? 0 : 1 + (int) random(max(1, pictures.size() - 1));
-      pictureStyle = emblem && random(1) < 0.6 ? PICTURE_OWN : (int) random(pictureStyleNames.length);
+      pictureStyle = first || (emblem && random(1) < 0.6) ? PICTURE_OWN : (int) random(pictureStyleNames.length);
       weavePicture();
     }
     if (beatsCounted % BEATS_PER_SHOT == SHOT_OFFSET_BEATS) shot = (shot + 1 + (int) random(shots.length - 1)) % shots.length;
