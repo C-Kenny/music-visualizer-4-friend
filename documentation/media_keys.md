@@ -49,7 +49,7 @@ gdbus call --session -d org.mpris.MediaPlayer2.musicvisualizer \
 
 The log prints `[MediaKeys] PlayPause` (etc.) for every command received.
 
-Keyboards differ: a SteelSeries Apex 9 TKL's roller sends only Mute on
-press and volume on scroll (its multi-press media mode lives in SteelSeries'
-own Windows/Mac software), so it cannot skip songs on Linux. Check what a
-keyboard can send in `/sys/class/input/eventN/device/capabilities/key`.
+Keyboards differ: some have a single roller or button that sends only Mute
+on press and volume on scroll (multi-press media modes often live in the
+maker's own Windows/Mac software), so they cannot skip songs on Linux. Check
+what a keyboard can send in `/sys/class/input/eventN/device/capabilities/key`.
