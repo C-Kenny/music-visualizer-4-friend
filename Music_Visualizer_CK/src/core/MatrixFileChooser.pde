@@ -134,6 +134,7 @@ void openMatrixChooser(final int mode) {
       placesScroll.setBorder(javax.swing.BorderFactory.createMatteBorder(0, 0, 0, 1, new java.awt.Color(MATRIX_BORDER)));
       placesScroll.setPreferredSize(new java.awt.Dimension(250, 560));
       placesScroll.getVerticalScrollBar().setUnitIncrement(16);
+      placesScroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 
       dialog.getContentPane().setLayout(new java.awt.BorderLayout());
       dialog.getContentPane().add(placesScroll, java.awt.BorderLayout.WEST);

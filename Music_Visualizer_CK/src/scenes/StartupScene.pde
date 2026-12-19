@@ -235,8 +235,8 @@ class StartupScene implements IScene {
   final int TRAIL_POINTS = 90;
   final float TRAIL_LIFE_SECONDS = 0.7f;
   final float TRAIL_SPACING_SHARE = 0.006f;   // of the picture height between dots
-  final float TRAIL_SIZE_SHARE = 0.022f;      // glow size, of the picture height
-  final float TRAIL_GLOW_ALPHA = 38, TRAIL_CORE_ALPHA = 90;
+  final float TRAIL_SIZE_SHARE = 0.016f;      // glow size, of the picture height
+  final float TRAIL_GLOW_ALPHA = 12, TRAIL_CORE_ALPHA = 30;   // faint: noticed, not looked at
   final float PLASMA_DRIFT_PER_SECOND = 0.35f;
   float[] trailX = new float[TRAIL_POINTS], trailY = new float[TRAIL_POINTS];
   float[] trailAge = new float[TRAIL_POINTS], trailHue = new float[TRAIL_POINTS];

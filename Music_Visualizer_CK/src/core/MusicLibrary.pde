@@ -113,8 +113,9 @@ class MusicLibrary {
 MusicLibrary musicLibrary = new MusicLibrary();
 
 // Drives and mounted disks, for the chooser's Places panel: C:\, D:\ ... on
-// Windows; /, /media/<user>/*, /run/media/<user>/* and /mnt/* on Linux;
-// /Volumes/* on macOS.
+// Windows; on Linux "/" and the disks really mounted under /media,
+// /run/media and /mnt (read from /proc/mounts, so empty mount folders and
+// unplugged disks are not listed); /Volumes/* on macOS.
 ArrayList<File> connectedDrives() {
   ArrayList<File> drives = new ArrayList<File>();
   String os = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT);
@@ -123,24 +124,44 @@ ArrayList<File> connectedDrives() {
     return drives;
   }
   drives.add(new File("/"));
-  String user = System.getProperty("user.name");
-  String[] mountParents = os.contains("mac") ? new String[] { "/Volumes" }
-    : new String[] { "/media/" + user, "/run/media/" + user, "/media", "/mnt" };
-  java.util.HashSet<String> seen = new java.util.HashSet<String>();
-  for (String parent : mountParents) {
-    File[] mounts = new File(parent).listFiles();
-    if (mounts == null) continue;
-    for (File m : mounts) {
-      if (!m.isDirectory() || m.getName().equals(user) || !seen.add(m.getAbsolutePath())) continue;
-      drives.add(m);
+  if (os.contains("mac")) {
+    File[] volumes = new File("/Volumes").listFiles();
+    if (volumes != null) for (File v : volumes) if (v.isDirectory()) drives.add(v);
+    return drives;
+  }
+  try {
+    for (String line : java.nio.file.Files.readAllLines(new File("/proc/mounts").toPath())) {
+      String[] cell = line.split(" ");
+      if (cell.length < 2) continue;
+      String where = unescapeMountPath(cell[1]);
+      if (!(where.startsWith("/media/") || where.startsWith("/run/media/") || where.startsWith("/mnt/"))) continue;
+      File mount = new File(where);
+      if (mount.isDirectory() && !drives.contains(mount)) drives.add(mount);
     }
+  } catch (Exception unreadable) {
+    println("[Library] /proc/mounts not readable, only / is listed: " + unreadable.getMessage());
   }
   return drives;
+}
+
+// /proc/mounts writes a space as \040 (and tab, newline, backslash likewise).
+String unescapeMountPath(String raw) {
+  StringBuilder out = new StringBuilder();
+  for (int i = 0; i < raw.length(); i++) {
+    char c = raw.charAt(i);
+    if (c == '\\' && i + 3 < raw.length()) {
+      try { out.append((char) Integer.parseInt(raw.substring(i + 1, i + 4), 8)); i += 3; continue; }
+      catch (NumberFormatException notOctal) { }
+    }
+    out.append(c);
+  }
+  return out.toString();
 }
 
 // What a drive is called in the Places panel: "Music (D:)" on Windows, the
 // mount folder's name on Linux.
 String driveLabel(File drive) {
+  if (drive.getPath().equals("/")) return "This computer";
   try {
     String name = javax.swing.filechooser.FileSystemView.getFileSystemView().getSystemDisplayName(drive);
     if (name != null && !name.trim().isEmpty()) return name;
