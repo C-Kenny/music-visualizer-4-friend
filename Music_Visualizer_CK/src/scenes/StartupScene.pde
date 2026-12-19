@@ -12,15 +12,14 @@ class StartupScene implements IScene {
   final color ACCENT = #9B3232;     // the emblem's red
 
   // Menu rows, top to bottom.
-  static final int ROW_START = 0, ROW_MUSIC = 1, ROW_FIRST_SCENE = 2, ROW_SHOW_AT_LAUNCH = 3;
-  final String[] ROW_NAMES = { "Start", "Music", "First scene", "Show this screen at launch" };
+  static final int ROW_START = 0, ROW_MUSIC = 1, ROW_FIRST_SCENE = 2, ROW_SETTINGS = 3;
+  final String[] ROW_NAMES = { "Start", "Music", "First scene", "Settings" };
   int row = ROW_START;
 
   // First scene choices: "Random", then the rotation in its usual order.
   static final int RANDOM_CHOICE = 0;
   IntList firstSceneChoices = new IntList();
   int firstSceneChoice = 1;   // the first scene of the rotation
-  boolean showAtLaunch = true;
 
   // Motion, all by elapsed time. Kept small: it is a menu, not a show.
   float seconds;
@@ -47,6 +46,7 @@ class StartupScene implements IScene {
   // Tab, the number keys and ' (music source) stay global on purpose.
   boolean claimsKey(char k) {
     if (songBrowser.isOpen) return songBrowser.claimsKey(k);
+    if (settingsPage.isOpen) return settingsPage.claimsKey(k);
     if (k == ENTER || k == RETURN || k == ' ') return true;
     return k == CODED && (keyCode == UP || keyCode == DOWN || keyCode == LEFT || keyCode == RIGHT);
   }
@@ -57,7 +57,6 @@ class StartupScene implements IScene {
     beatNudge = 0;
     row = ROW_START;
     rowHighlight = row;
-    showAtLaunch = config.STARTUP_SCREEN;
     firstSceneChoices.clear();
     firstSceneChoices.append(-1);   // RANDOM_CHOICE
     if (sceneSwitcher != null) for (int id : sceneSwitcher.activeOrder) firstSceneChoices.append(id);
@@ -66,10 +65,11 @@ class StartupScene implements IScene {
     if (STARTUP_RANDOM_KEY.equals(readStartupText(STARTUP_FIRST_SCENE_FILE))) firstSceneChoice = RANDOM_CHOICE;
     else for (int i = 1; i < firstSceneChoices.size(); i++) if (firstSceneChoices.get(i) == saved) firstSceneChoice = i;
   }
-  void onExit() { songBrowser.close(); }
+  void onExit() { songBrowser.close(); settingsPage.close(); }
 
   void handleKey(char k) {
     if (songBrowser.isOpen) { songBrowser.handleKey(k); return; }
+    if (settingsPage.isOpen) { settingsPage.handleKey(k); return; }
     if (k == CODED) {
       if (keyCode == UP)    moveRow(-1);
       if (keyCode == DOWN)  moveRow(1);
@@ -85,6 +85,7 @@ class StartupScene implements IScene {
 
   void applyController(Controller c) {
     if (songBrowser.isOpen) { songBrowser.applyController(c); return; }
+    if (settingsPage.isOpen) { settingsPage.applyController(c); return; }
     if (c.dpadUpJustPressed)    moveRow(-1);
     if (c.dpadDownJustPressed)  moveRow(1);
     if (c.dpadLeftJustPressed)  change(-1);
@@ -98,16 +99,18 @@ class StartupScene implements IScene {
   // the setting under the mouse. Clicks off the menu do nothing.
   void handleMousePressed(int button, float x, float y) {
     if (songBrowser.isOpen) { songBrowser.handleMousePressed(button, x, y); return; }
+    if (settingsPage.isOpen) { settingsPage.handleMousePressed(button, x, y); return; }
     int hit = rowAt(x, y);
     if (hit < 0) return;
     row = hit;
     boolean back = button == RIGHT || x / width < valueSplit;
-    if (hit == ROW_FIRST_SCENE || hit == ROW_SHOW_AT_LAUNCH) change(back ? -1 : 1);
+    if (hit == ROW_FIRST_SCENE) change(back ? -1 : 1);
     else if (button == LEFT) activate();
   }
 
   void handleMouseWheel(int delta) {
     if (songBrowser.isOpen) { songBrowser.handleMouseWheel(delta); return; }
+    if (settingsPage.isOpen) { settingsPage.handleMouseWheel(delta); return; }
     int hit = rowAt(mouseX, mouseY);
     if (hit < 0) return;
     row = hit;
@@ -137,24 +140,16 @@ class StartupScene implements IScene {
   void change(int step) {
     if (row == ROW_FIRST_SCENE && firstSceneChoices.size() > 0)
       firstSceneChoice = Math.floorMod(firstSceneChoice + step, firstSceneChoices.size());
-    else if (row == ROW_SHOW_AT_LAUNCH) toggleShowAtLaunch();
   }
 
   void activate() {
     if (row == ROW_START) start();
     else if (row == ROW_MUSIC) songBrowser.show();
     else if (row == ROW_FIRST_SCENE) change(1);
-    else if (row == ROW_SHOW_AT_LAUNCH) toggleShowAtLaunch();
+    else if (row == ROW_SETTINGS) settingsPage.show();
   }
 
-  // Saved straight away with the other web flags (featureflags.json), so
-  // "No" holds even if the user quits from this screen.
-  void toggleShowAtLaunch() {
-    showAtLaunch = !showAtLaunch;
-    config.STARTUP_SCREEN = showAtLaunch;
-    if (featureFlagServer != null) featureFlagServer.saveToDisk();
-    println("[Startup] show at launch: " + (showAtLaunch ? "yes" : "no"));
-  }
+
 
   // Start before the heavy scenes are ready: wait, then go by itself.
   boolean startWhenReady;
@@ -218,7 +213,11 @@ class StartupScene implements IScene {
                     rotorAngle, bass * BASS_SPREAD);
     updateTrail(pg, dt);
     drawTrail(pg);
-    if (songBrowser.isOpen) {
+    if (settingsPage.isOpen) {
+      if (wide) settingsPage.draw(pg, pg.width * 0.58f, pg.height * 0.08f, pg.width * 0.95f, pg.height * 0.95f, TEXT, ACCENT);
+      else      settingsPage.draw(pg, pg.width * 0.06f, pg.height * 0.5f, pg.width * 0.92f, pg.height * 0.97f, TEXT, ACCENT);
+    }
+    else if (songBrowser.isOpen) {
       if (wide) songBrowser.draw(pg, pg.width * 0.6f, pg.height * 0.2f, pg.width * 0.95f, TEXT, ACCENT);
       else      songBrowser.draw(pg, pg.width * 0.06f, pg.height * 0.52f, pg.width * 0.92f, TEXT, ACCENT);
     }
@@ -328,7 +327,8 @@ class StartupScene implements IScene {
     pg.fill(ACCENT);
     pg.rect(left - size * 0.6f, top + rowHighlight * rowHeight - size * 0.45f, size * 0.25f, rowHeight - size * 0.3f);
 
-    String[] values = { "", musicLabel(), "<  " + choiceLabel() + "  >", showAtLaunch ? "<  Yes  >" : "<  No  >" };
+    String[] values = { "", musicLabel(), "<  " + choiceLabel() + "  >",
+      appSettings.all.get("profile").labelFor(appSettings.get("profile")) + ", picture, safety and more" };
     for (int i = 0; i < ROW_NAMES.length; i++) {
       float y = top + i * rowHeight;
       rowTop[i] = (y - size * 0.45f) / pg.height;
@@ -377,7 +377,7 @@ class StartupScene implements IScene {
     return cut + "...";
   }
 
-  String[] getCodeLines() { return new String[] { "Startup screen", "Show at launch: " + (showAtLaunch ? "yes" : "no") }; }
+  String[] getCodeLines() { return new String[] { "Startup screen", "Start with this screen: " + appSettings.get("startup_screen") }; }
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] { new ControllerLayout("D-pad up/down", "Choose a row"),
                                     new ControllerLayout("D-pad left/right", "Change the setting"),
