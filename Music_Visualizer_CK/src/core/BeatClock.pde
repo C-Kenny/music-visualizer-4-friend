@@ -41,12 +41,14 @@ class BeatClock {
   int tempoSwitchChecks = 3;
   // Switching to exactly double or half the tempo is the most visible jump
   // (every other flash vanishes, or doubles), so it needs more checks.
-  int octaveSwitchChecks = 3;
+  // Keep this guard even if the disagreement itself breaks the lock.
+  int octaveSwitchChecks = 8;  // four seconds of consistent evidence
   // While unlocked nobody trusts the grid yet, so a new tempo may take over
-  // after fewer checks (faster start-up and re-lock after a DJ transition).
+  // on its own schedule after a DJ transition.
   int unlockedSwitchChecks = 3;
   final double OCTAVE_RATIO_TOLERANCE = 0.08;
   final double TEMPO_REFINE_SHARE = 0.3;
+  final double LOCKED_REFINE_SHARE = 0.2;
 
   // Phase search: recent beats count more than older ones.
   final double PHASE_HISTORY_SECONDS = 4;
@@ -296,10 +298,10 @@ class BeatClock {
 
   void checkTempoAndPhase(double nowSeconds) {
     if (blockSeconds <= 0 || historyCount * blockSeconds < MINIMUM_HISTORY_SECONDS) return;
-    if (smoothedLevel < SILENCE_LEVEL) { scoreLock(0, 0, nowSeconds); return; }
+    if (smoothedLevel < SILENCE_LEVEL) { pendingPeriodWins = 0; scoreLock(0, 0, nowSeconds); return; }
     double measuredPeriod = strongestPeriodSeconds();
     lastMeasuredPeriod = measuredPeriod;
-    if (measuredPeriod <= 0) { scoreLock(0, 0, nowSeconds); return; }
+    if (measuredPeriod <= 0) { pendingPeriodWins = 0; scoreLock(0, 0, nowSeconds); return; }
     int changesBefore = tempoChangeCount;
     acceptTempo(measuredPeriod);
     boolean agrees = Math.abs(measuredPeriod / beatPeriodSeconds - 1) < SAME_TEMPO_FRACTION;
@@ -402,7 +404,7 @@ class BeatClock {
       return;
     }
     if (Math.abs(measuredPeriod / beatPeriodSeconds - 1) < SAME_TEMPO_FRACTION) {
-      beatPeriodSeconds += (measuredPeriod - beatPeriodSeconds) * TEMPO_REFINE_SHARE;
+      beatPeriodSeconds += (measuredPeriod - beatPeriodSeconds) * (locked ? LOCKED_REFINE_SHARE : TEMPO_REFINE_SHARE);
       pendingPeriodWins = 0;
       return;
     }
@@ -414,7 +416,7 @@ class BeatClock {
     }
     double ratio = pendingPeriodSeconds / beatPeriodSeconds;
     boolean octaveJump = Math.abs(ratio - 2) < 2 * OCTAVE_RATIO_TOLERANCE || Math.abs(ratio - 0.5) < 0.5 * OCTAVE_RATIO_TOLERANCE;
-    int checksNeeded = locked ? (octaveJump ? octaveSwitchChecks : tempoSwitchChecks) : unlockedSwitchChecks;
+    int checksNeeded = octaveJump ? octaveSwitchChecks : (locked ? tempoSwitchChecks : unlockedSwitchChecks);
     if (pendingPeriodWins >= checksNeeded) {
       beatPeriodSeconds = pendingPeriodSeconds;
       pendingPeriodWins = 0;
