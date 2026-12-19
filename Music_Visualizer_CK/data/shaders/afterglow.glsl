@@ -188,33 +188,63 @@ vec3 wildlife(vec3 col,vec2 p,float wave,float px) {
     float life=windowAt(age,0.,17.,1.4);
     vec2 q=p-vec2((age-8.5)*.163,-.113+.028*sin(age*.84));
     if(kind==0 || kind==5){
-        float scale=kind==5?3.4:1.;
-        q/=scale;
+        // Show the Leviathan through displaced reflections, without a giant fin.
+        float roll=sin(age*4.2);
         float behind=max(0.,-q.x);
-        float wake=abs(q.y)-behind*.155;
-        col+=aqua*life*halo(wake+.006*wave,520.)*exp(-behind*5.)*step(q.x,0.)*.63;
-        float body=length((q+vec2(.04,.021+.013*wave))*vec2(.24,1.));
-        col=mix(col,vec3(.003,.012,.025),life*(.64+.29*wave)*(1.-smoothstep(.009,.046,body)));
-        float h=q.y+.003*wave;
-        float fin=max(-h,max(h-.057,max(q.x-.022+h*.72+h*h*8.,-.021-q.x-h*.52+.008*sin(h*71.))));
-        float tail=max(-h,max(h-.033,abs(q.x+.165+h*.65)-.013+h*.33));
-        float edge=min(fin,tail);
-        col=mix(col,vec3(.014,.022,.043)+aqua*halo(edge,760.)*.49,
-                life*(1.-smoothstep(0.,px/scale,edge)));
-        col+=aqua*halo(h,380.)*halo(q.x,19.)*life;
+        float wake=abs(q.y+.004*wave)-behind*.115;
+        float ripple=halo(wake,720.)+.45*halo(wake+.009,510.);
+        col+=vec3(.42,.61,.71)*life*ripple*exp(-behind*11.)*step(q.x,0.)*.51;
         if(kind==5){
-            col+=aqua*halo(length(q-vec2(.066,-.018)),145.)*life;
-            col+=aqua*life*.65*halo(sin(q.x*520.+q.y*28.),5.)
-                *windowAt(q.x,-.025,.049,.016)*windowAt(q.y,-.036,-.004,.01);
+            vec2 deep=q+vec2(.055,.016+.014*wave+.019*sin(q.x*12.+age*2.));
+            float body=length(deep*vec2(.17,1.));
+            float submerged=life*smoothstep(.0,.045,-p.y);
+            col=mix(col,vec3(.002,.01,.023),submerged*(.62+.25*wave)*(1.-smoothstep(.018,.075,body)));
+            col+=aqua*halo(length(deep-vec2(.18,.002)),94.)*submerged;
+            col+=aqua*.35*submerged*halo(sin(deep.x*124.+deep.y*9.),4.)
+                *windowAt(deep.x,-.09,.09,.028)*windowAt(deep.y,-.025,.012,.014);
+        }else{
+            float body=length(vec2((q.x+.012)*.23,q.y+.008+.006*wave));
+            col*=1.-life*.36*(1.-smoothstep(.001,.018,body));
+            // The curved leading edge sweeps aft to a rounded tip. The
+            // trailing edge is concave and dips below the moving waterline.
+            float h=q.y+.002*wave;
+            float u=clamp((h+.004+.003*roll)/.026,0.,1.);
+            float front=.015-.024*pow(u,1.7);
+            float back=-.013+.004*u+.005*sin(3.14159*u);
+            float fin=max(-h,max(h-.022+.003*roll,max(q.x-front,back-q.x)));
+            float th=h-.004*sin(age*6.);
+            float tail=max(-th,max(th-.006-.003*roll,abs(q.x+.066+th*.66)-.004+th*.41));
+            float edge=min(fin,tail);
+            vec3 skin=vec3(.023,.032,.051)+vec3(.15,.18,.22)*halo(q.x-front,1180.);
+            col=mix(col,skin,life*(1.-smoothstep(-px*.45,px*.65,edge)));
+            col+=vec3(.53,.63,.72)*halo(h,780.)*halo(q.x,63.)*life*.64;
         }
     }else if(kind==1 || kind==4){
         float jump=windowAt(age,5.,11.,2.9);
         q.y-=jump*(kind==4?.35:.23)-.013*wave;
         q=spin(.42*cos(age*1.2))*q;
-        float wing=abs(q.x);
-        float wingY=q.y-.063*sin(4.*age)*wing*7.;
-        float edge=abs(wingY)-.043+.3*wing;
-        if(kind==4){
+        if(kind==1){
+            // Bank into the leap. The stroke travels from shoulders to tips.
+            q=spin(-.43)*q;
+            float span=clamp(abs(q.x)/.104,0.,1.);
+            float flap=sin(age*3.6-span*1.45);
+            float chord=q.y-span*span*(.041*flap-.018);
+            float top=.035*exp(-span*span*4.)+.013*sin(span*3.14159);
+            float bottom=-.044*exp(-span*span*15.)-.012*(1.-span);
+            float wing=max(abs(q.x)-.104,max(chord-top,bottom-chord));
+            float horn=max(abs(q.y-.039)-.013,abs(abs(q.x)-.012-.003*sin(q.y*110.))-.0035);
+            float body=min(wing,horn);
+            float trail=-q.y-.034;
+            float curve=q.x+.32*trail*sin(age*2.+trail*18.);
+            float tail=max(abs(curve)-.002+.012*trail,max(-trail,trail-.115));
+            vec3 hide=vec3(.018,.049,.089)+vec3(.06,.19,.24)*(1.-span);
+            hide+=aqua*.31*halo(wing,490.);
+            hide+=aqua*.5*halo(length(vec2(abs(q.x)-.019,q.y-.021)),475.);
+            float spots=hash(floor(vec2(abs(q.x),q.y)*153.));
+            hide+=aqua*.47*smoothstep(.87,.99,spots)*smoothstep(.07,.45,span);
+            col=mix(col,hide,life*(1.-smoothstep(-px*.5,px*.6,min(body,tail))));
+        }else{
+            float edge;
             // Taper the tail stock, arc the spine and split the flukes.
             q.y-=.014*cos(q.x*19.+age);
             float girth=.035+.022*smoothstep(-.11,.07,q.x);
@@ -222,12 +252,11 @@ vec3 wildlife(vec3 col,vec2 p,float wave,float px) {
             float flukes=abs(q.x+.132+.52*abs(q.y))-.022+.29*abs(q.y);
             float flipper=length(spin(.69)*(q-vec2(.012,-.047))*vec2(1.,.28))-.016;
             edge=min(edge,min(flukes,flipper));
+            vec3 hide=vec3(.017,.086,.15)+aqua*halo(edge,194.)*.57;
+            hide+=aqua*.21*halo(sin(q.y*315.+q.x*18.),2.)*smoothstep(.0,.04,-q.y);
+            col=mix(col,hide,life*(1.-smoothstep(0.,px,edge)));
+            col+=aqua*life*halo(length(q-vec2(.124,.003)),228.);
         }
-        vec3 hide=vec3(.017,.086,.15)+aqua*halo(edge,194.)*.57;
-        hide+=aqua*.21*halo(sin(q.y*315.+q.x*18.),2.)*smoothstep(.0,.04,-q.y);
-        col=mix(col,hide,life*(1.-smoothstep(0.,px,edge)));
-        if(kind==4)col+=aqua*life*halo(length(q-vec2(.124,.003)),228.);
-        else col+=aqua*life*halo(q.x,530.)*windowAt(q.y,-.135,0.,.02);
         col+=aqua*.62*life*halo(p.y+.088+.012*wave,110.)*halo(q.x,9.)*sin(jump*3.14);
     }else if(kind==2 || kind==6){
         q.y-=.62+.092*sin(age*1.21);
@@ -405,7 +434,7 @@ void main() {
         float note = mix(ridge[k],ridge[k+1],smoothstep(0.,1.,fract(band)));
         float h = .014+.029*layer + (.095+.19*abs(p.x))*(crag(x*6.)-.39)
                 + .14*pow(abs(p.x),1.6)+.090*note*p_relief;
-        if(world==1) h+=.045*abs(sin(x*51.));
+        if(world==1) h+=.035*crag(x*17.);
         if(world==4) h+=.027*abs(sin(x*98.));
         float edge = h-p.y;
         float fog = haze(vec2(x*7.+t*.11,p.y*27.+layer));
@@ -434,7 +463,18 @@ void main() {
     }
     if(world==1){
         col=col.bgr*vec3(.91,1.34,1.14);
-        if(depth>0.) col+=vec3(.39,.67,.86)*halo(haze(lakePoint*24.)-.48,48.);
+        if(depth>0.) {
+            // Sparse, open fissures in perspective. Leave the central
+            // reflection clear and fade the far ice into the shore.
+            vec2 ice=vec2(abs(lakePoint.x),depth);
+            float side=sign(lakePoint.x);
+            float run=ice.x-.45+side*.081;
+            float seam=ice.y-.13+.23*run-.37*abs(run-.1)+.22*abs(run+.018);
+            float split=seam+.67*(run-.055);
+            float line=halo(seam,650.)*windowAt(run,-.09,.4,.07)
+                      +.52*halo(split,680.)*windowAt(run,.05,.176,.025);
+            col+=vec3(.16,.28,.34)*line*smoothstep(.035,.17,depth);
+        }
     }else if(world==2){
         col=col*vec3(1.4,.53,.23);
         if(depth>0.) col+=fire*pow(.5+.5*sin(wave*8.+depth*113.),4.);
