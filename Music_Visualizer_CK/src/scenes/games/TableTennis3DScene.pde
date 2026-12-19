@@ -355,10 +355,7 @@ class TableTennis3DScene extends TableTennisScene {
     // (then checkEscape's floor logic takes over).
     {
       float netX  = sceneBuffer.width / 2.0;
-      float halfW = sceneBuffer.width * 0.44;   // table X half-extent (tw = w*0.88)
-      float halfD = TABLE_DEPTH / 2.0;          // table Z half-extent
-      boolean overTable = abs(ballX - netX) < halfW && abs(ballZ) < halfD;
-      if (overTable && ballY + BALL_RADIUS > tableY) {
+      if (ballOverTable() && ballY + BALL_RADIUS > tableY) {
         ballY = tableY - BALL_RADIUS;
         if (ballVY > 0) ballVY = -ballVY * 0.55;   // reflect only if descending
       }
@@ -590,6 +587,13 @@ class TableTennis3DScene extends TableTennisScene {
   void relaxBatTilt() {
     leftTiltTarget  *= TILT_RELAX_PER_TICK;  rightTiltTarget *= TILT_RELAX_PER_TICK;
     leftTurnTarget  *= TILT_RELAX_PER_TICK;  rightTurnTarget *= TILT_RELAX_PER_TICK;
+  }
+
+  // Ball above the table's footprint (X and Z), whatever its height.
+  boolean ballOverTable() {
+    float halfW = sceneBuffer.width * 0.44;   // table X half-extent (tw = w*0.88)
+    float halfD = TABLE_DEPTH / 2.0;          // table Z half-extent
+    return abs(ballX - sceneBuffer.width / 2.0) < halfW && abs(ballZ) < halfD;
   }
 
   void checkPaddleCollision(boolean isLeft, float paddleX, float paddleY) {

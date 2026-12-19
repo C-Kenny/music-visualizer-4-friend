@@ -577,11 +577,28 @@ class TableTennisScene implements IScene {
     return inX && inY;
   }
 
+  // Is the ball above the table's footprint? The flat game's table fills the
+  // whole width, so always; TableTennis3DScene has a real table edge.
+  boolean ballOverTable() {
+    return true;
+  }
+
   void checkPaddleCollision(boolean isLeft, float paddleX, float paddleY) {
     if (isLeft  && ballVX >= 0) return;
     if (!isLeft && ballVX <= 0) return;
 
     if (!paddleTouchesBall(isLeft, paddleX, paddleY)) return;
+
+    // The receiver touched the serve before it landed on their side. Over the
+    // table that is obstruction (server wins); past the table the serve was
+    // long (receiver wins). Either way it is no stroke, so no return is played.
+    if (serveBounced && !rallyStarted) {
+      boolean isReceiver = isLeft != leftServes;
+      if (isReceiver) {
+        awardPoint(ballOverTable() ? leftServes : isLeft);
+        return;
+      }
+    }
 
     // No volleying during a rally - ball must bounce on this player's side first
     if (rallyStarted) {
