@@ -242,6 +242,7 @@ class ClaudeLoomScene implements IScene {
   // Title: rows of the glyph bitmap still to weave, top row first.
   boolean[][] titleCells;
   int titlePicksLeft = 0;
+  boolean titleWaiting = false;   // asked for mid-picture: woven once the picture is finished
   String titleWovenFor = "";
   float songSeconds = 0;
   String lastSongName = "";
@@ -525,6 +526,13 @@ class ClaudeLoomScene implements IScene {
   // a punched card for the next few picks. Whole words that do not fit are
   // dropped rather than squeezed into an unreadable smear.
   void weaveTitle() {
+    // A banner across a half-woven picture cuts it in two: wait for the picture.
+    if (pictureRowsLeft > 0) {
+      titleWaiting = true;
+      showBadge("title next, after the picture");
+      return;
+    }
+    titleWaiting = false;
     ensureResources();
     String words = titleWords();
     letterBuffer.beginDraw();
@@ -619,7 +627,8 @@ class ClaudeLoomScene implements IScene {
     beatInFlash = 1;
     accentPick = false;
     if (titlePicksLeft > 0) titlePicksLeft--;
-    else if (pictureRowsLeft > 0) pictureRowsLeft--;   // a title pauses the picture, it does not eat it
+    else if (pictureRowsLeft > 0) pictureRowsLeft--;   // a picture asked for mid-title waits its turn
+    if (pictureRowsLeft == 0 && titleWaiting) weaveTitle();
     chooseShed();
   }
 
