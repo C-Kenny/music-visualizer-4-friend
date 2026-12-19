@@ -1,8 +1,9 @@
 #ifdef GL_ES
+#extension GL_OES_standard_derivatives : enable
 precision highp float;
 #endif
 uniform vec2 u_resolution, u_layers, u_grade;
-uniform float u_phase, u_bass, u_high, u_mid, u_beat, u_pulse;
+uniform float u_time, u_phase, u_bass, u_high, u_mid, u_beat, u_pulse;
 uniform float p_lens, p_tilt, p_altitude, p_relief;
 uniform float ridge[192];
 
@@ -35,7 +36,7 @@ void main() {
     float px = 1./(u_resolution.y*p_lens);
     float t = u_phase;
     float depth = max(0.,-p.y);
-    float grain = hash(gl_FragCoord.xy);
+    float grain = hash(gl_FragCoord.xy + floor(mod(u_time,64.)*8.));
     // Reflect the entire landscape. Long ripples break into short glints nearby.
     float wave = haze(vec2(p.x*24.,depth*255.-t*2.))
                + .5*haze(vec2(p.x*88.,depth*540.+t*4.))-.75;
@@ -61,7 +62,7 @@ void main() {
     float glow = (.72+.65*u_bass+.35*u_beat)*u_grade.y;
     col += glow*(fire*exp(-abs(d)*(23.-10.*jet))*(.42+jet)
                 +honey*exp(-abs(d)*135.)*1.4);
-    col = mix(night*.28 + vec3(.14,.026,.07)*exp(27.*d),col,smoothstep(-px,px,d));
+    col = mix(night*.28 + vec3(.14,.026,.07)*exp(27.*min(d,0.)),col,smoothstep(-px,px,d));
     col += honey*glow*exp(-abs(d)*410.)*1.8;
     col += fire*exp(-abs(d-u_pulse*.38)*92.)*max(0.,1.-u_pulse*.6);
     // Inclined dust disc. The far half passes behind the occulting body.
@@ -69,8 +70,10 @@ void main() {
     vec2 b = mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*q;
     b.y /= mix(.23+.05*sin(t*.19),.052,u_layers.x);
     float orbit = length(b);
+    float footprint = fwidth(orbit);
     if (orbit>.21 && orbit<.56 && (b.y<0. || d>0.)) {
-        float dust = haze(vec2(orbit*390.,t*.18));
+        float dust = haze(vec2(orbit*104.,t*.18));
+        dust = mix(dust,.53,smoothstep(.005,.025,footprint));
         float streak = haze(b*12.+t*.4);
         float belt = smoothstep(.24,.31,orbit)*(1.-smoothstep(.34,.48,orbit));
         belt *= (.23+dust*dust)*(.27+streak);
@@ -94,6 +97,7 @@ void main() {
     }
     if (depth>0.) {
         col *= vec3(.73,.69,.89)*(.81+.55*wave);
+        col += fire*.34*u_beat*exp(-110.*abs(depth-.30*(1.-u_beat)+wave*.019));
         col += honey*glow*smoothstep(.32,.73,wave)*exp(-abs(q.x)*8.);
         col += vec3(.025,.046,.095);
     }
