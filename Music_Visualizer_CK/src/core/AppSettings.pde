@@ -29,6 +29,7 @@ class Setting {
   final String defaultValue;
   final boolean needsRestart, inProfile;
   SettingStore store;   // null: kept in settings.json
+  boolean webFlag;      // already a row in the web panel's flag list
   Setting(String key, String group, String label, String help, String[] values, String[] valueLabels,
           String defaultValue, boolean needsRestart, boolean inProfile, String envName) {
     this.key = key; this.group = group; this.label = label; this.help = help;
@@ -112,6 +113,7 @@ class AppSettings {
         featureFlagServer.saveToDisk();
       }
     };
+    auto.webFlag = true;   // AUTO_SWITCH_MODE in the flag list
     add(auto);
     Setting startup = new Setting("startup_screen", "Show", "Start with this screen",
       "Off goes straight to the visuals at launch",
@@ -260,7 +262,7 @@ class AppSettings {
   synchronized String webJson() {
     JSONArray list = new JSONArray();
     for (Setting s : all.values()) {
-      if (s.store instanceof FlagStore) continue;   // shown in the flag list already
+      if (s.webFlag || s.store instanceof FlagStore) continue;   // shown in the flag list already
       JSONObject o = new JSONObject();
       o.setString("key", s.key);
       o.setString("group", s.group);
