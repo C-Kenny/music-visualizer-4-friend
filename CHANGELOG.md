@@ -3,6 +3,28 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.10.0 - 2026-12-19
+
+Smoother start-up and smoother scenes.
+
+**Improved**
+- The start screen stays responsive while it prepares: the reef and
+  Meridian scenes now get ready in the background instead of freezing
+  the picture, and open almost instantly afterwards.
+- Seedlight, the original waveform scene and note detection use less
+  of the computer each frame.
+- Phone control causes fewer small hitches.
+
+**New**
+- Each session's performance record now says which version made it
+  and how much memory it used, so problems seen at a show are easier
+  to track down.
+
+**Known issue**
+- A short stutter can still appear a few seconds after launch on the
+  start screen, and the first switch to Kart Race takes about half a
+  second.
+
 ## 3.9.0 - 2026-12-19
 
 Choose songs with a controller, and change settings from your phone.
