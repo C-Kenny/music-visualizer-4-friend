@@ -97,13 +97,174 @@ vec3 needle(vec3 col, vec2 p, float size, float px, float energy) {
     return col;
 }
 
+uniform vec4 journey; // seconds along 20-unit route, world, eye reveal, scene time
+uniform vec4 helm; // steering, charge, discharge
+uniform vec4 encounter; // species, age, beacon age, level
+
+float windowAt(float x,float a,float b,float feather){
+    return smoothstep(a,a+feather,x)*(1.-smoothstep(b-feather,b,x));
+}
+mat2 spin(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
+float halo(float x,float k){return exp(-abs(x)*k);}
+
+// Back-project into successive slices of a twisting debris field.
+// Individual rocks expand, pass the camera and fall behind it.
+vec3 crossing(vec2 uv,float t) {
+    vec2 p=uv-helm.xy*.18-vec2(.085*sin(t*1.4),.052*cos(t*1.9));
+    float r=max(.001,length(p));
+    float a=atan(p.y,p.x);
+    vec3 blue=vec3(.12,.58,1.);
+    vec3 gold=vec3(1.,.39,.08);
+    float spiral=sin(3.*a+9.*log(r)+t*5.);
+    vec2 ray=spin(log(r)*1.9+t)*p/r;
+    float gas=haze(ray*6.+log(r)*5.+t*4.)+.36*haze(ray*37.+log(r)*17.);
+    vec3 c=mix(blue,gold,.5+.5*spiral)*gas*gas*(.38+.43*u_bass);
+    for(int i=0;i<7;i++){
+        float z=float(i)+.17-fract(t*2.);
+        if(z<.08) continue;
+        float id=floor(t*2.)+float(i);
+        vec2 plane=spin(id*2.4+t*.23)*p*z*4.;
+        vec2 cell=floor(plane);
+        vec2 point=fract(plane)-.18-.64*vec2(hash(cell+id),hash(cell-id));
+        vec2 axis=plane/max(length(plane),.001);
+        float dist=length(vec2(dot(point,axis)*.26,dot(point,vec2(-axis.y,axis.x))));
+        float fade=windowAt(z,.08,6.2,.64);
+        c+=mix(blue,gold,hash(cell))*halo(dist,80.)*fade*1.8;
+        if(hash(cell+id)>.86){
+            float rock=length(point)-.092-.028*haze(point*25.);
+            c=mix(c,vec3(.02,.011,.04)+gold*halo(rock,90.)*(.5-dot(axis,point)*4.),
+                  fade*(1.-smoothstep(-.01,.01,rock)));
+        }
+    }
+    float hole=.068+.015*u_beat;
+    c+=gold*halo(r-hole,105.)+blue*.4*halo(r-hole,35.);
+    return c*smoothstep(hole-.012,hole,r);
+}
+
+// Radial muscle fibres and a vertical pupil underneath two moving lids.
+vec3 watcher(vec2 uv,float t){
+    vec2 p=uv;
+    float openEye=windowAt(t,12.85,16.5,.64)*(1.-windowAt(t,15.,15.46,.19));
+    float lid=openEye*(.36-.58*p.x*p.x)-abs(p.y+.016*sin(4.*p.x));
+    p.x+=.07*sin((t-13.)*2.);
+    float r=max(length(p),.001);
+    vec2 n=p/r;
+    float fibre=haze(n*61.+r*12.)+.47*haze(n*173.-r*8.);
+    vec3 c=mix(vec3(.02,.46,.5),vec3(1.,.45,.095),smoothstep(.04,.36,r));
+    c*=fibre*fibre*(.65+.35*sin(32.*r+fibre));
+    c+=vec3(.95,.51,.15)*halo(r-.32,130.);
+    c*=1.-smoothstep(.31,.43,r);
+    float pupil=length(p*vec2(3.7,1.))-.235-.024*u_bass;
+    c*=smoothstep(-.01,.003,pupil);
+    c+=vec3(.22,.93,1.)*halo(pupil,68.);
+    c+=vec3(.84,.96,1.)*halo(length(p-vec2(-.105,.129)),34.);
+    c+=vec3(.85,.43,.24)*halo(lid,82.);
+    return c*smoothstep(-.003,.004,lid)*smoothstep(.01,.14,openEye);
+}
+
+// Surface wakes stay in lake space. The submerged bodies follow wave refraction.
+vec3 wildlife(vec3 col,vec2 p,float wave,float px) {
+    float age=encounter.y;
+    int kind=int(encounter.x);
+    vec3 aqua=vec3(.12,.87,1.);
+    float t=journey.w;
+    if(p.y<0.){
+        vec2 shoal=p*vec2(31.,81.);
+        shoal.x+=t*.94;
+        shoal.y+=.55*sin(shoal.x*.49+t)+wave;
+        float seed=hash(floor(shoal));
+        float fish=length((fract(shoal)-.5)*vec2(.44,1.));
+        col+=aqua*halo(fish,16.)*smoothstep(.84,.99,seed)*(.9-.68*encounter.w);
+    }
+    if(age>17.)return col;
+    float life=windowAt(age,0.,17.,1.4);
+    vec2 q=p-vec2((age-8.5)*.163,-.113+.028*sin(age*.84));
+    if(kind==0 || kind==5){
+        float scale=kind==5?3.4:1.;
+        q/=scale;
+        float behind=max(0.,-q.x);
+        float wake=abs(q.y)-behind*.155;
+        col+=aqua*life*halo(wake+.006*wave,520.)*exp(-behind*5.)*step(q.x,0.)*.63;
+        float body=length((q+vec2(.04,.021+.013*wave))*vec2(.24,1.));
+        col=mix(col,vec3(.003,.012,.025),life*(1.-smoothstep(.026,.046,body)));
+        float h=q.y+.003*wave;
+        float fin=max(-h,max(h-.057,max(q.x-.022+h*.72+h*h*8.,-.039-q.x-h*.22)));
+        float tail=max(-h,max(h-.033,abs(q.x+.165+h*.65)-.013+h*.33));
+        float edge=min(fin,tail);
+        col=mix(col,vec3(.014,.022,.043)+aqua*halo(edge,760.)*.49,
+                life*(1.-smoothstep(0.,px/scale,edge)));
+        col+=aqua*halo(h,380.)*halo(q.x,19.)*life;
+        if(kind==5)col+=aqua*halo(length(q-vec2(.066,-.018)),100.)*life;
+    }else if(kind==1 || kind==4){
+        float jump=windowAt(age,5.,11.,2.9);
+        q.y-=jump*(kind==4?.35:.23)-.013*wave;
+        q=spin(.42*cos(age*1.2))*q;
+        float wing=abs(q.x);
+        float wingY=q.y-.063*sin(4.*age)*wing*7.;
+        float edge=kind==1?abs(wingY)-.043+.3*wing:
+                   length(q*vec2(.34,1.))-.058;
+        col=mix(col,vec3(.017,.086,.15)+aqua*halo(edge,150.)*.5,life*(1.-smoothstep(0.,px,edge)));
+        col+=aqua*life*halo(q.x,530.)*windowAt(q.y,-.135,0.,.02);
+    }else if(kind==2 || kind==6){
+        q.y-=.62+.092*sin(age*1.21);
+        if(kind==6){
+            q=spin(age)*q;
+            float suit=min(length(q)-.018,length((q+vec2(0,.038))*vec2(1.,.62))-.015);
+            suit=min(suit,length(vec2(abs(q.x)-.024,q.y+.023+.53*abs(q.x))*.85)-.009);
+            suit=min(suit,length(vec2(abs(q.x)-.011,(q.y+.066)*.48))-.007);
+            col=mix(col,vec3(.92,.93,.99),life*(1.-smoothstep(0.,px,suit)));
+            col=mix(col,vec3(.83,.36,.06),life*(1.-smoothstep(.011,.014,length(q))));
+        }else{
+            float hull=min(length(q*vec2(.18,1.))-.013,length(q*vec2(.65,1.))-.023);
+            col=mix(col,vec3(.05,.06,.12),life*(1.-smoothstep(0.,px,hull)));
+            col+=aqua*life*halo(q.y+.004,410.)*halo(q.x,17.)*(1.+.53*sin(q.x*410.+age*8.));
+            col+=aqua*life*.2*windowAt(q.y,-.42,-.014,.04)*step(abs(q.x),-.21*q.y);
+        }
+    }else if(kind==3){
+        q.y+=.048;
+        float mast=abs(q.x-.015);
+        float boat=max(abs(q.y)-.009,abs(q.x)-.045-.54*q.y);
+        float sail=max(-q.y,max(q.y-.067,mast+.38*q.y-.027));
+        col=mix(col,vec3(.022,.017,.043),life*(1.-smoothstep(0.,px,min(boat,sail))));
+        col+=vec3(1.,.6,.19)*life*halo(length(q-vec2(-.02,.018)),204.);
+    }else if(kind==7){
+        // A weaver's shuttle leaves threads between the monuments.
+        q.y-=.455;
+        for(int i=0;i<5;i++){
+            float offset=float(i)*.007;
+            col+=life*mix(aqua,vec3(1.,.27,.56),float(i)*.25)*halo(q.y-offset-.009*sin(q.x*40.+t),840.)*windowAt(q.x,-.54,0.,.04);
+        }
+        col+=aqua*life*halo(length((q-vec2(0,.014))*vec2(.22,1.)),100.)*2.;
+    }else{
+        for(int i=0;i<5;i++){
+            float f=float(i);
+            float y=p.y+.14;
+            float x=p.x-.21*(f-2.)-.05*sin(13.*y+f+age);
+            float limb=abs(x)-.027+.079*y;
+            col=mix(col,vec3(.02,.035,.082)+aqua*halo(limb,290.)*.35,
+                life*windowAt(y,0.,.22+.075*sin(f+age),.025)*(1.-smoothstep(0.,px,limb)));
+        }
+    }
+    return col;
+}
+
 void main() {
     vec2 uv = (gl_FragCoord.xy-.5*u_resolution)/u_resolution.y;
+    float clock = journey.x;
+    int world = int(journey.y);
+    float pull = windowAt(clock,2.,20.,6.);
+    float falling = windowAt(clock,4.,18.,3.);
+    float awake = windowAt(encounter.z,0.,9.,1.4);
     float t = u_phase;
     float sweep = sky.w;
     float travel = (.068+.23*sweep)*sin(t*.167);
     float zoom = p_lens*(1.+(.036+.11*sweep)*sin(.24*t));
     vec2 p = uv/zoom + vec2(0,.277+(.018+.048*sweep)*sin(.19*t));
+    vec2 lakePoint=p;
+    vec2 focus=vec2(-travel*.45,p_altitude);
+    vec2 drag=spin(falling*(1.15*pull+.12*sin(clock*2.)))*uv;
+    drag+=helm.xy*.22;
+    p=mix(p,focus+drag*.082,pull);
     float px = 1./(u_resolution.y*zoom);
     float depth = max(0.,-p.y);
     float grain = hash(gl_FragCoord.xy + floor(mod(u_time,64.)*8.));
@@ -124,6 +285,7 @@ void main() {
     float age = min(u_pulse,shockAge);
     float front = length(q)-.16-age*.53;
     float wavePower = smoothstep(0.,.09,age)*(1.-smoothstep(.58,1.95,age));
+    wavePower *= 1.+helm.w*1.6;
     float lens = exp(-abs(front)*36.)*wavePower;
     p += q*lens*.075;
     q = p-centre;
@@ -158,7 +320,7 @@ void main() {
     // Sample turbulence on a circle to keep the corona seamless at the poles.
     vec2 ray = q/max(r,.0001);
     float jet = haze(ray*12.+t*.28)+.4*haze(ray*58.-t*.52)+.15*haze(ray*178.+t);
-    float glow = (.72+.65*u_bass+.35*u_beat)*u_grade.y;
+    float glow = helm.z*.56 + (.72+.65*u_bass+.35*u_beat)*u_grade.y;
     col += glow*(fire*exp(-abs(d)*(23.-10.*jet))*(.42+jet)
                 +honey*exp(-abs(d)*135.)*1.4);
     col = mix(night*.28 + vec3(.14,.026,.07)*exp(27.*min(d,0.)),col,smoothstep(-px,px,d));
@@ -185,7 +347,14 @@ void main() {
     }
     col += (honey*exp(-abs(front)*200.)+fire*.42)*lens;
     float bank = abs(p.x+travel*.65);
-    float energy = .64+.42*u_beat+.42*u_mid;
+    if (awake>0.) {
+        float y=.385+.025*sin(t*.66+sign(p.x)*2.)+.03;
+        float beam=abs(p.y-y*(bank/.59)-centre.y*(1.-bank/.59));
+        col+=honey*awake*step(bank,.59)*smoothstep(.17,.22,r)*(.93*halo(beam,480.)+.24*halo(beam,85.));
+        float lift=fract(p.y*3.-journey.w*.6);
+        col+=vec3(.22,.74,1.)*awake*halo(fract(p.x*57.)-.5,12.)*lift*lift*exp(-abs(p.x)*5.);
+    }
+    float energy = awake*1.45+ .64+.42*u_beat+.42*u_mid;
     if (bank>.32 && bank<.91) {
         float anchor = .59+.036*sign(p.x);
         float lift = .385+.025*sin(t*.66+sign(p.x)*2.);
@@ -202,6 +371,8 @@ void main() {
         float note = mix(ridge[k],ridge[k+1],smoothstep(0.,1.,fract(band)));
         float h = .014+.029*layer + (.095+.19*abs(p.x))*(crag(x*6.)-.39)
                 + .14*pow(abs(p.x),1.6)+.090*note*p_relief;
+        if(world==1) h+=.045*abs(sin(x*51.));
+        if(world==4) h+=.027*abs(sin(x*98.));
         float edge = h-p.y;
         float fog = haze(vec2(x*7.+t*.11,p.y*27.+layer));
         float veil = exp(-abs(edge+.02)*24.)*(.17+.53*fog*fog);
@@ -209,6 +380,14 @@ void main() {
         vec3 rock = mix(vec3(.013,.012,.05),vec3(.41,.13,.25),layer*.3);
         rock += fire*(.18+.15*layer)*exp(-abs(p.x)*3.)*exp(-abs(edge)*18.);
         rock += honey*exp(-abs(edge)*180.)*(.15+note*.45);
+        vec2 town=vec2(x*195.,p.y*244.);
+        float light=smoothstep(.869,.98,hash(floor(town)));
+        rock+=honey*light*windowAt(edge,.008,.076,.012)*smoothstep(.25,.48,abs(p.x))
+             *halo(length(fract(town)-.5),5.)*(.5+encounter.w);
+        if(world==1) rock+=vec3(.48,.79,1.)*exp(-abs(edge)*65.);
+        if(world==2) rock+=fire*halo(sin(x*39.+haze(p*17.)*3.),14.)*1.5;
+        if(world==4) rock+=vec3(.05,.83,.31)*halo(edge,67.)*fog;
+        if(world==5) rock*=.3;
         col = mix(col,rock,smoothstep(-px,px,edge));
     }
     if (depth>0.) {
@@ -218,6 +397,38 @@ void main() {
         col += fire*.34*u_beat*exp(-110.*abs(depth-.30*(1.-u_beat)+wave*.019));
         col += honey*glow*smoothstep(.32,.73,wave)*exp(-abs(q.x)*8.);
         col += vec3(.025,.046,.095);
+    }
+    if(world==1){
+        col=col.bgr*vec3(.91,1.34,1.14);
+        if(depth>0.) col+=vec3(.39,.67,.86)*halo(haze(lakePoint*24.)-.48,48.);
+    }else if(world==2){
+        col=col*vec3(1.4,.53,.23);
+        if(depth>0.) col+=fire*pow(.5+.5*sin(wave*8.+depth*113.),4.);
+    }else if(world==3){
+        col=col.bgr*vec3(.22,.89,.88)+vec3(.02,.15,.24);
+        col+=vec3(.07,.48,.58)*pow(haze(p*vec2(11.,1.)+t*.09),3.);
+        col+=starfield((p-vec2(0,t*.036))*23.);
+    }else if(world==4){
+        col=col.gbr;
+        col+=vec3(.07,.38,.25)*halo(abs(p.x)-.49,68.)*windowAt(p.y,0.,.31,.04)*haze(p*vec2(297.,24.)+t);
+    }else if(world==5){
+        col*=vec3(.33,.23,.54);
+        col+=starfield(p*83.)*1.35;
+    }else if(world==6){
+        col+=honey*exp(-r*6.)*(1.3+u_bass)+fire*halo(r-.13,29.);
+    }
+    if(clock>=20.) col=wildlife(col,lakePoint,wave,px);
+    if(clock<20.){
+        vec2 anchor=uv-helm.xy*.17;
+        float a=atan(anchor.y,anchor.x);
+        float rain=haze(vec2(a*70.,length(anchor)*12.+clock*5.));
+        col+=vec3(.16,.69,1.)*rain*rain*rain*windowAt(clock,2.,7.,1.7)*length(anchor);
+        float conduit=windowAt(clock,5.1,18.1,1.6);
+        if(conduit>0.) col=mix(col,crossing(uv,clock),conduit);
+        float dark=windowAt(clock,10.7,journey.z>.5?17.6:14.4,1.18);
+        col=mix(col,vec3(.12,.039,.045)*halo(length(uv)-.044-.015*u_beat,92.),dark);
+        if(journey.z>.5 && clock>12.8 && clock<16.6)
+            col=watcher(uv,clock);
     }
     vec3 axis = vec3(.57735027);
     float angle = u_grade.x+u_layers.y*3.2;
