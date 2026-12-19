@@ -1,4 +1,4 @@
-// Light scattered through a rotating cut stone. Coordinates in screen heights.
+// Drifting light shafts and stardust. Coordinates in screen heights.
 #ifdef GL_ES
 precision highp float;
 #endif
@@ -6,7 +6,7 @@ uniform vec2 u_resolution;
 uniform float u_time, u_bass, u_mid, u_high, u_beat;
 uniform vec4 u_music; // kick, snare, hats, vocal presence
 uniform vec4 u_lens;  // rotation, figure amount, drift, signal
-const float sector = 1.04719755;
+
 
 float hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
@@ -25,27 +25,6 @@ float dust(vec2 p, float t, float density) {
 }
 vec3 spectrum(float phase) {
   return .54+.46*cos(phase+vec3(0.,2.09,4.19));
-}
-// Fold into six wedges. Each wedge has a kite-shaped crown and two
-// triangular bevels. Sample a different reflected light band on each plane.
-vec3 jewel(float angle, float r, float t) {
-  float a = mod(angle+.5*sector,sector)-.5*sector;
-  float face = angle-a;
-  vec2 f = vec2(cos(a),abs(sin(a)))*r;
-  float edge = .8660254-f.x;
-  float cut = f.x-.43+f.y;
-  float plane = step(0.,cut)*sign(a);
-  float light = face+.58*plane+.43*t;
-  vec2 ray = f*vec2(4.,7.)+plane*vec2(1.7,-2.4);
-  float bend = dot(ray,vec2(cos(light),sin(light)))+light*3.;
-  vec3 glass = mix(vec3(.03,.09,.23),vec3(.21,.79,1.),.5+.5*cos(light*2.+plane));
-  glass *= .47+.34*cos(bend)+.19*cos(bend*3.);
-  glass += spectrum(bend+light)*(.16+.37*pow(.5+.5*sin(bend),6.));
-  float ridge = min(abs(cut),min(abs(.5*f.x-.8660254*f.y),max(f.y,-cut)));
-  float glint = exp(-42.*ridge)+exp(-55.*abs(edge));
-  glass += vec3(.64,.88,1.)*glint*(.38+.4*u_music.y+.28*cos(light));
-  glass += .65*pow(.5+.5*cos(2.*light+bend*.36),18.);
-  return glass;
 }
 void main() {
   vec2 p = (gl_FragCoord.xy-.5*u_resolution)/min(u_resolution.x,u_resolution.y);
@@ -68,12 +47,7 @@ void main() {
   col += vec3(.67,.84,1.)*(dust(p,t,12.)+.47*dust(p,t*.63,22.))*(.35+veil*.65);
   float size = (.077+.012*song+.008*u_beat)*(1.-.64*u_lens.y);
   float rad = r/size;
-  col += vec3(.18,.52,.95)*exp(-1.45*rad)*(.8+u_music.x+.45*u_lens.w)*quiet;
-  if (rad<1.03) {
-    float edge = rad*cos(mod(axis+.5*sector,sector)-.5*sector);
-    vec3 gem = jewel(axis,rad,t)*(.78+.2*u_beat+.38*u_lens.w)*quiet;
-    col = mix(col,gem,1.-smoothstep(.85,.88,edge));
-  }
+  col += vec3(.18,.52,.95)*exp(-1.45*rad)*(.55+.65*u_music.x+.18*u_music.y+.45*u_lens.w)*quiet;
   col += vec3(.38,.65,.95)*u_lens.w*exp(-6.*r);
   float grain = (hash(gl_FragCoord.xy)-.5)/255.;
   gl_FragColor = vec4(col+grain,1.);

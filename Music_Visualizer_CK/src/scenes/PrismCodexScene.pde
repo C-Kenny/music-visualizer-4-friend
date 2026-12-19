@@ -505,8 +505,8 @@ class PrismCodexScene implements IScene {
     float radius = min(pg.width, pg.height)*0.36;
     float unit = max(1.1, radius/200);
     pg.noFill();
-    pg.stroke(133, 195, 255, 75);
-    pg.strokeWeight(max(1, unit*0.7));
+    pg.stroke(162, 215, 255, 140);
+    pg.strokeWeight(max(1.5, unit*1.1));
     pg.ellipse(0, 0, 2*radius, 2*radius);
     pg.noStroke();
     for (int i=0; i<12; i++) {
@@ -517,9 +517,9 @@ class PrismCodexScene implements IScene {
       pg.fill(225, 243, 255);
       pg.ellipse(x, y, size, size);
     }
-    hand(pg, secondOfDay/43200, radius*0.51, 3*unit, #FFDCAC);
-    hand(pg, (secondOfDay%3600)/3600, radius*0.83, 1.8*unit, #E4F6FF);
-    hand(pg, (secondOfDay%60)/60, radius*0.95, unit, #78DBFF);
+    hand(pg, secondOfDay/43200, radius*0.51, 4*unit, #FFDCAC);
+    hand(pg, (secondOfDay%3600)/3600, radius*0.83, 2.6*unit, #E4F6FF);
+    hand(pg, (secondOfDay%60)/60, radius*0.95, 1.55*unit, #78DBFF);
   }
 
   boolean composing = false;
@@ -621,10 +621,10 @@ class PrismCodexScene implements IScene {
       "beam_alpha  = 40 + 140 * similarity(low_energy, high_energy)",
       "beam_weight = 1 + 2.5 * combined_energy",
       "",
-      "// Scattered light follows the rotating crystal",
+      "// Light shafts drift across the star field",
       "glow = exp(-distance * falloff)",
       "",
-      "// Beat onset injects a white pulse into the center prism",
+      "// Beat onset lights the orbital lines",
       "beat_glow *= 0.92 between beats"
     };
   }
@@ -729,8 +729,8 @@ class PrismCodexScene implements IScene {
 
       pg.noFill();
       boolean framing = letterFramed && ring == 2;   // the outer ring frames the letter: stays bright
-      pg.stroke(80 + ring * 50, 120 + ring * 35, 220 + ring * 10, framing ? 85 : 85 * (1 - 0.7 * smoothStep(0, 1, letterAmount)));
-      pg.strokeWeight(1.5 + ringEnergy * 0.22);
+      pg.stroke(106 + ring * 50, 152 + ring * 35, 230 + ring * 10, framing ? 150 : 132 * (1 - 0.7 * smoothStep(0, 1, letterAmount)));
+      pg.strokeWeight(max(1.6, pg.height * 0.0017) + ringEnergy * 0.23);
       pg.ellipse(0, 0, radius * 2, radius * 2);
 
       for (int i = 0; i < nodeCounts[ring]; i++) {
@@ -794,13 +794,13 @@ class PrismCodexScene implements IScene {
       int a = nodeForPoint[edgeFrom[e]], b = nodeForPoint[edgeTo[e]];
       int ra = a < 6 ? 0 : a < 16 ? 1 : 2, rb = b < 6 ? 0 : b < 16 ? 1 : 2;
       int ia = a - (ra == 0 ? 0 : ra == 1 ? 6 : 16), ib = b - (rb == 0 ? 0 : rb == 1 ? 6 : 16);
-      float weight = max(1.8, pg.height * 0.0018) + edgeLight * 0.65;
+      float weight = max(2.4, pg.height * 0.0028) + edgeLight * 0.85;
       pg.strokeWeight(weight*3.5);
-      pg.stroke(125, 194, 255, 22*shown);
+      pg.stroke(125, 194, 255, 36*shown);
       pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
       pg.strokeWeight(weight);
       pg.colorMode(HSB, 360, 100, 100, 255);
-      pg.stroke((190 + hueShift * 0.6) % 360, 32 - beatFlash * 22, 100, (208 + beatGlow * 28 + beatFlash * 19) * shown);
+      pg.stroke((190 + hueShift * 0.6) % 360, 24 - beatFlash * 17, 100, (240 + beatGlow * 15) * shown);
       pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
       pg.colorMode(RGB, 255);
       float along = travel * edgeCount - e;
@@ -814,11 +814,11 @@ class PrismCodexScene implements IScene {
   void drawBeam(PGraphics pg, float x1, float y1, float x2, float y2, float e1, float e2, int ring, float fade) {
     if (fade < 0.01) return;
     float similarity = 1.0 - min(1.0, abs(e1 - e2) / 8.0);
-    float alpha = (20 + similarity * 54 + beatGlow * 18 + edgeLight * 36) * fade;
-    float weight = 0.8 + (e1 + e2) * 0.12 + beatFlash * 1.6;
+    float alpha = (42 + similarity * 84 + beatGlow * 28 + edgeLight * 44) * fade;
+    float weight = max(1.5, pg.height * 0.00135) + (e1 + e2) * 0.16 + beatFlash * 1.6;
     pg.colorMode(HSB, 360, 100, 100, 255);
     float hue = (200 + ring * 35 + hueShift * 0.6) % 360;
-    pg.stroke(hue, 70 - beatFlash * 40, 100, alpha);
+    pg.stroke(hue, 55 - beatFlash * 35, 100, alpha);
     pg.strokeWeight(weight);
     pg.line(x1, y1, x2, y2);
     pg.colorMode(RGB, 255);
