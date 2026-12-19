@@ -3,6 +3,30 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.7.0 - 2026-12-19
+
+A new scene: Claude Loom weaves the song into cloth, thread by thread.
+
+![Claude Loom weaving the emblem into the cloth](documentation/changelog/3.7.0/loom-emblem.jpg)
+
+**New**
+- Claude Loom: a loom weaves one row of cloth on every beat. Loud parts
+  of the song float bright threads across the cloth, the instruments pick
+  the colours, and kicks ripple through it. The song title gets woven in
+  once per song.
+- The loom can weave pictures: the emblem, a heart, a star and more, in
+  five styles, from an embroidered badge to a shimmer that only shows in
+  the light. D-pad up picks the next picture, D-pad down the style.
+  ![The emblem in gold brocade](documentation/changelog/3.7.0/loom-brocade.jpg)
+- Bring your own pictures: put PNG or JPG files in the `loom` folder of
+  your user data folder, next to `skyboxes`.
+- Left alone, the loom runs its own show: new weaves, colours and camera
+  angles, and now and then a picture.
+  ![The loom from the side](documentation/changelog/3.7.0/loom-emblem-side.jpg)
+
+**Fixed**
+- Fullscreen (F11 or Alt+Enter) hides the title bar and taskbar again.
+
 ## 3.6.0 - 2026-12-19
 
 Prism Codex gets a star field, brighter lines and a new way to play with words.
