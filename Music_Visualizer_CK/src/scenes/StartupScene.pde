@@ -46,6 +46,7 @@ class StartupScene implements IScene {
   // Arrows and Enter drive the menu (elsewhere they skip and set volume).
   // Tab, the number keys and ' (music source) stay global on purpose.
   boolean claimsKey(char k) {
+    if (songBrowser.isOpen) return songBrowser.claimsKey(k);
     if (k == ENTER || k == RETURN || k == ' ') return true;
     return k == CODED && (keyCode == UP || keyCode == DOWN || keyCode == LEFT || keyCode == RIGHT);
   }
@@ -64,9 +65,10 @@ class StartupScene implements IScene {
     if (STARTUP_RANDOM_KEY.equals(readStartupText(STARTUP_FIRST_SCENE_FILE))) firstSceneChoice = RANDOM_CHOICE;
     else for (int i = 1; i < firstSceneChoices.size(); i++) if (firstSceneChoices.get(i) == saved) firstSceneChoice = i;
   }
-  void onExit() {}
+  void onExit() { songBrowser.close(); }
 
   void handleKey(char k) {
+    if (songBrowser.isOpen) { songBrowser.handleKey(k); return; }
     if (k == CODED) {
       if (keyCode == UP)    moveRow(-1);
       if (keyCode == DOWN)  moveRow(1);
@@ -81,6 +83,7 @@ class StartupScene implements IScene {
   }
 
   void applyController(Controller c) {
+    if (songBrowser.isOpen) { songBrowser.applyController(c); return; }
     if (c.dpadUpJustPressed)    moveRow(-1);
     if (c.dpadDownJustPressed)  moveRow(1);
     if (c.dpadLeftJustPressed)  change(-1);
@@ -93,6 +96,7 @@ class StartupScene implements IScene {
   // right click or the left part of a setting steps back, the wheel steps
   // the setting under the mouse. Clicks off the menu do nothing.
   void handleMousePressed(int button, float x, float y) {
+    if (songBrowser.isOpen) { songBrowser.handleMousePressed(button, x, y); return; }
     int hit = rowAt(x, y);
     if (hit < 0) return;
     row = hit;
@@ -102,6 +106,7 @@ class StartupScene implements IScene {
   }
 
   void handleMouseWheel(int delta) {
+    if (songBrowser.isOpen) { songBrowser.handleMouseWheel(delta); return; }
     int hit = rowAt(mouseX, mouseY);
     if (hit < 0) return;
     row = hit;
@@ -136,7 +141,7 @@ class StartupScene implements IScene {
 
   void activate() {
     if (row == ROW_START) start();
-    else if (row == ROW_MUSIC && audioSwitcher != null && !audioSwitcher.isOpen) audioSwitcher.toggle();
+    else if (row == ROW_MUSIC) songBrowser.show();
     else if (row == ROW_FIRST_SCENE) change(1);
     else if (row == ROW_SHOW_AT_LAUNCH) toggleShowAtLaunch();
   }
@@ -173,7 +178,7 @@ class StartupScene implements IScene {
   String musicLabel() {
     if (audio != null && audio.isDeviceInput()) return "Live: what this computer plays";
     String name = config.SONG_NAME;
-    return name == null || name.isEmpty() ? "None, press Enter to pick" : name;
+    return name == null || name.isEmpty() ? "None yet: press Enter to choose" : name;
   }
 
   // ── Drawing ────────────────────────────────────────────────────────────
@@ -204,8 +209,17 @@ class StartupScene implements IScene {
     mark.drawLayers(pg, cx, cy, side,
                     POINT_SWAY * sin(TWO_PI * seconds / POINT_SWAY_SECONDS),
                     rotorAngle, bass * BASS_SPREAD);
-    if (wide) drawMenu(pg, pg.width * 0.62f, pg.width * 0.95f, pg.height * 0.3f);
-    else      drawMenu(pg, pg.width * 0.08f, pg.width * 0.92f, pg.height * 0.6f);
+    if (songBrowserPickedFolder != null) {   // the system folder window answered
+      File picked = songBrowserPickedFolder;
+      songBrowserPickedFolder = null;
+      if (songBrowser.isOpen) songBrowser.enter(picked, null);
+    }
+    if (songBrowser.isOpen) {
+      if (wide) songBrowser.draw(pg, pg.width * 0.6f, pg.height * 0.08f, pg.width * 0.95f, pg.height * 0.94f, TEXT, ACCENT);
+      else      songBrowser.draw(pg, pg.width * 0.06f, pg.height * 0.5f, pg.width * 0.92f, pg.height * 0.96f, TEXT, ACCENT);
+    }
+    else if (wide) drawMenu(pg, pg.width * 0.62f, pg.width * 0.95f, pg.height * 0.3f);
+    else           drawMenu(pg, pg.width * 0.08f, pg.width * 0.92f, pg.height * 0.6f);
     pg.popStyle();
   }
   float rotorAngle;
@@ -224,17 +238,16 @@ class StartupScene implements IScene {
   }
 
   void drawMenu(PGraphics pg, float left, float right, float top) {
-    if (monoFont != null) pg.textFont(monoFont);
     float size = constrain(pg.height * 0.028f, 14, 40);
     float rowHeight = size * 2.4f;
     float menuWidth = right - left;
 
     pg.textAlign(LEFT, TOP);
     pg.fill(TEXT);
-    pg.textSize(size * 1.7f);
+    pg.textFont(uiFont(Math.round(size * 1.7f)));
     pg.text("Music Visualizer", left, top - size * 4.2f);
     pg.fill(TEXT, 170);
-    pg.textSize(size * 0.75f);
+    pg.textFont(uiFont(Math.round(size * 0.75f)));
     pg.text(fitText(pg, "Pick your music and first scene, then Start.", menuWidth), left, top - size * 1.7f);
 
     // Highlight bar, eased between rows.
@@ -252,22 +265,22 @@ class StartupScene implements IScene {
       boolean here = i == row;
       pg.fill(TEXT, here ? 255 : 175);
       if (i == ROW_START) {
-        pg.textSize(size * 1.15f);
+        pg.textFont(uiFont(Math.round(size * 1.15f)));
         pg.text(ROW_NAMES[i], left, y);
         continue;
       }
-      pg.textSize(size * 0.7f);
+      pg.textFont(uiFont(Math.round(size * 0.7f)));
       pg.text(ROW_NAMES[i], left, y - size * 0.25f);
-      pg.textSize(size);
+      pg.textFont(uiFont(Math.round(size)));
       pg.text(fitText(pg, values[i], menuWidth), left, y + size * 0.55f);
     }
-    pg.textSize(size);
+    pg.textFont(uiFont(Math.round(size)));
     valueSplit = (left + pg.textWidth("<  " + choiceLabel() + "  >") / 2) / pg.width;
     menuLeft = (left - size * 0.6f) / pg.width;
     menuRight = (right + size * 0.6f) / pg.width;
 
     pg.fill(TEXT, 140);
-    pg.textSize(size * 0.6f);
+    pg.textFont(uiFont(Math.round(size * 0.6f)));
     float hintsTop = top + ROW_NAMES.length * rowHeight + size;
     pg.text(fitText(pg, "Arrows/D-pad: choose and change   Enter/A: select", menuWidth), left, hintsTop);
     pg.text(fitText(pg, "Mouse: click a row or its < >, wheel to change", menuWidth), left, hintsTop + size * 1.1f);
