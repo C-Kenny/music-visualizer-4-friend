@@ -157,4 +157,5 @@ esac
 # Run using processing cli. --run must come last: everything after it goes to the
 # sketch as its own arguments (e.g. --resolution=WxH), not to Java. The CLI has no
 # option for JVM flags; to pass one (e.g. a heap cap), export JDK_JAVA_OPTIONS.
+echo "[run.sh] Processing: $(processing_source)"
 run_processing --sketch="$BUILD_DIR" --force --run "$@"
