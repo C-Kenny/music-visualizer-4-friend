@@ -83,15 +83,18 @@ class ClaudeLoomScene implements IScene {
 
   // ── Camera ────────────────────────────────────────────────────────────────
   static final float CAMERA_DISTANCE   = 1500;
-  static final float CAMERA_TARGET_Z   = -720;  // looks well down the cloth: the warp sits low in frame
+  static final float CAMERA_TARGET_Z   = -470;  // the fell sits in the lower third, the loom below it in frame
   static final float LOWEST_PITCH      = 0.20;  // radians above the cloth
   static final float HIGHEST_PITCH     = 0.95;
   static final float FIELD_OF_VIEW     = PI / 3.0;
   static final float NEAR_CLIP         = 5;
   static final float FAR_CLIP          = 9000;
   static final float KICK_PUSH         = 26;    // camera leans in on a kick
-  static final float IDLE_SWAY         = 0.07;  // radians of slow yaw drift when left alone
+  static final float IDLE_SWAY         = 0.05;  // radians of slow yaw drift when left alone
   static final float IDLE_SWAY_SPEED   = 0.045;
+  static final int   BEATS_PER_SHOT    = 32;    // hands off: a new camera shot this often
+  static final int   SHOT_OFFSET_BEATS = 16;    // half a phrase after the weave changes
+  static final float SHOT_GLIDE        = 0.006; // ease() rate toward the next shot: a slow crane move
 
   // ── Dust motes in the lamp light ──────────────────────────────────────────
   static final int   DUST_COUNT        = 240;
@@ -112,14 +115,17 @@ class ClaudeLoomScene implements IScene {
   static final float BADGE_SECONDS     = 4;
 
   // ── Woven title ───────────────────────────────────────────────────────────
-  static final int   LETTER_BUFFER_W   = 640;
-  static final int   LETTER_BUFFER_H   = 40;
-  static final int   LETTER_TEXT_SIZE  = 30;
-  static final int   TITLE_HEIGHT_CELLS = 11;   // glyph height in picks
+  static final int   CELL_SUPERSAMPLE  = 8;     // letter-buffer pixels per cell side: cells average a block
+  static final int   TITLE_HEIGHT_CELLS = 12;   // glyph height in picks
+  static final int   LETTER_BUFFER_H   = TITLE_HEIGHT_CELLS * CELL_SUPERSAMPLE;
+  static final int   LETTER_BUFFER_W   = 2400;
+  static final float LETTER_FILL       = 0.92;  // text size as a share of the buffer height
+  static final float CELL_INK_NEEDED   = 0.42;  // share of a cell's block that must be ink
+  static final float MOST_SQUEEZE      = 1.15;  // letters may narrow this much to fit, no more
   static final int   TITLE_MARGIN_CELLS = 6;    // plain warp left at each edge
   static final int   TITLE_PICKS_PER_ROW = 2;   // seen at a grazing angle: weave each row twice
   static final int   TITLE_GAP_PICKS   = 3;     // plain picks before and after
-  static final int   TITLE_MOST_CHARS  = 18;
+  static final int   TITLE_MOST_CHARS  = 28;
 
   // ── Weaves ────────────────────────────────────────────────────────────────
   static final int WEAVE_JACQUARD = 0, WEAVE_PLAIN = 1, WEAVE_TWILL = 2,
@@ -147,9 +153,22 @@ class ClaudeLoomScene implements IScene {
   SceneParam billow      = new SceneParam("billow", "Cloth billow", 0, 2, 0.8);
   SceneParam looseness   = new SceneParam("loose", "Warp looseness", 0.2, 2.5, 1);
   SceneParam cameraHeight = new SceneParam("height", "Camera height", 0, 1, 0.55);
-  SceneParam cameraAngle = new SceneParam("angle", "Camera angle", -0.75, 0.75, -0.28);
+  SceneParam cameraAngle = new SceneParam("angle", "Camera angle", -1.45, 1.45, -0.28);
   SceneParam sheen       = new SceneParam("sheen", "Sheen", 0, 1.5, 0.6);
   SceneParam[] params    = { imprint, billow, looseness, cameraHeight, cameraAngle, sheen };
+
+  // Camera shots for the hands-off show, as { angle, height } knob values.
+  // The low side sweep came from the user pivoting the camera on the first
+  // screen check (2026-12-19): from the side the cloth reads as a ribbon of
+  // the song's history. Overhead shows the woven picture flat.
+  final float[][] shots = {
+    { -0.28, 0.55 },   // three-quarter, the opening shot
+    {  1.15, 0.22 },   // low side sweep, the cloth crossing the screen
+    {  0.10, 0.97 },   // overhead: the tapestry flat, like a printout
+    { -1.10, 0.30 },   // the other side, low
+    {  0.45, 0.62 }    // high three-quarter from the right
+  };
+  int shot = 0;
 
   // ── State ─────────────────────────────────────────────────────────────────
   PImage cloth;                       // ring buffer of woven picks
@@ -158,6 +177,7 @@ class ClaudeLoomScene implements IScene {
   float[] yarnVariation  = new float[WARP_COUNT];
   PImage glow;                        // soft round light, drawn additively
   PGraphics letterBuffer;
+  PFont letterFont;
 
   long  picksWoven = 0;               // picks beaten in since the loom was built
   float clothShown = 0;               // how far the cloth has flowed (eases after picksWoven)
@@ -249,6 +269,10 @@ class ClaudeLoomScene implements IScene {
   boolean needsWarmUp() { return true; }
   void warmUp(PGraphics pg) { ensureResources(); }
 
+  // The camera knobs follow the shot director when hands off; the global
+  // knob autopilot must not pull them somewhere else at the same time.
+  { cameraAngle.drifts = false; cameraHeight.drifts = false; }
+
   void ensureResources() {
     if (cloth != null) return;
     cloth = createImage(WARP_COUNT * CELL_PX, CLOTH_ROWS * CELL_PX, RGB);
@@ -264,6 +288,7 @@ class ClaudeLoomScene implements IScene {
     clothShown = picksWoven;
     glow = makeGlow(64);
     letterBuffer = createGraphics(LETTER_BUFFER_W, LETTER_BUFFER_H, JAVA2D);
+    letterFont = createFont("SansSerif.bold", LETTER_BUFFER_H * LETTER_FILL, true);
     chooseShed();
   }
 
@@ -380,39 +405,56 @@ class ClaudeLoomScene implements IScene {
   String titleWords() {
     String name = songName();
     if (name.startsWith("Live Audio") || name.startsWith("No audio")) name = "";
+    // File names carry tags like "[playlist]" or "(official video)": drop them.
     String words = name.replaceFirst("(?i)\\.(mp3|wav|flac|ogg|m4a|aiff?)$", "")
+      .replaceAll("\\[[^\\]]*\\]|\\([^)]*\\)|\\{[^}]*\\}", " ")
       .toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z0-9 &]", " ").replaceAll(" +", " ").trim();
     if (words.isEmpty()) words = "CLAUDE";
-    return words.length() > TITLE_MOST_CHARS ? words.substring(0, TITLE_MOST_CHARS).trim() : words;
+    // Long names: keep whole words only (weaveTitle drops more if they still do not fit).
+    while (words.length() > TITLE_MOST_CHARS && words.lastIndexOf(' ') > 0) words = words.substring(0, words.lastIndexOf(' '));
+    return words.length() > TITLE_MOST_CHARS ? words.substring(0, TITLE_MOST_CHARS) : words;
   }
 
-  // Draw the words in a small buffer, then read it back as a grid of cells:
-  // a punched card for the next few picks.
+  // Draw the words large, then read them back as a grid of cells, each the
+  // average of its block (a single pixel per cell shredded thin strokes):
+  // a punched card for the next few picks. Whole words that do not fit are
+  // dropped rather than squeezed into an unreadable smear.
   void weaveTitle() {
     ensureResources();
     String words = titleWords();
     letterBuffer.beginDraw();
+    letterBuffer.textFont(letterFont);
+    int usable = WARP_COUNT - 2 * TITLE_MARGIN_CELLS;
+    float widestPx = usable * CELL_SUPERSAMPLE * MOST_SQUEEZE;
+    while (letterBuffer.textWidth(words) > widestPx && words.lastIndexOf(' ') > 0) {
+      words = words.substring(0, words.lastIndexOf(' '));
+    }
     letterBuffer.background(0);
     letterBuffer.fill(255);
     letterBuffer.noStroke();
-    letterBuffer.textSize(LETTER_TEXT_SIZE);
     letterBuffer.textAlign(LEFT, CENTER);
-    letterBuffer.text(words, 2, LETTER_BUFFER_H / 2.0);
-    float textWide = min(LETTER_BUFFER_W - 4, letterBuffer.textWidth(words) + 2);
+    letterBuffer.text(words, 0, LETTER_BUFFER_H / 2.0 - LETTER_BUFFER_H * 0.06);
+    float textWide = min(LETTER_BUFFER_W, letterBuffer.textWidth(words));
     letterBuffer.endDraw();
     letterBuffer.loadPixels();
 
-    int usable = WARP_COUNT - 2 * TITLE_MARGIN_CELLS;
-    float pxPerCell = max(textWide / usable, LETTER_BUFFER_H / (float) TITLE_HEIGHT_CELLS);
-    int cellsWide = min(usable, ceil(textWide / pxPerCell));
+    float cellPxWide = max(CELL_SUPERSAMPLE, textWide / usable);
+    int cellsWide = min(usable, ceil(textWide / cellPxWide));
     int firstCell = (WARP_COUNT - cellsWide) / 2;
-    float rowPx = LETTER_BUFFER_H / (float) TITLE_HEIGHT_CELLS;
     titleCells = new boolean[TITLE_HEIGHT_CELLS][WARP_COUNT];
     for (int r = 0; r < TITLE_HEIGHT_CELLS; r++) {
+      int y0 = r * CELL_SUPERSAMPLE;
       for (int c = 0; c < cellsWide; c++) {
-        int sx = constrain((int) ((c + 0.5) * pxPerCell), 0, LETTER_BUFFER_W - 1);
-        int sy = constrain((int) ((r + 0.5) * rowPx), 0, LETTER_BUFFER_H - 1);
-        titleCells[r][firstCell + c] = brightness(letterBuffer.pixels[sy * LETTER_BUFFER_W + sx]) > 110;
+        int x0 = (int) (c * cellPxWide), x1 = min(LETTER_BUFFER_W, (int) ((c + 1) * cellPxWide));
+        float ink = 0;
+        int count = 0;
+        for (int y = y0; y < y0 + CELL_SUPERSAMPLE; y++) {
+          for (int x = x0; x < x1; x++) {
+            ink += (letterBuffer.pixels[y * LETTER_BUFFER_W + x] & 0xFF) / 255.0;
+            count++;
+          }
+        }
+        titleCells[r][firstCell + c] = count > 0 && ink / count > CELL_INK_NEEDED;
       }
     }
     titlePicksLeft = TITLE_HEIGHT_CELLS * TITLE_PICKS_PER_ROW + 2 * TITLE_GAP_PICKS;
@@ -561,6 +603,7 @@ class ClaudeLoomScene implements IScene {
   void resetCamera() {
     cameraAngle.reset();
     cameraHeight.reset();
+    shot = 0;
   }
 
   void showBadge(String text) {
@@ -579,6 +622,7 @@ class ClaudeLoomScene implements IScene {
   void directShow() {
     if (secondsSinceInput < HANDS_OFF_SECONDS) return;
     beatsCounted++;
+    if (beatsCounted % BEATS_PER_SHOT == SHOT_OFFSET_BEATS) shot = (shot + 1 + (int) random(shots.length - 1)) % shots.length;
     if (beatsCounted % BEATS_PER_DYE_CHANGE == 0) {
       changeDye(1 + (int) random(dyes.length - 1));
     } else if (beatsCounted % BEATS_PER_WEAVE_CHANGE == 0) {
@@ -684,6 +728,13 @@ class ClaudeLoomScene implements IScene {
 
   void updateMotion(float dt) {
     clothShown = lerp(clothShown, picksWoven, ease(CLOTH_FLOW_EASE));
+    // Hands off, the camera cranes slowly to the director's shot. Any input
+    // stops it where it is: the knobs stay wherever the glide left them.
+    if (secondsSinceInput >= HANDS_OFF_SECONDS) {
+      float glide = ease(SHOT_GLIDE);
+      cameraAngle.set(lerp(cameraAngle.value, shots[shot][0], glide));
+      cameraHeight.set(lerp(cameraHeight.value, shots[shot][1], glide));
+    }
     wind = lerp(wind, windTarget, ease(0.04));
     loosenHeld = lerp(loosenHeld, loosenTarget, ease(0.1));
     sheenHeld = lerp(sheenHeld, sheenTarget, ease(0.1));
@@ -976,7 +1027,8 @@ class ClaudeLoomScene implements IScene {
       "lift[j] = loud(band) ? weft floats : weave(j, row)",
       "loud(b) = spectrum[b] > average[b] * " + nf(LOUD_RATIO_JACQUARD, 1, 2),
       "weft colour = loudest instrument, brightness = loudness",
-      "reed lands on each beat subdivision; the cloth keeps the song"
+      "reed lands on each beat subdivision; the cloth keeps the song",
+      "camera shot " + (shot + 1) + " of " + shots.length + (secondsSinceInput >= HANDS_OFF_SECONDS ? " (director)" : " (yours)")
     };
   }
 
