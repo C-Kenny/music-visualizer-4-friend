@@ -1,5 +1,30 @@
 # Lead handoff (living document)
 
+## 2026-12-19 - 3.6.0 released
+
+User assigned Codex as lead for 3.6.0. Integrated codex/relaunch daf3fd9
+on 53cfcba, tested separately at 83a6d59. Release candidate 8050211,
+master and tag d6650dd, develop 48b11df all share tree 10e3cd59.
+Fallback 3.5.0. [Downloads](https://github.com/C-Kenny/music-visualizer-4-friend/releases/tag/3.6.0).
+
+- Names, lint, compile, docs, launcher and live beat checks passed.
+  Rotation matches all 38 entries. Full smoke passed 7524 checks in 208 s.
+  All four changed scenes passed 60/144 fps comparisons.
+- Linux export took 28 s, stamped push 4.4 s and Release Build 85 s.
+  GitHub Actions runs 50431168332 (release) and 50431316359 (mirrors).
+- User tested the clock and typing. Final stick fix, stronger lines and
+  disabled controller guide were checked headlessly. Physical sticks,
+  real midnight and venue hardware remain unverified.
+- The controller diagram remains gated off in Config until repaired.
+  The removed glass shader can be retrieved from 774becd.
+- GitHub asset SHA-256 digests
+
+```
+2fc2cb80ef57aa68d170a1455171447ee8c9814e5d59081b538f4d270496d6ea  music-visualizer_3.6.0_amd64.deb
+b010cfb83919ce4f5b3ef8afeae0064a248c6dff91a8bb5c55b61d9a67eb30b7  MusicVisualizer-linux-amd64.tar.gz
+cdae83e0893badac668e0bedc4bd7e7219477003ce30ea05a2dfeb6ee0736be5  MusicVisualizer-windows-amd64.zip
+```
+
 ## 2026-12-19 (late night) - 3.4.1 and 3.5.0 released
 
 3.4.1: help screen lists Alt+Enter (3.4.0's Smoke Test failed its
