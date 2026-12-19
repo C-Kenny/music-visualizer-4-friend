@@ -1,5 +1,5 @@
 // Everything behind the Maze Puzzle board: a deep nebula sky, crisp point
-// stars, a distant ringed planet and a ring of spectrum bars around the board.
+// stars and a distant ringed planet.
 //
 // Why its own sky: the shared auto_* cubemaps are 384 px a face with stars
 // baked in. At this scene's narrow view a face is magnified about ten times,
@@ -45,16 +45,6 @@ class MazeBackdrop {
   final int PLANET_RING_COUNT = 7;
   final float PLANET_RING_INNER = 535, PLANET_RING_STEP = 34;
 
-  // ── Spectrum ring ──────────────────────────────────────────────────────
-  final int RING_BARS = 72;
-  final float RING_MARGIN = 900;                 // gap between the board's edge and the bars
-  final float RING_BASE_Y = -170;                // just under the board's floor
-  final float RING_BAR_WIDTH = 26;
-  final float RING_MIN_HEIGHT = 18;
-  final float RING_MAX_HEIGHT = 560;
-  final float RING_REFLECTION = 0.45;            // the downward mirror bar, as a share of the upward one
-  final float RING_SPIN_PER_SECOND = 0.03;
-  final float RING_HUE_SPREAD = 120;
 
   MazeBackdrop() {
     java.util.Random rng = new java.util.Random(STAR_SEED);
@@ -236,56 +226,5 @@ class MazeBackdrop {
       pg.vertex((radius + thickness)*cos(a), (radius + thickness)*sin(a), 0);
     }
     pg.endShape();
-  }
-
-  // ── Spectrum ring ──────────────────────────────────────────────────────
-
-  // A circle of glowing bars standing in the void around the board, one
-  // spectrum band each, low notes on one side rising to highs opposite.
-  // Drawn last with additive blending and no depth writes, so it glows
-  // through itself without hiding anything drawn after it.
-  void drawSpectrumRing(PGraphics pg, float centreX, float centreZ, float boardRadius,
-                        float[] bands, int bandsUsed, float baseHue, float seconds, float beatGlow) {
-    float radius = boardRadius + RING_MARGIN;
-    float spin = seconds*RING_SPIN_PER_SECOND;
-    float halfWidth = RING_BAR_WIDTH/2;
-    pg.pushStyle();
-    pg.colorMode(HSB, 360, 255, 255);
-    pg.noLights();
-    pg.noStroke();
-    pg.blendMode(ADD);
-    pg.hint(DISABLE_DEPTH_MASK);
-    pg.beginShape(QUADS);
-    for (int i = 0; i < RING_BARS; i++) {
-      // 0 at one side of the circle, 1 opposite, back to 0: a mirrored spectrum.
-      float aroundCircle = i/(float)RING_BARS;
-      float bandShare = 1 - abs(aroundCircle*2 - 1);
-      float level = bands[min(bandsUsed - 1, (int)(bandShare*(bandsUsed - 1)))];
-      float barHeight = RING_MIN_HEIGHT + level*RING_MAX_HEIGHT;
-      float angle = spin + aroundCircle*TWO_PI;
-      float x = centreX + radius*cos(angle), z = centreZ + radius*sin(angle);
-      // Face the bar toward the board's centre: its width runs along the circle.
-      float sideX = -sin(angle)*halfWidth, sideZ = cos(angle)*halfWidth;
-      float hue = (baseHue + RING_HUE_SPREAD*bandShare) % 360;
-      float tip = min(255, 90 + 165*level + 60*beatGlow);
-      int footColor = pg.color(hue, 220, 30);
-      int tipColor = pg.color((hue + 30) % 360, 150, tip);
-      int mirrorColor = pg.color(hue, 230, tip*RING_REFLECTION);
-      // Upward bar.
-      pg.fill(footColor); pg.vertex(x - sideX, RING_BASE_Y, z - sideZ);
-      pg.fill(footColor); pg.vertex(x + sideX, RING_BASE_Y, z + sideZ);
-      pg.fill(tipColor);  pg.vertex(x + sideX, RING_BASE_Y + barHeight, z + sideZ);
-      pg.fill(tipColor);  pg.vertex(x - sideX, RING_BASE_Y + barHeight, z - sideZ);
-      // Mirror bar hanging below, like a reflection on still water.
-      float mirrorDepth = barHeight*RING_REFLECTION;
-      pg.fill(footColor);   pg.vertex(x - sideX, RING_BASE_Y, z - sideZ);
-      pg.fill(footColor);   pg.vertex(x + sideX, RING_BASE_Y, z + sideZ);
-      pg.fill(mirrorColor); pg.vertex(x + sideX, RING_BASE_Y - mirrorDepth, z + sideZ);
-      pg.fill(mirrorColor); pg.vertex(x - sideX, RING_BASE_Y - mirrorDepth, z - sideZ);
-    }
-    pg.endShape();
-    pg.hint(ENABLE_DEPTH_MASK);
-    pg.blendMode(BLEND);
-    pg.popStyle();
   }
 }

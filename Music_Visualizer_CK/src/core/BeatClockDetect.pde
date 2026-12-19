@@ -37,7 +37,8 @@ class BeatClockDetect extends BeatDetect {
   public void detect(float[] buffer) {
     clock.update(buffer, secondsSinceStart());
     double bpm = clock.beatsPerMinute();
-    if (bpm > 0 && Math.abs(bpm - loggedBeatsPerMinute) > loggedBeatsPerMinute * TEMPO_LOG_CHANGE_FRACTION) {
+    if (!clock.hasTempo()) loggedBeatsPerMinute = 0;
+    if (clock.isLocked() && Math.abs(bpm - loggedBeatsPerMinute) > loggedBeatsPerMinute * TEMPO_LOG_CHANGE_FRACTION) {
       loggedBeatsPerMinute = bpm;
       println("[Beat] tempo " + nf((float) bpm, 0, 1) + " BPM");
     }

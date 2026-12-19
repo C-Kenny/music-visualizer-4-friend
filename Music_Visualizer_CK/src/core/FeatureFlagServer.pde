@@ -38,7 +38,8 @@ class FeatureFlagServer {
     s.add(new FeatureFlagSpec("RAINBOW_FINS",          "bool", "Rainbow fins"));
     s.add(new FeatureFlagSpec("APPEAR_HAND_DRAWN",     "bool", "Hand-drawn aesthetic"));
     s.add(new FeatureFlagSpec("BACKGROUND_ENABLED",    "bool", "Scene background"));
-    s.add(new FeatureFlagSpec("SHOW_CONTROLLER_GUIDE", "bool", "Controller guide overlay"));
+    if (Config.CONTROLLER_GUIDE_ENABLED)
+      s.add(new FeatureFlagSpec("SHOW_CONTROLLER_GUIDE", "bool", "Controller guide overlay"));
 
     FeatureFlagSpec wm = new FeatureFlagSpec("WAVE_MULTIPLIER", "float", "Waveform amplitude");
     wm.min = 0; wm.max = 200;
@@ -89,7 +90,8 @@ class FeatureFlagServer {
     o.setBoolean("RAINBOW_FINS",          config.RAINBOW_FINS);
     o.setBoolean("APPEAR_HAND_DRAWN",     config.APPEAR_HAND_DRAWN);
     o.setBoolean("BACKGROUND_ENABLED",    config.BACKGROUND_ENABLED);
-    o.setBoolean("SHOW_CONTROLLER_GUIDE", config.SHOW_CONTROLLER_GUIDE);
+    if (Config.CONTROLLER_GUIDE_ENABLED)
+      o.setBoolean("SHOW_CONTROLLER_GUIDE", config.SHOW_CONTROLLER_GUIDE);
     o.setFloat  ("WAVE_MULTIPLIER",       config.WAVE_MULTIPLIER);
     o.setString ("AUTO_SWITCH_MODE",      autoSwitchModeString());
     return o;
@@ -114,7 +116,7 @@ class FeatureFlagServer {
     else if (key.equals("RAINBOW_FINS"))          config.RAINBOW_FINS          = v;
     else if (key.equals("APPEAR_HAND_DRAWN"))     config.APPEAR_HAND_DRAWN     = v;
     else if (key.equals("BACKGROUND_ENABLED"))    config.BACKGROUND_ENABLED    = v;
-    else if (key.equals("SHOW_CONTROLLER_GUIDE")) config.SHOW_CONTROLLER_GUIDE = v;
+    else if (Config.CONTROLLER_GUIDE_ENABLED && key.equals("SHOW_CONTROLLER_GUIDE")) config.SHOW_CONTROLLER_GUIDE = v;
   }
   void applyFloat(String key, float v) {
     if (key.equals("WAVE_MULTIPLIER")) config.WAVE_MULTIPLIER = v;

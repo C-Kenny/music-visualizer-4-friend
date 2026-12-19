@@ -24,7 +24,10 @@ class Config {
   boolean DRAW_DIAMONDS;
   boolean DRAW_FINS;
   boolean DRAW_WAVEFORM;
-  boolean SHOW_CONTROLLER_GUIDE;  // Toggle with 'h' key
+  // Keep the shared diagram unavailable until its layout and dismissal are fixed.
+  // Separate from visibility so a saved setting cannot reactivate it.
+  static final boolean CONTROLLER_GUIDE_ENABLED = false;
+  boolean SHOW_CONTROLLER_GUIDE = false;
 
   boolean FIN_REDNESS_ANGRY;
   boolean ANIMATED;

@@ -661,12 +661,8 @@ int warmUpNextScene = 0;          // next scene index to look at
 int warmUpPending = -1;           // the scene the loading screen is showing; warmed next frame
 boolean warmUpDone = false;
 int warmUpStarted = -1;
-
-int warmUpTotal() {
-  int n = 0;
-  for (IScene sc : scenes) if (sc != null && sc.needsWarmUp()) n++;
-  return n;
-}
+int warmUpFadeOut = -1;
+final int EMBLEM_FADE_MS = 350;
 
 int findNextWarmUp() {
   while (warmUpNextScene < scenes.length) {
@@ -680,7 +676,14 @@ int findNextWarmUp() {
 boolean warmUpStep() {
   if (warmUpDone) return false;
   if (warmUpStarted < 0) warmUpStarted = millis();
-  int doneSoFar = 0;
+  // Each asset can block the render thread for several frames. Keep the
+  // emblem still during that work and animate only the two short bookends.
+  int fadeMs = frameClock.isFixed() ? 0 : EMBLEM_FADE_MS;
+  int elapsed = millis() - warmUpStarted;
+  if (elapsed < fadeMs) {
+    drawLoadingScreen(elapsed / (float) fadeMs);
+    return true;
+  }
   if (warmUpPending >= 0) {
     IScene sc = scenes[warmUpPending];
     int sceneStarted = millis();
@@ -692,8 +695,14 @@ boolean warmUpStep() {
     }
     println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
   }
-  warmUpPending = findNextWarmUp();
+  if (warmUpFadeOut < 0) warmUpPending = findNextWarmUp();
   if (warmUpPending < 0) {
+    if (warmUpFadeOut < 0) warmUpFadeOut = millis();
+    elapsed = millis() - warmUpFadeOut;
+    if (elapsed < fadeMs) {
+      drawLoadingScreen(1 - elapsed / (float) fadeMs);
+      return true;
+    }
     warmUpDone = true;
     sceneBuffer.beginDraw();
     sceneBuffer.background(0);
@@ -706,29 +715,29 @@ boolean warmUpStep() {
     println("[WARMUP] done in " + (millis() - warmUpStarted) + " ms");
     return false;
   }
-  int total = warmUpTotal(), index = 0;
-  for (int i = 0; i < warmUpPending; i++) if (scenes[i] != null && scenes[i].needsWarmUp()) index++;
-  drawLoadingScreen(scenes[warmUpPending].getClass().getSimpleName(), index, total);
+  drawLoadingScreen(1);
   return true;
 }
 
-// Plain loading card: what is being prepared, and a progress bar.
-void drawLoadingScreen(String what, int done, int total) {
-  final float BAR_WIDTH_SHARE = 0.3, BAR_HEIGHT = 6;
+// Share the antialiased scene buffer during warm-up. It is cleared on exit.
+final Emblem loadingEmblem = new Emblem();
+void drawLoadingScreen(float visibility) {
+  pushStyle();
+  colorMode(RGB, 255);
   background(0);
   blendMode(BLEND);
-  if (monoFont != null) textFont(monoFont);
-  textAlign(CENTER, CENTER);
-  fill(170, 220, 210);
-  textSize(18);
-  text("preparing " + what.replace("Scene", "") + "  (" + (done + 1) + "/" + total + ")", width / 2, height / 2 - 24);
-  float barWidth = width * BAR_WIDTH_SHARE;
-  noStroke();
-  fill(40, 60, 60);
-  rect(width / 2 - barWidth / 2, height / 2, barWidth, BAR_HEIGHT);
-  fill(120, 230, 210);
-  rect(width / 2 - barWidth / 2, height / 2, barWidth * done / max(1, total), BAR_HEIGHT);
-  textAlign(LEFT, BASELINE);
+  imageMode(CENTER);
+  float side = min(width * 0.92, height * 0.80);
+  tint(255, 255 * visibility * visibility * (3 - 2 * visibility));
+  sceneBuffer.beginDraw();
+  sceneBuffer.resetMatrix();
+  sceneBuffer.camera();
+  sceneBuffer.background(#636162);
+  loadingEmblem.drawLayers(sceneBuffer, sceneBuffer.width * 0.5, sceneBuffer.height * 0.5,
+                           side * sceneBuffer.height / height, 0, 0, 0);
+  sceneBuffer.endDraw();
+  image(sceneBuffer, width * 0.5, height * 0.5, width, height);
+  popStyle();
 }
 
 void settings() {
@@ -890,8 +899,10 @@ void setup() {
   // load Halo 3 emblem used as reference for colors and texture
   h3_emblem = loadImage("../media/h3_emblem.jpg");
 
-  xboxFrontSVG = loadShape("controller/front.svg");
-  if (xboxFrontSVG != null) xboxFrontSVG.disableStyle();
+  if (Config.CONTROLLER_GUIDE_ENABLED) {
+    xboxFrontSVG = loadShape("controller/front.svg");
+    if (xboxFrontSVG != null) xboxFrontSVG.disableStyle();
+  }
 }
 
 // Resolve a .devscene value to a scene index. Accepts a plain number ("54") or
@@ -1133,6 +1144,13 @@ void handleKeyPressed() {
   // Any keystroke means a human is at the desk - pause autopilot drift.
   if (paramAutoPilot != null) paramAutoPilot.noteActivity();
 
+  // Capture printable shortcuts before global dispatch only while composing.
+  if (!sceneSwitcher.isOpen && (audioSwitcher == null || !audioSwitcher.isOpen)
+      && config.STATE >= 0 && config.STATE < SCENE_COUNT
+      && scenes[config.STATE] instanceof PrismCodexScene
+      && (keyEvent == null || (!keyEvent.isAltDown() && !keyEvent.isControlDown()))
+      && ((PrismCodexScene)scenes[config.STATE]).composeKey(key)) return;
+
   // Tab always toggles scene switcher (checked before anything else)
   if (key == TAB) { sceneSwitcher.toggle(); return; }
 
@@ -1307,7 +1325,8 @@ void handleKeyPressed() {
   if (key == 'V') config.SHOW_VOLUME_HUD = !config.SHOW_VOLUME_HUD;
   if (key == 'z') { if (dropChoreographer != null) dropChoreographer.toggle(); }
   if (key == '`') config.SHOW_CODE = !config.SHOW_CODE;
-  if (key == 'i' || key == 'I') config.SHOW_CONTROLLER_GUIDE = !config.SHOW_CONTROLLER_GUIDE;  // Toggle controller guide
+  if (Config.CONTROLLER_GUIDE_ENABLED && (key == 'i' || key == 'I'))
+    config.SHOW_CONTROLLER_GUIDE = !config.SHOW_CONTROLLER_GUIDE;
   // G cycles PostFX stack (enable next effect); Shift+G disables all
   if (key == 'g') { if (postFX != null) postFX.cycleNext(); }
   if (key == 'G') { if (postFX != null) postFX.disableAll(); }
@@ -2180,7 +2199,7 @@ void drawFrame() {
       try { drawCodeOverlay(scenes[config.STATE].getCodeLines()); }
       catch (Throwable ignored) {}
     }
-    if (config.SHOW_CONTROLLER_GUIDE) {
+    if (Config.CONTROLLER_GUIDE_ENABLED && config.SHOW_CONTROLLER_GUIDE) {
       try {
         ControllerLayout[] layout = scenes[config.STATE].getControllerLayout();
         if (layout != null) drawControllerGuide(layout);
