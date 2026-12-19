@@ -82,6 +82,13 @@ def report(summary_path, top):
     scenes = sorted(data["scenes"], key=lambda s: s["p95_ms"], reverse=True)
     print(f"Session {data['session']}  window {data['window']}  "
           f"(slow = over {data['slow_ms']} ms, hitch = over {data['hitch_ms']} ms)")
+    if "build" in data:
+        print(f"Build {data['build']}  {'automated' if data.get('automated') else 'desktop'}")
+    if "heap_used_bytes" in data:
+        limit = data['heap_max_bytes']
+        cap = f"{limit / 2**20:.0f} MiB" if limit >= 0 else "unknown limit"
+        print(f"Heap {data['heap_used_bytes'] / 2**20:.0f} MiB of {cap}  "
+              f"GC {data['gc_count']} collections, {data['gc_time_ms']} ms cumulative")
     print(f"File: {summary_path}\n")
 
     header = (f"{'scene':<28}{'secs':>7}{'p50':>7}{'p95':>6}{'p99':>6}{'worst':>8}"
@@ -102,7 +109,7 @@ def report(summary_path, top):
         print(f"{s['name'][:27]:<28}{s['seconds']:>7.0f}{typical:>7.1f}{s['p95_ms']:>6.0f}{s['p99_ms']:>6.0f}"
               f"{s['worst_ms']:>8.0f}{missed_text:>8}{s['slow']:>7}{s['hitches']:>6}  {phases[heaviest]} {phase_ms[heaviest]:.1f} ms{flag}")
     print("\n(p50 = typical frame: 6.9 ms holds 144 Hz, 16.7 ms holds 60 Hz."
-          "\n missed = frames over 1.5x the typical frame, a dropped refresh."
+          "\n missed = frames over 1.5x the typical frame, a possible dropped refresh."
           "\n ! = more than 1% missed, more than 2% slow frames, or 95th percentile slower than 30 fps)")
 
     slow = load_slow_frames(summary_path)

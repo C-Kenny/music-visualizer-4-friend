@@ -20,6 +20,15 @@ BUILD="$(cd "$BUILD" && pwd)"
 
 # Processing wants every .pde in one folder (same flattening as run.sh).
 bash "$(dirname "$0")/flatten-sketch.sh" "$SKETCH" "$BUILD"
+# Stamp only the disposable copy. Never embed branch names or local paths.
+build_id="${MV_VERSION:-development}"
+if [[ "${GITHUB_REF_TYPE:-}" == tag ]]; then
+  build_id="${GITHUB_REF_NAME#v}"
+elif [[ -n "${GITHUB_SHA:-}" ]]; then
+  build_id="git-${GITHUB_SHA:0:12}"
+fi
+[[ "$build_id" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "Invalid build ID" >&2; exit 1; }
+sed -i "s/RELEASE_BUILD_ID = \"development\"/RELEASE_BUILD_ID = \"$build_id\"/" "$BUILD/FrameMetrics.pde"
 cp -r "$SKETCH/data" "$BUILD/data"
 cp -r "$SKETCH/libraries" "$BUILD/libraries"
 [ -d "$SKETCH/code" ] && cp -r "$SKETCH/code" "$BUILD/code"
