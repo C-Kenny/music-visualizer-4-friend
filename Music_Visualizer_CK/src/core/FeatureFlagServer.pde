@@ -177,6 +177,7 @@ class FeatureFlagServer {
       // Bind 0.0.0.0 so phones/tablets on the same LAN can reach the panel.
       server = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
       server.createContext("/featureflags", new FeatureFlagHandler());
+      server.createContext("/settings", new SettingsHandler());
       server.createContext("/scene", new SceneHandler());
       server.createContext("/param", new ParamHandler());
       server.createContext("/input/sticks", new SticksHandler());
@@ -282,6 +283,46 @@ class FeatureFlagServer {
         ex.sendResponseHeaders(400, body.length);
         OutputStream os = ex.getResponseBody(); os.write(body); os.close();
       }
+    }
+  }
+
+  // The settings engine (AppSettings.pde), the same list as the startup
+  // screen's Settings page.
+  //   GET  /settings  -> {"settings":[{key,group,label,help,options,value,lockedBy?,nextLaunch}]}
+  //   POST /settings  {"key":"profile","value":"low"}  (admin; applied at the next frame)
+  class SettingsHandler implements com.sun.net.httpserver.HttpHandler {
+    public void handle(com.sun.net.httpserver.HttpExchange ex) throws IOException {
+      ex.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+      ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+      ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type,X-Admin-Token");
+      ex.getResponseHeaders().set("Access-Control-Allow-Credentials", "true");
+      ex.getResponseHeaders().set("Content-Type", "application/json");
+      String method = ex.getRequestMethod();
+      if (method.equals("OPTIONS")) { ex.sendResponseHeaders(204, -1); ex.close(); return; }
+      int status = 200;
+      String reply;
+      try {
+        if (method.equals("GET")) {
+          reply = appSettings.webJson();
+        } else if (method.equals("POST")) {
+          if (!adminAuthed(ex)) { status = 401; reply = "{\"error\":\"admin auth required\"}"; }
+          else {
+            JSONObject change = parseJSONObject(new String(new FeatureFlagHandler().readAll(ex.getRequestBody()), StandardCharsets.UTF_8));
+            if (change == null || !change.hasKey("key") || !change.hasKey("value")) { status = 400; reply = "{\"error\":\"need key and value\"}"; }
+            else {
+              appSettings.requestFromWeb(change.getString("key"), change.getString("value"));
+              reply = "{\"queued\":true}";
+            }
+          }
+        } else { ex.sendResponseHeaders(405, -1); ex.close(); return; }
+      } catch (Exception e) {
+        status = 500;
+        reply = "{\"error\":\"settings request failed\"}";
+        println("[SETTINGS] web request failed: " + e.getMessage());
+      }
+      byte[] body = reply.getBytes(StandardCharsets.UTF_8);
+      ex.sendResponseHeaders(status, body.length);
+      OutputStream os = ex.getResponseBody(); os.write(body); os.close();
     }
   }
 

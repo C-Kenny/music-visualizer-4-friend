@@ -48,10 +48,10 @@ class SettingsPage {
   }
 
   void applyController(Controller c) {
-    if (c.dpadUpJustPressed) move(-1);
-    if (c.dpadDownJustPressed) move(1);
-    if (c.dpadLeftJustPressed) change(-1);
-    if (c.dpadRightJustPressed || c.aJustPressed) change(1);
+    if (menuUp(c)) move(-1);
+    if (menuDown(c)) move(1);
+    if (menuLeft(c)) change(-1);
+    if (menuRight(c) || c.aJustPressed) change(1);
     if (c.bJustPressed) close();
   }
 

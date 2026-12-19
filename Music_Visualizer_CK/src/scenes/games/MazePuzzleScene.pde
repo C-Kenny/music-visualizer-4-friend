@@ -307,7 +307,8 @@ class MazePuzzleScene implements IScene {
   // The three nebula skies take about a second to paint: do it behind the
   // loading screen, not on the first live switch to this scene.
   boolean needsWarmUp() { return true; }
-  void warmUp(PGraphics pg) { backdrop.prepareAll(); }
+  void prepareOffThread() { backdrop.prepareAll(); }   // the sky is pixel maths in Java
+  void warmUp(PGraphics pg) { backdrop.prepareAll(); }   // instant once prepared
 
   void drawScene(PGraphics pg) {
     pg.beginDraw();
