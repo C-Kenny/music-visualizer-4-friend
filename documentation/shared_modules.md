@@ -34,6 +34,7 @@ The global `core/TransitionEngine.pde` composites a frozen outgoing image with t
 
 | Module | What it gives you |
 |---|---|
+| `core/Emblem.pde` | Draw the startup emblem with `drawLayers(pg, cx, cy, side, pointAngle, rotorAngle, spread)`. Angles are radians. Spread uses the 70-unit design grid. |
 | `core/ShaderCanvas.pde` | Plumbing for a full-screen shader scene: most of a new scene is then one `.glsl` file. |
 | `core/LaneShapes.pde` | Small versions of the familiar shapes, one per instrument lane (kick ring, bass rose, ...). |
 | `core/MathSprites.pde` | Sea creatures from equations: one function, a whole family; no image files. |
