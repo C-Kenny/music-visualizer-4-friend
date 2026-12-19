@@ -11,7 +11,7 @@ so a new setting appears there without UI work.
 | `MV_*` environment variable named by the setting | everything | `performance.env`, one-off test runs. The page shows the setting as locked. |
 | The setting's old home (a `SettingStore`) | the file | Web flags (`featureflags.json`), strobe safety. The page edits them in place, so the web panel and the page agree. |
 | `<user data>/settings.json` | defaults | Per machine: the venue laptop and a desktop each keep their own. |
-| Default in the declaration | | Must equal the Balanced profile. |
+| Default in the declaration | | Must equal the Medium profile. |
 
 `settings.json` is read once, on first use (that is `settings()`, before the
 window opens). A missing or broken file means defaults; a broken one is kept
@@ -21,7 +21,7 @@ in the allowed list falls back to the default.
 
 ## Profiles
 
-"Laptop (integrated graphics)", "Balanced" and "Powerful PC" set every setting
+"Low", "Medium" and "High" set every setting
 declared with `inProfile`. Changing one of those by hand makes the profile
 "Custom". Profile values are the `profile(...)` lines in the constructor.
 

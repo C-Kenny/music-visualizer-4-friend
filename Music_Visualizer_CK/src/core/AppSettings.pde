@@ -48,16 +48,16 @@ class AppSettings {
   boolean loaded = false;
 
   // Machine profiles: what each one sets. Keys are settings with inProfile.
-  final String[] PROFILES = { "laptop", "balanced", "powerful", "custom" };
-  final String[] PROFILE_LABELS = { "Laptop (integrated graphics)", "Balanced", "Powerful PC", "Custom" };
+  final String[] PROFILES = { "low", "medium", "high", "custom" };
+  final String[] PROFILE_LABELS = { "Low", "Medium", "High", "Custom" };
   java.util.HashMap<String, java.util.HashMap<String, String>> profileValues =
     new java.util.HashMap<String, java.util.HashMap<String, String>>();
 
   AppSettings() {
     // ── Machine ─────────────────────────────────────────────────────────
-    add(new Setting("profile", "This computer", "Profile",
-      "Sets the picture options below to suit this computer",
-      PROFILES, PROFILE_LABELS, "balanced", false, false, null));
+    add(new Setting("profile", "Picture", "Quality",
+      "Sets the picture options below in one go. Lower runs smoother",
+      PROFILES, PROFILE_LABELS, "medium", false, false, null));
 
     // ── Picture ─────────────────────────────────────────────────────────
     add(new Setting("resolution", "Picture", "Window size",
@@ -71,7 +71,7 @@ class AppSettings {
       new String[] { "Match screen", "144 per second", "60 per second" },
       "auto", false, true, null));
     add(new Setting("antialiasing", "Picture", "Smooth edges",
-      "The biggest cost on laptops. Off is fastest",
+      "Costs the most speed. Off is fastest",
       new String[] { "4", "2", "off" },
       new String[] { "High", "Low", "Off" },
       "4", false, true, null));
@@ -121,10 +121,10 @@ class AppSettings {
     };
     add(startup);
 
-    // Balanced is the default: the defaults above must equal it.
-    profile("laptop",   "resolution", "auto", "frame_rate", "auto", "antialiasing", "off", "milkdrop_size", "960x540");
-    profile("balanced", "resolution", "auto", "frame_rate", "auto", "antialiasing", "4",   "milkdrop_size", "1280x720");
-    profile("powerful", "resolution", "auto", "frame_rate", "auto", "antialiasing", "4",   "milkdrop_size", "2560x1440");
+    // Medium is the default: the defaults above must equal it.
+    profile("low",    "resolution", "auto", "frame_rate", "auto", "antialiasing", "off", "milkdrop_size", "960x540");
+    profile("medium", "resolution", "auto", "frame_rate", "auto", "antialiasing", "4",   "milkdrop_size", "1280x720");
+    profile("high",   "resolution", "auto", "frame_rate", "auto", "antialiasing", "4",   "milkdrop_size", "2560x1440");
   }
 
   // A web flag: written through the flag server, so featureflags.json and

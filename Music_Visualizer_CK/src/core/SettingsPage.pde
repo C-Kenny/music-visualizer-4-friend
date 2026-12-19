@@ -160,7 +160,7 @@ class SettingsPage {
         group = s.group;
         float headY = rowY - headH;
         if (headY >= listTop - 1 && headY + headH <= listTop + viewH + 1) {
-          pg.fill(accent);
+          pg.fill(text, 150);   // headings in the text colour: red on grey is hard to read
           pg.textFont(uiFont(groupPx));
           pg.text(group.toUpperCase(java.util.Locale.ROOT), left + rowPx * 0.6f, headY + groupPx * 0.9f);
         }
