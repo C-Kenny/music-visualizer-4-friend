@@ -52,6 +52,9 @@ class AutoSwitcher {
     if (dropPredictor == null || !dropPredictor.isReady) return;
     if (config.logicalFrameCount - lastSwitchTick < COOLDOWN_TICKS) return;
     if (pendingScene >= 0) return; // switch already queued
+    // A scene out of rotation (startup screen, debug tools) was opened on
+    // purpose: a drop must not carry the user away from it.
+    if (config.STATE >= 0 && config.STATE < SCENE_COUNT && !scenes[config.STATE].inRotation()) return;
 
     if (audio == null || audio.player == null) return;
     float imminence = dropPredictor.majorImminentDropFactor(audio.player.position(), 4.0);
