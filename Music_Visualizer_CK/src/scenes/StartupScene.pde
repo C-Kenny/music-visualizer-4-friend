@@ -1,0 +1,325 @@
+// Startup screen: the emblem from the loading card, moving gently with the
+// music, beside a short settings menu. Shown once at launch for new users;
+// power users turn it off ("Show at launch: No", or STARTUP_SCREEN in the web
+// flags) and go straight to the visuals. Never shown for a show.sh restart,
+// a smoke or test run, dev mode or .devscene. MV_STARTUP_SCREEN=1 forces it
+// on (to try it in dev), =0 forces it off.
+// Not in rotation: LB/RB, the number keys and the auto switcher skip it.
+class StartupScene implements IScene {
+  final Emblem mark = new Emblem();
+  final color BACKDROP = #636162;   // the loading card's grey, so one fades into the other
+  final color TEXT = #DDDBDC;       // the emblem's light grey
+  final color ACCENT = #9B3232;     // the emblem's red
+
+  // Menu rows, top to bottom.
+  static final int ROW_START = 0, ROW_MUSIC = 1, ROW_FIRST_SCENE = 2, ROW_SHOW_AT_LAUNCH = 3;
+  final String[] ROW_NAMES = { "Start", "Music", "First scene", "Show this screen at launch" };
+  int row = ROW_START;
+
+  // First scene choices: "Random", then the rotation in its usual order.
+  static final int RANDOM_CHOICE = 0;
+  IntList firstSceneChoices = new IntList();
+  int firstSceneChoice = 1;   // the first scene of the rotation
+  boolean showAtLaunch = true;
+
+  // Motion, all by elapsed time. Kept small: it is a menu, not a show.
+  float seconds;
+  float bass, mid, high;           // smoothed analyzer bands
+  final float BAND_SMOOTHING = 6;  // per second
+  final float ROTOR_TURNS_PER_SECOND = 0.03f;
+  final float ROTOR_BEAT_NUDGE = 0.05f;   // extra radians on each beat, eased out
+  float beatNudge;
+  final float POINT_SWAY = 0.035f;        // radians the four points sway
+  final float POINT_SWAY_SECONDS = 9;
+  final float BASS_SPREAD = 2.4f;         // emblem units the points open on bass
+  final int RING_DOTS = 96;
+  float rowHighlight;                     // eased row position for the highlight bar
+
+  // Row boxes as fractions of the picture, for the mouse.
+  float[] rowTop = new float[ROW_NAMES.length], rowBottom = new float[ROW_NAMES.length];
+  float menuLeft, menuRight;
+
+  boolean inRotation() { return false; }
+  boolean rendersEveryFrame() { return true; }
+  boolean claimsDpad() { return true; }
+  // Arrows and Enter drive the menu (elsewhere they skip and set volume).
+  // Tab, the number keys and ' (music source) stay global on purpose.
+  boolean claimsKey(char k) {
+    if (k == ENTER || k == RETURN || k == ' ') return true;
+    return k == CODED && (keyCode == UP || keyCode == DOWN || keyCode == LEFT || keyCode == RIGHT);
+  }
+
+  void onEnter() {
+    seconds = 0;
+    beatNudge = 0;
+    row = ROW_START;
+    rowHighlight = row;
+    showAtLaunch = config.STARTUP_SCREEN;
+    firstSceneChoices.clear();
+    firstSceneChoices.append(-1);   // RANDOM_CHOICE
+    if (sceneSwitcher != null) for (int id : sceneSwitcher.activeOrder) firstSceneChoices.append(id);
+    firstSceneChoice = Math.min(1, firstSceneChoices.size() - 1);
+    int saved = sceneIdFromKey(readStartupText(STARTUP_FIRST_SCENE_FILE));
+    if (STARTUP_RANDOM_KEY.equals(readStartupText(STARTUP_FIRST_SCENE_FILE))) firstSceneChoice = RANDOM_CHOICE;
+    else for (int i = 1; i < firstSceneChoices.size(); i++) if (firstSceneChoices.get(i) == saved) firstSceneChoice = i;
+  }
+  void onExit() {}
+
+  void handleKey(char k) {
+    if (k == CODED) {
+      if (keyCode == UP)    moveRow(-1);
+      if (keyCode == DOWN)  moveRow(1);
+      if (keyCode == LEFT)  change(-1);
+      if (keyCode == RIGHT) change(1);
+      return;
+    }
+    if (k == ENTER || k == RETURN || k == ' ') activate();
+  }
+
+  void applyController(Controller c) {
+    if (c.dpadUpJustPressed)    moveRow(-1);
+    if (c.dpadDownJustPressed)  moveRow(1);
+    if (c.dpadLeftJustPressed)  change(-1);
+    if (c.dpadRightJustPressed) change(1);
+    if (c.aJustPressed) activate();
+    if (c.startJustPressed) start();
+  }
+
+  void handleMousePressed(int button, float x, float y) {
+    float fx = x / width, fy = y / height;
+    if (fx < menuLeft || fx > menuRight) return;
+    for (int i = 0; i < ROW_NAMES.length; i++) {
+      if (fy >= rowTop[i] && fy <= rowBottom[i]) {
+        row = i;
+        // Click the right half of a setting to step forward, the left to step back.
+        if (i == ROW_FIRST_SCENE) change(fx > (menuLeft + menuRight) / 2 ? 1 : -1);
+        else activate();
+        return;
+      }
+    }
+  }
+
+  void moveRow(int step) { row = Math.floorMod(row + step, ROW_NAMES.length); }
+
+  void change(int step) {
+    if (row == ROW_FIRST_SCENE && firstSceneChoices.size() > 0)
+      firstSceneChoice = Math.floorMod(firstSceneChoice + step, firstSceneChoices.size());
+    else if (row == ROW_SHOW_AT_LAUNCH) toggleShowAtLaunch();
+  }
+
+  void activate() {
+    if (row == ROW_START) start();
+    else if (row == ROW_MUSIC && audioSwitcher != null && !audioSwitcher.isOpen) audioSwitcher.toggle();
+    else if (row == ROW_FIRST_SCENE) change(1);
+    else if (row == ROW_SHOW_AT_LAUNCH) toggleShowAtLaunch();
+  }
+
+  // Saved straight away with the other web flags (featureflags.json), so
+  // "No" holds even if the user quits from this screen.
+  void toggleShowAtLaunch() {
+    showAtLaunch = !showAtLaunch;
+    config.STARTUP_SCREEN = showAtLaunch;
+    if (featureFlagServer != null) featureFlagServer.saveToDisk();
+    println("[Startup] show at launch: " + (showAtLaunch ? "yes" : "no"));
+  }
+
+  void start() {
+    int target = chosenScene();
+    writeStartupText(STARTUP_FIRST_SCENE_FILE,
+      firstSceneChoice == RANDOM_CHOICE ? STARTUP_RANDOM_KEY : sceneKey(target));
+    println("[Startup] starting on " + sceneDisplayName(target));
+    switchSceneDirect(target);   // crossfades out of this screen
+  }
+
+  int chosenScene() {
+    if (firstSceneChoices.size() < 2) return SCENE_ORIGINAL;
+    if (firstSceneChoice != RANDOM_CHOICE) return firstSceneChoices.get(firstSceneChoice);
+    return firstSceneChoices.get(1 + (int) random(firstSceneChoices.size() - 1));
+  }
+
+  String choiceLabel() {
+    if (firstSceneChoices.size() < 2) return sceneDisplayName(SCENE_ORIGINAL);
+    if (firstSceneChoice == RANDOM_CHOICE) return "Random";
+    return sceneDisplayName(firstSceneChoices.get(firstSceneChoice));
+  }
+
+  String musicLabel() {
+    if (audio != null && audio.isDeviceInput()) return "Live: what this computer plays";
+    String name = config.SONG_NAME;
+    return name == null || name.isEmpty() ? "None, press Enter to pick" : name;
+  }
+
+  // ── Drawing ────────────────────────────────────────────────────────────
+  void drawScene(PGraphics pg) {
+    float dt = frameClock.frameSeconds;
+    seconds += dt;
+    float follow = 1 - exp(-BAND_SMOOTHING * dt);
+    bass = lerp(bass, constrain(analyzer.bass, 0, 1), follow);
+    mid  = lerp(mid,  constrain(analyzer.mid,  0, 1), follow);
+    high = lerp(high, constrain(analyzer.high, 0, 1), follow);
+    if (beatOnce()) beatNudge += ROTOR_BEAT_NUDGE;
+    float nudgeNow = beatNudge * (1 - exp(-3 * dt));
+    beatNudge -= nudgeNow;
+    rotorAngle += TWO_PI * ROTOR_TURNS_PER_SECOND * dt + nudgeNow;
+    rowHighlight = lerp(rowHighlight, row, 1 - exp(-14 * dt));
+
+    pg.pushStyle();
+    pg.colorMode(RGB, 255);
+    pg.background(BACKDROP);
+    pg.blendMode(BLEND);
+
+    boolean wide = pg.width > pg.height * 1.2f;
+    float side = wide ? Math.min(pg.width * 0.5f, pg.height * 0.74f) : Math.min(pg.width * 0.7f, pg.height * 0.46f);
+    float cx = wide ? pg.width * 0.33f : pg.width * 0.5f;
+    float cy = wide ? pg.height * 0.5f : pg.height * 0.3f;
+    drawRing(pg, cx, cy, side);
+    mark.drawLayers(pg, cx, cy, side,
+                    POINT_SWAY * sin(TWO_PI * seconds / POINT_SWAY_SECONDS),
+                    rotorAngle, bass * BASS_SPREAD);
+    if (wide) drawMenu(pg, pg.width * 0.62f, pg.width * 0.95f, pg.height * 0.3f);
+    else      drawMenu(pg, pg.width * 0.08f, pg.width * 0.92f, pg.height * 0.6f);
+    pg.popStyle();
+  }
+  float rotorAngle;
+
+  // A faint dotted ring that breathes with the mids and sparkles on the highs.
+  void drawRing(PGraphics pg, float cx, float cy, float side) {
+    float radius = side * (0.58f + 0.03f * mid);
+    float dot = Math.max(2, side * 0.008f);
+    pg.noStroke();
+    for (int i = 0; i < RING_DOTS; i++) {
+      float a = TWO_PI * i / RING_DOTS - rotorAngle * 0.5f;
+      float shimmer = 0.5f + 0.5f * sin(seconds * 1.3f + i * 0.7f);
+      pg.fill(red(TEXT), green(TEXT), blue(TEXT), 40 + 90 * high * shimmer);
+      pg.ellipse(cx + radius * cos(a), cy + radius * sin(a), dot, dot);
+    }
+  }
+
+  void drawMenu(PGraphics pg, float left, float right, float top) {
+    if (monoFont != null) pg.textFont(monoFont);
+    float size = constrain(pg.height * 0.028f, 14, 40);
+    float rowHeight = size * 2.4f;
+    float menuWidth = right - left;
+
+    pg.textAlign(LEFT, TOP);
+    pg.fill(TEXT);
+    pg.textSize(size * 1.7f);
+    pg.text("Music Visualizer", left, top - size * 4.2f);
+    pg.fill(TEXT, 170);
+    pg.textSize(size * 0.75f);
+    pg.text(fitText(pg, "Pick your music and first scene, then Start.", menuWidth), left, top - size * 1.7f);
+
+    // Highlight bar, eased between rows.
+    pg.noStroke();
+    pg.fill(0, 0, 0, 60);
+    pg.rect(left - size * 0.6f, top + rowHighlight * rowHeight - size * 0.45f, menuWidth + size * 1.2f, rowHeight - size * 0.3f, size * 0.3f);
+    pg.fill(ACCENT);
+    pg.rect(left - size * 0.6f, top + rowHighlight * rowHeight - size * 0.45f, size * 0.25f, rowHeight - size * 0.3f);
+
+    String[] values = { "", musicLabel(), "<  " + choiceLabel() + "  >", showAtLaunch ? "<  Yes  >" : "<  No  >" };
+    for (int i = 0; i < ROW_NAMES.length; i++) {
+      float y = top + i * rowHeight;
+      rowTop[i] = (y - size * 0.45f) / pg.height;
+      rowBottom[i] = (y + rowHeight - size * 0.75f) / pg.height;
+      boolean here = i == row;
+      pg.fill(TEXT, here ? 255 : 175);
+      if (i == ROW_START) {
+        pg.textSize(size * 1.15f);
+        pg.text(ROW_NAMES[i], left, y);
+        continue;
+      }
+      pg.textSize(size * 0.7f);
+      pg.text(ROW_NAMES[i], left, y - size * 0.25f);
+      pg.textSize(size);
+      pg.text(fitText(pg, values[i], menuWidth), left, y + size * 0.55f);
+    }
+    menuLeft = (left - size * 0.6f) / pg.width;
+    menuRight = (right + size * 0.6f) / pg.width;
+
+    pg.fill(TEXT, 140);
+    pg.textSize(size * 0.6f);
+    float hintsTop = top + ROW_NAMES.length * rowHeight + size;
+    pg.text(fitText(pg, "Arrows/D-pad: choose   Enter/A: select   Start: go", menuWidth), left, hintsTop);
+    pg.text(fitText(pg, "Tab: all scenes   ': music source   ?: every key", menuWidth), left, hintsTop + size * 1.1f);
+  }
+
+  // Shorten with "..." so a long song name never runs off the screen.
+  String fitText(PGraphics pg, String s, float maxWidth) {
+    if (pg.textWidth(s) <= maxWidth) return s;
+    String cut = s;
+    while (cut.length() > 1 && pg.textWidth(cut + "...") > maxWidth) cut = cut.substring(0, cut.length() - 1);
+    return cut + "...";
+  }
+
+  String[] getCodeLines() { return new String[] { "Startup screen", "Show at launch: " + (showAtLaunch ? "yes" : "no") }; }
+  ControllerLayout[] getControllerLayout() {
+    return new ControllerLayout[] { new ControllerLayout("D-pad up/down", "Choose a row"),
+                                    new ControllerLayout("D-pad left/right", "Change the setting"),
+                                    new ControllerLayout("A", "Select"),
+                                    new ControllerLayout("Start", "Start the show") };
+  }
+}
+
+// ── Launch decision (called from setup) ───────────────────────────────────
+final String STARTUP_FIRST_SCENE_FILE = "startup_first_scene.txt";
+final String STARTUP_RANDOM_KEY = "random";
+boolean startupScreenPlanned = false;   // decided once, in setSongToVisualize()
+
+// Whether this launch opens on the startup screen. featureflags.json is read
+// here directly because the flag server loads its file later in setup().
+boolean wantStartupScreen() {
+  String forced = System.getenv("MV_STARTUP_SCREEN");
+  if ("0".equals(forced)) return false;
+  boolean forcedOn = "1".equals(forced);
+  if (SMOKE_TEST_MODE || frameClock.isFixed()) return false;
+  if (sessionState.resumeRequested()) return false;      // show.sh restart: straight back to the show
+  if (!forcedOn && (isDevMode() || new java.io.File(sketchPath(".devscene")).exists())) return false;
+  if (forcedOn) return true;
+  try {
+    java.io.File flags = new java.io.File(userDataPath("featureflags.json"));
+    if (flags.isFile()) {
+      JSONObject saved = loadJSONObject(flags.getAbsolutePath());
+      if (saved.hasKey("STARTUP_SCREEN")) return saved.getBoolean("STARTUP_SCREEN");
+    }
+  } catch (Exception unreadable) { /* bad file: keep the default */ }
+  return config.STARTUP_SCREEN;
+}
+
+// The scene setup() should open on: the startup screen when planned. A
+// restart that would come back on the startup screen goes to the first scene.
+int startupStartState(int state) {
+  int startupId = -1;
+  for (int id = 0; id < SCENE_COUNT; id++) if (scenes[id] instanceof StartupScene) startupId = id;
+  if (startupId < 0) return state;
+  if (startupScreenPlanned) return startupId;
+  // Only a show.sh restore: .devscene and tests may open it on purpose.
+  return sessionState.resumed && state == startupId ? SCENE_ORIGINAL : state;
+}
+
+String readStartupText(String name) {
+  try {
+    String[] lines = loadStrings(userDataPath(name));
+    return lines != null && lines.length > 0 ? lines[0].trim() : "";
+  } catch (Exception none) {
+    return "";
+  }
+}
+
+// A random song from ~/Music, so music plays behind the startup screen.
+// False when there is none: the old dialog asks instead.
+boolean pickRandomStartupSong() {
+  java.io.File musicDir = new java.io.File(System.getProperty("user.home"), "Music");
+  if (config.songList.size() == 0) collectSongs(musicDir, config.songList);
+  if (config.songList.size() == 0) return false;
+  config.currentSongIndex = (int) random(config.songList.size());
+  config.SONG_TO_VISUALIZE = config.songList.get(config.currentSongIndex);
+  config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
+  config.STATE = SCENE_ORIGINAL;
+  logToStdout("[Startup] random song behind the startup screen: " + config.SONG_TO_VISUALIZE);
+  return true;
+}
+
+void writeStartupText(String name, String value) {
+  try { saveStrings(userDataPath(name), new String[] { value }); }
+  catch (Exception notSaved) { println("[Startup] " + name + " not saved: " + notSaved.getMessage()); }
+}

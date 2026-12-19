@@ -116,6 +116,9 @@ class Config {
   boolean SCREEN_RECORDING;
   boolean SHOW_CODE;
   boolean SHOW_METADATA;
+  // Startup screen (StartupScene.pde) at launch. Web flag; the screen's own
+  // "Show at launch" row turns it off for power users.
+  boolean STARTUP_SCREEN = true;
   boolean SHOW_VOLUME_HUD;  // Toggle with 'V' key
   boolean BLOOM_ENABLED;
 

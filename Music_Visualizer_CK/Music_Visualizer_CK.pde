@@ -371,6 +371,7 @@ void setSongToVisualize() {
   logToStdout("Current song: " + config.SONG_TO_VISUALIZE);
   logToStdout("sketchPath() = " + sketchPath());
   logToStdout("user.dir     = " + System.getProperty("user.dir"));
+  startupScreenPlanned = wantStartupScreen();   // StartupScene.pde
 
   // Relaunched by show.sh after a crash: go straight back to the audio
   // source we had. Must come first - a restart must never sit waiting on
@@ -445,6 +446,9 @@ void setSongToVisualize() {
     logToStdout("No songs found in ~/Music, falling back to file picker");
     // fall through to dialog
   }
+
+  // The startup screen offers these choices itself, with music already playing.
+  if (startupScreenPlanned && pickRandomStartupSong()) return;
 
   // Show a startup dialog: Random Song vs Browse vs Live Audio
   int choice = javax.swing.JOptionPane.showOptionDialog(
@@ -892,6 +896,7 @@ void setup() {
   if (sceneToRestore >= 0 && sceneToRestore < scenes.length && scenes[sceneToRestore] != null) {
     config.STATE = sceneToRestore;
   }
+  config.STATE = startupStartState(config.STATE);   // StartupScene.pde: the startup screen, when planned
 
   // Initial lifecycle trigger (skipped in smoke test - runner manages this)
   previousState = config.STATE;
