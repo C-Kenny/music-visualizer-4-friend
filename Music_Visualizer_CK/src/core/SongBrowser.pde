@@ -227,8 +227,6 @@ class SongBrowser {
       pg.text(fitText(pg, matrixChooserOpen && note.isEmpty() ? "A window is open" : note, w), left, footTop);
       footTop += smallPx * 1.8f;
     }
-    pg.fill(text, 140);
-    pg.text(fitText(pg, "Enter/A: choose   Backspace/B: back   Mouse: click, right click back", w), left, footTop);
   }
 
   // Simple drawn icons: no font has to carry special symbols on every OS.

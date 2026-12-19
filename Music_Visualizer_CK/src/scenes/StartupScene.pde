@@ -350,13 +350,7 @@ class StartupScene implements IScene {
     menuLeft = (left - size * 0.6f) / pg.width;
     menuRight = (right + size * 0.6f) / pg.width;
 
-    pg.fill(TEXT, 140);
-    pg.textFont(uiFont(Math.round(size * 0.6f)));
-    float hintsTop = top + ROW_NAMES.length * rowHeight + size;
-    pg.text(fitText(pg, "Arrows/D-pad: choose and change   Enter/A: select", menuWidth), left, hintsTop);
-    pg.text(fitText(pg, "Mouse: click a row or its < >, wheel to change", menuWidth), left, hintsTop + size * 1.1f);
-    pg.text(fitText(pg, "Start button: go   Tab: all scenes   ?: every key", menuWidth), left, hintsTop + size * 2.2f);
-    drawPreparing(pg, left, menuWidth, hintsTop + size * 3.6f, size);
+    drawPreparing(pg, left, menuWidth, top + ROW_NAMES.length * rowHeight + size, size);
   }
 
   // "Preparing scenes 4 of 12" and a thin bar while heavy scenes warm up.
