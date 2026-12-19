@@ -54,6 +54,12 @@ the live control guide for whatever scene you're on.
 See the [full controller layout](controls.md#xbox-controller) if you want
 the complete picture.
 
+## Got a Bluetooth remote?
+
+If your speakers connect over Bluetooth, their remote works here too:
+play / pause, next and previous control the song, the same as in Spotify.
+Media keys on a keyboard or headset do the same (Linux for now).
+
 ## Comfort
 
 - **`↑` / `↓`** - volume, in clean 5% steps. Handy late at night.
