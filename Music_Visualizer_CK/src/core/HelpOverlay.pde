@@ -14,7 +14,7 @@ class HelpOverlay {
   String[] lines = {
     "STAGE\t",
     "Ctrl+Enter\tshowtime - fullscreen + strobe safety on",
-    "F11\ttoggle fullscreen on current display",
+    "F11 / Alt+Enter\ttoggle fullscreen (Alt+Enter if the desktop eats F11)",
     "Ctrl+1..9\tmove window to display N",
     "Esc\temergency fade-to-black (kill switch)",
     "F12\ttoggle strobe safety cap",
