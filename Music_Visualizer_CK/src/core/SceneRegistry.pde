@@ -116,6 +116,7 @@ void registerFixedIdScenes(SceneRegistry r) {
 
 // New scenes: ONE line each, ALPHABETICAL by class name (see the top of this file).
 void registerNewScenes(SceneRegistry r) {
+  r.add(new AfterglowScene());
   r.add(new AstraScene());
   r.add(new ClaudeLoomScene());
   r.add(new GhostBandScene());
