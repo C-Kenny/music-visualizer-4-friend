@@ -1,6 +1,6 @@
 # Lead handoff (living document)
 
-## 2026-12-20 - 3.11.0 released
+## 2026-12-20 - 3.11.0 and 3.11.1 released
 
 scout acted as lead (user asked to release). Bluetooth remotes and media
 keys (MPRIS via bundled dbusjava library, documentation/media_keys.md),
@@ -11,10 +11,9 @@ notices in every download (data/licenses/).
 - Full smoke 39 scenes / 7722 checks, speed PASS (1.7 %), lint 0, soak PASS,
   export OK. Release Build green, both mirrors green. Assets verified to
   contain data/licenses/ and the dbus jars.
-- Smoke Test on master is RED: CI library cache key was fixed
-  (processing-libs-v2) and served a cache without dbusjava. Fixed on
-  develop (ac01814, key = hash of the zips), develop green. master goes
-  green with the next release.
+- 3.11.1 hotfix (same app): CI library cache key now hashes the bundled
+  zips (was fixed processing-libs-v2 and served a cache without dbusjava).
+  Release Build, Smoke Test master + develop and both mirrors green.
 - New bundled library: every machine running from source needs
   `bash scripts/build/ci-install-libs.sh` once; other agents'
   Docker images need `scripts/docker.sh build`.
