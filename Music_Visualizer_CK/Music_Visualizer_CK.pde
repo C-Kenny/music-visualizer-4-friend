@@ -1874,6 +1874,7 @@ void drawFrame() {
 
   if (setlist != null) setlist.tick();
   if (midiBridge != null) midiBridge.drainPending();
+  appSettings.drainWebChanges();   // settings changed in the web panel
 
   // ── Frame-stall recovery ─────────────────────────────────────────────────
   // Watchdog flagged a >2s render gap. Charge the failure to the scene that
