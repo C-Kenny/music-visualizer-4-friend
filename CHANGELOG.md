@@ -3,6 +3,13 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## Unreleased
+
+**Changed**
+- The Linux `.deb` now needs Debian 12 or Ubuntu 22.04 or newer; it
+  builds much faster this way. On older Linux, use the `.tar.gz`. The full
+  list of supported systems is in the README.
+
 ## 3.4.1 - 2026-12-19
 
 **Fixed**
