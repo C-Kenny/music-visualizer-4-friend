@@ -1,5 +1,20 @@
 # Lead handoff (living document)
 
+## 2026-12-19 (late night) - 3.4.1 and 3.5.0 released
+
+3.4.1: help screen lists Alt+Enter (3.4.0's Smoke Test failed its
+docs-sync check). 3.5.0: build and release speed-ups, all green.
+
+- Push of a release whose smoke + export ran once by hand: 4 s (was ~2
+  min). Passes are stamped by git tree + image in .docker-out/stamps/.
+- Release Build 1.5 min (was 4.4). Mirrors moved to mirror-release.yml,
+  run after it (workflow_run), optional: a failure no longer reds the
+  release; re-run by hand with the tag. First real run on 3.5.0 passed.
+- .deb is zstd level 3: Debian 12+ / Ubuntu 22.04+ only (user approved);
+  README has a Supported systems table.
+- Left: Windows still downloads Processing each release (tag runs cannot
+  reuse their own caches); Codeberg upload ~1.5 min, now off the path.
+
 ## 2026-12-19 (night) - 3.4.0 released
 
 Tagged and pushed (master, develop, tag). Contents: feat/alt-enter
