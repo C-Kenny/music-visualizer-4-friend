@@ -40,6 +40,9 @@ void tessellateNow(PShape shape) {
     tessellateMethod.invoke(shape);
   } catch (Exception e) {
     tessellateUnavailable = true;
-    println("[BackgroundShapes] cannot tessellate ahead (" + e + "), shapes tessellate on first draw");
+    Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
+    println("[BackgroundShapes] cannot tessellate ahead (" + cause + "), shapes tessellate on first draw");
+    StackTraceElement[] where = cause.getStackTrace();
+    for (int i = 0; i < Math.min(8, where.length); i++) println("[BackgroundShapes]   at " + where[i]);
   }
 }
