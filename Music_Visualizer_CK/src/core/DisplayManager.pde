@@ -68,8 +68,21 @@ class DisplayManager {
       boolean queued = window.getScreen().getDisplay().getEDTUtil().invoke(false, new Runnable() {
         public void run() {
           try {
-            window.setPosition(x, y);
-            window.setSize(w, h);
+            // A window merely sized to the display keeps its title bar and
+            // sits under the taskbar. Ask the window manager for real
+            // fullscreen (_NET_WM_STATE_FULLSCREEN on X11, as Processing's own
+            // fullScreen() does): NEWT fills the monitor the window is on, so
+            // move it onto the target display first.
+            if (fillDisplay) {
+              if (window.isFullscreen()) window.setFullscreen(false);
+              window.setPosition(x, y);
+              window.setSize(w, h);
+              window.setFullscreen(true);
+            } else {
+              if (window.isFullscreen()) window.setFullscreen(false);
+              window.setSize(w, h);
+              window.setPosition(x, y);
+            }
             window.setPointerVisible(!fillDisplay);
             lastDisplay = target;
           } catch (RuntimeException failed) {

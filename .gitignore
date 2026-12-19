@@ -47,6 +47,8 @@ Music_Visualizer_CK/.scene_prefs
 
 # Skybox assets — copyright unclear, keep off remote until verified
 media/skyboxes/
+# Claude Loom pictures: bring your own (logos and artwork belong to their owners)
+Music_Visualizer_CK/loom/
 
 # Caveman compress backup
 CLAUDE.original.md

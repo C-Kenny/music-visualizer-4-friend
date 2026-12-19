@@ -1,6 +1,6 @@
 # Scene List
 
-The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 38 of the 76 total scenes as "the rotation."
+The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 39 of the 77 total scenes as "the rotation."
 
 - **LB / RB** (controller) and **`<` / `>`** (keyboard) step through `SCENE_ORDER` - previous/next in that list, not by state number.
 - **Number keys `1`-`9`, `0`** jump straight to `SCENE_ORDER[0..9]` - i.e. only the *first 10 entries* of the rotation get a direct number-key slot. The remaining rotation scenes (and anything outside the rotation entirely) are reached via **`Tab`** (visual scene picker), LB/RB cycling, or `.devscene` (accepts a state number or a scene class name - see the [development guide](development.md#dev-overrides)).
@@ -44,13 +44,14 @@ The original 66 scene numbers are fixed. New numbers can change. Use class names
 | - | 28 | 62 | Nz Reef | `NZReefScene.pde` (not found) |
 | - | 29 | 63 | Canada Reef | `CanadaReefScene.pde` (not found) |
 | - | 30 | 66 | Astra | `AstraScene.pde` |
-| - | 31 | 67 | Ghost Band | `GhostBandScene.pde` |
-| - | 32 | 68 | Glass Choir | `GlassChoirScene.pde` |
-| - | 33 | 69 | Meridian | `MeridianScene.pde` |
-| - | 34 | 70 | Milk Drop - see [milkdrop_approved_presets.md](milkdrop_approved_presets.md) | `MilkDropScene.pde` |
-| - | 35 | 71 | Mirror Tide | `MirrorTideScene.pde` |
-| - | 36 | 73 | Octave Earth | `OctaveEarthScene.pde` |
-| - | 37 | 75 | Seedlight | `SeedlightScene.pde` |
+| - | 31 | 67 | Claude Loom - see [claude_loom.md](claude_loom.md) | `ClaudeLoomScene.pde` |
+| - | 32 | 68 | Ghost Band | `GhostBandScene.pde` |
+| - | 33 | 69 | Glass Choir | `GlassChoirScene.pde` |
+| - | 34 | 70 | Meridian | `MeridianScene.pde` |
+| - | 35 | 71 | Milk Drop - see [milkdrop_approved_presets.md](milkdrop_approved_presets.md) | `MilkDropScene.pde` |
+| - | 36 | 72 | Mirror Tide | `MirrorTideScene.pde` |
+| - | 37 | 74 | Octave Earth | `OctaveEarthScene.pde` |
+| - | 38 | 76 | Seedlight | `SeedlightScene.pde` |
 
 (Position 9 in the table above is where the row for keyboard `0` sits - `SCENE_ORDER[9]`, not `SCENE_ORDER[0]`. Keys `1`-`9` map to positions `0`-`8`, and `0` maps to position `9`.)
 
@@ -101,9 +102,9 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 | 61 | Sprite Lab | `SpriteLabScene.pde` | stays available via .devscene for sprite debugging. |
 | 64 | Beat Debug | `BeatDebugScene.pde` | hotkey-only ('/'), excluded from rotation |
 | 65 | Instrument Lab | `InstrumentLabScene.pde` | hotkey-only ('~'), excluded from rotation |
-| 72 | Museum | `MuseumScene.pde` |  |
-| 74 | Preset Lab | `PresetLabScene.pde` |  |
+| 73 | Museum | `MuseumScene.pde` |  |
+| 75 | Preset Lab | `PresetLabScene.pde` |  |
 
 ## Scene count
 
-76 total (`SCENE_COUNT` in `SceneRegistry.pde`), 38 in the active rotation, 2 hotkey-only, 36 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.
+77 total (`SCENE_COUNT` in `SceneRegistry.pde`), 39 in the active rotation, 2 hotkey-only, 36 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.
