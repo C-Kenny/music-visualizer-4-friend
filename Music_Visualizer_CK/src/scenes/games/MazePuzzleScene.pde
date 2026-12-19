@@ -84,10 +84,9 @@ class MazePuzzleScene implements IScene {
   final float CAM_NEAR_CLIP = 10;
   final float CAM_FAR_CLIP = 10000;
   final float BALL_RADIUS = 35;
-  final String[] skies = {"auto_nebula", "auto_horizon", "auto_stars"};
   final int[][] prisms = {{-2,0,1}, {0,0,4}, {4,0,4}};
   final int[][] shields = {{2,0,1}, {0,0,-3}, {-2,0,4}};
-  Skybox sky = new Skybox();
+  MazeBackdrop backdrop = new MazeBackdrop();
   PlasmaOrb orb = new PlasmaOrb();
   boolean unlocked, protectedBall, shieldTaken;
   float burst;
@@ -98,6 +97,41 @@ class MazePuzzleScene implements IScene {
   
   final float AUTO_THINK_HEIGHT = 20;
   final float AUTO_THINK_CORNER_RADIUS = 10;
+
+  // ── Music reaction ─────────────────────────────────────────────────────
+  // The board is a spectrum: each tile glows with one band, low notes on one
+  // diagonal corner rising to highs on the other. Kicks send a ring of light
+  // out from the ball across the tiles; the beat flashes every tile's rim.
+  final int SPECTRUM_BANDS_USED = 36;       // the top bands of analyzer.spectrum stay near zero
+  final float SPECTRUM_RISE = 0.35;         // fast attack so hits land on time
+  final float SPECTRUM_FALL = 0.1;          // slower release so tiles glow, not flicker
+  float[] smoothSpectrum = new float[SPECTRUM_BANDS_USED];
+  final int RIPPLE_SLOTS = 4;
+  final float RIPPLE_TILES_PER_SECOND = 9;
+  final float RIPPLE_LIFE_SECONDS = 1.1;
+  final float RIPPLE_WIDTH_TILES = 0.9;
+  float[] rippleX = new float[RIPPLE_SLOTS], rippleZ = new float[RIPPLE_SLOTS];
+  float[] rippleAge = {99, 99, 99, 99};     // seconds; past RIPPLE_LIFE_SECONDS means unused
+  int nextRipple = 0;
+  float kickGlow = 0;                       // 1 on a kick, fades out
+  final float KICK_FADE = 0.86;
+  float snareLift = 0;                      // spikes stab upward on the snare
+  final float SNARE_FADE = 0.84;
+  final float CAMERA_KICK_ZOOM = 0.03;      // share of the field of view lost on a kick
+  final float AUTO_CAMERA_SWAY = 0.32;      // radians either side while the AI plays
+  final float AUTO_CAMERA_SWAY_SPEED = 0.11;
+
+  // ── Board geometry ─────────────────────────────────────────────────────
+  // Each cell: x, y, z, then a bit mask of faces with no neighbouring block.
+  ArrayList<int[]> boardCells = new ArrayList<int[]>();
+  final int OPEN_POS_X = 1, OPEN_NEG_X = 2, OPEN_POS_Z = 4, OPEN_NEG_Z = 8, OPEN_TOP = 16, OPEN_BOTTOM = 32;
+  float boardCentreX, boardCentreZ, boardRadius;
+  float diagonalMin, diagonalMax;           // range of x - z over the board, for the spectrum
+  final float TILE_HUE_SPREAD = 70;         // hue change from the low corner to the high corner
+  final float TILE_RIM_WIDTH = 6;
+  final float TILE_CORE_HALF = 15;          // the bright square at each tile's centre
+  final float GLOW_LIFT = 0.6;              // glow drawn just above surfaces, clear of z-fighting
+  final float STRIPE_HALF_HEIGHT = 3.5;
 
   // ── Camera ─────────────────────────────────────────────────────────────
   float camAngle = 0;
@@ -149,6 +183,33 @@ class MazePuzzleScene implements IScene {
       case 1: setupLevel1(); break;
       case 2: setupLevel2(); break;
     }
+    rebuildBoardCells();
+  }
+
+  // Parse the block keys once per level and note which faces are exposed,
+  // so drawing needs no string work and skips faces hidden by neighbours.
+  void rebuildBoardCells() {
+    boardCells.clear();
+    float minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    diagonalMin = 1e9; diagonalMax = -1e9;
+    for (String key : blocks) {
+      String[] p = key.split(",");
+      int x = int(p[0]), y = int(p[1]), z = int(p[2]);
+      int exposed = 0;
+      if (!hasBlock(x+1, y, z)) exposed |= OPEN_POS_X;
+      if (!hasBlock(x-1, y, z)) exposed |= OPEN_NEG_X;
+      if (!hasBlock(x, y, z+1)) exposed |= OPEN_POS_Z;
+      if (!hasBlock(x, y, z-1)) exposed |= OPEN_NEG_Z;
+      if (!hasBlock(x, y+1, z)) exposed |= OPEN_TOP;
+      if (!hasBlock(x, y-1, z)) exposed |= OPEN_BOTTOM;
+      boardCells.add(new int[]{x, y, z, exposed});
+      minX = min(minX, x); maxX = max(maxX, x);
+      minZ = min(minZ, z); maxZ = max(maxZ, z);
+      diagonalMin = min(diagonalMin, x - z); diagonalMax = max(diagonalMax, x - z);
+    }
+    boardCentreX = (minX + maxX)/2*BLOCK_SIZE;
+    boardCentreZ = (minZ + maxZ)/2*BLOCK_SIZE;
+    boardRadius = dist(minX, minZ, maxX, maxZ)/2*BLOCK_SIZE;
   }
 
   // Level 1 - Tutorial: open platform, one ramp, one bridge, one spike.
@@ -250,6 +311,11 @@ class MazePuzzleScene implements IScene {
   }
   void onExit()  { }
 
+  // The three nebula skies take about a second to paint: do it behind the
+  // loading screen, not on the first live switch to this scene.
+  boolean needsWarmUp() { return true; }
+  void warmUp(PGraphics pg) { backdrop.prepareAll(); }
+
   void drawScene(PGraphics pg) {
     pg.beginDraw();
     pg.background(0);
@@ -264,14 +330,10 @@ class MazePuzzleScene implements IScene {
     smoothRoll = lerp(smoothRoll, ballRoll, follow);
     setupCamera(pg);
     pg.colorMode(RGB, 255);
-    loadSkyboxByName(sky, skies[currentLevel]);
-    pg.pushMatrix();
-    // The board uses +Y up, while the shared sky uses -Y up.
-    pg.rotateX(PI);
-    sky.draw(pg);
-    pg.popMatrix();
+    backdrop.drawSky(pg, currentLevel);
     pg.noLights();
-    drawPlanet(pg);
+    backdrop.drawStars(pg, sceneSeconds(), analyzer.hats.level);
+    backdrop.drawPlanet(pg, currentLevel, u_time, analyzer.bass, beatFlash());
     pg.noLights();
     pg.colorMode(HSB, 360, 255, 255);
 
@@ -281,19 +343,20 @@ class MazePuzzleScene implements IScene {
     // every frame of that tick adds up to the same rise as one 60 fps frame.
     pulse = lerp(pulse, analyzer.isBeat ? 1.0 : 0.0, ease(PULSE_LERP_SPEED));  // fps-ok: eased by time, so total rise over the tick equals one 60 fps frame
 
-    for (String key : blocks) {
-      String[] p = key.split(",");
-      drawBlock(pg, int(p[0]), int(p[1]), int(p[2]), false);
-    }
+    drawBoardBodies(pg);
     for (String key : spikes) {
       String[] p = key.split(",");
-      drawBlock(pg, int(p[0]), int(p[1]), int(p[2]), true);
+      drawSpike(pg, int(p[0]), int(p[1]), int(p[2]));
     }
+    pg.noLights();
+    drawBoardGlow(pg);
     for (int[] g : goals) drawGoalBlock(pg, g[0], g[1], g[2]);
     pg.noLights();
     if (!unlocked) drawRelic(pg, prisms[currentLevel], false);
     if (!shieldTaken) drawRelic(pg, shields[currentLevel], true);
     drawBall(pg);
+    backdrop.drawSpectrumRing(pg, boardCentreX, boardCentreZ, boardRadius,
+        smoothSpectrum, SPECTRUM_BANDS_USED, 195 + currentLevel*33, sceneSeconds(), beatFlash());
 
     // ── 2D overlay ──────────────────────────────────────────────────────
     pg.hint(PConstants.DISABLE_DEPTH_TEST);
@@ -314,16 +377,20 @@ class MazePuzzleScene implements IScene {
     pg.text(autoMode ? "AUTO MODE" : "PLAYER MODE",
             12 * ts, 30 * ts);
 
-    pg.textAlign(RIGHT, TOP);
-    pg.noStroke();
-    pg.fill(6, 10, 32, 195);
-    pg.rect(pg.width-212*ts, 8*ts, 204*ts, 48*ts, 8*ts);
-    pg.fill(255, 224, 126);
-    pg.text(unlocked ? "EXIT OPEN" : "FIND THE PRISM", pg.width-18*ts, 15*ts);
-    pg.fill(119, 245, 255);
-    pg.text(protectedBall ? "SHIELD  /  1 HIT" : shieldTaken ? "SHIELD USED" : "CYAN RINGS  /  SHIELD",
-            pg.width-18*ts, 33*ts);
-    pg.textAlign(LEFT, TOP);
+    // The objective panel is for a player. While the AI plays, the scene is
+    // a show, so the game prompts stay out of the picture.
+    if (!autoMode) {
+      pg.textAlign(RIGHT, TOP);
+      pg.noStroke();
+      pg.fill(6, 10, 32, 195);
+      pg.rect(pg.width-212*ts, 8*ts, 204*ts, 48*ts, 8*ts);
+      pg.fill(255, 224, 126);
+      pg.text(unlocked ? "EXIT OPEN" : "FIND THE PRISM", pg.width-18*ts, 15*ts);
+      pg.fill(119, 245, 255);
+      pg.text(protectedBall ? "SHIELD  /  1 HIT" : shieldTaken ? "SHIELD USED" : "CYAN RINGS  /  SHIELD",
+              pg.width-18*ts, 33*ts);
+      pg.textAlign(LEFT, TOP);
+    }
 
     // Idle countdown: top-center banner + progress bar.
     int framesToAuto = IDLE_AUTO_FRAMES - idleFrames;
@@ -388,6 +455,7 @@ class MazePuzzleScene implements IScene {
   // timers) count 60 Hz logic ticks, as applyController() resets them there.
   void updateLogic() {
     burst = max(0, burst-stepAt60(0.025));
+    updateMusicReaction();
     u_time += stepAt60(DELTA_TIME);
     ballSpin += stepAt60(analyzer.mid * BALL_SPIN_SCALE);
 
@@ -478,7 +546,9 @@ class MazePuzzleScene implements IScene {
 
     // Preserve manual framing until autoplay resumes.
     if (autoMode) {
-      camAngle = lerp(camAngle, targetCamAngle, ease(CAMERA_SNAP_LERP));
+      // A slow sway keeps the view drifting like a camera operator would.
+      float sway = AUTO_CAMERA_SWAY*sin(sceneSeconds()*AUTO_CAMERA_SWAY_SPEED);
+      camAngle = lerp(camAngle, targetCamAngle + sway, ease(CAMERA_SNAP_LERP));
       camPitch = lerp(camPitch, targetCamPitch, ease(CAMERA_SNAP_LERP));
     }
   }
@@ -531,7 +601,8 @@ class MazePuzzleScene implements IScene {
     pg.camera(worldBall.x + camOff.x, worldBall.y + camOff.y, worldBall.z + camOff.z,
               worldBall.x, worldBall.y, worldBall.z,
               -curUp.x, -curUp.y, -curUp.z);
-    pg.perspective(CAM_FOV, (float)pg.width/pg.height, CAM_NEAR_CLIP, CAM_FAR_CLIP);
+    // Kicks punch the view in slightly.
+    pg.perspective(CAM_FOV*(1 - CAMERA_KICK_ZOOM*kickGlow), (float)pg.width/pg.height, CAM_NEAR_CLIP, CAM_FAR_CLIP);
   }
 
   PVector getCameraForward(PVector curUp) {
@@ -551,34 +622,178 @@ class MazePuzzleScene implements IScene {
     return stableForward.normalize();
   }
 
-  void drawBlock(PGraphics pg, int x, int y, int z, boolean isSpike) {
+  // ── Music reaction ─────────────────────────────────────────────────────
+
+  void updateMusicReaction() {
+    for (int i = 0; i < SPECTRUM_BANDS_USED; i++) {
+      float target = analyzer.spectrum[i];
+      float speed = target > smoothSpectrum[i] ? SPECTRUM_RISE : SPECTRUM_FALL;
+      smoothSpectrum[i] = lerp(smoothSpectrum[i], target, ease(speed));
+    }
+    for (int i = 0; i < RIPPLE_SLOTS; i++) rippleAge[i] += frameClock.frameSeconds;
+    kickGlow *= decay(KICK_FADE);
+    snareLift *= decay(SNARE_FADE);
+    if (newTick() && analyzer.kick.hit) {
+      kickGlow = 1;
+      rippleX[nextRipple] = smoothPos.x;
+      rippleZ[nextRipple] = smoothPos.z;
+      rippleAge[nextRipple] = 0;
+      nextRipple = (nextRipple + 1) % RIPPLE_SLOTS;
+    }
+    if (newTick() && analyzer.snare.hit) snareLift = 1;
+  }
+
+  // 1 on the beat, falling to 0 before the next. Without a tempo lock, the
+  // eased beat pulse stands in.
+  float beatFlash() {
+    if (!analyzer.hasTempo) return pulse;
+    float left = 1 - analyzer.beatPhase;
+    return left*left*left;
+  }
+
+  // Light from every kick ring passing over the tile at (x, z), in tiles.
+  float rippleGlow(float x, float z) {
+    float glow = 0;
+    for (int i = 0; i < RIPPLE_SLOTS; i++) {
+      float age = rippleAge[i];
+      if (age >= RIPPLE_LIFE_SECONDS) continue;
+      float front = age*RIPPLE_TILES_PER_SECOND;
+      float offFront = (dist(x, z, rippleX[i], rippleZ[i]) - front)/RIPPLE_WIDTH_TILES;
+      glow += exp(-offFront*offFront)*(1 - age/RIPPLE_LIFE_SECONDS);
+    }
+    return glow;
+  }
+
+  // 0 at the board's low-note corner, 1 at its high-note corner.
+  float tileSpectrumShare(int[] cell) {
+    return (cell[0] - cell[2] - diagonalMin)/max(1, diagonalMax - diagonalMin);
+  }
+
+  float tileHue(float share) {
+    float levelHue = 195 + currentLevel*33;
+    return (levelHue + TILE_HUE_SPREAD*share + 20*sin(u_time*0.3 + share*3)) % 360;
+  }
+
+  // ── Board drawing ──────────────────────────────────────────────────────
+  // Two batched shapes for the whole board instead of four box() calls per
+  // tile: the lit, dark block bodies, then the unlit neon on top of them.
+
+  void drawBoardBodies(PGraphics pg) {
+    float half = BLOCK_SIZE/2;
+    pg.noStroke();
+    pg.beginShape(QUADS);
+    for (int[] c : boardCells) {
+      float hue = tileHue(tileSpectrumShare(c));
+      // Sides fade from a deep tint at the top to near-black underneath.
+      int high = pg.color(hue, 175, 80);
+      int low = pg.color((hue + 20) % 360, 215, 20);
+      float x = c[0]*BLOCK_SIZE, y = c[1]*BLOCK_SIZE, z = c[2]*BLOCK_SIZE;
+      if ((c[3] & OPEN_POS_X) != 0) sideQuad(pg, x, z, 1, 0, y - half, y + half, half, 0, low, high);
+      if ((c[3] & OPEN_NEG_X) != 0) sideQuad(pg, x, z, -1, 0, y - half, y + half, half, 0, low, high);
+      if ((c[3] & OPEN_POS_Z) != 0) sideQuad(pg, x, z, 0, 1, y - half, y + half, half, 0, low, high);
+      if ((c[3] & OPEN_NEG_Z) != 0) sideQuad(pg, x, z, 0, -1, y - half, y + half, half, 0, low, high);
+      if ((c[3] & OPEN_BOTTOM) != 0) flatSquare(pg, x, y - half, z, half, low, -1);
+      // Dark glass under the glowing pad, so the light reads as coming from inside.
+      if ((c[3] & OPEN_TOP) != 0) flatSquare(pg, x, y + half, z, half, pg.color(hue, 200, 30), 1);
+    }
+    pg.endShape();
+  }
+
+  void drawBoardGlow(PGraphics pg) {
+    float half = BLOCK_SIZE/2;
+    float flash = beatFlash();
+    float bassLine = analyzer.bassLine.level;
+    pg.noStroke();
+    pg.beginShape(QUADS);
+    for (int[] c : boardCells) {
+      float share = tileSpectrumShare(c);
+      float hue = tileHue(share);
+      float band = smoothSpectrum[min(SPECTRUM_BANDS_USED - 1, (int)(share*(SPECTRUM_BANDS_USED - 1)))];
+      float glow = constrain(band + rippleGlow(c[0], c[2]), 0, 1);
+      float x = c[0]*BLOCK_SIZE, y = c[1]*BLOCK_SIZE, z = c[2]*BLOCK_SIZE;
+
+      // Around exposed sides: a stripe breathing with the bass line, and a
+      // lip along the top edge that flashes on the beat.
+      int stripe = pg.color(hue, 200, 100 + 155*max(bassLine, glow*0.6));
+      int lip = pg.color(hue, 150, 130 + 125*flash);
+      float lipLow = y + half - STRIPE_HALF_HEIGHT;
+      int[][] sides = {{1, 0, OPEN_POS_X}, {-1, 0, OPEN_NEG_X}, {0, 1, OPEN_POS_Z}, {0, -1, OPEN_NEG_Z}};
+      for (int[] side : sides) {
+        if ((c[3] & side[2]) == 0) continue;
+        sideQuad(pg, x, z, side[0], side[1], y - STRIPE_HALF_HEIGHT, y + STRIPE_HALF_HEIGHT, half, GLOW_LIFT, stripe, stripe);
+        sideQuad(pg, x, z, side[0], side[1], lipLow, y + half, half, GLOW_LIFT, lip, lip);
+      }
+
+      if ((c[3] & OPEN_TOP) == 0) continue;
+      float topY = y + half + GLOW_LIFT;
+      float padHalf = half - TILE_RIM_WIDTH;
+      // Rim: the grid lines between tiles, flashing on the beat.
+      int rim = pg.color(hue, 140, min(255, 115 + 140*max(flash*0.85, glow*0.6)));
+      squareRing(pg, x, topY, z, half, padHalf, rim, rim);
+      // Pad: dim at the edge, a hot core whose brightness is this tile's band.
+      int checker = 10*((c[0] + c[2]) & 1);
+      int edge = pg.color(hue, 220, 16 + checker + 70*glow);
+      int core = pg.color((hue + 40*glow) % 360, 210 - 100*glow, 35 + checker + 190*glow);
+      squareRing(pg, x, topY, z, padHalf, TILE_CORE_HALF, edge, core);
+      flatSquare(pg, x, topY, z, TILE_CORE_HALF, core, 1);
+    }
+    pg.endShape();
+  }
+
+  // One upright face whose outward direction is (outX, outZ), pushed out by
+  // push so glow sits just in front of the body face.
+  void sideQuad(PGraphics pg, float x, float z, float outX, float outZ, float lowY, float highY,
+                float half, float push, int lowColor, int highColor) {
+    float faceX = x + outX*(half + push), faceZ = z + outZ*(half + push);
+    float acrossX = -outZ*half, acrossZ = outX*half;
+    pg.normal(outX, 0, outZ);
+    pg.fill(highColor); pg.vertex(faceX + acrossX, highY, faceZ + acrossZ);
+    pg.fill(highColor); pg.vertex(faceX - acrossX, highY, faceZ - acrossZ);
+    pg.fill(lowColor);  pg.vertex(faceX - acrossX, lowY, faceZ - acrossZ);
+    pg.fill(lowColor);  pg.vertex(faceX + acrossX, lowY, faceZ + acrossZ);
+  }
+
+  // A flat square facing up (facing 1) or down (facing -1).
+  void flatSquare(PGraphics pg, float x, float y, float z, float half, int colour, int facing) {
+    pg.normal(0, facing, 0);
+    pg.fill(colour);
+    pg.vertex(x - half, y, z - half);
+    pg.vertex(x + half, y, z - half);
+    pg.vertex(x + half, y, z + half);
+    pg.vertex(x - half, y, z + half);
+  }
+
+  // A flat square frame between two half-widths, coloured outer to inner.
+  void squareRing(PGraphics pg, float x, float y, float z, float outer, float inner,
+                  int outerColor, int innerColor) {
+    float[] cornerX = {-1, 1, 1, -1}, cornerZ = {-1, -1, 1, 1};
+    pg.normal(0, 1, 0);
+    for (int i = 0; i < 4; i++) {
+      int j = (i + 1) % 4;
+      pg.fill(outerColor); pg.vertex(x + cornerX[i]*outer, y, z + cornerZ[i]*outer);
+      pg.fill(outerColor); pg.vertex(x + cornerX[j]*outer, y, z + cornerZ[j]*outer);
+      pg.fill(innerColor); pg.vertex(x + cornerX[j]*inner, y, z + cornerZ[j]*inner);
+      pg.fill(innerColor); pg.vertex(x + cornerX[i]*inner, y, z + cornerZ[i]*inner);
+    }
+  }
+
+  void drawSpike(PGraphics pg, int x, int y, int z) {
     pg.pushMatrix();
     pg.translate(x * BLOCK_SIZE, y * BLOCK_SIZE, z * BLOCK_SIZE);
     pg.noStroke();
-    float h = 195 + currentLevel*33 + 12*sin(x+z+u_time);
-    if (isSpike) {
-      pg.translate(0,-49,0);
-      pg.fill(355,245,255);
-      pg.box(84,4,84);
-      for (int i=-1; i<=1; i++) for (int j=-1; j<=1; j++) {
-        pg.beginShape(TRIANGLE_FAN);
-        pg.fill(30,70,255);
-        pg.vertex(i*26,42+pulse*7,j*26);
-        pg.fill(350,255,235);
-        for (int k=0; k<=4; k++)
-          pg.vertex(i*26+13*cos(k*HALF_PI),2,j*26+13*sin(k*HALF_PI));
-        pg.endShape();
-      }
-    } else {
-      pg.fill(h,155,72);
-      pg.box(99);
-      pg.fill(h,195,195+60*pulse);
-      pg.box(100,6,100);
-      pg.translate(0,46,0);
-      pg.fill(h,130,240);
-      pg.box(98,8,98);
-      pg.fill(h,135,125+20*((x+z)&1));
-      pg.box(92,9,92);
+    pg.translate(0,-49,0);
+    pg.fill(355,245,255);
+    pg.box(84,4,84);
+    // Spikes stab upward on the snare.
+    float tipHeight = 42 + pulse*7 + snareLift*18;
+    for (int i=-1; i<=1; i++) for (int j=-1; j<=1; j++) {
+      pg.beginShape(TRIANGLE_FAN);
+      pg.fill(30,70,255);
+      pg.vertex(i*26,tipHeight,j*26);
+      pg.fill(350,255,235);
+      for (int k=0; k<=4; k++)
+        pg.vertex(i*26+13*cos(k*HALF_PI),2,j*26+13*sin(k*HALF_PI));
+      pg.endShape();
     }
     pg.popMatrix();
   }
@@ -595,38 +810,6 @@ class MazePuzzleScene implements IScene {
       pg.vertex((radius+thickness)*cos(a),(radius+thickness)*sin(a),0);
     }
     pg.endShape();
-  }
-
-  // Distant, banded gas giant with rings passing behind the limb.
-  void drawPlanet(PGraphics pg) {
-    pg.pushMatrix();
-    pg.translate(-1350, 100, 2100);
-    pg.rotateY(-0.48);
-    pg.rotateZ(-0.32);
-    pg.colorMode(HSB,360,255,255);
-    pg.noStroke();
-    float hue = 315 + currentLevel*49;
-    for (int j=0; j<48; j++) {
-      pg.beginShape(QUAD_STRIP);
-      for (int k=0; k<=64; k++) {
-        float lon = k*TWO_PI/64;
-        for (int m=j; m<=j+1; m++) {
-          float lat = m*PI/48-HALF_PI;
-          float dx = cos(lat)*sin(lon), dy = sin(lat), dz = cos(lat)*cos(lon);
-          float light = max(0,0.7*dx+0.6*dy-0.36*dz);
-          float stripe = sin(38*dy+2*sin(5*dx)+u_time*0.2);
-          pg.fill((hue+22*stripe)%360,160+40*stripe,38+light*(164+35*stripe));
-          pg.vertex(430*dx,430*dy,430*dz);
-        }
-      }
-      pg.endShape();
-    }
-    pg.rotateX(1.32);
-    for (int i=0; i<7; i++) {
-      pg.fill((hue+45+i*4)%360,110,145+12*i+35*pulse);
-      halo(pg,535+i*34,i%3==0 ? 24 : 6);
-    }
-    pg.popMatrix();
   }
 
   void drawRelic(PGraphics pg, int[] tile, boolean shield) {
