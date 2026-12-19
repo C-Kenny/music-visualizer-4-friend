@@ -899,8 +899,10 @@ void setup() {
   // load Halo 3 emblem used as reference for colors and texture
   h3_emblem = loadImage("../media/h3_emblem.jpg");
 
-  xboxFrontSVG = loadShape("controller/front.svg");
-  if (xboxFrontSVG != null) xboxFrontSVG.disableStyle();
+  if (Config.CONTROLLER_GUIDE_ENABLED) {
+    xboxFrontSVG = loadShape("controller/front.svg");
+    if (xboxFrontSVG != null) xboxFrontSVG.disableStyle();
+  }
 }
 
 // Resolve a .devscene value to a scene index. Accepts a plain number ("54") or
@@ -1323,7 +1325,8 @@ void handleKeyPressed() {
   if (key == 'V') config.SHOW_VOLUME_HUD = !config.SHOW_VOLUME_HUD;
   if (key == 'z') { if (dropChoreographer != null) dropChoreographer.toggle(); }
   if (key == '`') config.SHOW_CODE = !config.SHOW_CODE;
-  if (key == 'i' || key == 'I') config.SHOW_CONTROLLER_GUIDE = !config.SHOW_CONTROLLER_GUIDE;  // Toggle controller guide
+  if (Config.CONTROLLER_GUIDE_ENABLED && (key == 'i' || key == 'I'))
+    config.SHOW_CONTROLLER_GUIDE = !config.SHOW_CONTROLLER_GUIDE;
   // G cycles PostFX stack (enable next effect); Shift+G disables all
   if (key == 'g') { if (postFX != null) postFX.cycleNext(); }
   if (key == 'G') { if (postFX != null) postFX.disableAll(); }
@@ -2196,7 +2199,7 @@ void drawFrame() {
       try { drawCodeOverlay(scenes[config.STATE].getCodeLines()); }
       catch (Throwable ignored) {}
     }
-    if (config.SHOW_CONTROLLER_GUIDE) {
+    if (Config.CONTROLLER_GUIDE_ENABLED && config.SHOW_CONTROLLER_GUIDE) {
       try {
         ControllerLayout[] layout = scenes[config.STATE].getControllerLayout();
         if (layout != null) drawControllerGuide(layout);

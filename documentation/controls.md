@@ -111,7 +111,6 @@ hotkeys there and rerun the script, don't edit the tables by hand.
 | Key | Action |
 |-----|--------|
 | `?` | toggle this help |
-| `i` | controller guide |
 | `m` | metadata HUD |
 | `V` | volume HUD |
 | `` ` `` | code overlay (when scene exposes it) |
