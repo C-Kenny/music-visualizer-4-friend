@@ -52,7 +52,9 @@ jobs:
         id: cache-libs
         with:
           path: ~/sketchbook/libraries
-          key: processing-libs-v2
+          # Keyed on the bundled zips: a new or updated library (3.11.0 added
+          # dbusjava) must not be served from an older cache.
+          key: processing-libs-${{ hashFiles('Music_Visualizer_CK/libraries/*.zip') }}
 
       - name: Install Processing libraries
         if: steps.cache-libs.outputs.cache-hit != 'true'
