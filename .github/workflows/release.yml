@@ -13,6 +13,8 @@ jobs:
   # Text checks only (seconds, no browser). The PNG copies are rendered and
   # committed locally with scripts/render_diagrams.py; this only confirms
   # they match the Mermaid source, and that the diagrams name real code.
+  # Runs beside the builds (it used to hold them back ~16 s); the mirrors wait
+  # for it, and the pre-push hook already ran the same checks on the tag.
   diagrams:
     runs-on: ubuntu-latest
     steps:
@@ -23,7 +25,6 @@ jobs:
         run: python3 scripts/render_diagrams.py --check
 
   build:
-    needs: diagrams
     strategy:
       fail-fast: false
       matrix:
@@ -59,12 +60,24 @@ jobs:
       # dispatches to subcommands: `Processing cli --sketch=... --variant=X --export`.
       # There's no separate processing-java in 4.5.x. We export PROCESSING_BIN
       # for later steps to call.
+      # Same key as the Smoke Test's cache, saved on master: a tag run may
+      # read the default branch's caches, so this skips the ~25 s download.
+      - name: Cache Processing (Linux)
+        if: matrix.platform == 'linux'
+        uses: actions/cache@v4
+        id: cache-processing
+        with:
+          path: ~/Processing
+          key: processing-4.5.2-linux-x64-v2
+
       - name: Install Processing (Linux)
         if: matrix.platform == 'linux'
         shell: bash
         run: |
-          wget -q https://github.com/processing/processing4/releases/download/processing-1313-4.5.2/processing-4.5.2-linux-x64-portable.zip -O p.zip
-          unzip -q p.zip -d "$HOME"
+          if [ "${{ steps.cache-processing.outputs.cache-hit }}" != "true" ]; then
+            wget -q https://github.com/processing/processing4/releases/download/processing-1313-4.5.2/processing-4.5.2-linux-x64-portable.zip -O p.zip
+            unzip -q p.zip -d "$HOME"
+          fi
           chmod +x "$HOME/Processing/bin/Processing"
           echo "PROCESSING_BIN=$HOME/Processing/bin/Processing" >> $GITHUB_ENV
 
@@ -186,7 +199,7 @@ jobs:
   # Skipped cleanly if a mirror's secret/variable is not set, so forks stay green.
   # ══════════════════════════════════════════════════════════════════════════
   mirror-release-gitlab:
-    needs: build
+    needs: [diagrams, build]
     if: github.ref_type == 'tag' && vars.GITLAB_PROJECT_PATH != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -273,7 +286,7 @@ jobs:
           echo "GitLab release $TAG mirrored."
 
   mirror-release-codeberg:
-    needs: build
+    needs: [diagrams, build]
     if: github.ref_type == 'tag' && vars.CODEBERG_REPO_PATH != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30

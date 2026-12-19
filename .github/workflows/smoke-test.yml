@@ -75,15 +75,18 @@ jobs:
       - name: Start dummy audio sink
         # Minim/JavaSound throws on loadFile when no audio device exists.
         # Spin up pulseaudio with a null sink so the format probe succeeds.
-        # `--start` forks and daemonizes; don't combine with --daemonize=false or `&`.
+        # -n skips default.pa: its udev, bluetooth, D-Bus and X11 modules wait
+        # for timeouts on a headless runner (the old `--start` took 75 s).
+        # Only the socket and the null sink are loaded, so it is up at once.
         run: |
-          pulseaudio --start --exit-idle-time=-1
-          # Wait until the daemon is actually accepting connections (up to 10s).
+          pulseaudio --daemonize=yes -n --exit-idle-time=-1 \
+            --load=module-native-protocol-unix \
+            --load="module-null-sink sink_name=dummy"
+          # Wait until the daemon is actually accepting connections (up to 5s).
           for i in $(seq 1 20); do
             pactl info >/dev/null 2>&1 && break
-            sleep 0.5
+            sleep 0.25
           done
-          pactl load-module module-null-sink sink_name=dummy || true
           pactl list short sinks || true
 
       # ── Smoke test ────────────────────────────────────────────────────────

@@ -124,10 +124,20 @@ DEB="dist/${PKG}_${VERSION}_${ARCH}.deb"
 # --root-owner-group: file ownership becomes root:root regardless of build user
 # (skip --root-owner-group on older dpkg-deb; fall back to fakeroot if needed)
 # Drain help output so early grep exit cannot trigger SIGPIPE under pipefail.
+#
+# zstd, not dpkg's default xz: measured on the 347 MB 3.4.x tree, xz took 37 s
+# on 4 threads (119 s on one) for 176 MB, zstd under 1 s for 195 MB. Every
+# supported Debian (12+) and Ubuntu (22.04+) installs zstd packages; only
+# end-of-life Debian 11 / Ubuntu 20.04 cannot. Old dpkg-deb without zstd
+# falls back to its default.
+DEB_COMPRESSION=()
+if dpkg-deb -Zzstd --version >/dev/null 2>&1; then   # rejects compressors it lacks
+  DEB_COMPRESSION=(-Zzstd)
+fi
 if dpkg-deb --help 2>&1 | grep -- '--root-owner-group' >/dev/null; then
-  dpkg-deb --build --root-owner-group "$ROOT" "$DEB"
+  dpkg-deb --build --root-owner-group "${DEB_COMPRESSION[@]}" "$ROOT" "$DEB"
 else
-  fakeroot dpkg-deb --build "$ROOT" "$DEB"
+  fakeroot dpkg-deb --build "${DEB_COMPRESSION[@]}" "$ROOT" "$DEB"
 fi
 
 echo
