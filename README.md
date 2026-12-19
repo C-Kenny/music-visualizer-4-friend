@@ -35,6 +35,7 @@ the same moves change each scene in its own way.
 Download the latest build from [Releases](https://github.com/C-Kenny/music-visualizer-4-friend/releases). Only Linux is supported for now.
 
 - **Linux:** `sudo dpkg -i music-visualizer_*.deb`, then run `music-visualizer`.
+- **Windows (not officially supported):** a build is included, unzip `MusicVisualizer-windows*.zip` and run the app inside.
 
 A file picker opens: choose a song and you're in. To react to Spotify,
 YouTube or a DJ mixer instead, press **`'`** and pick an audio source.
@@ -74,7 +75,7 @@ Pause, skip and go back a song from the couch. The play / pause, next and
 previous keys on your keyboard or headset work, and so does a **Bluetooth
 remote**: connect your Bluetooth speakers to the computer and their remote
 controls the visualizer, just like it controls Spotify. The desktop's media
-widget shows the song too. Linux for now, Windows next.
+widget shows the song too. Linux only.
 More: [media keys and Bluetooth](documentation/media_keys.md).
 
 ## Guides
