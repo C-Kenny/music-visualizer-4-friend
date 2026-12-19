@@ -51,7 +51,7 @@ YouTube or a DJ mixer instead, press **`'`** and pick an audio source.
 | `i` | | this scene's controls |
 | `s` | Start / Back | play / stop the song |
 | `n`  `o` | | next song, open a song |
-| `F11` | click both sticks | fullscreen |
+| `F11` or `Alt+Enter` | click both sticks | fullscreen |
 | `F9` | L3 | change scenes by itself |
 | `Esc` | Back + Start | fade to black |
 | `?` | | show all shortcuts |
