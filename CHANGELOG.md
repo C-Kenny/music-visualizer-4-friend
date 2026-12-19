@@ -3,6 +3,14 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.11.2 - 2026-12-20
+
+Clearer about where it runs.
+
+**Changed**
+- Linux is the supported system. The Windows build is still included
+  with every release, but it is not officially supported.
+
 ## 3.11.1 - 2026-12-20
 
 Same app as 3.11.0; this release fixes the project's automatic checks.
