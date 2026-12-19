@@ -472,11 +472,12 @@ String readStartupText(String name) {
   }
 }
 
-// A random song from ~/Music, so music plays behind the startup screen.
-// False when there is none: the old dialog asks instead.
+// A random song from the music library (every connected folder, any
+// drive), so music plays behind the startup screen. False when there is
+// none: the old dialog asks instead.
 boolean pickRandomStartupSong() {
-  java.io.File musicDir = new java.io.File(System.getProperty("user.home"), "Music");
-  if (config.songList.size() == 0) collectSongs(musicDir, config.songList);
+  if (config.songList.size() == 0) config.songList.addAll(musicLibrary.collectAll());
+  musicLibrary.songCount = config.songList.size();
   if (config.songList.size() == 0) return false;
   config.currentSongIndex = (int) random(config.songList.size());
   config.SONG_TO_VISUALIZE = config.songList.get(config.currentSongIndex);

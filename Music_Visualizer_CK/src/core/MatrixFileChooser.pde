@@ -82,24 +82,22 @@ File matrixStartFolder() {
   return songBrowser.defaultMusicFolder();
 }
 
-// folders: pick a folder to shuffle; otherwise pick one song.
-void openMatrixChooser(final boolean folders) {
+// What the window is for.
+final int CHOOSE_SONG = 0, CHOOSE_SHUFFLE_FOLDER = 1, CHOOSE_LIBRARY_FOLDER = 2;
+
+// A themed window: Places on the left (library folders, then every drive),
+// Swing's chooser on the right. Modal on the Swing thread; the visualizer
+// keeps drawing and playing behind it.
+void openMatrixChooser(final int mode) {
   if (matrixChooserOpen) return;
   matrixChooserOpen = true;
   final File start = matrixStartFolder();
+  final ArrayList<File> libraryFolders = new ArrayList<File>(musicLibrary.folders());
   javax.swing.SwingUtilities.invokeLater(() -> {
     try {
       applyMatrixSwingTheme();
-      javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(start) {
-        // Above the visualizer, also when it is full screen.
-        protected javax.swing.JDialog createDialog(java.awt.Component parent) {
-          javax.swing.JDialog dialog = super.createDialog(parent);
-          dialog.setAlwaysOnTop(true);
-          return dialog;
-        }
-      };
-      chooser.setDialogTitle(folders ? "Choose a folder to shuffle" : "Choose a song");
-      chooser.setApproveButtonText(folders ? "Shuffle this folder" : "Play");
+      final boolean folders = mode != CHOOSE_SONG;
+      final javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(start);
       if (folders) {
         chooser.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
       } else {
@@ -108,22 +106,80 @@ void openMatrixChooser(final boolean folders) {
         chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
           "Songs (mp3, wav, aiff)", "mp3", "wav", "aiff", "aif"));
       }
-      chooser.setPreferredSize(new java.awt.Dimension(920, 600));
-      if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return;
-      File picked = chooser.getSelectedFile();
-      if (picked == null) return;
-      File folder = folders ? picked : picked.getParentFile();
+      String[] titles = { "Choose a song", "Choose a folder to shuffle", "Add a folder to your music library" };
+      String[] approve = { "Play", "Shuffle this folder", "Add to library" };
+      chooser.setApproveButtonText(approve[mode]);
+      chooser.setDialogType(javax.swing.JFileChooser.CUSTOM_DIALOG);
+
+      final javax.swing.JDialog dialog = new javax.swing.JDialog((java.awt.Frame) null, titles[mode], true);
+      dialog.setAlwaysOnTop(true);   // above the visualizer, also full screen
+      final File[] picked = { null };
+      chooser.addActionListener(e -> {
+        if (javax.swing.JFileChooser.APPROVE_SELECTION.equals(e.getActionCommand())) picked[0] = chooser.getSelectedFile();
+        dialog.dispose();
+      });
+
+      javax.swing.JPanel places = new javax.swing.JPanel();
+      places.setLayout(new javax.swing.BoxLayout(places, javax.swing.BoxLayout.Y_AXIS));
+      places.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 10, 10, 14));
+      places.setBackground(new java.awt.Color(MATRIX_PANEL));
+      addPlacesHeading(places, "YOUR MUSIC LIBRARY");
+      for (File f : libraryFolders) addPlace(places, chooser, f.getName().isEmpty() ? f.getPath() : f.getName(), f);
+      places.add(javax.swing.Box.createVerticalStrut(12));
+      addPlacesHeading(places, "DRIVES");
+      for (File d : connectedDrives()) addPlace(places, chooser, driveLabel(d), d);
+      addPlace(places, chooser, "Home", new File(System.getProperty("user.home")));
+      places.add(javax.swing.Box.createVerticalGlue());
+      javax.swing.JScrollPane placesScroll = new javax.swing.JScrollPane(places);
+      placesScroll.setBorder(javax.swing.BorderFactory.createMatteBorder(0, 0, 0, 1, new java.awt.Color(MATRIX_BORDER)));
+      placesScroll.setPreferredSize(new java.awt.Dimension(250, 560));
+      placesScroll.getVerticalScrollBar().setUnitIncrement(16);
+
+      dialog.getContentPane().setLayout(new java.awt.BorderLayout());
+      dialog.getContentPane().add(placesScroll, java.awt.BorderLayout.WEST);
+      dialog.getContentPane().add(chooser, java.awt.BorderLayout.CENTER);
+      dialog.setSize(1100, 640);
+      dialog.setLocationRelativeTo(null);
+      dialog.setVisible(true);   // blocks here until the window closes
+
+      File choice = picked[0];
+      if (choice == null) return;
+      File folder = folders ? choice : choice.getParentFile();
       if (folder != null) writeStartupText(MATRIX_CHOOSER_FOLDER_FILE, folder.getAbsolutePath());
-      if (folders) folderSelected(picked);
-      else fileSelected(picked);
-      songBrowser.close();   // back to the startup menu, the music already changing
+      if (mode == CHOOSE_SONG) { fileSelected(choice); songBrowser.close(); }
+      else if (mode == CHOOSE_SHUFFLE_FOLDER) { folderSelected(choice); songBrowser.close(); }
+      else songBrowser.note = musicLibrary.add(choice);
     } catch (Throwable t) {
       println("[Chooser] could not open, using the system picker: " + t);
-      if (folders) selectInput("Pick any song in the folder to shuffle", "folderSelected");
-      else selectInput("Select song to visualize", "fileSelected");
+      if (mode == CHOOSE_SONG) selectInput("Select song to visualize", "fileSelected");
+      else if (mode == CHOOSE_SHUFFLE_FOLDER) selectInput("Pick any song in the folder to shuffle", "folderSelected");
     } finally {
       matrixChooserOpen = false;
-      songBrowser.note = "";
     }
   });
+}
+
+void addPlacesHeading(javax.swing.JPanel places, String text) {
+  javax.swing.JLabel label = new javax.swing.JLabel(text);
+  label.setForeground(new java.awt.Color(MATRIX_ACCENT));
+  label.setBorder(javax.swing.BorderFactory.createEmptyBorder(4, 4, 6, 4));
+  label.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+  places.add(label);
+}
+
+// One flat row; a place on a drive that is not connected stays listed, dimmed.
+void addPlace(javax.swing.JPanel places, final javax.swing.JFileChooser chooser, String name, final File where) {
+  final boolean here = where.isDirectory();
+  javax.swing.JButton row = new javax.swing.JButton(here ? name : name + "  (not connected)");
+  row.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
+  row.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+  row.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 30));
+  row.setBorderPainted(false);
+  row.setFocusPainted(false);
+  row.setContentAreaFilled(false);
+  row.setForeground(new java.awt.Color(here ? MATRIX_TEXT : MATRIX_BORDER));
+  row.setToolTipText(where.getAbsolutePath());
+  row.setEnabled(here);
+  row.addActionListener(e -> chooser.setCurrentDirectory(where));
+  places.add(row);
 }
