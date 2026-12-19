@@ -17,6 +17,8 @@ things in" version.
 - **Tap tempo** - `\` four times to lock the BPM, `|` to clear.
 - **Setlist** - `]` `[` `}` `{`: next, previous, auto-advance, reload.
 - **MIDI** - `F4`; pad notes pick scenes.
+- **Bluetooth remote / media keys** - play / pause and skip songs from
+  across the room (Linux, file mode). See [media keys](media_keys.md).
 - **Text overlay** - `F3` for a DJ name or track title.
 - **Recording** - `F5` to an mp4. **LAN stream** - `F6`/`F7` to phones and TVs.
 - **Phone control** - touch controller over WiFi, with PIN and admin lockdown.

@@ -81,7 +81,32 @@ CONTAINER_NAME=""
 remove_container() {
   [[ -n "$CONTAINER_NAME" ]] && docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 }
-trap remove_container EXIT
+
+# Every run appends one line to .docker-out/timings/checks.tsv: when, which
+# check, how long, how it ended, which commit, and how busy the machine was
+# (other toolchain containers running, load average). Read it with
+# python3 scripts/check_timings.py, to see where release checks spend time.
+TIMINGS_FILE="$OUT_DIR/timings/checks.tsv"
+RUN_STARTED_EPOCH="$(date +%s)"
+RUN_STARTED_AT="$(date '+%Y-%m-%d %H:%M:%S')"
+OTHER_CONTAINERS_AT_START="$(docker ps -q --filter "name=mv-toolchain-" 2>/dev/null | wc -l | tr -d ' ')"
+LOAD_AT_START="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo ?)"
+record_timing() {
+  local status="$1"
+  [[ "${command_name:-help}" =~ ^(help|-h|--help|shell)$ ]] && return 0
+  mkdir -p "$(dirname "$TIMINGS_FILE")" 2>/dev/null || return 0
+  [[ -s "$TIMINGS_FILE" ]] || printf 'started\tcommand\targs\tseconds\texit\tcommit\tother_containers\tload\tcpus\n' > "$TIMINGS_FILE"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$RUN_STARTED_AT" "$command_name" "${TIMED_ARGS:-}" "$(( $(date +%s) - RUN_STARTED_EPOCH ))" "$status" \
+    "$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo ?)" \
+    "$OTHER_CONTAINERS_AT_START" "$LOAD_AT_START" "$(nproc 2>/dev/null || echo ?)" >> "$TIMINGS_FILE" 2>/dev/null || true
+}
+finish_run() {
+  local status=$?
+  remove_container
+  record_timing "$status"
+}
+trap finish_run EXIT
 
 # Run the entrypoint from the mounted tree (not the image copy) so edits to it
 # also need no rebuild.
@@ -102,6 +127,7 @@ run_in_container() {
 
 command_name="${1:-help}"
 [[ $# -gt 0 ]] && shift
+TIMED_ARGS="$*"
 
 # Owner labels on every container, so scripts/dev/procs.py can say whose it is
 # and why it runs (AGENTS.md, "Processes"). MV_AGENT unset = the user.
@@ -133,7 +159,7 @@ case "$command_name" in
       echo "[docker.sh] note: uncommitted changes are NOT in this build (it builds HEAD)" >&2
     fi
     CLEAN_TREE="$(mktemp -d)"
-    trap 'remove_container; rm -rf "$CLEAN_TREE"' EXIT
+    trap 'finish_run; rm -rf "$CLEAN_TREE"' EXIT
     git -C "$REPO_ROOT" archive HEAD | tar -x -C "$CLEAN_TREE"
     # Same version rule as release.yml: on a tag use it, else date + short sha.
     release_version="$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null | sed 's/^v//' || true)"

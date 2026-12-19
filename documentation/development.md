@@ -20,6 +20,10 @@ bash scripts/build/ci-install-libs.sh   # once: install the bundled libraries
 ./run.sh                                # opens a file picker, choose a song
 ```
 
+Re-run `ci-install-libs.sh` when a release adds a bundled library (3.11.0
+added `dbusjava` for [media keys](media_keys.md)); without it the sketch
+does not compile.
+
 Other ways to start it:
 
 ```bash

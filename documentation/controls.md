@@ -40,6 +40,15 @@ like `http://<lan-ip>:8080`; open it on a phone on the same network for a
 touch controller. PIN, lockdown and kick controls are in the admin page: see
 the [venue admin guide](guide_venue_admin.md#phone-control---pin-queue-and-admin).
 
+## Bluetooth remote and media keys
+
+Play / pause, next and previous on a keyboard, headset or Bluetooth remote
+control the song, as does the desktop's media widget (KDE tray, GNOME top
+bar). Bluetooth speakers connected to the computer pass their remote's
+buttons through. Previous restarts the song if it has played for more than
+3 seconds. Linux only for now; live input leaves the keys to the music app.
+Details: [media keys and Bluetooth](media_keys.md).
+
 ## Keyboard
 
 Generated from `HelpOverlay.pde` by `scripts/gen_controls_doc.py`: change

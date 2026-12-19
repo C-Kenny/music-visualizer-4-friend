@@ -85,6 +85,15 @@ sliders for the scene on screen. Guests queue up and get a few minutes each.
 
 Running it at a venue (PIN, lockdown, operator dashboard): [venue guide](documentation/guide_venue_admin.md).
 
+## Bluetooth remotes and media keys
+
+Pause, skip and go back a song from the couch. The play / pause, next and
+previous keys on your keyboard or headset work, and so does a **Bluetooth
+remote**: connect your Bluetooth speakers to the computer and their remote
+controls the visualizer, just like it controls Spotify. The desktop's media
+widget shows the song too. Linux for now, Windows next.
+More: [media keys and Bluetooth](documentation/media_keys.md).
+
 ## Guides
 
 - [At home](documentation/guide_casual.md) - put on music and enjoy it
