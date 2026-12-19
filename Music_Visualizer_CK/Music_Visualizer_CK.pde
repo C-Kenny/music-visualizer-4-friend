@@ -764,6 +764,10 @@ void settings() {
   int h = (displayHeight > 0) ? displayHeight : fallbackH;
   int[] windowSize = chooseWindowSize(w, h);   // --resolution=WxH or .resolution; see RenderResolution.pde
   size(windowSize[0], windowSize[1], P3D);
+  // Window / taskbar icon: the emblem, drawn by tools/emblem_icon.py.
+  // OpenGL windows take it only here (surface.setIcon just warns).
+  File appIcon = new File(dataPath("icon.png"));
+  if (appIcon.exists()) PJOGL.setIcon(appIcon.getAbsolutePath());
   boolean useFancy = false;
   if (args != null) {
     for (String arg : args) {

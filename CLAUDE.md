@@ -34,6 +34,7 @@ scripts/docker.sh build     # once, or when Processing, libs or docker/Dockerfil
 scripts/docker.sh compile   # compile check, exit 0 = OK
 scripts/docker.sh smoke     # CI-style smoke test (--full for the whole matrix), exit 0 = PASS
 scripts/docker.sh export    # CI's Linux release build (tar.gz + .deb) from HEAD into .docker-out/
+scripts/docker.sh run       # NOT headless: the visualizer on the real screen (sound, GPU, pad, media keys, ~/Music); ask the user first
 bash scripts/install-git-hooks.sh   # once per clone: pre-push runs the above headless (export on tag pushes)
 ```
 
