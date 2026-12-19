@@ -40,18 +40,18 @@ class GravityStringsScene implements IScene {
 
   // ── Hands-off show (asked 2026-12-19: fun with the controller, stale when
   // only watched). Three things take over while nobody moves the sticks:
-  //  - Phrase director: every 8 beats one change of the kind the controller
+  //  - Phrase director: every 4 beats one change of the kind the controller
   //    makes (spread between the anchors, anchor count, shape, string pattern,
-  //    wells, magnetic); every 16 beats two at once.
+  //    wells, magnetic); every 8 beats two at once.
   //  - Gravity follows loudness: quiet parts float, loud parts sag.
   //  - Instruments pluck their own strings: kick the long ones, snare the
   //    middle ones, hats shimmer the short ones (instead of one identical
   //    pluck of every string on every beat).
   // Moving a stick hands control back for HANDS_OFF_SECONDS.
-  static final int   BEATS_PER_PHRASE    = 8;
-  static final int   PHRASES_PER_SECTION = 2;      // every 16 beats: a bigger change
+  static final int   BEATS_PER_PHRASE    = 4;
+  static final int   PHRASES_PER_SECTION = 2;      // every 8 beats: a bigger change
   static final float STICK_DEADZONE      = 0.15;   // of full tilt
-  static final float HANDS_OFF_SECONDS   = 20;
+  static final float HANDS_OFF_SECONDS   = 4;
   static final float SPREAD_NARROWEST = 0.62, SPREAD_WIDEST = 1.22;   // anchor ring radius x
   static final float SPREAD_GLIDE     = 0.025;    // ease() rate toward a new spread
   static final float QUIET_GRAVITY = 0.35, LOUD_GRAVITY = 2.6;
@@ -375,16 +375,7 @@ class GravityStringsScene implements IScene {
       pg.ellipse(wx[w], wy[w], 26 + pulse * 12, 26 + pulse * 12);
     }
 
-    // Ripple rings (visual)
-    pg.noFill();
-    for (int i = 0; i < MAX_RIPPLES; i++) {
-      if (rippleAge[i] > 0) {
-        pg.stroke(255, 255, 255, rippleAge[i] * 4);
-        pg.strokeWeight(1.0);
-        pg.ellipse(pg.width / 2.0, pg.height / 2.0, rippleR[i] * 2, rippleR[i] * 2);
-      }
-    }
-
+    // Ripples still move the strings without drawing a pulse over them.
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
     sceneHUD(pg, "Gravity Strings", new String[]{
       shapeNames[shapeIdx] + " | wells " + wellCount + " | mag " + (magneticMode?"on":"off") + " | tether " + (tetheredSolids?"on":"off"),
@@ -600,7 +591,9 @@ class GravityStringsScene implements IScene {
 
   void onEnter() {
     background(0);
-    beatsThisPhrase = 0; phrasesDone = 0; lastChange = "";
+    // Open on a different solid and let the director respond on beat two.
+    cycleShape(1 + (int)random(shapeNames.length - 1));
+    beatsThisPhrase = BEATS_PER_PHRASE - 2; phrasesDone = 0; lastChange = "";
     secondsSinceStick = HANDS_OFF_SECONDS;
   }
   void onExit() {}
