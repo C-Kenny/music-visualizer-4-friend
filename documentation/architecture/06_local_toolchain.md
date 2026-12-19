@@ -165,10 +165,11 @@ to avoid the system install. It has two jobs:
 | Job | How | Status |
 |-----|-----|--------|
 | **Many agents at once** | Each container gets its own invisible screen (Xvfb) and silent sound card: `scripts/docker.sh smoke`, `soak`, `speed`, `compile`, `export`. Containers never touch the real monitor, so agents can run them side by side. | Works today |
-| **Watching it yourself** | Pass the real screen, sound, GPU, controller and music folder into one container | Planned (`scripts/docker.sh run`) |
+| **Watching it yourself** | Pass the real screen, sound, GPU, controller and music folder into one container: `scripts/docker.sh run` | Works (2026-12-20) |
 
-Desktop mode was hard before. Each part has a known fix, and this machine
-has every piece (checked 2026-12-20):
+Desktop mode was hard before, mainly because the container ran as root. Each
+part has a fix, all used by `scripts/docker.sh run` (details in
+[docker.md](../docker.md#desktop-mode-run)):
 
 | Part | How it reaches the container |
 |------|------------------------------|
@@ -176,7 +177,7 @@ has every piece (checked 2026-12-20):
 | Picture | Mount `/tmp/.X11-unix` and `$XAUTHORITY`, set `DISPLAY` (KDE Wayland provides XWayland `:0`). |
 | GPU speed | Pass `/dev/dri`. AMD and Intel need nothing more (the image has Mesa 25.2); NVIDIA needs nvidia-container-toolkit. |
 | Songs | Mount the music folder **read-only at the same path**, so saved song paths and the file picker still work. |
-| Controller | Pass `/dev/input`, add the `input` group. |
+| Controller | Pass `/dev/input` plus a device rule for hot-plug, add its group. |
 | Media keys | Mount the D-Bus session socket. |
 
 Only one desktop container makes sense at a time (one monitor, one pair of

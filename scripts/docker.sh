@@ -15,6 +15,9 @@
 #                                        pictures + contact sheet of a scene reacting to a song
 #   scripts/docker.sh lint [--warn] [files]            frame-lint: frame-tied code in opted-in scenes (no Docker)
 #   scripts/docker.sh shell              bash inside the toolchain, tree at /src (read-only)
+#   scripts/docker.sh run [--music DIR]... [run.sh args]
+#                                        the visualizer on THIS screen (Linux): host sound, GPU,
+#                                        controller, media keys; music folders mounted read-only
 #
 # The working tree is mounted read-only at /src, so source edits need no
 # rebuild. Results and logs land in .docker-out/ (gitignored). Exit status is
@@ -49,7 +52,7 @@ EXIT_USAGE=64
 export MSYS_NO_PATHCONV=1
 
 usage() {
-  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 require_image() {
@@ -137,6 +140,69 @@ OWNER_LABELS=(
   --label "mv.worktree=$REPO_ROOT"
   --label "mv.started=$(date '+%Y-%m-%d %H:%M:%S')"
 )
+
+# ── desktop mode (run) ───────────────────────────────────────────────────────
+# Hands the container exactly the host pieces the visualizer uses, each only if
+# it exists, and nothing else: the X screen, the sound server socket, the D-Bus
+# session socket (media keys), the GPU, input devices (controller) and music
+# folders, read-only at the same path so saved song paths keep working. Group
+# IDs come from the devices themselves, because they differ between distros.
+DESKTOP_ARGS=()
+DESKTOP_GROUPS=()
+add_device_group() {
+  local device gid
+  for device in "$@"; do
+    [[ -e "$device" ]] || continue
+    gid="$(stat -c '%g' "$device")"
+    [[ "$gid" == 0 || " ${DESKTOP_GROUPS[*]} " == *" $gid "* ]] || DESKTOP_GROUPS+=("$gid")
+  done
+}
+add_music_folder() {
+  local folder="$1"
+  [[ -d "$folder" ]] || { echo "[docker.sh] no such music folder: $folder" >&2; exit "$EXIT_USAGE"; }
+  folder="$(cd "$folder" && pwd)"
+  DESKTOP_ARGS+=(-v "$folder:$folder:ro")
+  echo "[docker.sh] music folder mounted read-only"
+}
+build_desktop_args() {
+  local user_id runtime_dir dev_song song_folder
+  user_id="$(id -u)"
+  runtime_dir="/run/user/$user_id"
+  [[ -n "${DISPLAY:-}" ]] || { echo "[docker.sh] run needs a desktop session (DISPLAY is not set)" >&2; exit "$EXIT_USAGE"; }
+  # --network host: same hostname, so the X cookie matches; phones on the LAN
+  # reach the web controller the same way as with ./run.sh.
+  DESKTOP_ARGS+=(--network host -e DISPLAY="$DISPLAY" -e XDG_RUNTIME_DIR="$runtime_dir"
+                 -v /tmp/.X11-unix:/tmp/.X11-unix:ro)
+  if [[ -n "${XAUTHORITY:-}" && -f "$XAUTHORITY" ]]; then
+    DESKTOP_ARGS+=(-v "$XAUTHORITY:/tmp/mv-xauthority:ro" -e XAUTHORITY=/tmp/mv-xauthority)
+  fi
+  if [[ -S "$runtime_dir/pulse/native" ]]; then
+    DESKTOP_ARGS+=(-v "$runtime_dir/pulse:$runtime_dir/pulse" -e PULSE_SERVER="unix:$runtime_dir/pulse/native")
+  else
+    echo "[docker.sh] no sound server socket at $runtime_dir/pulse: no sound" >&2
+  fi
+  if [[ -S "$runtime_dir/bus" ]]; then
+    DESKTOP_ARGS+=(-v "$runtime_dir/bus:$runtime_dir/bus" -e DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus")
+  fi
+  if [[ -d /dev/dri ]]; then
+    DESKTOP_ARGS+=(--device /dev/dri)
+    add_device_group /dev/dri/*
+  fi
+  # The whole /dev/input folder plus a rule for its device numbers (13), so a
+  # controller plugged in after start still shows up.
+  if [[ -d /dev/input ]]; then
+    DESKTOP_ARGS+=(-v /dev/input:/dev/input --device-cgroup-rule 'c 13:* rmw')
+    add_device_group /dev/input/event*
+  fi
+  dev_song="$REPO_ROOT/Music_Visualizer_CK/.devsong"
+  if [[ -f "$dev_song" ]]; then
+    song_folder="$(dirname "$(tr -d '\n' < "$dev_song")")"
+    [[ -d "$song_folder" ]] && add_music_folder "$song_folder"
+  fi
+  [[ -d "$HOME/Music" ]] && add_music_folder "$HOME/Music"
+  local IFS=,
+  DESKTOP_ARGS+=(-e MV_EXTRA_GROUPS="${DESKTOP_GROUPS[*]}")
+}
 
 case "$command_name" in
   build)
@@ -282,6 +348,21 @@ case "$command_name" in
     require_image
     run_in_container "$SHELL_TIMEOUT_SECONDS" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" shell "$@"
+    ;;
+  run)
+    require_image
+    [[ "$(uname -s)" == Linux ]] || { echo "[docker.sh] run shows the window on a Linux desktop; elsewhere use docker compose --profile vnc" >&2; exit "$EXIT_USAGE"; }
+    build_desktop_args
+    run_arguments=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --music) [[ $# -ge 2 ]] || { usage >&2; exit "$EXIT_USAGE"; }; add_music_folder "$2"; shift 2 ;;
+        --music=*) add_music_folder "${1#--music=}"; shift ;;
+        *) run_arguments+=("$1"); shift ;;
+      esac
+    done
+    run_in_container "$SHELL_TIMEOUT_SECONDS" "${DESKTOP_ARGS[@]}" \
+      --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" desktop "${run_arguments[@]}"
     ;;
   help|-h|--help)
     usage

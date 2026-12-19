@@ -23,7 +23,35 @@ scripts/docker.sh soak --minutes 5 --scenes worm,54 --dwell 4   # short soak on 
 scripts/docker.sh lint [--warn] [files]      # frame-lint of scenes that draw every frame (host Python, no Docker)
 scripts/docker.sh export         # Linux release build from HEAD: tar.gz + .deb, like the Release Build
 scripts/docker.sh shell          # bash in the toolchain, repo at /src (read-only)
+scripts/docker.sh run            # the visualizer on THIS screen, with sound, GPU, controller, media keys
+scripts/docker.sh run --music ~/Songs live   # extra music folder; anything else goes to run.sh
 ```
+
+### Desktop mode (`run`)
+
+`scripts/docker.sh run` is `./run.sh` inside the container, on your own
+screen (Linux desktops). It passes in only the host pieces the visualizer
+uses, each only when it exists:
+
+| Part | How |
+|------|-----|
+| Picture | `DISPLAY`, the X socket and your `XAUTHORITY` cookie, read-only; host network, so the cookie's host name matches |
+| GPU | `/dev/dri`, plus its groups |
+| Sound | your sound server socket (`$XDG_RUNTIME_DIR/pulse`); plays through it, loads and changes nothing |
+| Media keys, Bluetooth remotes | your D-Bus session socket |
+| Controller | `/dev/input` with a device rule, so a pad plugged in later still appears |
+| Songs | `~/Music`, the folder of your `.devsong`, and every `--music DIR`, **read-only at the same path** |
+
+The sketch runs as **your user**, not root: the sound server and D-Bus only
+talk to the user who owns them (this is what made earlier attempts fail),
+and nothing it writes is owned by root. Root in the container only copies
+the sketch to `/work` and hands over with `setpriv`. Your `.devvolume`,
+`.devsong`, `.devscene`, `.devmode`, `.resolution` and `.display` come along;
+settings and session made in the container are thrown away when it stops.
+
+One desktop container at a time (one screen, one pair of speakers, the same
+web ports as `./run.sh`); agents keep using the headless commands side by
+side. NVIDIA needs nvidia-container-toolkit; AMD and Intel work as is.
 
 Exit codes: `0` pass, `1` compile error or smoke FAIL, `2` no result file was
 written (sketch crashed or failed to compile), `3` smoke test timed out.
@@ -116,10 +144,9 @@ docker compose -f docker/docker-compose.yml --profile smoke run --rm vis-smoke  
 
 If a host port is taken, override it: `MV_VNC_PORT=15900 MV_HTTP_PORT=18080
 MV_WS_PORT=18081 docker compose -f docker/docker-compose.yml --profile vnc up`. The `vnc` and `host` profiles start in dev mode (random/default song, no file
-picker). `host` shares your X socket, GPU, input devices and sound server
-socket; set `HOST_UID` if your user id is not 1000. It plays through the host
-sound server but changes nothing on the host. The `host` profile has not been
-tested since this rework (it opens a real window).
+picker). `host` is the older form of `scripts/docker.sh run`: it runs as root, so
+media keys and some sound servers do not work, and it mounts no music. Prefer
+`scripts/docker.sh run`.
 
 ## Notes
 
