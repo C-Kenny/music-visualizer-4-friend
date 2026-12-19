@@ -6,12 +6,14 @@ import jdk.jfr.consumer.*;
 
 public class FrameReport {
   static class Frame {
-    final Instant end;
+    final Instant start;
+    Instant end;
     final int number;
     final long thread;
     long ns;
     final Map<String, Long> bytes = new HashMap<>();
     Frame(RecordedEvent e) {
+      start = e.getStartTime();
       end = e.getEndTime();
       number = e.getInt("number");
       thread = e.getThread().getJavaThreadId();
@@ -33,10 +35,12 @@ public class FrameReport {
   public static void main(String[] args) throws Exception {
     Locale.setDefault(Locale.ROOT);
     Path file = Path.of(args[0]);
+    List<RecordedEvent> pauses = new ArrayList<>();
     TreeMap<Instant, Frame> frames = new TreeMap<>();
     try (RecordingFile recording = new RecordingFile(file)) {
       while (recording.hasMoreEvents()) {
         RecordedEvent e = recording.readEvent();
+        if (e.getEventType().getName().equals("jdk.GCPhasePause")) pauses.add(e);
         if (e.getEventType().getName().equals("Music_Visualizer_CK$DrawInterval"))
           frames.put(e.getStartTime(), new Frame(e));
       }
@@ -53,6 +57,7 @@ public class FrameReport {
       if (previous != null) {
         if (current.getValue().number != previous.getValue().number + 1)
           throw new IllegalStateException("Missing draw marker");
+        previous.getValue().end = current.getKey();
         previous.getValue().ns = java.time.Duration.between(previous.getKey(), current.getKey()).toNanos();
       }
       previous = current;
@@ -76,7 +81,14 @@ public class FrameReport {
       }
     }
     for (Frame f : slow.subList(0, Math.min(15, slow.size()))) {
-      System.out.printf("draw %d %.3f ms, sampled allocation weights (KiB)%n", f.number, f.ns / 1e6);
+      long pauseNs = 0;
+      for (RecordedEvent pause : pauses) {
+        Instant start = f.start.isAfter(pause.getStartTime()) ? f.start : pause.getStartTime();
+        Instant end = f.end.isBefore(pause.getEndTime()) ? f.end : pause.getEndTime();
+        if (end.isAfter(start)) pauseNs += java.time.Duration.between(start, end).toNanos();
+      }
+      System.out.printf("draw %d %.3f ms, GC overlap %.3f ms, sampled allocation weights (KiB)%n",
+          f.number, f.ns / 1e6, pauseNs / 1e6);
       if (f.bytes.isEmpty()) System.out.println("  no samples");
       f.bytes.entrySet().stream().sorted(Map.Entry.<String,Long>comparingByValue().reversed())
         .limit(5).forEach(e -> System.out.printf("  %9.1f  %s%n", e.getValue() / 1024.0, e.getKey()));
