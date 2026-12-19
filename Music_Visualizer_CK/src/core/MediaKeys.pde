@@ -108,6 +108,7 @@ class MediaKeys {
   }
 
   void run(String command) {
+    println("[MediaKeys] " + command);
     // Live mode: the keys belong to the app making the music (see top).
     if (audio == null || audio.isUsingDeviceInput) return;
     if (command.equals(MEDIA_PLAY_PAUSE)) toggleSongPlaying();
