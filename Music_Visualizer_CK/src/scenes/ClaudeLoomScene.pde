@@ -127,6 +127,20 @@ class ClaudeLoomScene implements IScene {
   static final int   TITLE_GAP_PICKS   = 3;     // plain picks before and after
   static final int   TITLE_MOST_CHARS  = 28;
 
+  // ── Woven pictures (ClaudeLoomPictures.pde) ───────────────────────────────
+  static final int   PICTURE_COLUMNS    = 104;  // threads a picture spans; the rest is music cloth
+  static final int   PICTURE_MOST_ROWS  = 140;
+  static final int   PICTURE_GAP_PICKS  = 4;    // music picks before and after
+  static final float INK_INSIDE         = 0.5;  // a crossing at least this inked is part of the picture
+  static final float COLOURFUL          = 70;   // saturation (0..255) above which a part counts as coloured
+  static final float BROCADE_LIFT       = 1.35; // coloured brocade threads shine a little brighter than the art
+  static final float NEUTRAL_MUSIC_SHARE = 0.5; // own style: how much of the song's colour tints neutral parts
+  static final int   SPARSE_TIE         = 6;    // song-filled: around the picture the warp is tied down every 6th
+  static final int   BEATS_PER_PICTURE  = 128;  // hands off: weave a picture this often
+  static final int   PICTURE_BEAT_OFFSET = 48;
+  static final int PICTURE_OWN = 0, PICTURE_DAMASK = 1, PICTURE_SONG_FILLED = 2, PICTURE_BROCADE = 3, PICTURE_TONAL = 4;
+  final String[] pictureStyleNames = { "own style", "damask", "song-filled", "brocade", "tonal" };
+
   // ── Weaves ────────────────────────────────────────────────────────────────
   static final int WEAVE_JACQUARD = 0, WEAVE_PLAIN = 1, WEAVE_TWILL = 2,
                    WEAVE_SATIN = 3, WEAVE_HERRINGBONE = 4, WEAVE_DIAMOND = 5;
@@ -217,6 +231,14 @@ class ClaudeLoomScene implements IScene {
   int   beatsCounted = 0;
   float clothTime = 0;
 
+  LoomPictures pictures = new LoomPictures();
+  int pictureIndex = 0, pictureStyle = PICTURE_OWN;
+  float[][] pictureInk;
+  int[][] pictureColour;
+  int pictureRows = 0, pictureRowsLeft = 0;
+  int pictureFirstColumn = (WARP_COUNT - PICTURE_COLUMNS) / 2;
+  int[] cellWeft = new int[WARP_COUNT];   // a crossing's own weft colour (brocade), 0 = the pick's
+
   // Title: rows of the glyph bitmap still to weave, top row first.
   boolean[][] titleCells;
   int titlePicksLeft = 0;
@@ -287,6 +309,7 @@ class ClaudeLoomScene implements IScene {
     picksWoven = CLOTH_ROWS;
     clothShown = picksWoven;
     glow = makeGlow(64);
+    pictures.load();
     letterBuffer = createGraphics(LETTER_BUFFER_W, LETTER_BUFFER_H, JAVA2D);
     letterFont = createFont("SansSerif.bold", LETTER_BUFFER_H * LETTER_FILL, true);
     chooseShed();
@@ -365,6 +388,7 @@ class ClaudeLoomScene implements IScene {
   // in Jacquard weave always, otherwise as much as the imprint knob says.
   void chooseShed() {
     long row = picksWoven;
+    java.util.Arrays.fill(cellWeft, 0);
     if (titlePicksLeft > 0) { titleShed(); return; }
     float loudNeeded = weave == WEAVE_JACQUARD
       ? LOUD_RATIO_JACQUARD
@@ -376,6 +400,87 @@ class ClaudeLoomScene implements IScene {
       lift[j] = loud ? false : structureSaysWarpOnTop(j, row);
     }
     pickWeft = weftForMusic();
+    if (pictureRowsLeft > 0) applyPicture(row);
+  }
+
+  // ── Woven pictures ────────────────────────────────────────────────────────
+
+  void weavePicture() {
+    ensureResources();
+    if (pictures.size() == 0) return;
+    LoomPicture pic = pictures.get(pictureIndex);
+    float cellWidthPerDepth = (CLOTH_WIDTH / WARP_COUNT) / PICK_DEPTH;
+    pictureInk = pictures.inkGrid(pic, PICTURE_COLUMNS, cellWidthPerDepth, PICTURE_MOST_ROWS);
+    pictureColour = pic.colourCache;
+    pictureRows = pictureInk.length;
+    pictureRowsLeft = pictureRows + 2 * PICTURE_GAP_PICKS;
+    showBadge("weaving: " + pic.name + " (" + pictureStyleNames[pictureStyle] + ")");
+  }
+
+  void changePicture(int step) {
+    if (pictures.size() == 0) return;
+    pictureIndex = Math.floorMod(pictureIndex + step, pictures.size());
+    weavePicture();
+  }
+
+  void changePictureStyle(int step) {
+    pictureStyle = Math.floorMod(pictureStyle + step, pictureStyleNames.length);
+    if (pictureRowsLeft > 0) showBadge("picture style: " + pictureStyleNames[pictureStyle]);
+    else weavePicture();
+  }
+
+  // The picture's row for this pick overrides the music's shed inside the
+  // picture. The music still colours the weft everywhere but brocade.
+  //   own style   coloured parts: brocade in their own colour; neutral parts
+  //               weft-faced in a music-tinted silver; the rest of the patch
+  //               warp-faced and dark, like a woven badge
+  //   damask      the picture in warp-faced satin, the ground weft-faced:
+  //               one cloth, the picture only in its sheen
+  //   song-filled the music's own weave inside the shape, quiet warp around it
+  //   brocade     a gold weft floats over the music wherever the picture is
+  //   tonal       ink chooses how much weft shows (1 to 4 of 5), a halftone of weaves
+  void applyPicture(long row) {
+    int total = pictureRows + 2 * PICTURE_GAP_PICKS;
+    int r = total - pictureRowsLeft - PICTURE_GAP_PICKS;
+    if (r < 0 || r >= pictureRows) return;   // the plain picks around it keep the music
+    Dye dye = dyes[dyeIndex];
+    for (int c = 0; c < PICTURE_COLUMNS; c++) {
+      int j = pictureFirstColumn + c;
+      float ink = pictureInk[r][c];
+      boolean inside = ink > INK_INSIDE;
+      int satinStep = (int) ((j * SATIN_STEP + row) % SATIN_REPEAT);
+      boolean warpFace = satinStep != 0;   // warp shows on 4 of 5 crossings
+      switch (pictureStyle) {
+        case PICTURE_OWN: {
+          int art = pictureColour[r][c];
+          if (!inside) lift[j] = warpFace;
+          else if (saturation(art) > COLOURFUL) {
+            lift[j] = false;
+            cellWeft[j] = color(min(255, red(art) * BROCADE_LIFT), min(255, green(art) * BROCADE_LIFT), min(255, blue(art) * BROCADE_LIFT));
+          } else {
+            // Neutral parts (the emblem's grey points): weft-faced in a silver
+            // half the art's own colour, half the song's, so they stay light
+            // in quiet passages and still shift with the music.
+            lift[j] = !warpFace;
+            cellWeft[j] = lerpColor(art, pickWeft, NEUTRAL_MUSIC_SHARE);
+          }
+          break;
+        }
+        case PICTURE_DAMASK:
+          lift[j] = inside ? warpFace : !warpFace;
+          break;
+        case PICTURE_SONG_FILLED:
+          if (!inside) lift[j] = (j + row) % SPARSE_TIE != 0;
+          break;
+        case PICTURE_BROCADE:
+          if (inside) { lift[j] = false; cellWeft[j] = dye.titleWeft; }
+          break;
+        default: {   // tonal
+          int weftShows = 1 + round(ink * 3);
+          lift[j] = satinStep >= weftShows;
+        }
+      }
+    }
   }
 
   // The loudest instrument lane colours the weft; silence takes the quiet colour.
@@ -487,9 +592,10 @@ class ClaudeLoomScene implements IScene {
       int warpColour = dye.warp[(j / WARP_STRIPE_WIDTH) % dye.warp.length];
       float yarn = yarnVariation[j];
       boolean warpOnTop = lift[j];
-      float r = warpOnTop ? red(warpColour) * yarn : wr;
-      float g = warpOnTop ? green(warpColour) * yarn : wg;
-      float b = warpOnTop ? blue(warpColour) * yarn : wb;
+      int ownWeft = cellWeft[j];   // brocade: its own colour, at full strength
+      float r = warpOnTop ? red(warpColour) * yarn : (ownWeft != 0 ? red(ownWeft) : wr);
+      float g = warpOnTop ? green(warpColour) * yarn : (ownWeft != 0 ? green(ownWeft) : wg);
+      float b = warpOnTop ? blue(warpColour) * yarn : (ownWeft != 0 ? blue(ownWeft) : wb);
       float[] shade = warpOnTop ? shadeWarpOnTop : shadeWeftOnTop;
       for (int py = 0; py < CELL_PX; py++) {
         int rowStart = (rowTop + py) * rowWidth + j * CELL_PX;
@@ -513,6 +619,7 @@ class ClaudeLoomScene implements IScene {
     beatInFlash = 1;
     accentPick = false;
     if (titlePicksLeft > 0) titlePicksLeft--;
+    else if (pictureRowsLeft > 0) pictureRowsLeft--;   // a title pauses the picture, it does not eat it
     chooseShed();
   }
 
@@ -550,15 +657,15 @@ class ClaudeLoomScene implements IScene {
     if (!globalChord && c.yJustPressed) weaveTitle();
     if (c.leftStickClickJustPressed) resetCamera();
     if (c.rightStickClickJustPressed) changePicksPerBeat(+1);
-    if (c.dpadUpJustPressed) changePicksPerBeat(+1);
-    if (c.dpadDownJustPressed) changePicksPerBeat(-1);
+    if (c.dpadUpJustPressed) changePicture(+1);
+    if (c.dpadDownJustPressed) changePictureStyle(+1);
     if (c.dpadRightJustPressed) changeDye(+1);
     if (c.dpadLeftJustPressed) changeDye(-1);
   }
 
   boolean claimsDpad() { return true; }
 
-  final String sceneKeys = "aAeEiIfFrRuU";
+  final String sceneKeys = "aAeEiIfFrRuUjJkK";
   boolean claimsKey(char k) { return sceneKeys.indexOf(k) >= 0; }
 
   void handleKey(char k) {
@@ -572,6 +679,10 @@ class ClaudeLoomScene implements IScene {
     else if (k == 'f') changePicksPerBeat(+1);
     else if (k == 'F') changePicksPerBeat(-1);
     else if (k == 'u' || k == 'U') resetCamera();
+    else if (k == 'j') changePicture(+1);
+    else if (k == 'J') changePicture(-1);
+    else if (k == 'k') changePictureStyle(+1);
+    else if (k == 'K') changePictureStyle(-1);
   }
 
   // A: every string is plucked and this pick is woven in gold.
@@ -622,6 +733,14 @@ class ClaudeLoomScene implements IScene {
   void directShow() {
     if (secondsSinceInput < HANDS_OFF_SECONDS) return;
     beatsCounted++;
+    // A picture now and then; the friend's emblem, in its own style, most often.
+    if (beatsCounted % BEATS_PER_PICTURE == PICTURE_BEAT_OFFSET && titlePicksLeft == 0
+        && pictureRowsLeft == 0 && pictures.size() > 0) {
+      boolean emblem = random(1) < 0.5;
+      pictureIndex = emblem ? 0 : 1 + (int) random(max(1, pictures.size() - 1));
+      pictureStyle = emblem && random(1) < 0.6 ? PICTURE_OWN : (int) random(pictureStyleNames.length);
+      weavePicture();
+    }
     if (beatsCounted % BEATS_PER_SHOT == SHOT_OFFSET_BEATS) shot = (shot + 1 + (int) random(shots.length - 1)) % shots.length;
     if (beatsCounted % BEATS_PER_DYE_CHANGE == 0) {
       changeDye(1 + (int) random(dyes.length - 1));
@@ -1028,6 +1147,8 @@ class ClaudeLoomScene implements IScene {
       "loud(b) = spectrum[b] > average[b] * " + nf(LOUD_RATIO_JACQUARD, 1, 2),
       "weft colour = loudest instrument, brightness = loudness",
       "reed lands on each beat subdivision; the cloth keeps the song",
+      "picture: " + (pictures.size() > 0 ? pictures.get(pictureIndex).name : "none") + " (" + pictureStyleNames[pictureStyle] + ")"
+        + (pictureRowsLeft > 0 ? "  rows left " + pictureRowsLeft : "") + "   own pictures: " + pictures.folder(),
       "camera shot " + (shot + 1) + " of " + shots.length + (secondsSinceInput >= HANDS_OFF_SECONDS ? " (director)" : " (yours)")
     };
   }
@@ -1043,7 +1164,8 @@ class ClaudeLoomScene implements IScene {
       new ControllerLayout("B", "Next weave"),
       new ControllerLayout("X", "Next dye"),
       new ControllerLayout("Y", "Weave the song title"),
-      new ControllerLayout("D-pad ↕", "Picks per beat"),
+      new ControllerLayout("D-pad ↑", "Weave the next picture"),
+      new ControllerLayout("D-pad ↓", "Picture style"),
       new ControllerLayout("D-pad ↔", "Dye"),
       new ControllerLayout("L3", "Reset camera"),
       new ControllerLayout("R3", "Picks per beat")
