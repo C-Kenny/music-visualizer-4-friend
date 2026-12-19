@@ -137,6 +137,7 @@ class PrismCodexScene implements IScene {
   String spelling = "";             // letters left to show (A-Z and spaces)
   String spelledWord = "";          // the whole word, for the HUD
   String lastSpelledSong = "";
+  float nextFallbackBeat, missingTitleUntil;
 
   final ShaderCanvas stage = new ShaderCanvas();
   PShader light;
@@ -222,20 +223,24 @@ class PrismCodexScene implements IScene {
     }
     letterWanted = true;
     letterBeatsLeft = holdBeats;
+    nextFallbackBeat = sceneSeconds() + 1.25;
     beatsSinceLetter = 0;
   }
 
   // The playing song's title, A-Z and single spaces only, or "" if none.
   String songWord() {
-    String name = (nowPlaying != null && nowPlaying.shownTitle() != null) ? nowPlaying.shownTitle() : config.SONG_NAME;
+    String name = nowPlaying == null ? null : nowPlaying.shownTitle();
+    if (name == null || name.trim().isEmpty()) name = config.SONG_NAME;
     if (name == null || name.startsWith("Live Audio") || name.startsWith("No audio")) return "";
-    String word = name.toUpperCase().replaceAll("[^A-Z ]", " ").replaceAll(" +", " ").trim();
+    String word = name.replaceFirst("(?i)\\.(mp3|wav|flac|ogg|m4a|aiff?)$", "").toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z ]", " ").replaceAll(" +", " ").trim();
     return word.length() > SPELL_MOST_LETTERS ? word.substring(0, SPELL_MOST_LETTERS).trim() : word;
   }
 
   void startSpelling() {
     String word = songWord();
-    if (word.isEmpty()) { startLetter(); return; }
+    if (word.isEmpty()) { missingTitleUntil = sceneSeconds() + 2; return; }
+    cancelSecret();
+    missingTitleUntil = 0;
     spelledWord = word;
     spelling = word;
     lastSpelledSong = word;
@@ -537,7 +542,7 @@ class PrismCodexScene implements IScene {
     if (!composing) return false;
     if (k == ESC || k == TAB) {
       composing = false;
-      draft = "";
+      draft = spelling = spelledWord = "";
       letterWanted = false;
       return false; // preserve blackout and scene switcher
     }
@@ -550,18 +555,27 @@ class PrismCodexScene implements IScene {
       if ((k >= 'A' && k <= 'Z') || (k == ' ' && !draft.isEmpty() && !draft.endsWith(" "))) draft += k;
       else return true;
     }
-    String preview = draft.trim();
-    if (preview.isEmpty()) letterWanted = false;
-    else showLetter(preview.charAt(preview.length() - 1) - 'A', true, SPELL_BEATS_PER_LETTER);
+    previewDraft();
     return true;
   }
 
+  void previewDraft() {
+    spelling = spelledWord = "";
+    String preview = draft.trim();
+    if (preview.isEmpty()) letterWanted = false;
+    else showLetter(preview.charAt(preview.length() - 1) - 'A', true, SPELL_BEATS_PER_LETTER);
+  }
+
   void letterBeat() {
-    if (composing || secretActive()) return;
+    if ((composing && spelledWord.isEmpty()) || secretActive()) return;
     if (letterWanted) {
       if (--letterBeatsLeft > 0) return;
       if (!spelling.isEmpty()) spellNextLetter();
-      else { letterWanted = false; spelledWord = ""; }
+      else {
+        letterWanted = false;
+        spelledWord = "";
+        if (composing) previewDraft();
+      }
     } else if (++beatsSinceLetter >= LETTER_EVERY_BEATS && letterAmount < 0.02) {
       String word = songWord();
       if (!word.isEmpty() && !word.equals(lastSpelledSong)) startSpelling();   // new song: spell it once
@@ -589,10 +603,10 @@ class PrismCodexScene implements IScene {
     if (c.aJustPressed) { beatGlow = 1.0; beatFlash = 1.0; burstPhase = 1.0; }
     // B button → flip ring rotation direction immediately
     if (c.bJustPressed) ringDirSign = -ringDirSign;
-    // X button → a letter now
-    if (!composing && !secretActive() && c.xJustPressed) startLetter();
-    // Y button → spell the song title now
-    if (!composing && !secretActive() && c.yJustPressed) startSpelling();
+    // LB+X/Y belong to global effects. A pad title request may borrow
+    // the lattice while composing. The next edit restores the draft.
+    if (!c.lbButton && !composing && c.xJustPressed) handleKey('x');
+    if (!c.lbButton && c.yJustPressed) startSpelling();
   }
 
   String[] getCodeLines() {
@@ -623,11 +637,17 @@ class PrismCodexScene implements IScene {
       spinKick = 1.0;
       beatCounter++;
       letterBeat();
+      nextFallbackBeat = sceneSeconds() + 1.25;
       // Every 4th beat: hard hit - flip rotation direction + radial burst
       if (beatCounter % 4 == 0) {
         ringDirSign = -ringDirSign;
         burstPhase = 1.0;
       }
+    }
+    // Keep a phrase moving if the input goes silent between letters.
+    if (letterWanted && sceneSeconds() >= nextFallbackBeat) {
+      letterBeat();
+      nextFallbackBeat = sceneSeconds() + 0.65;
     }
     beatGlow  *= decay(0.92);
     beatFlash *= decay(0.78);          // faster decay = sharper blink
@@ -811,9 +831,10 @@ class PrismCodexScene implements IScene {
     sceneHUD(pg, "Prism Codex", new String[]{
       "low / mid / high: " + nf(lowEnergy,1,2) + " / " + nf(midEnergy,1,2) + " / " + nf(highEnergy,1,2),
       "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2),
-      !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
+      sceneSeconds() < missingTitleUntil ? "No track title available"
+      : !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
       : letterWanted ? (figureKind == FIGURE_LETTER ? "letter " : "") + figureName + (letterFramed ? " in the ring" : figureKind == FIGURE_CONSTELLATION ? "" : " from every node") + " for " + letterBeatsLeft + " beats"
-                   : "next letter in " + max(0, LETTER_EVERY_BEATS - beatsSinceLetter) + " beats   X: now   Y: spell the song"
+                   : "next letter in " + max(0, LETTER_EVERY_BEATS - beatsSinceLetter) + " beats   X: next figure   Y: spell title"
     });
   }
 
@@ -821,7 +842,7 @@ class PrismCodexScene implements IScene {
     background(0);
     cancelSecret();
     previousSecond = -1;
-    dropCooldown = 0;
+    dropCooldown = missingTitleUntil = 0;
     stage.restartClock();
     prepareLight();
     letterWanted = false; letterAmount = 0; beatsSinceLetter = 0;
@@ -830,10 +851,20 @@ class PrismCodexScene implements IScene {
 
   void onExit() { cancelSecret(); composing = false; draft = ""; }
 
-  void handleKey(char k) {}
+  boolean claimsKey(char k) { return "xXyY".indexOf(k) >= 0; }
+
+  void handleKey(char k) {
+    if (composing) return;
+    if (k == 'y' || k == 'Y') startSpelling();
+    if (k == 'x' || k == 'X') {
+      cancelSecret();
+      spelledWord = "";
+      startLetter();
+    }
+  }
 
   ControllerLayout[] getControllerLayout() {
-    return new ControllerLayout[] { new ControllerLayout("X", "Show a letter now"),
+    return new ControllerLayout[] { new ControllerLayout("X", "Next figure"),
                                     new ControllerLayout("Y", "Spell the song title") };
   }
 }

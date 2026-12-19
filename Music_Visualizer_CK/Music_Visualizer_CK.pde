@@ -1146,7 +1146,7 @@ void handleKeyPressed() {
   if (!sceneSwitcher.isOpen && (audioSwitcher == null || !audioSwitcher.isOpen)
       && config.STATE >= 0 && config.STATE < SCENE_COUNT
       && scenes[config.STATE] instanceof PrismCodexScene
-      && (keyEvent == null || !keyEvent.isAltDown())
+      && (keyEvent == null || (!keyEvent.isAltDown() && !keyEvent.isControlDown()))
       && ((PrismCodexScene)scenes[config.STATE]).composeKey(key)) return;
 
   // Tab always toggles scene switcher (checked before anything else)
