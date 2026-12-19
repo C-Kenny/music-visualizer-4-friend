@@ -53,6 +53,12 @@ One desktop container at a time (one screen, one pair of speakers, the same
 web ports as `./run.sh`); agents keep using the headless commands side by
 side. NVIDIA needs nvidia-container-toolkit; AMD and Intel work as is.
 
+Known differences from `./run.sh` (checked 2026-12-20, AMD, KDE Wayland):
+Java in the container sees only the default sound input (1 instead of 5), so
+the `'` audio-source picker offers fewer choices; song playback is the same.
+The `amdgpu` warning about `os_same_file_description` is harmless (Docker's
+filter blocks the `kcmp` call the driver uses to compare files).
+
 Exit codes: `0` pass, `1` compile error or smoke FAIL, `2` no result file was
 written (sketch crashed or failed to compile), `3` smoke test timed out.
 

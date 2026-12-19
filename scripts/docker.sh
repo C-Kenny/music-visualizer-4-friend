@@ -171,7 +171,8 @@ build_desktop_args() {
   [[ -n "${DISPLAY:-}" ]] || { echo "[docker.sh] run needs a desktop session (DISPLAY is not set)" >&2; exit "$EXIT_USAGE"; }
   # --network host: same hostname, so the X cookie matches; phones on the LAN
   # reach the web controller the same way as with ./run.sh.
-  DESKTOP_ARGS+=(--network host -e DISPLAY="$DISPLAY" -e XDG_RUNTIME_DIR="$runtime_dir"
+  # UTF-8 so song titles with accents (and the log's symbols) come through.
+  DESKTOP_ARGS+=(--network host -e DISPLAY="$DISPLAY" -e XDG_RUNTIME_DIR="$runtime_dir" -e LANG=C.UTF-8
                  -v /tmp/.X11-unix:/tmp/.X11-unix:ro)
   if [[ -n "${XAUTHORITY:-}" && -f "$XAUTHORITY" ]]; then
     DESKTOP_ARGS+=(-v "$XAUTHORITY:/tmp/mv-xauthority:ro" -e XAUTHORITY=/tmp/mv-xauthority)
