@@ -676,6 +676,19 @@ int findNextWarmUp() {
   return -1;
 }
 
+// Also used by the startup screen, which warms scenes between its own frames.
+void warmUpScene(int id) {
+  IScene sc = scenes[id];
+  int sceneStarted = millis();
+  try {
+    sc.warmUp(sceneBuffer);
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    println("[WARMUP] " + sc.getClass().getSimpleName() + " failed, it will load on first use: " + t);
+  }
+  println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
+}
+
 // One step per frame. Returns true while still loading (draw() shows nothing else).
 boolean warmUpStep() {
   if (warmUpDone) return false;
@@ -688,17 +701,7 @@ boolean warmUpStep() {
     drawLoadingScreen(elapsed / (float) fadeMs);
     return true;
   }
-  if (warmUpPending >= 0) {
-    IScene sc = scenes[warmUpPending];
-    int sceneStarted = millis();
-    try {
-      sc.warmUp(sceneBuffer);
-    } catch (Throwable t) {
-      if (isThreadStopSignal(t)) throw (Error) t;
-      println("[WARMUP] " + sc.getClass().getSimpleName() + " failed, it will load on first use: " + t);
-    }
-    println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
-  }
+  if (warmUpPending >= 0) warmUpScene(warmUpPending);
   if (warmUpFadeOut < 0) warmUpPending = findNextWarmUp();
   if (warmUpPending < 0) {
     if (warmUpFadeOut < 0) warmUpFadeOut = millis();
@@ -1832,7 +1835,10 @@ void drawFrame() {
   }
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
-  if (!SMOKE_TEST_MODE && !warmUpDone) {           // loading screen while heavy scenes prepare
+  // The startup screen warms heavy scenes between its own frames (StartupScene.pde);
+  // anywhere else they warm behind the loading screen.
+  if (!SMOKE_TEST_MODE && !warmUpDone && warmUpBehindStartupScreen()) warmUpOneBehindStartupScreen();
+  else if (!SMOKE_TEST_MODE && !warmUpDone) {           // loading screen while heavy scenes prepare
     if (frameWatchdog != null) frameWatchdog.loadingScreen = true;
     boolean stillLoading = warmUpStep();
     if (frameWatchdog != null) {

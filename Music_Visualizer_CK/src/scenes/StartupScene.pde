@@ -52,6 +52,7 @@ class StartupScene implements IScene {
   }
 
   void onEnter() {
+    startWhenReady = false;
     seconds = 0;
     beatNudge = 0;
     row = ROW_START;
@@ -155,7 +156,12 @@ class StartupScene implements IScene {
     println("[Startup] show at launch: " + (showAtLaunch ? "yes" : "no"));
   }
 
+  // Start before the heavy scenes are ready: wait, then go by itself.
+  boolean startWhenReady;
+
   void start() {
+    if (!warmUpDone && !SMOKE_TEST_MODE) { startWhenReady = true; return; }
+    startWhenReady = false;
     int target = chosenScene();
     writeStartupText(STARTUP_FIRST_SCENE_FILE,
       firstSceneChoice == RANDOM_CHOICE ? STARTUP_RANDOM_KEY : sceneKey(target));
@@ -194,6 +200,7 @@ class StartupScene implements IScene {
     beatNudge -= nudgeNow;
     rotorAngle += TWO_PI * ROTOR_TURNS_PER_SECOND * dt + nudgeNow;
     followHover();
+    if (startWhenReady && warmUpDone) start();
     rowHighlight = lerp(rowHighlight, row, 1 - exp(-14 * dt));
 
     pg.pushStyle();
@@ -209,20 +216,84 @@ class StartupScene implements IScene {
     mark.drawLayers(pg, cx, cy, side,
                     POINT_SWAY * sin(TWO_PI * seconds / POINT_SWAY_SECONDS),
                     rotorAngle, bass * BASS_SPREAD);
-    if (songBrowserPickedFolder != null) {   // the system folder window answered
-      File picked = songBrowserPickedFolder;
-      songBrowserPickedFolder = null;
-      if (songBrowser.isOpen) songBrowser.enter(picked, null);
-    }
+    updateTrail(pg, dt);
+    drawTrail(pg);
     if (songBrowser.isOpen) {
-      if (wide) songBrowser.draw(pg, pg.width * 0.6f, pg.height * 0.08f, pg.width * 0.95f, pg.height * 0.94f, TEXT, ACCENT);
-      else      songBrowser.draw(pg, pg.width * 0.06f, pg.height * 0.5f, pg.width * 0.92f, pg.height * 0.96f, TEXT, ACCENT);
+      if (wide) songBrowser.draw(pg, pg.width * 0.6f, pg.height * 0.2f, pg.width * 0.95f, TEXT, ACCENT);
+      else      songBrowser.draw(pg, pg.width * 0.06f, pg.height * 0.52f, pg.width * 0.92f, TEXT, ACCENT);
     }
     else if (wide) drawMenu(pg, pg.width * 0.62f, pg.width * 0.95f, pg.height * 0.3f);
     else           drawMenu(pg, pg.width * 0.08f, pg.width * 0.92f, pg.height * 0.6f);
     pg.popStyle();
   }
   float rotorAngle;
+
+  // ── Cursor trail ──────────────────────────────────────────────────────
+  // Soft glowing dots behind the mouse, in a slowly drifting plasma colour
+  // around the emblem's red. Only while the mouse moves; each dot fades out
+  // in TRAIL_LIFE_SECONDS. Kept faint: a first impression, not an effect.
+  final int TRAIL_POINTS = 90;
+  final float TRAIL_LIFE_SECONDS = 0.7f;
+  final float TRAIL_SPACING_SHARE = 0.006f;   // of the picture height between dots
+  final float TRAIL_SIZE_SHARE = 0.022f;      // glow size, of the picture height
+  final float TRAIL_GLOW_ALPHA = 38, TRAIL_CORE_ALPHA = 90;
+  final float PLASMA_DRIFT_PER_SECOND = 0.35f;
+  float[] trailX = new float[TRAIL_POINTS], trailY = new float[TRAIL_POINTS];
+  float[] trailAge = new float[TRAIL_POINTS], trailHue = new float[TRAIL_POINTS];
+  int trailNext = 0;
+  float trailLastX = -1, trailLastY = -1;
+  boolean trailStarted = false;
+
+  void updateTrail(PGraphics pg, float dt) {
+    if (!trailStarted) {
+      java.util.Arrays.fill(trailAge, TRAIL_LIFE_SECONDS);   // nothing alive yet
+      trailStarted = true;
+    }
+    for (int i = 0; i < TRAIL_POINTS; i++) trailAge[i] += dt;
+    // Mouse is in window pixels; the picture may differ in size.
+    float mx = mouseX * pg.width / (float) width, my = mouseY * pg.height / (float) height;
+    if (trailLastX < 0) { trailLastX = mx; trailLastY = my; return; }
+    float spacing = Math.max(2, pg.height * TRAIL_SPACING_SHARE);
+    float dx = mx - trailLastX, dy = my - trailLastY;
+    float dist = (float) Math.sqrt(dx * dx + dy * dy);
+    if (dist < spacing) return;
+    // Fill the gap with evenly spaced dots, so a fast flick is still a line.
+    int steps = Math.min(TRAIL_POINTS / 3, (int) (dist / spacing));
+    for (int n = 1; n <= steps; n++) {
+      float t = n / (float) steps;
+      trailX[trailNext] = trailLastX + dx * t;
+      trailY[trailNext] = trailLastY + dy * t;
+      trailAge[trailNext] = (1 - t) * dt;   // older at the start of the gap
+      trailHue[trailNext] = seconds * PLASMA_DRIFT_PER_SECOND + trailNext * 0.04f;
+      trailNext = (trailNext + 1) % TRAIL_POINTS;
+    }
+    trailLastX = mx;
+    trailLastY = my;
+  }
+
+  void drawTrail(PGraphics pg) {
+    float glow = pg.height * TRAIL_SIZE_SHARE * (1 + 0.35f * bass);
+    pg.pushStyle();
+    pg.blendMode(ADD);
+    pg.noStroke();
+    for (int i = 0; i < TRAIL_POINTS; i++) {
+      float life = 1 - trailAge[i] / TRAIL_LIFE_SECONDS;
+      if (life <= 0) continue;
+      float fade = life * life;
+      // Plasma colour: three slow sine waves, kept warm (red, magenta, amber).
+      float h = trailHue[i];
+      float r = 150 + 70 * sin(h);
+      float g = 40 + 40 * sin(h * 1.7f + 2.1f);
+      float b = 70 + 60 * sin(h * 1.3f + 4.2f);
+      float size = glow * (0.35f + 0.65f * life);
+      pg.fill(r, g, b, TRAIL_GLOW_ALPHA * fade);
+      pg.ellipse(trailX[i], trailY[i], size * 2.2f, size * 2.2f);
+      pg.fill(r + 60, g + 60, b + 60, TRAIL_CORE_ALPHA * fade);
+      pg.ellipse(trailX[i], trailY[i], size * 0.5f, size * 0.5f);
+    }
+    pg.blendMode(BLEND);
+    pg.popStyle();
+  }
 
   // A faint dotted ring that breathes with the mids and sparkles on the highs.
   void drawRing(PGraphics pg, float cx, float cy, float side) {
@@ -285,6 +356,23 @@ class StartupScene implements IScene {
     pg.text(fitText(pg, "Arrows/D-pad: choose and change   Enter/A: select", menuWidth), left, hintsTop);
     pg.text(fitText(pg, "Mouse: click a row or its < >, wheel to change", menuWidth), left, hintsTop + size * 1.1f);
     pg.text(fitText(pg, "Start button: go   Tab: all scenes   ?: every key", menuWidth), left, hintsTop + size * 2.2f);
+    drawPreparing(pg, left, menuWidth, hintsTop + size * 3.6f, size);
+  }
+
+  // "Preparing scenes 4 of 12" and a thin bar while heavy scenes warm up.
+  void drawPreparing(PGraphics pg, float left, float menuWidth, float top, float size) {
+    if (warmUpDone || warmUpTotal <= 0) return;
+    String line = startWhenReady ? "Starting as soon as the scenes are ready..."
+                                 : "Preparing scenes " + Math.min(warmUpCount + 1, warmUpTotal) + " of " + warmUpTotal;
+    pg.fill(TEXT, 190);
+    pg.textFont(uiFont(Math.round(size * 0.6f)));
+    pg.text(fitText(pg, line, menuWidth), left, top);
+    float barTop = top + size * 1.0f, barH = Math.max(2, size * 0.12f);
+    pg.noStroke();
+    pg.fill(0, 0, 0, 60);
+    pg.rect(left, barTop, menuWidth, barH);
+    pg.fill(TEXT, 200);
+    pg.rect(left, barTop, menuWidth * warmUpCount / warmUpTotal, barH);
   }
 
   // Shorten with "..." so a long song name never runs off the screen.
@@ -301,6 +389,41 @@ class StartupScene implements IScene {
                                     new ControllerLayout("D-pad left/right", "Change the setting"),
                                     new ControllerLayout("A", "Select"),
                                     new ControllerLayout("Start", "Start the show") };
+  }
+}
+
+// ── Warming heavy scenes while the menu is up ─────────────────────────────
+// The loading screen used to hold everything for a few seconds while heavy
+// scenes prepared. With the startup screen up, they prepare here instead,
+// one per frame, while the user picks music. GPU work must stay on the draw
+// thread, so the menu pauses briefly on each heavy scene; the music does not.
+final int STARTUP_FRAMES_BEFORE_WARMUP = 3;   // let the menu appear first
+int startupFramesShown = 0;
+int warmUpTotal = -1, warmUpCount = 0;
+
+boolean warmUpBehindStartupScreen() {
+  return config.STATE >= 0 && config.STATE < SCENE_COUNT && scenes[config.STATE] instanceof StartupScene;
+}
+
+void warmUpOneBehindStartupScreen() {
+  if (warmUpTotal < 0) {
+    warmUpTotal = 0;
+    for (IScene sc : scenes) if (sc != null && sc.needsWarmUp()) warmUpTotal++;
+    if (warmUpStarted < 0) warmUpStarted = millis();
+  }
+  if (startupFramesShown < STARTUP_FRAMES_BEFORE_WARMUP) { startupFramesShown++; return; }
+  if (frameWatchdog != null) frameWatchdog.loadingScreen = true;   // slow frames here are expected
+  int next = findNextWarmUp();
+  if (next >= 0) {
+    warmUpScene(next);
+    warmUpCount++;
+  } else {
+    warmUpDone = true;
+    println("[WARMUP] done behind the startup screen in " + (millis() - warmUpStarted) + " ms");
+  }
+  if (frameWatchdog != null) {
+    frameWatchdog.forgiveLoadingFrame(config.STATE);
+    frameWatchdog.loadingScreen = !warmUpDone;
   }
 }
 
