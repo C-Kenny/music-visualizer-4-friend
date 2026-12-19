@@ -8,7 +8,30 @@ cp scripts/lanebench/ProcessingShim.java "$d/"
 python3 scripts/lanebench/pde_to_java.py Music_Visualizer_CK/src/core/InstrumentLanes.pde "$d/LaneSketch.java"
 cat >"$d/LiveBeat.java" <<'JAVA'
 class LiveBeat {
+  static void checkTempoSwitches(double bpm) {
+    BeatClock clock = new BeatClock(44100);
+    double period = 60 / bpm;
+    double alternate = bpm < 100 ? period / 2 : period * 2;
+    clock.acceptTempo(period);
+    clock.locked = true;
+    for (int i = 0; i < 4; i++) {
+      if (i == 2) clock.unlock();
+      clock.acceptTempo(alternate);
+    }
+    if (clock.beatPeriodSeconds != period) throw new AssertionError("brief subdivision took over");
+    clock.acceptTempo(period);
+    for (int i = 0; i < clock.octaveSwitchChecks; i++) {
+      if (clock.beatPeriodSeconds != period) throw new AssertionError("stale votes");
+      clock.acceptTempo(alternate);
+    }
+    if (clock.beatPeriodSeconds != alternate) throw new AssertionError("sustained change ignored");
+    for (int i = 0; i < 3; i++) clock.acceptTempo(0.5);
+    if (clock.beatPeriodSeconds != 0.5) throw new AssertionError("ordinary transition delayed");
+  }
+
   public static void main(String[] args) {
+    checkTempoSwitches(82.7);
+    checkTempoSwitches(165.4);
     for(int size:new int[]{1024,2048}) {
       BeatClock clock=new BeatClock(44100);
       float[] block=new float[size];

@@ -89,6 +89,8 @@ class NeuralWeaveScene implements IScene {
     randomSeed(millis());
   }
 
+  float flightPhase = 0;
+
   void drawDiffusion(PGraphics pg, float cx, float cy, float bass) {
     float env = max(metabolism, ripple * 0.6);
     if (env < 0.03) return;
@@ -99,15 +101,18 @@ class NeuralWeaveScene implements IScene {
     float maxR = min(pg.width, pg.height) * 0.52;
 
     for (int k = 0; k < blobAng.length; k++) {
-      float ang = blobAng[k] + organicPhase * 0.35;
-      float spread = blobRad[k] * maxR * (0.82 + pulse * 0.22 + metabolism * 0.28);
-      float bx = cx + cos(ang) * spread * 0.38;
-      float by = cy + sin(ang) * spread * 0.38;
+      // Independent crossing paths with a brief acceleration on each beat.
+      float ang = blobAng[k] + flightPhase * (0.72 + k * 0.09);
+      float bx = cx + sin(ang) * pg.width * (0.18 + blobRad[k] * 0.58);
+      float by = cy + sin(ang * 1.37 + blobAng[k]) * maxR * 0.67;
       float h = (globalHue + k * 26 + (labMode ? 15 : 0)) % 360;
+      float diameter = maxR * (0.18 + blobRad[k]) * (0.88 + pulse * 0.5 + cos(ang) * 0.16);
       float al = (6 + metabolism * 62 + pulse * 35) * (labMode ? 0.75 : 1.0);
-      pg.fill(h, 150 + (labMode ? 40 : 0), 255, constrain(al, 0, 115));
-      float wob = 1.0 + sin(animationFrames() * 0.018 + k * 1.1) * 0.07;
-      pg.ellipse(bx, by, spread * wob * 1.05, spread * 0.95 * wob);
+      for (int layer = 5; layer >= 1; layer--) {
+        float size = diameter * layer / 5;
+        pg.fill(h, 65 + layer * 28, 255, al * (6 - layer) / 14);
+        pg.ellipse(bx, by, size, size);
+      }
     }
   }
 
@@ -196,6 +201,7 @@ class NeuralWeaveScene implements IScene {
       ripple = 1.0;
       globalHue = (globalHue + random(28, 72)) % 360;
     }
+    flightPhase += stepAt60(0.009 + mid * 0.006 + ripple * 0.018);
     ripple *= decay(0.91);
     rot += stepAt60(analyzer.rotDir * (rotSpeed + mid * 0.00012 + high * 0.00004));
 

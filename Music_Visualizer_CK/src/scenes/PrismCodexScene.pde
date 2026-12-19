@@ -1,4 +1,4 @@
-// Prism Orbit scene - audio-reactive lattice intended to feel pleasing to both
+// Prism Codex scene - audio-reactive lattice intended to feel pleasing to both
 // humans and machines. Switch to it with the '7' key.
 
 class PrismCodexScene implements IScene {
@@ -25,7 +25,7 @@ class PrismCodexScene implements IScene {
   // LETTER_EVERY_BEATS beats all 30 nodes glide off their rings into one
   // letter, hold it for LETTER_HOLD_BEATS, then glide back into orbit. While a
   // letter shows, the ring beams fade and beams trace the letter's strokes.
-  // X shows a letter now. Words can come later from the same glyphs.
+  // X advances the figure. Y spells the current title.
   // Two looks take turns, letter by letter: all 30 nodes make a big letter,
   // or (the user's picture) the outer ring keeps orbiting and frames a letter
   // made by the 16 inner nodes, sized so its corners stay inside the circle.
@@ -33,7 +33,7 @@ class PrismCodexScene implements IScene {
   static final int   LETTER_HOLD_BEATS  = 8;
   static final float LETTER_GLIDE       = 0.06;   // ease() rate in and out
   static final float LETTER_HEIGHT      = 0.62;   // of the smaller screen side
-  static final float PRISM_SHRINK_FOR_LETTER = 0.6;
+
   static final int   NODE_TOTAL = 6 + 10 + 14;
   static final int   INNER_NODES = 6 + 10;
   // Letter height = this x the outer ring radius: its corners (half-diagonal
@@ -74,27 +74,32 @@ class PrismCodexScene implements IScene {
   };
   // Shapes (asked 2026-12-19, with constellations): strokes like the letters,
   // any grid; fitted into the same 4:6 box so they frame the same way.
-  final String[] SHAPE_NAMES = { "Heart", "Star", "Infinity", "Note", "Lightning", "Star of David" };
+  final String[] SHAPE_NAMES = { "Heart", "Star", "Infinity", "Note", "Lightning", "Star of David", "Pi", "Sine", "Spiral" };
   final String[] SHAPE_STROKES = {
     "3,6 0.6,3.4 0,2 0.3,0.8 1.2,0.1 2.2,0.2 3,1.2 3.8,0.2 4.8,0.1 5.7,0.8 6,2 5.4,3.4 3,6",
     "3,0 4.88,5.79 -0.04,2.21 6.04,2.21 1.12,5.79 3,0",
     "6,3 5.70,4.25 4.87,4.56 3.67,3.69 2.33,2.31 1.13,1.44 0.30,1.75 0,3 0.30,4.25 1.13,4.56 2.33,3.69 3.67,2.31 4.87,1.44 5.70,1.75 6,3",
     "1.8,6 0.6,6 0,5.3 0.4,4.6 1.6,4.6 2.2,5.3 1.8,6|2.2,5.3 2.2,0 4,1.4 4,2.6",
     "3.6,0 1,3.4 2.6,3.4 1.6,6 5,2.3 3.3,2.3 4.6,0 3.6,0",
-    "3,0 5.60,4.50 0.40,4.50 3,0|3,6 0.40,1.50 5.60,1.50 3,6"
+    "3,0 5.60,4.50 0.40,4.50 3,0|3,6 0.40,1.50 5.60,1.50 3,6",
+    "0,2 0.6,1 5,1|1.6,1 1.6,4.2 1,5|3.7,1 3.7,4.4 4.3,5 5,4.4",
+    "0,2 0.5,1 1,0.3 1.5,0 2,0.3 2.5,1 3,2 3.5,3 4,3.7 4.5,4 5,3.7 5.5,3 6,2",
+    "3,3 3.5,3 3.5,2.5 2.5,2.5 2.5,3.5 4,3.5 4,2 2,2 2,4 4.5,4 4.5,1.5 1.5,1.5 1.5,4.5 5,4.5"
   };
   // Constellations: real stars (right ascension in hours, declination in
   // degrees) projected flat as seen in the sky (east on the left, north up);
   // lines are the usual stick figures, as pairs of star numbers. Only the
   // stars take nodes; spare nodes stay in orbit as extra stars.
-  final String[] CONSTELLATION_NAMES = { "Big Dipper", "Orion", "Cassiopeia", "Southern Cross", "Cygnus", "Leo" };
+  final String[] CONSTELLATION_NAMES = { "Big Dipper", "Orion", "Cassiopeia", "Southern Cross", "Cygnus", "Leo", "Lyra", "Delphinus" };
   final float[][] CONSTELLATION_STARS = {
     { 11.06,61.75, 11.03,56.38, 11.90,53.69, 12.26,57.03, 12.90,55.96, 13.40,54.93, 13.79,49.31 },
     { 5.92,7.41, 5.42,6.35, 5.59,9.93, 5.68,-1.94, 5.60,-1.20, 5.53,-0.30, 5.80,-9.67, 5.24,-8.20 },
     { 0.15,59.15, 0.68,56.54, 0.95,60.72, 1.43,60.24, 1.91,63.67 },
     { 12.44,-63.10, 12.80,-59.69, 12.52,-57.11, 12.25,-58.75, 12.36,-60.40 },
     { 20.69,45.28, 20.37,40.26, 20.77,33.97, 19.75,45.13, 19.51,27.96 },
-    { 10.14,11.97, 10.12,16.76, 10.33,19.84, 10.28,23.42, 9.88,26.01, 9.76,23.77, 11.24,20.52, 11.82,14.57, 11.24,15.43 }
+    { 10.14,11.97, 10.12,16.76, 10.33,19.84, 10.28,23.42, 9.88,26.01, 9.76,23.77, 11.24,20.52, 11.82,14.57, 11.24,15.43 },
+    { 18.62,38.78, 18.75,37.61, 18.83,33.36, 18.98,32.69, 18.91,36.90 },
+    { 20.55,11.30, 20.63,14.60, 20.66,15.91, 20.78,16.12, 20.72,15.07 }
   };
   final int[][] CONSTELLATION_LINES = {
     { 0,1, 1,2, 2,3, 3,0, 3,4, 4,5, 5,6 },                 // bowl, then the handle
@@ -102,7 +107,9 @@ class PrismCodexScene implements IScene {
     { 0,1, 1,2, 2,3, 3,4 },                                // the W
     { 2,0, 1,3 },                                          // the cross
     { 0,1, 1,4, 3,1, 1,2 },                                // the Northern Cross
-    { 0,1, 1,2, 2,3, 3,4, 4,5, 2,6, 6,7, 7,8, 8,0, 6,8 }  // sickle and body
+    { 0,1, 1,2, 2,3, 3,4, 4,5, 2,6, 6,7, 7,8, 8,0, 6,8 },  // sickle and body
+    { 0,1, 1,2, 2,3, 3,4, 4,1 },
+    { 0,1, 1,2, 2,3, 3,4, 4,1 }
   };
   static final int FIGURE_LETTER = 0, FIGURE_CONSTELLATION = 1, FIGURE_SHAPE = 2, FIGURE_KINDS = 3;
   int   figureKind = FIGURE_SHAPE;   // advances before each figure: letters come first
@@ -130,8 +137,32 @@ class PrismCodexScene implements IScene {
   String spelling = "";             // letters left to show (A-Z and spaces)
   String spelledWord = "";          // the whole word, for the HUD
   String lastSpelledSong = "";
+  float nextFallbackBeat, missingTitleUntil;
 
-  PrismCodexScene() {}
+  final ShaderCanvas stage = new ShaderCanvas();
+  PShader light;
+  PImage glow;
+  float kickLight, edgeLight, dustLight, warmth, rotation, travel, arrival, signal;
+
+  // A single reusable falloff texture keeps bloom independent of node size.
+  void prepareLight() {
+    if (light == null) light = loadShader("shaders/prism_codex.glsl");
+    if (glow != null) return;
+    glow = createImage(96, 96, ARGB);
+    glow.loadPixels();
+    for (int y = 0; y < 96; y++) for (int x = 0; x < 96; x++) {
+      float d = sq((x - 47.5) / 48) + sq((y - 47.5) / 48);
+      int alpha = round(255 * (0.65 * exp(-16*d) + 0.35 * exp(-5*d)));
+      glow.pixels[y*96+x] = (alpha << 24) | 0xffffff;
+    }
+    glow.updatePixels();
+  }
+
+  void flare(PGraphics pg, float x, float y, float side, float hue, float strength) {
+    pg.tint(110 + hue * 100, 195 + hue * 30, 255, strength);
+    pg.image(glow, x-side/2, y-side/2, side, side);
+    pg.noTint();
+  }
 
   // 0..1 eased with a soft start and end.
   float smoothStep(float edge0, float edge1, float x) {
@@ -172,13 +203,15 @@ class PrismCodexScene implements IScene {
   // strokes for letters and shapes; constellation >= 0 for a constellation.
   void showFigure(int kind, String name, String strokes, int constellation, boolean framed, int holdBeats) {
     boolean wasShowing = letterAmount > 0.02;
+    arrival = 0;
     figureKind = kind;
     figureName = name;
     letterFramed = framed;
     if (constellation >= 0) layoutConstellation(constellation);
     else {
-      letterPointCount = letterFramed ? INNER_NODES : NODE_TOTAL;
+      letterPointCount = name.equals(":") ? 2 : (letterFramed ? INNER_NODES : NODE_TOTAL);
       layoutLetter(strokes);
+      if (name.equals(":")) { letterY[0] = -0.2; letterY[1] = 0.2; }
     }
     matchNodesToLetter();
     // From orbit, the letter grows out of where the nodes are; mid-word the
@@ -190,20 +223,24 @@ class PrismCodexScene implements IScene {
     }
     letterWanted = true;
     letterBeatsLeft = holdBeats;
+    nextFallbackBeat = sceneSeconds() + 1.25;
     beatsSinceLetter = 0;
   }
 
   // The playing song's title, A-Z and single spaces only, or "" if none.
   String songWord() {
-    String name = (nowPlaying != null && nowPlaying.shownTitle() != null) ? nowPlaying.shownTitle() : config.SONG_NAME;
+    String name = nowPlaying == null ? null : nowPlaying.shownTitle();
+    if (name == null || name.trim().isEmpty()) name = config.SONG_NAME;
     if (name == null || name.startsWith("Live Audio") || name.startsWith("No audio")) return "";
-    String word = name.toUpperCase().replaceAll("[^A-Z ]", " ").replaceAll(" +", " ").trim();
+    String word = name.replaceFirst("(?i)\\.(mp3|wav|flac|ogg|m4a|aiff?)$", "").toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z ]", " ").replaceAll(" +", " ").trim();
     return word.length() > SPELL_MOST_LETTERS ? word.substring(0, SPELL_MOST_LETTERS).trim() : word;
   }
 
   void startSpelling() {
     String word = songWord();
-    if (word.isEmpty()) { startLetter(); return; }
+    if (word.isEmpty()) { missingTitleUntil = sceneSeconds() + 2; return; }
+    cancelSecret();
+    missingTitleUntil = 0;
     spelledWord = word;
     spelling = word;
     lastSpelledSong = word;
@@ -318,15 +355,231 @@ class PrismCodexScene implements IScene {
     for (int r = 0; r < count; r++) nodeForPoint[points[r]] = nodes[r];
   }
 
-  // Counts beats: a letter every LETTER_EVERY_BEATS, held LETTER_HOLD_BEATS.
+  // Secret phrases use the same line geometry as the alphabet.
+  final String[] digits = {
+    "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0", "1,1 2,0 2,6|0.5,6 3.5,6",
+    "0,1 1,0 3,0 4,1 4,2 0,6 4,6", "0,0 4,0 2,3 3,3 4,4 4,5 3,6 0,6",
+    "3,6 3,0 0,4 4,4", "4,0 0,0 0,3 3,3 4,4 4,5 3,6 0,6",
+    "4,0 2,0 0,2 0,5 1,6 3,6 4,5 4,4 3,3 0,3", "0,0 4,0 1,6",
+    "1,3 0,2 0,1 1,0 3,0 4,1 4,2 3,3 1,3 0,4 0,5 1,6 3,6 4,5 4,4 3,3",
+    "0,6 2,6 4,4 4,1 3,0 1,0 0,1 0,2 1,3 4,3"
+  };
+  final String[] morseCode = {
+    ".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..", ".---",
+    "-.-", ".-..", "--", "-.", "---", ".--.", "--.-", ".-.", "...", "-",
+    "..-", "...-", ".--", "-..-", "-.--", "--.."
+  };
+  boolean dial;
+  int previousSecond = -1, dropDigit;
+  float secondOfDay, nextGlyph, dropCooldown;
+  String timed = "", morse = "";
+  int timedIndex;
+  float morseStart;
+
+  void cancelSecret() {
+    dial = false;
+    timed = morse = "";
+    dropDigit = 0;
+    signal = 0;
+    letterWanted = false;
+    beatsSinceLetter = 0;
+  }
+
+  boolean secretActive() {
+    return dial || !timed.isEmpty() || !morse.isEmpty() || dropDigit != 0;
+  }
+
+  void startDigits(String value) {
+    timed = value;
+    timedIndex = 0;
+    nextGlyph = sceneSeconds();
+  }
+
+  void showDigit(char c) {
+    String glyph = c == ':' ? "0,0|0,3" : digits[c-'0'];
+    showFigure(FIGURE_SHAPE, str(c), glyph, -1, true, 1);
+  }
+
+  String encodeMorse(String word) {
+    StringBuilder bits = new StringBuilder();
+    for (int i = 0; i < word.length(); i++) {
+      char c = word.charAt(i);
+      if (c == ' ') { bits.append("0000"); continue; }
+      String code = morseCode[c-'A'];
+      for (int j = 0; j < code.length(); j++) bits.append(code.charAt(j) == '.' ? "10" : "1110");
+      bits.append("00");
+    }
+    return bits.toString();
+  }
+
+  void submit(String word) {
+    if (word.equals("CLOCK")) dial = true;
+    else if (word.equals("TIME")) {
+      java.time.LocalTime now = java.time.LocalTime.now();
+      startDigits(nf(now.getHour(), 2) + ":" + nf(now.getMinute(), 2));
+    } else if (word.equals("BPM") && analyzer.tempoLocked) startDigits(str(round(analyzer.bpm)));
+    else if (word.equals("COUNTDOWN")) startDigits("321");
+    else if (word.equals("MIDNIGHT")) startDigits("00:00");
+    else if (word.startsWith("MORSE ")) {
+      morse = encodeMorse(word.substring(6));
+      morseStart = sceneSeconds();
+    } else {
+      for (int i = 0; i < SHAPE_NAMES.length; i++)
+        if (word.equalsIgnoreCase(SHAPE_NAMES[i])) {
+          showFigure(FIGURE_SHAPE, SHAPE_NAMES[i], SHAPE_STROKES[i], -1, true, LETTER_HOLD_BEATS);
+          return;
+        }
+      for (int i = 0; i < CONSTELLATION_NAMES.length; i++)
+        if (word.equalsIgnoreCase(CONSTELLATION_NAMES[i])) {
+          showFigure(FIGURE_CONSTELLATION, CONSTELLATION_NAMES[i], null, i, true, LETTER_HOLD_BEATS);
+          return;
+        }
+      spelling = word;
+      spellNextLetter();
+    }
+  }
+
+  void updateSecrets() {
+    // Wall time drives clocks independently of tempo, including during silence.
+    float now = sceneSeconds();
+    if (!frameClock.isFixed()) {
+      java.time.LocalTime local = java.time.LocalTime.now();
+      int seconds = local.toSecondOfDay();
+      secondOfDay = seconds + local.getNano() * 1e-9f;
+      if (previousSecond >= 86399 && seconds == 0 && !composing && !secretActive() && spelling.isEmpty())
+        startDigits("00:00");
+      previousSecond = seconds;
+    }
+    if (composing || dial) return;
+    if (!morse.isEmpty()) {
+      int unit = (int)((now-morseStart)/0.15);
+      if (unit >= morse.length()) cancelSecret();
+      else signal = lerp(signal, morse.charAt(unit) == '1' ? 1 : 0, ease(0.5));
+      return;
+    }
+    if (!timed.isEmpty()) {
+      if (now >= nextGlyph) {
+        if (timedIndex == timed.length()) {
+          boolean celebrate = timed.equals("00:00") || timed.equals("321");
+          cancelSecret();
+          if (celebrate) { burstPhase = 1; travel = 0; }
+        } else {
+          showDigit(timed.charAt(timedIndex++));
+          nextGlyph = now + 1;
+        }
+      }
+      return;
+    }
+    // Never interrupt an active phrase. Start only near the three-second mark.
+    float imminent = 0;
+    if (dropPredictor != null && dropPredictor.isReady && audio.player != null && audio.player.isPlaying())
+      imminent = dropPredictor.majorImminentDropFactor(audio.player.position(), 3);
+    if (dropDigit > 0 && (imminent <= 0 || now > dropCooldown)) {
+      cancelSecret();
+      burstPhase = 1;
+      travel = 0;
+      dropCooldown = now + 45;
+    } else if (imminent > 0 && (dropDigit > 0 || (imminent < 0.08 && !letterWanted && now >= dropCooldown))) {
+      int digit = ceil((1-imminent)*3);
+      if (digit != dropDigit && digit >= 1) {
+        if (dropDigit == 0) dropCooldown = now + 4;
+        dropDigit = digit;
+        showDigit((char)('0'+digit));
+      }
+    }
+  }
+
+  void hand(PGraphics pg, float turns, float len, float weight, int ink) {
+    float angle = turns*TWO_PI-HALF_PI;
+    float x = len*cos(angle), y = len*sin(angle);
+    pg.stroke(ink);
+    pg.strokeWeight(weight);
+    pg.line(0, 0, x, y);
+    flare(pg, x, y, weight*13, 1, 210);
+    pg.noStroke();
+    pg.fill(ink);
+    pg.ellipse(x, y, weight*2, weight*2);
+  }
+
+  void drawDial(PGraphics pg) {
+    float radius = min(pg.width, pg.height)*0.36;
+    float unit = max(1.1, radius/200);
+    pg.noFill();
+    pg.stroke(162, 215, 255, 140);
+    pg.strokeWeight(max(1.5, unit*1.1));
+    pg.ellipse(0, 0, 2*radius, 2*radius);
+    pg.noStroke();
+    for (int i=0; i<12; i++) {
+      float a = TWO_PI*i/12;
+      float x = cos(a)*radius, y = sin(a)*radius;
+      float size = unit*(i%3 == 0 ? 5 : 3);
+      flare(pg, x, y, size*10, 0.4, 150+beatGlow*80);
+      pg.fill(225, 243, 255);
+      pg.ellipse(x, y, size, size);
+    }
+    hand(pg, secondOfDay/43200, radius*0.51, 4*unit, #FFDCAC);
+    hand(pg, (secondOfDay%3600)/3600, radius*0.83, 2.6*unit, #E4F6FF);
+    hand(pg, (secondOfDay%60)/60, radius*0.95, 1.55*unit, #78DBFF);
+  }
+
+  boolean composing = false;
+  String draft = "";
+
+  boolean composeKey(char k) {
+    if (k == ENTER || k == RETURN) {
+      if (dial) { cancelSecret(); return true; }
+      cancelSecret();
+      composing = !composing;
+      spelling = "";
+      spelledWord = "";
+      letterWanted = false;
+      if (!composing && !draft.trim().isEmpty()) {
+        submit(draft.trim());
+      }
+      draft = "";
+      return true;
+    }
+    if (!composing) return false;
+    if (k == ESC || k == TAB) {
+      composing = false;
+      draft = spelling = spelledWord = "";
+      letterWanted = false;
+      return false; // preserve blackout and scene switcher
+    }
+    if (k == BACKSPACE) {
+      if (draft.isEmpty()) return true;
+      draft = draft.substring(0, draft.length() - 1);
+    } else {
+      if (k >= 'a' && k <= 'z') k = Character.toUpperCase(k);
+      if (draft.length() >= SPELL_MOST_LETTERS) return true;
+      if ((k >= 'A' && k <= 'Z') || (k == ' ' && !draft.isEmpty() && !draft.endsWith(" "))) draft += k;
+      else return true;
+    }
+    previewDraft();
+    return true;
+  }
+
+  void previewDraft() {
+    spelling = spelledWord = "";
+    String preview = draft.trim();
+    if (preview.isEmpty()) letterWanted = false;
+    else showLetter(preview.charAt(preview.length() - 1) - 'A', true, SPELL_BEATS_PER_LETTER);
+  }
+
   void letterBeat() {
+    if ((composing && spelledWord.isEmpty()) || secretActive()) return;
     if (letterWanted) {
       if (--letterBeatsLeft > 0) return;
       if (!spelling.isEmpty()) spellNextLetter();
-      else { letterWanted = false; spelledWord = ""; }
+      else {
+        letterWanted = false;
+        spelledWord = "";
+        if (composing) previewDraft();
+      }
     } else if (++beatsSinceLetter >= LETTER_EVERY_BEATS && letterAmount < 0.02) {
       String word = songWord();
       if (!word.isEmpty() && !word.equals(lastSpelledSong)) startSpelling();   // new song: spell it once
+      else if (analyzer.tempoLocked && beatCounter % 5 == 0) startDigits(str(round(analyzer.bpm)));
       else startLetter();
     }
   }
@@ -350,15 +603,15 @@ class PrismCodexScene implements IScene {
     if (c.aJustPressed) { beatGlow = 1.0; beatFlash = 1.0; burstPhase = 1.0; }
     // B button → flip ring rotation direction immediately
     if (c.bJustPressed) ringDirSign = -ringDirSign;
-    // X button → a letter now
-    if (c.xJustPressed) startLetter();
-    // Y button → spell the song title now
-    if (c.yJustPressed) startSpelling();
+    // LB+X/Y belong to global effects. A pad title request may borrow
+    // the lattice while composing. The next edit restores the draft.
+    if (!c.lbButton && !composing && c.xJustPressed) handleKey('x');
+    if (!c.lbButton && c.yJustPressed) startSpelling();
   }
 
   String[] getCodeLines() {
     return new String[] {
-      "=== Prism Orbit ===",
+      "=== Prism Codex ===",
       "",
       "// Three orbit rings, each driven by a different frequency range",
       "ring_radius = base_radius * (1 + band_energy * 0.18 + beat_glow * 0.05)",
@@ -368,26 +621,33 @@ class PrismCodexScene implements IScene {
       "beam_alpha  = 40 + 140 * similarity(low_energy, high_energy)",
       "beam_weight = 1 + 2.5 * combined_energy",
       "",
-      "// Background grid drifts diagonally to suggest machine vision",
-      "grid_offset = config.logicalFrameCount * 0.35",
+      "// Light shafts drift across the star field",
+      "glow = exp(-distance * falloff)",
       "",
-      "// Beat onset injects a white pulse into the center prism",
+      "// Beat onset lights the orbital lines",
       "beat_glow *= 0.92 between beats"
     };
   }
 
   void drawScene(PGraphics pg) {
+    updateSecrets();
     if (beatOnce()) {
       beatGlow = 1.0;
       beatFlash = 1.0;
       spinKick = 1.0;
       beatCounter++;
       letterBeat();
+      nextFallbackBeat = sceneSeconds() + 1.25;
       // Every 4th beat: hard hit - flip rotation direction + radial burst
       if (beatCounter % 4 == 0) {
         ringDirSign = -ringDirSign;
         burstPhase = 1.0;
       }
+    }
+    // Keep a phrase moving if the input goes silent between letters.
+    if (letterWanted && sceneSeconds() >= nextFallbackBeat) {
+      letterBeat();
+      nextFallbackBeat = sceneSeconds() + 0.65;
     }
     beatGlow  *= decay(0.92);
     beatFlash *= decay(0.78);          // faster decay = sharper blink
@@ -405,15 +665,16 @@ class PrismCodexScene implements IScene {
     float highEnergy = getAverageBandEnergy(0.52, 1.00);
     float masterEnergy = (lowEnergy + midEnergy + highEnergy) / 3.0;
 
-    drawBackdrop(pg, lowEnergy, midEnergy, highEnergy);
+    drawBackdrop(pg);
 
     pg.pushMatrix();
       pg.translate(pg.width / 2.0, pg.height / 2.0);
-      drawOrbitLattice(pg, lowEnergy, midEnergy, highEnergy);
-      drawCentralPrism(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
+      if (dial) drawDial(pg);
+      else drawOrbitLattice(pg, lowEnergy, midEnergy, highEnergy);
+
     pg.popMatrix();
 
-    drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
+    if (!composing && !secretActive()) drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
   }
 
@@ -428,34 +689,27 @@ class PrismCodexScene implements IScene {
     return constrain(total / max(1, end - start) * 14.0, 0, 14);
   }
 
-  void drawBackdrop(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy) {
-    float diagPulse = 25 + highEnergy * 8 + beatGlow * 55;
-    float gridStep = max(42, min(pg.width, pg.height) * 0.055);
-
-    pg.background(3, 7, 18);
-    pg.noStroke();
-    for (int i = 0; i < 6; i++) {
-      float radius = min(pg.width, pg.height) * (0.18 + i * 0.12);
-      float alpha = 8 + i * 5 + beatGlow * 8;
-      pg.fill(20 + i * 8, 30 + i * 10, 60 + i * 15, alpha);
-      pg.ellipse(pg.width / 2.0, pg.height / 2.0, radius * 2.3, radius * 1.55);
+  void drawBackdrop(PGraphics pg) {
+    if (light == null || glow == null) prepareLight();
+    kickLight *= decay(0.91);
+    edgeLight *= decay(0.84);
+    dustLight *= decay(0.88);
+    if (newTick()) {
+      if (analyzer.kick.hit) { kickLight = 1; travel = 0; }
+      if (analyzer.snare.hit) edgeLight = 1;
+      if (analyzer.hats.hit) dustLight = 1;
     }
-
-    pg.strokeWeight(1);
-    for (float x = -pg.width; x < pg.width * 2; x += gridStep) {
-      float shifted = x + (latticeDrift % gridStep);
-      pg.stroke(60, 110, 160, 26 + lowEnergy * 5);
-      pg.line(shifted, 0, shifted + pg.height, pg.height);
-      pg.stroke(120, 80, 170, 16 + highEnergy * 5);
-      pg.line(shifted, pg.height, shifted + pg.height, 0);
-    }
-
-    pg.noStroke();
-    pg.fill(150, 220, 255, 16 + midEnergy * 5);
-    pg.rectMode(CENTER);
-    pg.rect(pg.width / 2.0, pg.height / 2.0, pg.width * 0.94, diagPulse);
-    pg.rect(pg.width / 2.0, pg.height / 2.0, diagPulse, pg.height * 0.78);
+    warmth = lerp(warmth, analyzer.vocals.level, ease(0.025));
+    rotation += stepAt60(0.0018 + spinSpeed * 0.32 + triggerHue * 0.003);
+    travel += stepAt60(0.033);
+    arrival += frameClock.frameSeconds;
+    pg.background(1, 3, 8);
+    pg.imageMode(CORNER);
     pg.rectMode(CORNER);
+    pg.noTint();
+    light.set("u_music", kickLight, edgeLight, dustLight, warmth);
+    light.set("u_lens", rotation, smoothStep(0, 1, letterAmount), latticeDrift, signal);
+    stage.draw(pg, light, null);
   }
 
   void drawOrbitLattice(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy) {
@@ -467,13 +721,16 @@ class PrismCodexScene implements IScene {
       float ringEnergy = energies[ring];
       float radius = baseRadius * (ring + 1)
         * (1.0 + ringEnergy * 0.05 + beatGlow * 0.04 + bassPulse * 0.18 + burstPhase * 0.25);
-      if (ring == 2) outerRadius = radius;
+      if (ring == 2) {
+        radius = min(radius, min(pg.width, pg.height)*0.45);
+        outerRadius = radius;
+      }
       float ringRotation = spin * ringDirSign * (ring % 2 == 0 ? 1.0 : -1.35) + ring * PI / 7.0;
 
       pg.noFill();
       boolean framing = letterFramed && ring == 2;   // the outer ring frames the letter: stays bright
-      pg.stroke(80 + ring * 50, 120 + ring * 35, 220 + ring * 10, framing ? 85 : 85 * (1 - 0.7 * smoothStep(0, 1, letterAmount)));
-      pg.strokeWeight(1.5 + ringEnergy * 0.22);
+      pg.stroke(106 + ring * 50, 152 + ring * 35, 230 + ring * 10, framing ? 150 : 132 * (1 - 0.7 * smoothStep(0, 1, letterAmount)));
+      pg.strokeWeight(max(1.6, pg.height * 0.0017) + ringEnergy * 0.23);
       pg.ellipse(0, 0, radius * 2, radius * 2);
 
       for (int i = 0; i < nodeCounts[ring]; i++) {
@@ -486,7 +743,7 @@ class PrismCodexScene implements IScene {
       }
     }
     float shown = smoothStep(0, 1, letterAmount);
-    if (shown > 0.001 && letterIndex >= 0) {
+    if (shown > 0.001 && letterPointCount > 0) {
       float letterSize = letterFramed ? outerRadius * FRAMED_LETTER_TO_RADIUS
                                       : min(pg.width, pg.height) * LETTER_HEIGHT * (1.0 + bassPulse * 0.04 + beatGlow * 0.03);
       float glide = ease(LETTER_TO_LETTER_GLIDE);
@@ -513,26 +770,20 @@ class PrismCodexScene implements IScene {
         }
       }
     }
-    // Burst: bright radial spokes from center to outer ring on every hard beat
+    // The light travels along the existing strokes, keeping their silhouette.
     if (shown > 0.001) drawLetterBeams(pg, energies, shown);
-    if (burstPhase > 0.05 && shown < 0.5) {
-      pg.stroke(255, 255, 255, 200 * burstPhase * (1 - shown * 2));
-      pg.strokeWeight(1.0 + burstPhase * 2.0);
-      int outer = nodeX.length - 1;
-      for (int i = 0; i < nodeX[outer].length; i++) {
-        pg.line(0, 0, nodeX[outer][i] * (0.4 + burstPhase * 0.6), nodeY[outer][i] * (0.4 + burstPhase * 0.6));
-      }
-    }
 
-    // nodes last so they sit above beams
+    float scale = min(pg.width, pg.height) / 1080.0;
+    float landed = letterWanted ? exp(-sq((arrival-0.34)/0.12)) : 0;
     pg.noStroke();
     for (int ring = 0; ring < 3; ring++) {
       for (int i = 0; i < nodeX[ring].length; i++) {
-        float halo = 11 + energies[ring] * 1.6 + beatGlow * 12;
-        pg.fill(80 + ring * 55, 180 + ring * 20, 255, 28);
-        pg.ellipse(nodeX[ring][i], nodeY[ring][i], halo * 2.2, halo * 2.2);
-        pg.fill(185 + ring * 22, 215, 255);
-        pg.ellipse(nodeX[ring][i], nodeY[ring][i], halo * 0.52, halo * 0.52);
+        float x = nodeX[ring][i], y = nodeY[ring][i];
+        float intensity = min(1, energies[ring]*0.09 + beatGlow*0.38 + landed*0.65);
+        float diameter = max(2.4, scale*(6.4 + intensity*2.5));
+        flare(pg, x, y, diameter*(9 + intensity*5), ring*0.4, 132 + intensity*105);
+        pg.fill(230 + 20*intensity, 248, 255);
+        pg.ellipse(x, y, diameter, diameter);
       }
     }
   }
@@ -543,94 +794,77 @@ class PrismCodexScene implements IScene {
       int a = nodeForPoint[edgeFrom[e]], b = nodeForPoint[edgeTo[e]];
       int ra = a < 6 ? 0 : a < 16 ? 1 : 2, rb = b < 6 ? 0 : b < 16 ? 1 : 2;
       int ia = a - (ra == 0 ? 0 : ra == 1 ? 6 : 16), ib = b - (rb == 0 ? 0 : rb == 1 ? 6 : 16);
-      pg.strokeWeight(2.2 + beatFlash * 2.0);
+      float weight = max(2.4, pg.height * 0.0028) + edgeLight * 0.85;
+      pg.strokeWeight(weight*3.5);
+      pg.stroke(125, 194, 255, 36*shown);
+      pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
+      pg.strokeWeight(weight);
       pg.colorMode(HSB, 360, 100, 100, 255);
-      pg.stroke((190 + hueShift * 0.6) % 360, 55 - beatFlash * 35, 100, (150 + beatGlow * 60 + beatFlash * 45) * shown);
+      pg.stroke((190 + hueShift * 0.6) % 360, 24 - beatFlash * 17, 100, (240 + beatGlow * 15) * shown);
       pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
       pg.colorMode(RGB, 255);
+      float along = travel * edgeCount - e;
+      if (along >= 0 && along < 1) {
+        flare(pg, lerp(nodeX[ra][ia], nodeX[rb][ib], along),
+              lerp(nodeY[ra][ia], nodeY[rb][ib], along), pg.height * 0.07, 1, 220*shown);
+      }
     }
   }
 
   void drawBeam(PGraphics pg, float x1, float y1, float x2, float y2, float e1, float e2, int ring, float fade) {
     if (fade < 0.01) return;
     float similarity = 1.0 - min(1.0, abs(e1 - e2) / 8.0);
-    float alpha = (35 + similarity * 90 + beatGlow * 28 + beatFlash * 110) * fade;
-    float weight = 0.8 + (e1 + e2) * 0.12 + beatFlash * 1.6;
+    float alpha = (42 + similarity * 84 + beatGlow * 28 + edgeLight * 44) * fade;
+    float weight = max(1.5, pg.height * 0.00135) + (e1 + e2) * 0.16 + beatFlash * 1.6;
     pg.colorMode(HSB, 360, 100, 100, 255);
     float hue = (200 + ring * 35 + hueShift * 0.6) % 360;
-    pg.stroke(hue, 70 - beatFlash * 40, 100, alpha);
+    pg.stroke(hue, 55 - beatFlash * 35, 100, alpha);
     pg.strokeWeight(weight);
     pg.line(x1, y1, x2, y2);
     pg.colorMode(RGB, 255);
-  }
-
-  void drawCentralPrism(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
-    float prismRadius = min(pg.width, pg.height)
-      * (0.07 + lowEnergy * 0.003 + beatGlow * 0.012 + bassPulse * 0.045 + beatFlash * 0.025)
-      * (1 - PRISM_SHRINK_FOR_LETTER * smoothStep(0, 1, letterAmount));
-    float innerRadius = prismRadius * 0.52;
-    float prismRotation = -spin * 2.6 * ringDirSign;
-
-    for (int layer = 0; layer < 3; layer++) {
-      float layerRadius = prismRadius + layer * 18 + highEnergy * (2 + layer);
-      float alpha = 50 + layer * 28 + beatGlow * 55;
-      pg.noFill();
-      pg.stroke(120 + layer * 35, 230 - layer * 30, 255, alpha);
-      pg.strokeWeight(1.4 + layer * 0.45);
-      pg.beginShape();
-      for (int i = 0; i < 6; i++) {
-        float a = prismRotation + TWO_PI * i / 6.0;
-        pg.vertex(cos(a) * layerRadius, sin(a) * layerRadius);
-      }
-      pg.endShape(CLOSE);
-    }
-
-    pg.noStroke();
-    pg.fill(255, 255, 255, 38 + beatGlow * 70);
-    pg.ellipse(0, 0, prismRadius * 2.0, prismRadius * 2.0);
-
-    pg.fill(35, 220, 255, 130);
-    pg.beginShape();
-    for (int i = 0; i < 3; i++) {
-      float a = prismRotation + PI / 6.0 + TWO_PI * i / 3.0;
-      pg.vertex(cos(a) * prismRadius, sin(a) * prismRadius);
-    }
-    pg.endShape(CLOSE);
-
-    pg.fill(255, 120, 240, 150);
-    pg.beginShape();
-    for (int i = 0; i < 3; i++) {
-      float a = prismRotation - PI / 6.0 + TWO_PI * i / 3.0;
-      pg.vertex(cos(a) * innerRadius, sin(a) * innerRadius);
-    }
-    pg.endShape(CLOSE);
-
-    pg.fill(255, 255, 255, 160 + beatGlow * 60);
-    pg.ellipse(0, 0, 10 + masterEnergy * 2.5, 10 + masterEnergy * 2.5);
+    float along = travel * 2 - ring;
+    if (along >= 0 && along < 1)
+      flare(pg, lerp(x1, x2, along), lerp(y1, y2, along), pg.height * 0.036, ring*0.6, 140*fade);
   }
 
   void drawHud(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
-    sceneHUD(pg, "Prism Orbit", new String[]{
+    sceneHUD(pg, "Prism Codex", new String[]{
       "low / mid / high: " + nf(lowEnergy,1,2) + " / " + nf(midEnergy,1,2) + " / " + nf(highEnergy,1,2),
       "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2),
-      !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
+      sceneSeconds() < missingTitleUntil ? "No track title available"
+      : !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
       : letterWanted ? (figureKind == FIGURE_LETTER ? "letter " : "") + figureName + (letterFramed ? " in the ring" : figureKind == FIGURE_CONSTELLATION ? "" : " from every node") + " for " + letterBeatsLeft + " beats"
-                   : "next letter in " + max(0, LETTER_EVERY_BEATS - beatsSinceLetter) + " beats   X: now   Y: spell the song"
+                   : "next letter in " + max(0, LETTER_EVERY_BEATS - beatsSinceLetter) + " beats   X: next figure   Y: spell title"
     });
   }
 
   void onEnter() {
     background(0);
+    cancelSecret();
+    previousSecond = -1;
+    dropCooldown = missingTitleUntil = 0;
+    stage.restartClock();
+    prepareLight();
     letterWanted = false; letterAmount = 0; beatsSinceLetter = 0;
     spelling = ""; spelledWord = "";
   }
 
-  void onExit() {}
+  void onExit() { cancelSecret(); composing = false; draft = ""; }
 
-  void handleKey(char k) {}
+  boolean claimsKey(char k) { return "xXyY".indexOf(k) >= 0; }
+
+  void handleKey(char k) {
+    if (composing) return;
+    if (k == 'y' || k == 'Y') startSpelling();
+    if (k == 'x' || k == 'X') {
+      cancelSecret();
+      spelledWord = "";
+      startLetter();
+    }
+  }
 
   ControllerLayout[] getControllerLayout() {
-    return new ControllerLayout[] { new ControllerLayout("X", "Show a letter now"),
+    return new ControllerLayout[] { new ControllerLayout("X", "Next figure"),
                                     new ControllerLayout("Y", "Spell the song title") };
   }
 }

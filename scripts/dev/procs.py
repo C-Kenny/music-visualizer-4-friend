@@ -265,15 +265,32 @@ def stop(target, force):
 
 def claim_desktop():
     """Replace registered previews by exact PID. Never replace a show."""
-    registry = load_registry()
-    rows = desktop_instances(registry)
+    # Ctrl+C can retire the launcher before Processing finishes disposing.
+    # Only poll unregistered previews. Never signal them or wait on a show.
+    deadline = time.monotonic() + 3
+    while True:
+        registry = load_registry()
+        rows = desktop_instances(registry)
+        orphan = None
+        for row in rows:
+            if row["kind"] != "desktop":
+                print(f"Music Visualizer live show (PID {row['pid']}) is running. "
+                      "Preview unavailable until the show ends.", file=sys.stderr)
+                return 1
+            if row["pid"] not in registry:
+                orphan = row
+        if orphan is None:
+            break
+        if time.monotonic() >= deadline:
+            print(f"Music Visualizer preview (PID {orphan['pid']}) is still open. "
+                  "Close its window or wait for shutdown, then run ./run.sh again.", file=sys.stderr)
+            return 1
+        time.sleep(0.1)
+
     override = me() == USER_OWNER or os.environ.get("MV_REPLACE") == "1"
     for row in rows:
-        if row["kind"] != "desktop" or row["pid"] not in registry:
-            print(f"Close {row['kind']} {row['pid']} manually before previewing.", file=sys.stderr)
-            return 1
         if row["owner"] != me() and not override:
-            print(f"Preview {row['pid']} belongs to {row['owner']}. Contact the owner.", file=sys.stderr)
+            print(f"Music Visualizer preview (PID {row['pid']}) belongs to {row['owner']}. Contact the owner.", file=sys.stderr)
             return 1
     for row in rows:
         if stop(str(row["pid"]), row["owner"] != me()):
