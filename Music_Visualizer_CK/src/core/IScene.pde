@@ -81,6 +81,13 @@ interface IScene {
   default void warmUp(PGraphics pg) {}
 
   /**
+   * Warm-up work that needs no graphics card (painting images in Java, building
+   * tables), run on a background thread before warmUp(), so the startup screen
+   * keeps moving. Never draw or touch a PGraphics or PShape here. Default: nothing.
+   */
+  default void prepareOffThread() {}
+
+  /**
    * True if this scene draws a new picture on every screen refresh (144 Hz on a
    * 144 Hz display) instead of only on the 60 Hz logic ticks. Only say yes if
    * every animation in drawScene() moves by elapsed time, not by a fixed amount

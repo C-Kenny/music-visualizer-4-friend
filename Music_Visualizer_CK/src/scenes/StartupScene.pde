@@ -36,7 +36,7 @@ class StartupScene implements IScene {
 
   // Row boxes as fractions of the picture, for the mouse.
   float[] rowTop = new float[ROW_NAMES.length], rowBottom = new float[ROW_NAMES.length];
-  float menuLeft, menuRight;
+  float menuBoxLeft, menuBoxRight;
   float valueSplit;   // clicks left of this (fraction of the width) step back
 
   boolean inRotation() { return false; }
@@ -68,6 +68,7 @@ class StartupScene implements IScene {
   void onExit() { songBrowser.close(); settingsPage.close(); }
 
   void handleKey(char k) {
+    noteStartupInput();
     if (songBrowser.isOpen) { songBrowser.handleKey(k); return; }
     if (settingsPage.isOpen) { settingsPage.handleKey(k); return; }
     if (k == CODED) {
@@ -84,12 +85,16 @@ class StartupScene implements IScene {
   }
 
   void applyController(Controller c) {
+    menuStick.update(c);
+    if (menuStick.moved || c.aButton || c.bButton || c.xButton || c.yButton || c.startButton || c.backButton
+        || c.lbButton || c.rbButton || c.dpadUpHeld || c.dpadDownHeld || c.dpadLeftHeld || c.dpadRightHeld)
+      noteStartupInput();
     if (songBrowser.isOpen) { songBrowser.applyController(c); return; }
     if (settingsPage.isOpen) { settingsPage.applyController(c); return; }
-    if (c.dpadUpJustPressed)    moveRow(-1);
-    if (c.dpadDownJustPressed)  moveRow(1);
-    if (c.dpadLeftJustPressed)  change(-1);
-    if (c.dpadRightJustPressed) change(1);
+    if (menuUp(c))    moveRow(-1);
+    if (menuDown(c))  moveRow(1);
+    if (menuLeft(c))  change(-1);
+    if (menuRight(c)) change(1);
     if (c.aJustPressed) activate();
     if (c.startJustPressed) start();
   }
@@ -98,6 +103,7 @@ class StartupScene implements IScene {
   // right click or the left part of a setting steps back, the wheel steps
   // the setting under the mouse. Clicks off the menu do nothing.
   void handleMousePressed(int button, float x, float y) {
+    noteStartupInput();
     if (songBrowser.isOpen) { songBrowser.handleMousePressed(button, x, y); return; }
     if (settingsPage.isOpen) { settingsPage.handleMousePressed(button, x, y); return; }
     int hit = rowAt(x, y);
@@ -109,6 +115,7 @@ class StartupScene implements IScene {
   }
 
   void handleMouseWheel(int delta) {
+    noteStartupInput();
     if (songBrowser.isOpen) { songBrowser.handleMouseWheel(delta); return; }
     if (settingsPage.isOpen) { settingsPage.handleMouseWheel(delta); return; }
     int hit = rowAt(mouseX, mouseY);
@@ -119,7 +126,7 @@ class StartupScene implements IScene {
 
   int rowAt(float x, float y) {
     float fx = x / width, fy = y / height;
-    if (fx < menuLeft || fx > menuRight) return -1;
+    if (fx < menuBoxLeft || fx > menuBoxRight) return -1;
     for (int i = 0; i < ROW_NAMES.length; i++) if (fy >= rowTop[i] && fy <= rowBottom[i]) return i;
     return -1;
   }
@@ -194,6 +201,7 @@ class StartupScene implements IScene {
 
   // ── Drawing ────────────────────────────────────────────────────────────
   void drawScene(PGraphics pg) {
+    if (mouseX != pmouseX || mouseY != pmouseY) noteStartupInput();
     float dt = frameClock.frameSeconds;
     seconds += dt;
     float follow = 1 - exp(-BAND_SMOOTHING * dt);
@@ -357,8 +365,8 @@ class StartupScene implements IScene {
     }
     pg.textFont(uiFont(Math.round(size)));
     valueSplit = (left + pg.textWidth("<  " + choiceLabel() + "  >") / 2) / pg.width;
-    menuLeft = (left - size * 0.6f) / pg.width;
-    menuRight = (right + size * 0.6f) / pg.width;
+    menuBoxLeft = (left - size * 0.6f) / pg.width;
+    menuBoxRight = (right + size * 0.6f) / pg.width;
 
     drawPreparing(pg, left, menuWidth, top + ROW_NAMES.length * rowHeight + size, size);
   }
@@ -399,11 +407,45 @@ class StartupScene implements IScene {
 // ── Warming heavy scenes while the menu is up ─────────────────────────────
 // The loading screen used to hold everything for a few seconds while heavy
 // scenes prepared. With the startup screen up, they prepare here instead,
-// one per frame, while the user picks music. GPU work must stay on the draw
-// thread, so the menu pauses briefly on each heavy scene; the music does not.
+// while the user picks music. Work that needs no graphics card runs on a
+// background thread (IScene.prepareOffThread). GPU work must stay on the draw
+// thread and pauses the menu for up to a second on the heaviest scenes, so it
+// waits until the user has left the controls alone for a moment; pressing
+// Start finishes whatever is left at full speed.
 final int STARTUP_FRAMES_BEFORE_WARMUP = 3;   // let the menu appear first
 int startupFramesShown = 0;
 int warmUpTotal = -1, warmUpCount = 0;
+final int WARM_UP_AFTER_IDLE_MS = 1200;   // no key, mouse or pad for this long
+int startupLastInputMs = 0;
+volatile boolean offThreadPrepDone = false;
+boolean offThreadPrepStarted = false;
+
+void noteStartupInput() { startupLastInputMs = millis(); }
+
+// Off-thread warm-up, every scene in turn, on one low-priority thread.
+void startOffThreadPrep() {
+  offThreadPrepStarted = true;
+  Thread prep = new Thread(() -> {
+    for (IScene sc : scenes) {
+      if (sc == null || !sc.needsWarmUp()) continue;
+      int t0 = millis();
+      try { sc.prepareOffThread(); }
+      catch (Throwable t) { println("[WARMUP] " + sc.getClass().getSimpleName() + " background part failed: " + t); }
+      int took = millis() - t0;
+      if (took > 5) println("[WARMUP] " + sc.getClass().getSimpleName() + " background part " + took + " ms");
+    }
+    offThreadPrepDone = true;
+  }, "scene-prep");
+  prep.setDaemon(true);
+  prep.setPriority(Thread.MIN_PRIORITY);
+  prep.start();
+}
+
+boolean startupWantsWarmUpNow() {
+  IScene here = scenes[config.STATE];
+  if (here instanceof StartupScene && ((StartupScene) here).startWhenReady) return true;   // Start pressed: hurry
+  return millis() - startupLastInputMs >= WARM_UP_AFTER_IDLE_MS;
+}
 
 boolean warmUpBehindStartupScreen() {
   return config.STATE >= 0 && config.STATE < SCENE_COUNT && scenes[config.STATE] instanceof StartupScene;
@@ -416,6 +458,8 @@ void warmUpOneBehindStartupScreen() {
     if (warmUpStarted < 0) warmUpStarted = millis();
   }
   if (startupFramesShown < STARTUP_FRAMES_BEFORE_WARMUP) { startupFramesShown++; return; }
+  if (!offThreadPrepStarted) startOffThreadPrep();
+  if (!offThreadPrepDone || !startupWantsWarmUpNow()) return;   // the menu stays smooth meanwhile
   if (frameWatchdog != null) frameWatchdog.loadingScreen = true;   // slow frames here are expected
   int next = findNextWarmUp();
   if (next >= 0) {

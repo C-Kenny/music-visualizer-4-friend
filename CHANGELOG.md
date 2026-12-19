@@ -3,6 +3,28 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.9.0 - 2026-12-19
+
+Choose songs with a controller, and change settings from your phone.
+
+**New**
+- The song window works with a controller: move with the D-pad or the
+  left stick, open folders and play songs with A, go back with B, jump
+  between your music folders and drives with LB and RB, and pick a
+  folder with Start.
+- The web panel lists the settings too: quality, window size, frame
+  rate, smooth edges, MilkDrop detail and strobe safety.
+
+**Improved**
+- The left stick works in every menu of the start screen, not only the
+  D-pad.
+- The start screen stays smoother while scenes get ready in the
+  background: the heaviest ones wait until you leave the controls alone.
+
+**Fixed**
+- Buttons pressed in the song window no longer switch scenes or stop
+  the song behind it.
+
 ## 3.8.0 - 2026-12-19
 
 A new start screen with music, settings and a library that spans every drive.

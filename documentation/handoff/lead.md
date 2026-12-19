@@ -1,5 +1,25 @@
 # Lead handoff (living document)
 
+## 2026-12-19 (evening) - 3.8.0 released
+
+qol-scout acted as lead (user asked to release). Merged feat/milk-shuffle
+(MilkDrop shuffle that spreads look-alike presets, A/F skip 10, X random,
+Y shuffle; HUD badges share one width) and feat/settings (built on
+feat/startup-screen: StartupScene, music library over every drive, green
+Swing chooser in MatrixFileChooser.pde, settings engine AppSettings.pde
++ SettingsPage.pde, docs in documentation/settings.md).
+
+- Full smoke 39 scenes / 468 checks, lint 0, reserved OK, export OK.
+- First push was blocked by the hook: scene_list.md was stale (new
+  StartupScene). Nothing had been pushed, so the local finish was redone
+  with the regenerated list inside the release; the tag includes it.
+  Lesson: run `python3 scripts/gen_scene_list.py --check` before
+  `release finish` whenever a scene is added.
+- Open: Windows untested (chooser look, drive list); controller cannot
+  drive the Swing chooser window; web panel does not list the new
+  settings; no Restart now button; Low quality not tried on the venue
+  laptop yet. tool/qol-preview was a throwaway preview branch, can go.
+
 ## 2026-12-19 (afternoon) - 3.7.0 released
 
 Claude Loom (scene/claude-loom, ClaudeLoomScene + ClaudeLoomPictures):
