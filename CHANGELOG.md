@@ -3,6 +3,23 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.6.0 - 2026-12-19
+
+Prism Codex gets a star field, brighter lines and a new way to play with words.
+
+**New**
+- In Prism Codex, press Enter, type a phrase and press Enter again to play it one letter at a time. X changes the figure and Y spells the current title when available.
+- Try the new constellations and follow the light as it travels between the stars.
+
+**Improved**
+- A still emblem fades in and out at startup. Quick restarts give the previous window a moment to close.
+- Gravity Strings changes sooner when left alone. Neural Weave's lights move with the music, and Maze Puzzle keeps the spectrum on the board.
+- The beat follows a steadier pulse when the music suggests two different tempos.
+
+**Fixed**
+- The right stick changes the number of anchors in every Gravity Strings layout.
+- The misaligned controller diagram is disabled across all scenes. Controller input still works.
+
 ## 3.5.0 - 2026-12-19
 
 New versions reach you faster: building and checking a release now takes
