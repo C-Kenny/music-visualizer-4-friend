@@ -3,7 +3,10 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
-## Unreleased
+## 3.5.0 - 2026-12-19
+
+New versions reach you faster: building and checking a release now takes
+minutes less.
 
 **Changed**
 - The Linux `.deb` now needs Debian 12 or Ubuntu 22.04 or newer; it
