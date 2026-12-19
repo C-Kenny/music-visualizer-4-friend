@@ -77,3 +77,31 @@ the hundredth visit in a single session. The encounter clock pauses
 during the crossing and restarts shortly after emerging.
 
 </details>
+
+## Rehearsal mode
+
+Press `;` to start a five-second cycle. The badge names the current
+visitor. Press `.` or `,` to select the next or previous visitor and keep
+repeating it. Press `;` again to stop. The scene gives the keys back when
+rehearsal stops. Press lowercase `x` to restore all defaults.
+
+For live configuration, select Afterglow, open **Tweaks** on the phone
+remote and scroll below Zoom. These settings belong to this visit only.
+They cannot be changed by autopilot. You do not need to edit a file or
+enable a global debug build.
+
+| Slider | Behaviour |
+| --- | --- |
+| Rehearsal interval | 0 is normal playback. 1-30 seconds starts or repeats a pass. Short intervals show the middle of the pass immediately. |
+| Visitor | 0 cycles through all nine. 1-9 repeats the selected visitor. Values round to the nearest whole number. |
+| Rehearsal dive | 6-26 seconds, default 12. Press `$` or hold both triggers while rehearsing. Each rehearsal replays the first reveal without consuming it. |
+
+Visitor numbers are 1 shark, 2 manta, 3 saucer, 4 boat, 5 whale,
+6 Leviathan, 7 astronaut, 8 shuttle and 9 tentacles. For a fin and wake
+check, set Visitor to 1 and the interval to 4. Zoom out if the lake is
+below the frame. Set Visitor back to 0 to cycle again.
+
+Automatic dives wait while rehearsal is enabled. Manual dives suspend
+the visitor cycle. Changing the dive length applies to the next dive.
+Turning the interval off keeps your slider choices for another rehearsal
+during this visit. Leaving Afterglow clears them.
