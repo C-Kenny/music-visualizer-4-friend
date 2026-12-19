@@ -148,6 +148,18 @@ def registered_ancestor(pid, registry):
     return None
 
 
+def in_container(pid):
+    """True for a process inside a Docker (or other container) cgroup. Those
+    are headless test runs (scripts/docker.sh soak, smoke): visible in the
+    host's process list, but they never open a window on this desktop."""
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            groups = f.read()
+    except OSError:
+        return False
+    return any(m in groups for m in ("docker", "containerd", "libpod", "/lxc/"))
+
+
 def desktop_instances(registry):
     """One row per desktop visualizer: its registered launcher, or, for a
     sketch started some other way, the sketch process itself."""
@@ -159,6 +171,8 @@ def desktop_instances(registry):
         cmd = read_cmdline(pid)
         if not any(m in cmd for m in SKETCH_MARKERS) or not is_visualizer_program(pid, cmd):
             continue
+        if in_container(pid):
+            continue   # a headless Docker test, not a window on this desktop
         if registered_ancestor(pid, registry):
             continue   # part of a registered launch, already listed
         # Started outside run.sh/show.sh (or by an older run.sh).
