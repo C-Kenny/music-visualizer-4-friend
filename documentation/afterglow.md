@@ -45,6 +45,16 @@ The scene leaves the sliders where you put them. Moving a stick or using
 the keyboard or phone fades the extra movement. Toggle the shared pilot
 with `:` to disable it. Rehearsal and explicit side drift also suspend it.
 
+## Optional visual reference
+
+Press uppercase `W` (Shift+W) to toggle five pale dots along each side.
+Use **Fixed edge dots** in Tweaks to adjust opacity. The dots are drawn
+in screen coordinates after the scene shader. They stay in place through
+the eye, lens changes and world transitions. Global post-processing is
+applied later, so disable any screen distortion effects when testing.
+The dots default to off and clear on reset or exit. They are a visual
+reference, with no guarantee of preventing dizziness.
+
 ## The eye
 
 Hold both triggers above 70% for three quarters of a second or press
