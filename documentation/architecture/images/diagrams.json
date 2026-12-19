@@ -105,6 +105,21 @@
       "page": "05_phones_and_network.md",
       "heading": "What listens on which port",
       "sha256": "9768687d48172a33e730ff43c0daf0b1c407d4f39c1c6b44bb87eb857cc36407"
+    },
+    "06_local_toolchain--how-a-script-picks-processing": {
+      "page": "06_local_toolchain.md",
+      "heading": "How a script picks Processing",
+      "sha256": "0ad318514b2193ced9734bfe2279beb9073e97eec27833f208a2d3a1029eda58"
+    },
+    "06_local_toolchain--what-lives-where": {
+      "page": "06_local_toolchain.md",
+      "heading": "What lives where",
+      "sha256": "471d05deeb465ca70e1cab30c1f6535f6f5c26fd95ebb15249ab1da463336868"
+    },
+    "06_local_toolchain--where-each-environment-gets-processing": {
+      "page": "06_local_toolchain.md",
+      "heading": "Where each environment gets Processing",
+      "sha256": "30d837e1bebe97fb866676e098d0c29e1fb3e2d754fe52be90111757096954fa"
     }
   }
 }
