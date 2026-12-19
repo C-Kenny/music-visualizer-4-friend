@@ -74,27 +74,32 @@ class PrismCodexScene implements IScene {
   };
   // Shapes (asked 2026-12-19, with constellations): strokes like the letters,
   // any grid; fitted into the same 4:6 box so they frame the same way.
-  final String[] SHAPE_NAMES = { "Heart", "Star", "Infinity", "Note", "Lightning", "Star of David" };
+  final String[] SHAPE_NAMES = { "Heart", "Star", "Infinity", "Note", "Lightning", "Star of David", "Pi", "Sine", "Spiral" };
   final String[] SHAPE_STROKES = {
     "3,6 0.6,3.4 0,2 0.3,0.8 1.2,0.1 2.2,0.2 3,1.2 3.8,0.2 4.8,0.1 5.7,0.8 6,2 5.4,3.4 3,6",
     "3,0 4.88,5.79 -0.04,2.21 6.04,2.21 1.12,5.79 3,0",
     "6,3 5.70,4.25 4.87,4.56 3.67,3.69 2.33,2.31 1.13,1.44 0.30,1.75 0,3 0.30,4.25 1.13,4.56 2.33,3.69 3.67,2.31 4.87,1.44 5.70,1.75 6,3",
     "1.8,6 0.6,6 0,5.3 0.4,4.6 1.6,4.6 2.2,5.3 1.8,6|2.2,5.3 2.2,0 4,1.4 4,2.6",
     "3.6,0 1,3.4 2.6,3.4 1.6,6 5,2.3 3.3,2.3 4.6,0 3.6,0",
-    "3,0 5.60,4.50 0.40,4.50 3,0|3,6 0.40,1.50 5.60,1.50 3,6"
+    "3,0 5.60,4.50 0.40,4.50 3,0|3,6 0.40,1.50 5.60,1.50 3,6",
+    "0,2 0.6,1 5,1|1.6,1 1.6,4.2 1,5|3.7,1 3.7,4.4 4.3,5 5,4.4",
+    "0,2 0.5,1 1,0.3 1.5,0 2,0.3 2.5,1 3,2 3.5,3 4,3.7 4.5,4 5,3.7 5.5,3 6,2",
+    "3,3 3.5,3 3.5,2.5 2.5,2.5 2.5,3.5 4,3.5 4,2 2,2 2,4 4.5,4 4.5,1.5 1.5,1.5 1.5,4.5 5,4.5"
   };
   // Constellations: real stars (right ascension in hours, declination in
   // degrees) projected flat as seen in the sky (east on the left, north up);
   // lines are the usual stick figures, as pairs of star numbers. Only the
   // stars take nodes; spare nodes stay in orbit as extra stars.
-  final String[] CONSTELLATION_NAMES = { "Big Dipper", "Orion", "Cassiopeia", "Southern Cross", "Cygnus", "Leo" };
+  final String[] CONSTELLATION_NAMES = { "Big Dipper", "Orion", "Cassiopeia", "Southern Cross", "Cygnus", "Leo", "Lyra", "Delphinus" };
   final float[][] CONSTELLATION_STARS = {
     { 11.06,61.75, 11.03,56.38, 11.90,53.69, 12.26,57.03, 12.90,55.96, 13.40,54.93, 13.79,49.31 },
     { 5.92,7.41, 5.42,6.35, 5.59,9.93, 5.68,-1.94, 5.60,-1.20, 5.53,-0.30, 5.80,-9.67, 5.24,-8.20 },
     { 0.15,59.15, 0.68,56.54, 0.95,60.72, 1.43,60.24, 1.91,63.67 },
     { 12.44,-63.10, 12.80,-59.69, 12.52,-57.11, 12.25,-58.75, 12.36,-60.40 },
     { 20.69,45.28, 20.37,40.26, 20.77,33.97, 19.75,45.13, 19.51,27.96 },
-    { 10.14,11.97, 10.12,16.76, 10.33,19.84, 10.28,23.42, 9.88,26.01, 9.76,23.77, 11.24,20.52, 11.82,14.57, 11.24,15.43 }
+    { 10.14,11.97, 10.12,16.76, 10.33,19.84, 10.28,23.42, 9.88,26.01, 9.76,23.77, 11.24,20.52, 11.82,14.57, 11.24,15.43 },
+    { 18.62,38.78, 18.75,37.61, 18.83,33.36, 18.98,32.69, 18.91,36.90 },
+    { 20.55,11.30, 20.63,14.60, 20.66,15.91, 20.78,16.12, 20.72,15.07 }
   };
   final int[][] CONSTELLATION_LINES = {
     { 0,1, 1,2, 2,3, 3,0, 3,4, 4,5, 5,6 },                 // bowl, then the handle
@@ -102,7 +107,9 @@ class PrismCodexScene implements IScene {
     { 0,1, 1,2, 2,3, 3,4 },                                // the W
     { 2,0, 1,3 },                                          // the cross
     { 0,1, 1,4, 3,1, 1,2 },                                // the Northern Cross
-    { 0,1, 1,2, 2,3, 3,4, 4,5, 2,6, 6,7, 7,8, 8,0, 6,8 }  // sickle and body
+    { 0,1, 1,2, 2,3, 3,4, 4,5, 2,6, 6,7, 7,8, 8,0, 6,8 },  // sickle and body
+    { 0,1, 1,2, 2,3, 3,4, 4,1 },
+    { 0,1, 1,2, 2,3, 3,4, 4,1 }
   };
   static final int FIGURE_LETTER = 0, FIGURE_CONSTELLATION = 1, FIGURE_SHAPE = 2, FIGURE_KINDS = 3;
   int   figureKind = FIGURE_SHAPE;   // advances before each figure: letters come first
@@ -342,19 +349,186 @@ class PrismCodexScene implements IScene {
     for (int r = 0; r < count; r++) nodeForPoint[points[r]] = nodes[r];
   }
 
-  // Counts beats: a letter every LETTER_EVERY_BEATS, held LETTER_HOLD_BEATS.
+  // Secret phrases use the same line geometry as the alphabet.
+  final String[] digits = {
+    "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0", "1,1 2,0 2,6|0.5,6 3.5,6",
+    "0,1 1,0 3,0 4,1 4,2 0,6 4,6", "0,0 4,0 2,3 3,3 4,4 4,5 3,6 0,6",
+    "3,6 3,0 0,4 4,4", "4,0 0,0 0,3 3,3 4,4 4,5 3,6 0,6",
+    "4,0 2,0 0,2 0,5 1,6 3,6 4,5 4,4 3,3 0,3", "0,0 4,0 1,6",
+    "1,3 0,2 0,1 1,0 3,0 4,1 4,2 3,3 1,3 0,4 0,5 1,6 3,6 4,5 4,4 3,3",
+    "0,6 2,6 4,4 4,1 3,0 1,0 0,1 0,2 1,3 4,3"
+  };
+  final String[] morseCode = {
+    ".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..", ".---",
+    "-.-", ".-..", "--", "-.", "---", ".--.", "--.-", ".-.", "...", "-",
+    "..-", "...-", ".--", "-..-", "-.--", "--.."
+  };
+  boolean dial;
+  int previousSecond = -1, dropDigit;
+  float secondOfDay, nextGlyph, dropCooldown;
+  String timed = "", morse = "";
+  int timedIndex;
+  float morseStart;
+
+  void cancelSecret() {
+    dial = false;
+    timed = morse = "";
+    dropDigit = 0;
+    signal = 0;
+    letterWanted = false;
+    beatsSinceLetter = 0;
+  }
+
+  boolean secretActive() {
+    return dial || !timed.isEmpty() || !morse.isEmpty() || dropDigit != 0;
+  }
+
+  void startDigits(String value) {
+    timed = value;
+    timedIndex = 0;
+    nextGlyph = sceneSeconds();
+  }
+
+  void showDigit(char c) {
+    String glyph = c == ':' ? "0,0 0,0.14|0,3 0,3.14" : digits[c-'0'];
+    showFigure(FIGURE_SHAPE, str(c), glyph, -1, true, 1);
+  }
+
+  String encodeMorse(String word) {
+    StringBuilder bits = new StringBuilder();
+    for (int i = 0; i < word.length(); i++) {
+      char c = word.charAt(i);
+      if (c == ' ') { bits.append("0000"); continue; }
+      String code = morseCode[c-'A'];
+      for (int j = 0; j < code.length(); j++) bits.append(code.charAt(j) == '.' ? "10" : "1110");
+      bits.append("00");
+    }
+    return bits.toString();
+  }
+
+  void submit(String word) {
+    if (word.equals("CLOCK")) dial = true;
+    else if (word.equals("TIME")) {
+      java.time.LocalTime now = java.time.LocalTime.now();
+      startDigits(nf(now.getHour(), 2) + ":" + nf(now.getMinute(), 2));
+    } else if (word.equals("BPM") && analyzer.tempoLocked) startDigits(str(round(analyzer.bpm)));
+    else if (word.equals("COUNTDOWN")) startDigits("321");
+    else if (word.equals("MIDNIGHT")) startDigits("00:00");
+    else if (word.startsWith("MORSE ")) {
+      morse = encodeMorse(word.substring(6));
+      morseStart = sceneSeconds();
+    } else {
+      for (int i = 0; i < SHAPE_NAMES.length; i++)
+        if (word.equalsIgnoreCase(SHAPE_NAMES[i])) {
+          showFigure(FIGURE_SHAPE, SHAPE_NAMES[i], SHAPE_STROKES[i], -1, true, LETTER_HOLD_BEATS);
+          return;
+        }
+      for (int i = 0; i < CONSTELLATION_NAMES.length; i++)
+        if (word.equalsIgnoreCase(CONSTELLATION_NAMES[i])) {
+          showFigure(FIGURE_CONSTELLATION, CONSTELLATION_NAMES[i], null, i, true, LETTER_HOLD_BEATS);
+          return;
+        }
+      spelling = word;
+      spellNextLetter();
+    }
+  }
+
+  void updateSecrets() {
+    // Wall time drives clocks independently of tempo, including during silence.
+    float now = sceneSeconds();
+    if (!frameClock.isFixed()) {
+      java.time.LocalTime local = java.time.LocalTime.now();
+      int seconds = local.toSecondOfDay();
+      secondOfDay = seconds + local.getNano() * 1e-9f;
+      if (previousSecond >= 86399 && seconds == 0 && !composing && !secretActive() && spelling.isEmpty())
+        startDigits("00:00");
+      previousSecond = seconds;
+    }
+    if (composing || dial) return;
+    if (!morse.isEmpty()) {
+      int unit = (int)((now-morseStart)/0.15);
+      if (unit >= morse.length()) cancelSecret();
+      else signal = lerp(signal, morse.charAt(unit) == '1' ? 1 : 0, ease(0.5));
+      return;
+    }
+    if (!timed.isEmpty()) {
+      if (now >= nextGlyph) {
+        if (timedIndex == timed.length()) {
+          boolean celebrate = timed.equals("00:00") || timed.equals("321");
+          cancelSecret();
+          if (celebrate) { burstPhase = 1; travel = 0; }
+        } else {
+          showDigit(timed.charAt(timedIndex++));
+          nextGlyph = now + 1;
+        }
+      }
+      return;
+    }
+    // Never interrupt an active phrase. Start only near the three-second mark.
+    float imminent = 0;
+    if (dropPredictor != null && dropPredictor.isReady && audio.player != null && audio.player.isPlaying())
+      imminent = dropPredictor.majorImminentDropFactor(audio.player.position(), 3);
+    if (dropDigit > 0 && (imminent <= 0 || now > dropCooldown)) {
+      cancelSecret();
+      burstPhase = 1;
+      travel = 0;
+      dropCooldown = now + 45;
+    } else if (imminent > 0 && (dropDigit > 0 || (imminent < 0.08 && !letterWanted && now >= dropCooldown))) {
+      int digit = ceil((1-imminent)*3);
+      if (digit != dropDigit && digit >= 1) {
+        if (dropDigit == 0) dropCooldown = now + 4;
+        dropDigit = digit;
+        showDigit((char)('0'+digit));
+      }
+    }
+  }
+
+  void hand(PGraphics pg, float turns, float len, float weight, int ink) {
+    float angle = turns*TWO_PI-HALF_PI;
+    float x = len*cos(angle), y = len*sin(angle);
+    pg.stroke(ink);
+    pg.strokeWeight(weight);
+    pg.line(0, 0, x, y);
+    flare(pg, x, y, weight*13, 1, 210);
+    pg.noStroke();
+    pg.fill(ink);
+    pg.ellipse(x, y, weight*2, weight*2);
+  }
+
+  void drawDial(PGraphics pg) {
+    float radius = min(pg.width, pg.height)*0.36;
+    float unit = max(1, radius/200);
+    pg.noFill();
+    pg.stroke(133, 195, 255, 75);
+    pg.strokeWeight(unit*0.7);
+    pg.ellipse(0, 0, 2*radius, 2*radius);
+    pg.noStroke();
+    for (int i=0; i<12; i++) {
+      float a = TWO_PI*i/12;
+      float x = cos(a)*radius, y = sin(a)*radius;
+      float size = unit*(i%3 == 0 ? 5 : 3);
+      flare(pg, x, y, size*10, 0.4, 150+beatGlow*80);
+      pg.fill(225, 243, 255);
+      pg.ellipse(x, y, size, size);
+    }
+    hand(pg, secondOfDay/43200, radius*0.51, 3*unit, #FFDCAC);
+    hand(pg, (secondOfDay%3600)/3600, radius*0.83, 1.8*unit, #E4F6FF);
+    hand(pg, (secondOfDay%60)/60, radius*0.95, unit, #78DBFF);
+  }
+
   boolean composing = false;
   String draft = "";
 
   boolean composeKey(char k) {
     if (k == ENTER || k == RETURN) {
+      if (dial) { cancelSecret(); return true; }
+      cancelSecret();
       composing = !composing;
       spelling = "";
       spelledWord = "";
       letterWanted = false;
       if (!composing && !draft.trim().isEmpty()) {
-        spelling = draft.trim();
-        spellNextLetter();
+        submit(draft.trim());
       }
       draft = "";
       return true;
@@ -382,7 +556,7 @@ class PrismCodexScene implements IScene {
   }
 
   void letterBeat() {
-    if (composing) return;
+    if (composing || secretActive()) return;
     if (letterWanted) {
       if (--letterBeatsLeft > 0) return;
       if (!spelling.isEmpty()) spellNextLetter();
@@ -390,6 +564,7 @@ class PrismCodexScene implements IScene {
     } else if (++beatsSinceLetter >= LETTER_EVERY_BEATS && letterAmount < 0.02) {
       String word = songWord();
       if (!word.isEmpty() && !word.equals(lastSpelledSong)) startSpelling();   // new song: spell it once
+      else if (analyzer.tempoLocked && beatCounter % 5 == 0) startDigits(str(round(analyzer.bpm)));
       else startLetter();
     }
   }
@@ -414,9 +589,9 @@ class PrismCodexScene implements IScene {
     // B button → flip ring rotation direction immediately
     if (c.bJustPressed) ringDirSign = -ringDirSign;
     // X button → a letter now
-    if (!composing && c.xJustPressed) startLetter();
+    if (!composing && !secretActive() && c.xJustPressed) startLetter();
     // Y button → spell the song title now
-    if (!composing && c.yJustPressed) startSpelling();
+    if (!composing && !secretActive() && c.yJustPressed) startSpelling();
   }
 
   String[] getCodeLines() {
@@ -440,6 +615,7 @@ class PrismCodexScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
+    updateSecrets();
     if (beatOnce()) {
       beatGlow = 1.0;
       beatFlash = 1.0;
@@ -472,11 +648,12 @@ class PrismCodexScene implements IScene {
 
     pg.pushMatrix();
       pg.translate(pg.width / 2.0, pg.height / 2.0);
-      drawOrbitLattice(pg, lowEnergy, midEnergy, highEnergy);
+      if (dial) drawDial(pg);
+      else drawOrbitLattice(pg, lowEnergy, midEnergy, highEnergy);
 
     pg.popMatrix();
 
-    if (!composing) drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
+    if (!composing && !secretActive()) drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
   }
 
@@ -634,13 +811,16 @@ class PrismCodexScene implements IScene {
 
   void onEnter() {
     background(0);
+    cancelSecret();
+    previousSecond = -1;
+    dropCooldown = 0;
     stage.restartClock();
     prepareLight();
     letterWanted = false; letterAmount = 0; beatsSinceLetter = 0;
     spelling = ""; spelledWord = "";
   }
 
-  void onExit() { composing = false; draft = ""; }
+  void onExit() { cancelSecret(); composing = false; draft = ""; }
 
   void handleKey(char k) {}
 
