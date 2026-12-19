@@ -81,6 +81,8 @@ Source: https://github.com/slaughtrdestny/music-visualizer-4-friend
 Files: *
 Copyright: $(date +%Y) CK
 License: see project repository
+Comment: Bundled third-party libraries and their licences are listed in
+ /opt/$PKG/data/licenses/ (processing-libraries.md, bundled-jars.md).
 EOF
 
 # ── DEBIAN/control ────────────────────────────────────────────────────────────
