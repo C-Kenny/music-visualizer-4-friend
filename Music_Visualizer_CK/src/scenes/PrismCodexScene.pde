@@ -319,7 +319,46 @@ class PrismCodexScene implements IScene {
   }
 
   // Counts beats: a letter every LETTER_EVERY_BEATS, held LETTER_HOLD_BEATS.
+  boolean composing = false;
+  String draft = "";
+
+  boolean composeKey(char k) {
+    if (k == ENTER || k == RETURN) {
+      composing = !composing;
+      spelling = "";
+      spelledWord = "";
+      letterWanted = false;
+      if (!composing && !draft.trim().isEmpty()) {
+        spelledWord = spelling = draft.trim();
+        spellNextLetter();
+      }
+      draft = "";
+      return true;
+    }
+    if (!composing) return false;
+    if (k == ESC || k == TAB) {
+      composing = false;
+      draft = "";
+      letterWanted = false;
+      return false; // preserve blackout and scene switcher
+    }
+    if (k == BACKSPACE) {
+      if (draft.isEmpty()) return true;
+      draft = draft.substring(0, draft.length() - 1);
+    } else {
+      if (k >= 'a' && k <= 'z') k = Character.toUpperCase(k);
+      if (draft.length() >= SPELL_MOST_LETTERS) return true;
+      if ((k >= 'A' && k <= 'Z') || (k == ' ' && !draft.isEmpty() && !draft.endsWith(" "))) draft += k;
+      else return true;
+    }
+    String preview = draft.trim();
+    if (preview.isEmpty()) letterWanted = false;
+    else showLetter(preview.charAt(preview.length() - 1) - 'A', true, SPELL_BEATS_PER_LETTER);
+    return true;
+  }
+
   void letterBeat() {
+    if (composing) return;
     if (letterWanted) {
       if (--letterBeatsLeft > 0) return;
       if (!spelling.isEmpty()) spellNextLetter();
@@ -351,9 +390,9 @@ class PrismCodexScene implements IScene {
     // B button → flip ring rotation direction immediately
     if (c.bJustPressed) ringDirSign = -ringDirSign;
     // X button → a letter now
-    if (c.xJustPressed) startLetter();
+    if (!composing && c.xJustPressed) startLetter();
     // Y button → spell the song title now
-    if (c.yJustPressed) startSpelling();
+    if (!composing && c.yJustPressed) startSpelling();
   }
 
   String[] getCodeLines() {
@@ -413,7 +452,16 @@ class PrismCodexScene implements IScene {
       drawCentralPrism(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
     pg.popMatrix();
 
-    drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
+    if (composing) {
+      pg.pushStyle();
+      pg.fill(255);
+      pg.textAlign(CENTER, CENTER);
+      pg.textSize(min(pg.width / 40.0, pg.height / 30.0));
+      pg.text(draft + "_", pg.width * 0.5, pg.height * 0.85);
+      pg.textSize(min(pg.width / 52.0, pg.height / 45.0));
+      pg.text("A-Z   " + draft.length() + "/" + SPELL_MOST_LETTERS + "    Backspace to edit    Enter to play", pg.width * 0.5, pg.height * 0.90);
+      pg.popStyle();
+    } else drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
   }
 
@@ -610,7 +658,8 @@ class PrismCodexScene implements IScene {
   }
 
   void drawHud(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
-    sceneHUD(pg, "Prism Orbit", new String[]{
+    sceneHUD(pg, "Prism Codex", new String[]{
+      "Enter: type a phrase",
       "low / mid / high: " + nf(lowEnergy,1,2) + " / " + nf(midEnergy,1,2) + " / " + nf(highEnergy,1,2),
       "master: " + nf(masterEnergy,1,2) + "  beat glow: " + nf(beatGlow,1,2),
       !spelledWord.isEmpty() && letterWanted ? "spelling " + spelledWord
@@ -625,7 +674,7 @@ class PrismCodexScene implements IScene {
     spelling = ""; spelledWord = "";
   }
 
-  void onExit() {}
+  void onExit() { composing = false; draft = ""; }
 
   void handleKey(char k) {}
 

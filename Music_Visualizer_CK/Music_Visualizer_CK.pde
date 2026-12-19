@@ -1128,6 +1128,13 @@ void handleKeyPressed() {
   // Any keystroke means a human is at the desk - pause autopilot drift.
   if (paramAutoPilot != null) paramAutoPilot.noteActivity();
 
+  // Capture printable shortcuts before global dispatch only while composing.
+  if (!sceneSwitcher.isOpen && (audioSwitcher == null || !audioSwitcher.isOpen)
+      && config.STATE >= 0 && config.STATE < SCENE_COUNT
+      && scenes[config.STATE] instanceof PrismCodexScene
+      && (keyEvent == null || !keyEvent.isAltDown())
+      && ((PrismCodexScene)scenes[config.STATE]).composeKey(key)) return;
+
   // Tab always toggles scene switcher (checked before anything else)
   if (key == TAB) { sceneSwitcher.toggle(); return; }
 
