@@ -661,6 +661,8 @@ int warmUpNextScene = 0;          // next scene index to look at
 int warmUpPending = -1;           // the scene the loading screen is showing; warmed next frame
 boolean warmUpDone = false;
 int warmUpStarted = -1;
+int warmUpFadeOut = -1;
+final int EMBLEM_FADE_MS = 350;
 
 int findNextWarmUp() {
   while (warmUpNextScene < scenes.length) {
@@ -674,6 +676,14 @@ int findNextWarmUp() {
 boolean warmUpStep() {
   if (warmUpDone) return false;
   if (warmUpStarted < 0) warmUpStarted = millis();
+  // Each asset can block the render thread for several frames. Keep the
+  // emblem still during that work and animate only the two short bookends.
+  int fadeMs = frameClock.isFixed() ? 0 : EMBLEM_FADE_MS;
+  int elapsed = millis() - warmUpStarted;
+  if (elapsed < fadeMs) {
+    drawLoadingScreen(elapsed / (float) fadeMs);
+    return true;
+  }
   if (warmUpPending >= 0) {
     IScene sc = scenes[warmUpPending];
     int sceneStarted = millis();
@@ -685,8 +695,14 @@ boolean warmUpStep() {
     }
     println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
   }
-  warmUpPending = findNextWarmUp();
+  if (warmUpFadeOut < 0) warmUpPending = findNextWarmUp();
   if (warmUpPending < 0) {
+    if (warmUpFadeOut < 0) warmUpFadeOut = millis();
+    elapsed = millis() - warmUpFadeOut;
+    if (elapsed < fadeMs) {
+      drawLoadingScreen(1 - elapsed / (float) fadeMs);
+      return true;
+    }
     warmUpDone = true;
     sceneBuffer.beginDraw();
     sceneBuffer.background(0);
@@ -699,28 +715,26 @@ boolean warmUpStep() {
     println("[WARMUP] done in " + (millis() - warmUpStarted) + " ms");
     return false;
   }
-  drawLoadingScreen();
+  drawLoadingScreen(1);
   return true;
 }
 
 // Share the antialiased scene buffer during warm-up. It is cleared on exit.
 final Emblem loadingEmblem = new Emblem();
-void drawLoadingScreen() {
+void drawLoadingScreen(float visibility) {
   pushStyle();
   colorMode(RGB, 255);
-  background(99, 97, 98);
+  background(0);
   blendMode(BLEND);
   imageMode(CENTER);
-  rectMode(CORNER);
-  noTint();
   float side = min(width * 0.92, height * 0.80);
-  float seconds = (millis() - warmUpStarted) * 0.001;
+  tint(255, 255 * visibility * visibility * (3 - 2 * visibility));
   sceneBuffer.beginDraw();
   sceneBuffer.resetMatrix();
   sceneBuffer.camera();
   sceneBuffer.background(#636162);
   loadingEmblem.drawLayers(sceneBuffer, sceneBuffer.width * 0.5, sceneBuffer.height * 0.5,
-                           side * sceneBuffer.height / height, 0, seconds * 0.25, 0);
+                           side * sceneBuffer.height / height, 0, 0, 0);
   sceneBuffer.endDraw();
   image(sceneBuffer, width * 0.5, height * 0.5, width, height);
   popStyle();
