@@ -77,9 +77,12 @@ jobs:
         # Spin up pulseaudio with a null sink so the format probe succeeds.
         # -n skips default.pa: its udev, bluetooth, D-Bus and X11 modules wait
         # for timeouts on a headless runner (the old `--start` took 75 s).
-        # Only the socket and the null sink are loaded, so it is up at once.
+        # Only the socket and the null sink are loaded. --realtime=no and
+        # --high-priority=no stop it asking rtkit over D-Bus for priority,
+        # which also waits for timeouts here (still 50 s without them).
         run: |
           pulseaudio --daemonize=yes -n --exit-idle-time=-1 \
+            --realtime=no --high-priority=no \
             --load=module-native-protocol-unix \
             --load="module-null-sink sink_name=dummy"
           # Wait until the daemon is actually accepting connections (up to 5s).
