@@ -80,8 +80,14 @@ class FrameMetrics {
   }
 
   SceneStats[] stats = new SceneStats[SCENE_COUNT];
-  ArrayList<String> pendingSlowLines = new ArrayList<String>();
-  long slowLogged = 0;
+  // Append-only for the session. The writer can read a published prefix
+  // outside the render lock because existing rows are never overwritten.
+  final float[] slowSeconds = new float[SLOW_LOG_LIMIT];
+  final int[] slowScene = new int[SLOW_LOG_LIMIT];
+  final float[] slowMs = new float[SLOW_LOG_LIMIT];
+  final boolean[] slowSwitch = new boolean[SLOW_LOG_LIMIT];
+  final long[] slowPhaseUs = new long[SLOW_LOG_LIMIT * FrameBudget.N_PHASES];
+  int slowLogged = 0, slowFlushed = 0;
   int lastScene = -1, framesSinceSwitch = 0;
   int lastFlushMs = 0;
   final String sessionStamp = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new java.util.Date());
@@ -112,16 +118,12 @@ class FrameMetrics {
       st.slow++;
       if (ms >= HITCH_MS) st.hitches++;
       if (slowLogged < SLOW_LOG_LIMIT) {
-        slowLogged++;
-        StringBuilder line = new StringBuilder();
-        line.append((System.currentTimeMillis() - sessionStartMs) / 1000.0).append(',')
-            .append(scene).append(',').append(st.name).append(',')
-            .append(String.format(java.util.Locale.ROOT, "%.1f", ms)).append(',')
-            .append(framesSinceSwitch < SWITCH_FRAMES ? "switch" : "");
-        for (int i = 0; i < FrameBudget.N_PHASES; i++) {
-          line.append(',').append(String.format(java.util.Locale.ROOT, "%.1f", phaseUs[i] / 1000.0));
-        }
-        pendingSlowLines.add(line.toString());
+        int row = slowLogged++;
+        slowSeconds[row] = (System.currentTimeMillis() - sessionStartMs) / 1000.0;
+        slowScene[row] = scene;
+        slowMs[row] = ms;
+        slowSwitch[row] = framesSinceSwitch < SWITCH_FRAMES;
+        System.arraycopy(phaseUs, 0, slowPhaseUs, row * FrameBudget.N_PHASES, FrameBudget.N_PHASES);
       }
     }
     if (millis() - lastFlushMs > FLUSH_SECONDS * 1000) {
@@ -151,11 +153,11 @@ class FrameMetrics {
 
   void flush() {
     String json;
-    ArrayList<String> lines;
+    int first, end;
     synchronized (this) {
       json = toJson();
-      lines = pendingSlowLines;
-      pendingSlowLines = new ArrayList<String>();
+      first = slowFlushed;
+      end = slowFlushed = slowLogged;
     }
     try {
       java.io.File dir = new java.io.File(metricsDir());
@@ -170,7 +172,19 @@ class FrameMetrics {
         for (String label : frameBudget.LABELS) out.write("," + label + "_ms");
         out.write("\n");
       }
-      for (String line : lines) out.write(line + "\n");
+      StringBuilder line = new StringBuilder(128);
+      for (int row = first; row < end; row++) {
+        line.setLength(0);
+        int scene = slowScene[row];
+        line.append(slowSeconds[row]).append(',').append(scene).append(',').append(stats[scene].name)
+            .append(',').append(String.format(java.util.Locale.ROOT, "%.1f", slowMs[row])).append(',')
+            .append(slowSwitch[row] ? "switch" : "");
+        for (int i = 0; i < FrameBudget.N_PHASES; i++) {
+          long us = slowPhaseUs[row * FrameBudget.N_PHASES + i];
+          line.append(',').append(String.format(java.util.Locale.ROOT, "%.1f", us / 1000.0));
+        }
+        out.write(line.append('\n').toString());
+      }
       out.close();
     } catch (Exception e) {
       println("[FrameMetrics] could not save: " + e.getMessage());
