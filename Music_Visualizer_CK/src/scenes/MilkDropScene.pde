@@ -686,10 +686,12 @@ class MilkDropScene extends PresetLabScene {
       : pendingSteps == 0 ? "" : "   next: " + (pendingSteps > 0 ? "+" : "") + pendingSteps + " on the beat";
     badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** DIAMOND ***  " : "") + selectedLabel, selectedPlace + waiting,
       votes != null ? votes.describe(selectedSha) : "",
-      "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted left   "
-        + (votes != null ? votes.diamonds.size() : 0) + " diamonds   U change   D diamond",
-      "D-pad left/right: preset" + (switchOnBeat ? " (on the beat, W off)" : " (at once, W on beat)") + "   up/down: folder",
-      "B+left/right or A/F: skip 10   X random   Y " + (shuffled ? "folder order" : "shuffle") };
+      // Short lines: a wrapped hint pushes the badge out of line with AUDIO.
+      "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted   "
+        + (votes != null ? votes.diamonds.size() : 0) + " diamonds",
+      "+/- vote   D diamond   U filter   W beat " + (switchOnBeat ? "on" : "off"),
+      "J/K preset   A/F skip 10   X random   Y " + (shuffled ? "unshuffle" : "shuffle"),
+      "Pad: left/right preset   up/down folder   B+left/right 10" };
   }
 
   // + up, - down. Logged with the preset's path so the log reads on its own.

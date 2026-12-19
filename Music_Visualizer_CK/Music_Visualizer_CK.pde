@@ -2604,11 +2604,13 @@ float drawAudioSourceBadge(float startY) {
   String[] lines = wrapHUDLines(raw, b[1]);
   float maxW = 0;
   for (String l : lines) { float w = textWidth(l); if (w > maxW) maxW = w; }
-  float textW = constrain(maxW, b[0], b[1]);
+  // Same width as the scene badge stacked above, so both edges line up.
+  float textW = constrain(max(maxW, sceneInfoBadgeWidest(b[1])), b[0], b[1]);
   float boxW = textW + pad * 2;
   float boxH = pad * 2 + lines.length * lineH + 12 + volRowH + traceH; // +12 for RMS bar
   float boxX = width - boxW - 12 * uiScale();
   float boxY = startY - boxH;
+  lastAudioBadgeTextW = textW;
 
   // Unified terminal style - bright green border + text, black bg.
   fill(0, 200);
@@ -2700,16 +2702,34 @@ void drawSpeakerVolumeIcon(float x, float yBottom, float h, float volume) {
   popStyle();
 }
 
+float lastAudioBadgeTextW = 0;   // set each frame by drawAudioSourceBadge()
+
 // What the scene itself is showing now (MilkDrop: the preset), straight
 // above the AUDIO badge and in the same terminal style, so a preset reads
 // like the song does. Scenes opt in with IScene.hudBadgeLines().
-float drawSceneInfoBadge(float startY) {
-  if (config.STATE < 0 || config.STATE >= SCENE_COUNT) return startY;
-  if (sceneGuard != null && (sceneGuard.isBlacklisted(config.STATE) || sceneGuard.isRecovering())) return startY;
+// The scene's badge lines, or null when it shows none (or must not now).
+String[] sceneInfoBadgeLines() {
+  if (config.STATE < 0 || config.STATE >= SCENE_COUNT) return null;
+  if (sceneGuard != null && (sceneGuard.isBlacklisted(config.STATE) || sceneGuard.isRecovering())) return null;
   String[] raw;
   try { raw = scenes[config.STATE].hudBadgeLines(); }
-  catch (Throwable ignored) { return startY; }   // a scene bug must never take the HUD down
-  if (raw == null || raw.length == 0) return startY;
+  catch (Throwable ignored) { return null; }   // a scene bug must never take the HUD down
+  return raw == null || raw.length == 0 ? null : raw;
+}
+
+// Widest wrapped line of the scene badge in the current font, 0 if none.
+// The AUDIO badge below uses it so the two boxes share one width.
+float sceneInfoBadgeWidest(float maxTextW) {
+  String[] raw = sceneInfoBadgeLines();
+  if (raw == null) return 0;
+  float widest = 0;
+  for (String l : wrapHUDLines(raw, maxTextW)) widest = max(widest, textWidth(l));
+  return widest;
+}
+
+float drawSceneInfoBadge(float startY) {
+  String[] raw = sceneInfoBadgeLines();
+  if (raw == null) return startY;
   pushStyle();
   textFont(monoFont);
   textSize(12 * uiScale());
@@ -2719,6 +2739,7 @@ float drawSceneInfoBadge(float startY) {
   String[] lines = wrapHUDLines(raw, widthBounds[1]);
   float widest = 0;
   for (String l : lines) widest = max(widest, textWidth(l));
+  widest = max(widest, lastAudioBadgeTextW);   // line up with the AUDIO badge below
   float boxW = constrain(widest, widthBounds[0], widthBounds[1]) + pad * 2;
   float boxH = pad * 2 + lines.length * lineH;
   float boxX = width - boxW - 12 * uiScale();
