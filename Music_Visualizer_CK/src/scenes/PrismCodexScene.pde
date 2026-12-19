@@ -1,4 +1,4 @@
-// Prism Orbit scene - audio-reactive lattice intended to feel pleasing to both
+// Prism Codex scene - audio-reactive lattice intended to feel pleasing to both
 // humans and machines. Switch to it with the '7' key.
 
 class PrismCodexScene implements IScene {
@@ -33,7 +33,7 @@ class PrismCodexScene implements IScene {
   static final int   LETTER_HOLD_BEATS  = 8;
   static final float LETTER_GLIDE       = 0.06;   // ease() rate in and out
   static final float LETTER_HEIGHT      = 0.62;   // of the smaller screen side
-  static final float PRISM_SHRINK_FOR_LETTER = 0.6;
+
   static final int   NODE_TOTAL = 6 + 10 + 14;
   static final int   INNER_NODES = 6 + 10;
   // Letter height = this x the outer ring radius: its corners (half-diagonal
@@ -131,7 +131,30 @@ class PrismCodexScene implements IScene {
   String spelledWord = "";          // the whole word, for the HUD
   String lastSpelledSong = "";
 
-  PrismCodexScene() {}
+  final ShaderCanvas stage = new ShaderCanvas();
+  PShader light;
+  PImage glow;
+  float kickLight, edgeLight, dustLight, warmth, rotation, travel, arrival, signal;
+
+  // A single reusable falloff texture keeps bloom independent of node size.
+  void prepareLight() {
+    if (light == null) light = loadShader("shaders/prism_codex.glsl");
+    if (glow != null) return;
+    glow = createImage(96, 96, ARGB);
+    glow.loadPixels();
+    for (int y = 0; y < 96; y++) for (int x = 0; x < 96; x++) {
+      float d = sq((x - 47.5) / 48) + sq((y - 47.5) / 48);
+      int alpha = round(255 * (0.65 * exp(-16*d) + 0.35 * exp(-5*d)));
+      glow.pixels[y*96+x] = (alpha << 24) | 0xffffff;
+    }
+    glow.updatePixels();
+  }
+
+  void flare(PGraphics pg, float x, float y, float side, float hue, float strength) {
+    pg.tint(110 + hue * 100, 195 + hue * 30, 255, strength);
+    pg.image(glow, x-side/2, y-side/2, side, side);
+    pg.noTint();
+  }
 
   // 0..1 eased with a soft start and end.
   float smoothStep(float edge0, float edge1, float x) {
@@ -172,6 +195,7 @@ class PrismCodexScene implements IScene {
   // strokes for letters and shapes; constellation >= 0 for a constellation.
   void showFigure(int kind, String name, String strokes, int constellation, boolean framed, int holdBeats) {
     boolean wasShowing = letterAmount > 0.02;
+    arrival = 0;
     figureKind = kind;
     figureName = name;
     letterFramed = framed;
@@ -397,7 +421,7 @@ class PrismCodexScene implements IScene {
 
   String[] getCodeLines() {
     return new String[] {
-      "=== Prism Orbit ===",
+      "=== Prism Codex ===",
       "",
       "// Three orbit rings, each driven by a different frequency range",
       "ring_radius = base_radius * (1 + band_energy * 0.18 + beat_glow * 0.05)",
@@ -407,8 +431,8 @@ class PrismCodexScene implements IScene {
       "beam_alpha  = 40 + 140 * similarity(low_energy, high_energy)",
       "beam_weight = 1 + 2.5 * combined_energy",
       "",
-      "// Background grid drifts diagonally to suggest machine vision",
-      "grid_offset = config.logicalFrameCount * 0.35",
+      "// Scattered light follows the rotating crystal",
+      "glow = exp(-distance * falloff)",
       "",
       "// Beat onset injects a white pulse into the center prism",
       "beat_glow *= 0.92 between beats"
@@ -444,12 +468,12 @@ class PrismCodexScene implements IScene {
     float highEnergy = getAverageBandEnergy(0.52, 1.00);
     float masterEnergy = (lowEnergy + midEnergy + highEnergy) / 3.0;
 
-    drawBackdrop(pg, lowEnergy, midEnergy, highEnergy);
+    drawBackdrop(pg);
 
     pg.pushMatrix();
       pg.translate(pg.width / 2.0, pg.height / 2.0);
       drawOrbitLattice(pg, lowEnergy, midEnergy, highEnergy);
-      drawCentralPrism(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
+
     pg.popMatrix();
 
     if (!composing) drawHud(pg, lowEnergy, midEnergy, highEnergy, masterEnergy);
@@ -467,34 +491,27 @@ class PrismCodexScene implements IScene {
     return constrain(total / max(1, end - start) * 14.0, 0, 14);
   }
 
-  void drawBackdrop(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy) {
-    float diagPulse = 25 + highEnergy * 8 + beatGlow * 55;
-    float gridStep = max(42, min(pg.width, pg.height) * 0.055);
-
-    pg.background(3, 7, 18);
-    pg.noStroke();
-    for (int i = 0; i < 6; i++) {
-      float radius = min(pg.width, pg.height) * (0.18 + i * 0.12);
-      float alpha = 8 + i * 5 + beatGlow * 8;
-      pg.fill(20 + i * 8, 30 + i * 10, 60 + i * 15, alpha);
-      pg.ellipse(pg.width / 2.0, pg.height / 2.0, radius * 2.3, radius * 1.55);
+  void drawBackdrop(PGraphics pg) {
+    if (light == null || glow == null) prepareLight();
+    kickLight *= decay(0.91);
+    edgeLight *= decay(0.84);
+    dustLight *= decay(0.88);
+    if (newTick()) {
+      if (analyzer.kick.hit) { kickLight = 1; travel = 0; }
+      if (analyzer.snare.hit) edgeLight = 1;
+      if (analyzer.hats.hit) dustLight = 1;
     }
-
-    pg.strokeWeight(1);
-    for (float x = -pg.width; x < pg.width * 2; x += gridStep) {
-      float shifted = x + (latticeDrift % gridStep);
-      pg.stroke(60, 110, 160, 26 + lowEnergy * 5);
-      pg.line(shifted, 0, shifted + pg.height, pg.height);
-      pg.stroke(120, 80, 170, 16 + highEnergy * 5);
-      pg.line(shifted, pg.height, shifted + pg.height, 0);
-    }
-
-    pg.noStroke();
-    pg.fill(150, 220, 255, 16 + midEnergy * 5);
-    pg.rectMode(CENTER);
-    pg.rect(pg.width / 2.0, pg.height / 2.0, pg.width * 0.94, diagPulse);
-    pg.rect(pg.width / 2.0, pg.height / 2.0, diagPulse, pg.height * 0.78);
+    warmth = lerp(warmth, analyzer.vocals.level, ease(0.025));
+    rotation += stepAt60(0.0018 + spinSpeed * 0.32 + triggerHue * 0.003);
+    travel += stepAt60(0.033);
+    arrival += frameClock.frameSeconds;
+    pg.background(1, 3, 8);
+    pg.imageMode(CORNER);
     pg.rectMode(CORNER);
+    pg.noTint();
+    light.set("u_music", kickLight, edgeLight, dustLight, warmth);
+    light.set("u_lens", rotation, smoothStep(0, 1, letterAmount), latticeDrift, signal);
+    stage.draw(pg, light, null);
   }
 
   void drawOrbitLattice(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy) {
@@ -525,7 +542,7 @@ class PrismCodexScene implements IScene {
       }
     }
     float shown = smoothStep(0, 1, letterAmount);
-    if (shown > 0.001 && letterIndex >= 0) {
+    if (shown > 0.001 && letterPointCount > 0) {
       float letterSize = letterFramed ? outerRadius * FRAMED_LETTER_TO_RADIUS
                                       : min(pg.width, pg.height) * LETTER_HEIGHT * (1.0 + bassPulse * 0.04 + beatGlow * 0.03);
       float glide = ease(LETTER_TO_LETTER_GLIDE);
@@ -552,26 +569,20 @@ class PrismCodexScene implements IScene {
         }
       }
     }
-    // Burst: bright radial spokes from center to outer ring on every hard beat
+    // The light travels along the existing strokes, keeping their silhouette.
     if (shown > 0.001) drawLetterBeams(pg, energies, shown);
-    if (burstPhase > 0.05 && shown < 0.5) {
-      pg.stroke(255, 255, 255, 200 * burstPhase * (1 - shown * 2));
-      pg.strokeWeight(1.0 + burstPhase * 2.0);
-      int outer = nodeX.length - 1;
-      for (int i = 0; i < nodeX[outer].length; i++) {
-        pg.line(0, 0, nodeX[outer][i] * (0.4 + burstPhase * 0.6), nodeY[outer][i] * (0.4 + burstPhase * 0.6));
-      }
-    }
 
-    // nodes last so they sit above beams
+    float scale = min(pg.width, pg.height) / 1080.0;
+    float landed = letterWanted ? exp(-sq((arrival-0.34)/0.12)) : 0;
     pg.noStroke();
     for (int ring = 0; ring < 3; ring++) {
       for (int i = 0; i < nodeX[ring].length; i++) {
-        float halo = 11 + energies[ring] * 1.6 + beatGlow * 12;
-        pg.fill(80 + ring * 55, 180 + ring * 20, 255, 28);
-        pg.ellipse(nodeX[ring][i], nodeY[ring][i], halo * 2.2, halo * 2.2);
-        pg.fill(185 + ring * 22, 215, 255);
-        pg.ellipse(nodeX[ring][i], nodeY[ring][i], halo * 0.52, halo * 0.52);
+        float x = nodeX[ring][i], y = nodeY[ring][i];
+        float intensity = min(1, energies[ring]*0.09 + beatGlow*0.38 + landed*0.65);
+        float diameter = max(2.4, scale*(6.4 + intensity*2.5));
+        flare(pg, x, y, diameter*(9 + intensity*5), ring*0.4, 132 + intensity*105);
+        pg.fill(230 + 20*intensity, 248, 255);
+        pg.ellipse(x, y, diameter, diameter);
       }
     }
   }
@@ -582,18 +593,23 @@ class PrismCodexScene implements IScene {
       int a = nodeForPoint[edgeFrom[e]], b = nodeForPoint[edgeTo[e]];
       int ra = a < 6 ? 0 : a < 16 ? 1 : 2, rb = b < 6 ? 0 : b < 16 ? 1 : 2;
       int ia = a - (ra == 0 ? 0 : ra == 1 ? 6 : 16), ib = b - (rb == 0 ? 0 : rb == 1 ? 6 : 16);
-      pg.strokeWeight(2.2 + beatFlash * 2.0);
+      pg.strokeWeight(max(1.4, pg.height * 0.00165) + edgeLight * 0.65);
       pg.colorMode(HSB, 360, 100, 100, 255);
       pg.stroke((190 + hueShift * 0.6) % 360, 55 - beatFlash * 35, 100, (150 + beatGlow * 60 + beatFlash * 45) * shown);
       pg.line(nodeX[ra][ia], nodeY[ra][ia], nodeX[rb][ib], nodeY[rb][ib]);
       pg.colorMode(RGB, 255);
+      float along = travel * edgeCount - e;
+      if (along >= 0 && along < 1) {
+        flare(pg, lerp(nodeX[ra][ia], nodeX[rb][ib], along),
+              lerp(nodeY[ra][ia], nodeY[rb][ib], along), pg.height * 0.07, 1, 220*shown);
+      }
     }
   }
 
   void drawBeam(PGraphics pg, float x1, float y1, float x2, float y2, float e1, float e2, int ring, float fade) {
     if (fade < 0.01) return;
     float similarity = 1.0 - min(1.0, abs(e1 - e2) / 8.0);
-    float alpha = (35 + similarity * 90 + beatGlow * 28 + beatFlash * 110) * fade;
+    float alpha = (20 + similarity * 54 + beatGlow * 18 + edgeLight * 36) * fade;
     float weight = 0.8 + (e1 + e2) * 0.12 + beatFlash * 1.6;
     pg.colorMode(HSB, 360, 100, 100, 255);
     float hue = (200 + ring * 35 + hueShift * 0.6) % 360;
@@ -601,51 +617,9 @@ class PrismCodexScene implements IScene {
     pg.strokeWeight(weight);
     pg.line(x1, y1, x2, y2);
     pg.colorMode(RGB, 255);
-  }
-
-  void drawCentralPrism(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
-    float prismRadius = min(pg.width, pg.height)
-      * (0.07 + lowEnergy * 0.003 + beatGlow * 0.012 + bassPulse * 0.045 + beatFlash * 0.025)
-      * (1 - PRISM_SHRINK_FOR_LETTER * smoothStep(0, 1, letterAmount));
-    float innerRadius = prismRadius * 0.52;
-    float prismRotation = -spin * 2.6 * ringDirSign;
-
-    for (int layer = 0; layer < 3; layer++) {
-      float layerRadius = prismRadius + layer * 18 + highEnergy * (2 + layer);
-      float alpha = 50 + layer * 28 + beatGlow * 55;
-      pg.noFill();
-      pg.stroke(120 + layer * 35, 230 - layer * 30, 255, alpha);
-      pg.strokeWeight(1.4 + layer * 0.45);
-      pg.beginShape();
-      for (int i = 0; i < 6; i++) {
-        float a = prismRotation + TWO_PI * i / 6.0;
-        pg.vertex(cos(a) * layerRadius, sin(a) * layerRadius);
-      }
-      pg.endShape(CLOSE);
-    }
-
-    pg.noStroke();
-    pg.fill(255, 255, 255, 38 + beatGlow * 70);
-    pg.ellipse(0, 0, prismRadius * 2.0, prismRadius * 2.0);
-
-    pg.fill(35, 220, 255, 130);
-    pg.beginShape();
-    for (int i = 0; i < 3; i++) {
-      float a = prismRotation + PI / 6.0 + TWO_PI * i / 3.0;
-      pg.vertex(cos(a) * prismRadius, sin(a) * prismRadius);
-    }
-    pg.endShape(CLOSE);
-
-    pg.fill(255, 120, 240, 150);
-    pg.beginShape();
-    for (int i = 0; i < 3; i++) {
-      float a = prismRotation - PI / 6.0 + TWO_PI * i / 3.0;
-      pg.vertex(cos(a) * innerRadius, sin(a) * innerRadius);
-    }
-    pg.endShape(CLOSE);
-
-    pg.fill(255, 255, 255, 160 + beatGlow * 60);
-    pg.ellipse(0, 0, 10 + masterEnergy * 2.5, 10 + masterEnergy * 2.5);
+    float along = travel * 2 - ring;
+    if (along >= 0 && along < 1)
+      flare(pg, lerp(x1, x2, along), lerp(y1, y2, along), pg.height * 0.036, ring*0.6, 140*fade);
   }
 
   void drawHud(PGraphics pg, float lowEnergy, float midEnergy, float highEnergy, float masterEnergy) {
@@ -660,6 +634,8 @@ class PrismCodexScene implements IScene {
 
   void onEnter() {
     background(0);
+    stage.restartClock();
+    prepareLight();
     letterWanted = false; letterAmount = 0; beatsSinceLetter = 0;
     spelling = ""; spelledWord = "";
   }
