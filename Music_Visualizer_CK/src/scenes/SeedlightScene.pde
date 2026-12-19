@@ -51,13 +51,22 @@ class SeedlightScene implements IScene {
       int from = min(3,floor(shapeMix));
       float blend = shapeMix-from;
       float c = d*cos(turn), s = d*sin(turn);
-      pg.beginShape();
-      for (int j=0;j<steps;j++) {
+      // The round, square and triangle outlines wind around the centre
+      // in order. The fin can fold inward, so keep GLU for that morph.
+      boolean fan = shapeMix <= 2;
+      if (fan) {
+        pg.beginShape(TRIANGLE_FAN);
+        pg.vertex(x,y);
+      } else pg.beginShape();
+      int vertices = fan ? steps+1 : steps;
+      for (int k=0;k<vertices;k++) {
+        int j = k == steps ? 0 : k;
         float u = lerp(gx[from][j],gx[from+1][j],blend);
         float v = lerp(gy[from][j],gy[from+1][j],blend);
         pg.vertex(x+c*u-s*v,y+s*u+c*v);
       }
-      pg.endShape(CLOSE);
+      if (fan) pg.endShape();
+      else pg.endShape(CLOSE);
     }
     if (shapeMix<1) {
       pg.fill(#FFFBDD,180*(1-shapeMix));
