@@ -9,8 +9,8 @@ class AfterglowScene extends PerformanceShaderScene {
   float elapsed, voyage, cooldown, triggerHold, charge, blast, beaconAge;
   float steerX, steerY, aimX, aimY, nextVisit, visitAge, nextAwakening;
   float lastX, lastY, lastA, musicLevel, cueLength;
-  int realm, destination, trips, visitor, visitCount, taps, visits;
-  boolean charging, triggerLatch, bothHeld, firstEye, autoDive;
+  int realm, destination, visitor, visitCount, taps, visits;
+  boolean charging, triggerLatch, bothHeld, firstEye, autoEye;
 
   // Local to this visit. Do not write rehearsal settings to featureflags.json.
   final String[] cast = {"Shark","Manta","Saucer","Boat","Whale","Leviathan",
@@ -60,7 +60,7 @@ class AfterglowScene extends PerformanceShaderScene {
 
   String[] hudBadgeLines() {
     if (interval == 0) return null;
-    rehearsalBadge[2] = ", . select   ; finish   $ dive";
+    rehearsalBadge[2] = ", . select   ; finish   $ eye";
     return rehearsalBadge;
   }
 
@@ -74,19 +74,26 @@ class AfterglowScene extends PerformanceShaderScene {
     cooldown = 45;
     nextVisit = 7;
     nextAwakening = 900;
-    autoDive = true;
+    autoEye = false;
   }
 
-  void plunge() {
+  void revealEye() {
     if (voyage < 20) return;
     voyage = beaconAge = 0;
     cooldown = 135;
     // One journey lasts 40 beats when a reliable musical tempo is available.
     cueLength = analyzer.bpm > 0 ? constrain(2400.0/analyzer.bpm, 16, 26) : 20;
     if (interval > 0) cueLength = knobs[7].value;
-    firstEye = interval > 0 || trips++ == 0;
-    destination = firstEye ? realm : (realm+1)%7;
-    shower();
+    firstEye = true;
+    destination = realm;
+  }
+
+  void nextWorld() {
+    if (voyage < 20) return;
+    firstEye = false;
+    destination = (realm+1)%7;
+    cueLength = 2.6;
+    voyage = 0;
   }
 
   void visitorCue(int kind) {
@@ -105,7 +112,7 @@ class AfterglowScene extends PerformanceShaderScene {
     if (bothHeld && !triggerLatch) {
       triggerHold += dt;
       if (triggerHold >= .75) {
-        plunge();
+        revealEye();
         triggerLatch = true;
       }
     }
@@ -113,7 +120,7 @@ class AfterglowScene extends PerformanceShaderScene {
     if (pulseAge >= 2) blast = 0;
     if (voyage < 20) {
       voyage += dt*20/cueLength;
-      if (voyage >= 13) realm = destination;
+      if (voyage >= 10) realm = destination;
       if (voyage >= 20) {
         aimX = aimY = 0;
         nextVisit = 4;
@@ -153,9 +160,11 @@ class AfterglowScene extends PerformanceShaderScene {
         new SceneParam("lens", "Zoom", 0.7, 1.45, 1),
         new SceneParam("rehearse", "Rehearsal interval (s, 0 off)", 0, 30, 0),
         new SceneParam("visitor", "Visitor (0 cycle, 1-9 repeat)", 0, 9, 0),
-        new SceneParam("dive", "Rehearsal dive (s)", 6, 26, 12)
+        new SceneParam("dive", "Eye duration (s)", 6, 26, 12)
       }, "Gravity wave", "Edge-on rings", "Ice age");
-    for (int i = 5; i < knobs.length; i++) knobs[i].drifts = false;
+    // No wandering zoom or parameter drift. The shader adds musical
+    // movement around the exact values chosen by the performer.
+    for (SceneParam knob : knobs) knob.drifts = false;
   }
 
   void onExit() {
@@ -168,6 +177,9 @@ class AfterglowScene extends PerformanceShaderScene {
     java.util.Arrays.fill(ranges, 0);
     meteorSeed = 0;
     lowFloor = flight = 0;
+    idleMix = kickLight = snareLight = phrase = 0;
+    beatAge = 2;
+    lastStickTick = config.logicalFrameCount;
     previousDirection = analyzer.rotDir;
     resetSky();
     elapsed = musicLevel = 0;
@@ -193,7 +205,28 @@ class AfterglowScene extends PerformanceShaderScene {
     shower();
   }
 
+  // Keep the camera independent of the automatic performance. The scene
+  // reacts on the analysis clock even when frames are skipped.
+  float idleMix, kickLight, snareLight, beatAge, phrase;
+  int lastStickTick;
+
   void onAudioTick() {
+    int nowTick = config.logicalFrameCount;
+    boolean free = paramAutoPilot != null && paramAutoPilot.enabled &&
+      nowTick - max(lastStickTick,paramAutoPilot.lastActivityFrame) >= 300 &&
+      interval == 0 && !fly && voyage >= 20;
+    idleMix = lerp(idleMix, free ? 1 : 0, free ? .014 : .085);
+    beatAge = min(2,beatAge + 1.0/60);
+    kickLight *= .87;
+    snareLight *= .90;
+    if ((analyzer.isBeat || analyzer.kick.hit) && beatAge > .22) {
+      beatAge = 0;
+      kickLight = 1;
+    }
+    if (analyzer.snare.hit) snareLight = 1;
+    float tempo = analyzer.bpm > 0 ? constrain(analyzer.bpm,70,160) : 108;
+    phrase += TWO_PI * tempo / (60*60*32.0);
+
     // Cascade at analysis rate so the distant ridges retain older notes.
     for (int i = ranges.length - 1; i >= 0; --i) {
       float target = i < 48 ? constrain(analyzer.spectrum[i], 0, 1) : ranges[i-48];
@@ -203,8 +236,8 @@ class AfterglowScene extends PerformanceShaderScene {
     boolean surge = analyzer.kick.hit && analyzer.bass > max(0.68, lowFloor + 0.32);
     if (previousDirection != analyzer.rotDir || (surge && solarAge > 9)) solarAge = 0;
     musicLevel = lerp(musicLevel, constrain(analyzer.master,0,1), .035);
-    if (interval == 0 && autoDive && cooldown <= 0 && (previousDirection != analyzer.rotDir ||
-        (surge && lowFloor < .32 && analyzer.bass > .85))) plunge();
+    if (idleMix > .8 && interval == 0 && autoEye && cooldown <= 0 && (previousDirection != analyzer.rotDir ||
+        (surge && lowFloor < .32 && analyzer.bass > .85))) revealEye();
     previousDirection = analyzer.rotDir;
     lowFloor = lerp(lowFloor, analyzer.bass, 0.025);
     if (analyzer.snare.hit && meteorAge > 2.6) shower();
@@ -212,6 +245,9 @@ class AfterglowScene extends PerformanceShaderScene {
 
   void setSceneInputs(float dt) {
     tickVoyage(dt);
+    float calm = config.calmFactor();
+    program.set("music",kickLight*calm,snareLight*calm,beatAge,phrase);
+    program.set("solo",idleMix*calm*constrain(musicLevel*9,0,1));
     transitWait -= dt;
     if (transitWait <= 0) transit();
     transitAge = min(30, transitAge + dt);
@@ -224,6 +260,10 @@ class AfterglowScene extends PerformanceShaderScene {
   }
 
   void applyController(Controller c) {
+    // Held, stationary sticks still count as playing.
+    if (abs(c.lx-width*.5) > width*.06 || abs(c.ly-height*.5) > height*.06 ||
+        abs(c.rx-width*.5) > width*.06 || abs(c.ry-height*.5) > height*.06 ||
+        c.lt>.15 || c.rt>.15) lastStickTick = config.logicalFrameCount;
     bothHeld = c.lt > .7 && c.rt > .7;
     if (!bothHeld) {
       triggerHold = 0;
@@ -263,7 +303,7 @@ class AfterglowScene extends PerformanceShaderScene {
       lastX = elapsed;
     }
     if (!c.lbButton && c.yJustPressed) {
-      if (elapsed-lastY < .38) realm = (realm+1)%7;
+      if (elapsed-lastY < .38) nextWorld();
       lastY = elapsed;
     }
     float before = pulseAge;
@@ -291,12 +331,12 @@ class AfterglowScene extends PerformanceShaderScene {
       case '!': shower(); break;
       case '@': transit(); break;
       case '#': fly = !fly; break;
-      case '$': plunge(); break;
-      case '%': if (voyage >= 20) realm = (realm+1)%7; break;
+      case '$': revealEye(); break;
+      case '%': if (voyage >= 20) nextWorld(); break;
       case '^': beaconAge = 0; break;
       case '&': visitorCue(0); break;
       case '*': visitorCue(5); break;
-      case '(': autoDive = !autoDive; break;
+      case '(': autoEye = !autoEye; break;
       case ')': visitorCue(7); break;
       case 'x': resetSky(); break;
     }
@@ -306,11 +346,11 @@ class AfterglowScene extends PerformanceShaderScene {
     ControllerLayout[] guide = super.getControllerLayout();
     int n = guide.length;
     guide = java.util.Arrays.copyOf(guide, n + 8);
-    guide[n] = new ControllerLayout("L3+X / #", "Camera sweep");
+    guide[n] = new ControllerLayout("L3+X / #", "Side drift");
     guide[n+1] = new ControllerLayout("L3+A / !", "Meteor shower");
     guide[n+2] = new ControllerLayout("L3+B / @", "Moon transit");
     guide[n+3] = new ControllerLayout("L3+Y / x", "Reset");
-    guide[n+4] = new ControllerLayout("LT+RT / $", "Hold to dive");
+    guide[n+4] = new ControllerLayout("LT+RT / $", "Reveal eye");
     guide[n+5] = new ControllerLayout("A hold", "Charge then release");
     guide[n+6] = new ControllerLayout("XX / ^", "Wake spires");
     guide[n+7] = new ControllerLayout("YY / %", "Next world");
@@ -320,8 +360,8 @@ class AfterglowScene extends PerformanceShaderScene {
   String[] getCodeLines() {
     String[] guide = super.getCodeLines();
     guide = java.util.Arrays.copyOf(guide, guide.length + 2);
-    guide[guide.length-2] = "! Meteors   @ Moon transit   # Camera sweep";
-    guide[guide.length-1] = "$ Dive   % World   ^ Spires   & Shark   ( Auto dive " + (autoDive ? "on" : "off");
+    guide[guide.length-2] = "! Meteors   @ Moon transit   # Side drift";
+    guide[guide.length-1] = "$ Eye   % World   ^ Spires   & Shark   ( Auto eye " + (autoEye ? "on" : "off");
     return guide;
   }
 }

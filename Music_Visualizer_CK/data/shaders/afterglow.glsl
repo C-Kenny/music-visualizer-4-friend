@@ -107,46 +107,16 @@ float windowAt(float x,float a,float b,float feather){
 mat2 spin(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
 float halo(float x,float k){return exp(-abs(x)*k);}
 
-// Back-project into successive slices of a twisting debris field.
-// Individual rocks expand, pass the camera and fall behind it.
-vec3 crossing(vec2 uv,float t) {
-    vec2 p=uv-helm.xy*.18-vec2(.085*sin(t*1.4),.052*cos(t*1.9));
-    float r=max(.001,length(p));
-    float a=atan(p.y,p.x);
-    vec3 blue=vec3(.12,.58,1.);
-    vec3 gold=vec3(1.,.39,.08);
-    float spiral=sin(3.*a+9.*log(r)+t*5.);
-    vec2 ray=spin(log(r)*1.9+t)*p/r;
-    float gas=haze(ray*6.+log(r)*5.+t*4.)+.36*haze(ray*37.+log(r)*17.);
-    vec3 c=mix(blue,gold,.5+.5*spiral)*gas*gas*(.38+.43*u_bass);
-    for(int i=0;i<7;i++){
-        float z=float(i)+.17-fract(t*2.);
-        if(z<.08) continue;
-        float id=floor(t*2.)+float(i);
-        vec2 plane=spin(id*2.4+t*.23)*p*z*4.;
-        vec2 cell=floor(plane);
-        vec2 point=fract(plane)-.18-.64*vec2(hash(cell+id),hash(cell-id));
-        vec2 axis=plane/max(length(plane),.001);
-        float dist=length(vec2(dot(point,axis)*.26,dot(point,vec2(-axis.y,axis.x))));
-        float fade=windowAt(z,.08,6.2,.64);
-        c+=mix(blue,gold,hash(cell))*halo(dist,80.)*fade*1.8;
-        if(hash(cell+id)>.86){
-            float rock=length(point)-.092-.028*haze(point*25.);
-            c=mix(c,vec3(.02,.011,.04)+gold*halo(rock,90.)*(.5-dot(axis,point)*4.),
-                  fade*(1.-smoothstep(-.01,.01,rock)));
-        }
-    }
-    float hole=.068+.015*u_beat;
-    c+=gold*halo(r-hole,105.)+blue*.4*halo(r-hole,35.);
-    return c*smoothstep(hole-.012,hole,r);
-}
+uniform vec4 music; // kick, snare, seconds since beat, musical phrase
+uniform float solo; // hands-off performance envelope
 
 // Radial muscle fibres and a vertical pupil underneath two moving lids.
 vec3 watcher(vec2 uv,float t){
     vec2 p=uv;
-    float openEye=windowAt(t,12.85,16.5,.64)*(1.-windowAt(t,15.,15.46,.19));
+    float openEye=windowAt(t,3.,17.,3.2)*(1.-windowAt(t,10.,12.5,1.15));
     float lid=openEye*(.36-.58*p.x*p.x)-abs(p.y+.016*sin(4.*p.x));
-    p.x+=.07*sin((t-13.)*2.);
+    p.x+=.028*sin(t*.68)-.065*helm.x;
+    p.y-=.042*helm.y;
     float r=max(length(p),.001);
     vec2 n=p/r;
     float fibre=haze(n*61.+r*12.)+.47*haze(n*173.-r*8.);
@@ -239,7 +209,16 @@ vec3 frozenLake(vec3 reflection,vec2 lake,float depth,float px){
     float scuff=haze(sheet*vec2(14.,131.));
     float rim=exp(-depth*67.);
     vec3 ice=mix(vec3(.022,.086,.16),vec3(.31,.59,.71),frost*.66+.12*scuff);
-    vec3 col=mix(ice,reflection,clamp(.69+.24*rim-frost*.53-depth*.96,.16,.82));
+    // Opaque glacial ice. A broad pool of reflected sky colour replaces
+    // the sharp inverted mountain silhouette.
+    float light=exp(-abs(lake.x)*4.)*(.45+.25*sediment);
+    vec3 col=ice*(.85+light)+min(reflection,vec3(.65))*.09;
+    col+=vec3(.06,.16,.24)*light;
+    float band=clamp(abs(lake.x)*46.,0.,47.);
+    float note=ridge[int(band)];
+    float waveFront=depth-.225*music.z-.008*sediment;
+    col+=vec3(.24,.71,.98)*halo(waveFront,64.)*(.18+.73*note)*exp(-music.z*2.9);
+    col+=vec3(.08,.24,.32)*solo*note*light;
     col+=vec3(.43,.73,.92)*rim*(.4+.6*scuff);
     float shards=0.;
     for(int i=0;i<5;i++){
@@ -255,7 +234,7 @@ vec3 frozenLake(vec3 reflection,vec2 lake,float depth,float px){
         float width=max(.003,px*5.);
         shards+=fade*(.36*halo(edge,1./width)+.09*halo(edge,32.));
     }
-    return col+vec3(.56,.84,1.)*shards*smoothstep(.02,.11,depth);
+    return col+vec3(.56,.84,1.)*shards*smoothstep(.02,.11,depth)*(.54+music.y);
 }
 
 // Surface wakes stay in lake space. The submerged bodies follow wave refraction.
@@ -381,26 +360,22 @@ void main() {
     vec2 uv = (gl_FragCoord.xy-.5*u_resolution)/u_resolution.y;
     float clock = journey.x;
     int world = int(journey.y);
-    float pull = smoothstep(1.8,6.25,clock)*(1.-smoothstep(16.65,20.,clock));
-    float falling = windowAt(clock,4.,18.,3.);
+    // The frame stays level. Only the disc, spectrum and light move.
+    float play=solo*(1.-smoothstep(.3,.9,sky.w));
     float awake = windowAt(encounter.z,0.,9.,1.4);
     float t = u_phase;
     float sweep = sky.w;
-    float travel = (.068+.23*sweep)*sin(t*.167);
-    float zoom = p_lens*(1.+(.036+.11*sweep)*sin(.24*t));
-    vec2 p = uv/zoom + vec2(0,.277+(.018+.048*sweep)*sin(.19*t));
+    float travel = (.035+.086*sweep)*sin(journey.w*.119);
+    float zoom = p_lens;
+    vec2 p = uv/zoom + vec2(0,.277);
     vec2 lakePoint=p;
-    vec2 focus=vec2(-travel*.45,p_altitude);
-    vec2 drag=spin(falling*(1.15*pull+.12*sin(clock*2.)))*uv;
-    drag+=helm.xy*.22;
-    p=mix(p,focus+drag*.082,pull);
     float px = 1./(u_resolution.y*zoom);
     float depth = max(0.,-p.y);
     float grain = hash(gl_FragCoord.xy + floor(mod(u_time,64.)*8.));
     float wave = 0.;
     if (depth>0. && world==1) {
         // Unlike liquid water the frozen reflection has no travelling ripples.
-        p.y=depth*1.54+.002*(haze(p*vec2(41.,87.))-.5);
+        p.y=depth*.73+.018*(haze(p*vec2(8.,86.))-.5);
     }else if (depth>0.) {
         // Intersect two crossing wave trains in perspective. Keep the
         // shoreline fixed while nearer reflections break up in the wind.
@@ -419,7 +394,7 @@ void main() {
     float wavePower = smoothstep(0.,.09,age)*(1.-smoothstep(.58,1.95,age));
     wavePower *= 1.+helm.w*1.6;
     float lens = exp(-abs(front)*36.)*wavePower;
-    p += q*lens*.075;
+    p += q*lens*.009;
     q = p-centre;
     float r = length(q);
     float radius = .164+.013*u_bass;
@@ -458,10 +433,22 @@ void main() {
     col = mix(night*.28 + vec3(.14,.026,.07)*exp(27.*min(d,0.)),col,smoothstep(-px,px,d));
     col += honey*glow*exp(-abs(d)*410.)*1.8;
 
+    // Each pair of rays follows one of the 48 live bands. Bass lives at
+    // the poles. Keep the bright caps outside the dark occulting disc.
+    float sector=acos(clamp(ray.y,-1.,1.))*(48./3.14159265);
+    int bandIndex=int(min(47.,floor(sector)));
+    float strength=clamp(ridge[bandIndex]*1.8,0.,1.);
+    float extent=(.012+.082*play+.027*music.x)*strength;
+    float spoke=1.-smoothstep(.12,.43,abs(fract(sector)-.5));
+    float bar=smoothstep(.005,.013,d)*(1.-smoothstep(extent,extent+.005,d));
+    vec3 signal=mix(vec3(.51,.81,1.),honey,strength);
+    col+=signal*spoke*(.36+.91*play)*bar;
+    float beatFront=d-.035-music.z*.36;
+    col+=signal*halo(beatFront,115.)*(.24+.52*play)*exp(-music.z*3.9);
     // Inclined dust disc. The far half passes behind the occulting body.
-    float tilt = p_tilt+.07*sin(.22*t);
+    float tilt = p_tilt+.035*sin(.15*journey.w)+.17*play*sin(music.w);
     vec2 b = mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*q;
-    float opening = mix(.23+.05*sin(t*.19),.052,u_layers.x);
+    float opening = mix(.23+.035*sin(t*.19)+play*(.092*cos(music.w*2.)+.039*music.x),.052,u_layers.x);
     b.y /= opening;
     float orbit = length(b);
     float footprint = fwidth(orbit);
@@ -475,7 +462,9 @@ void main() {
         if (orbit>.235 && orbit<.495) {
             col += honey*grains(b,orbit,t,px,opening)*(.48+u_high)*glow;
         }
+        float pass=halo(orbit-.243-music.z*.37,105.)*exp(-music.z*2.7);
         col += mix(fire,honey,dust)*belt*glow*(1.+u_mid);
+        col += signal*pass*(.46+1.1*play)*windowAt(orbit,.23,.51,.025);
     }
     col += (honey*exp(-abs(front)*200.)+fire*.42)*lens;
     float bank = abs(p.x+travel*.65);
@@ -496,10 +485,13 @@ void main() {
         float lift=fract(p.y*3.-journey.w*.6)*smoothstep(.17,.27,r);
         col+=vec3(.22,.74,1.)*awake*halo(fract(p.x*57.)-.5,12.)*lift*lift*exp(-abs(p.x)*5.);
     }
-    float energy = awake*1.45+ .64+.42*u_beat+.42*u_mid;
+    float energy = awake*1.45+ .64+.42*u_beat+.42*u_mid+music.y*(.45+play);
     if (bank>.32 && bank<.91) {
         float anchor = .59+.036*sign(p.x);
-        float lift = .385+.025*sin(t*.66+sign(p.x)*2.);
+        float lift = .385+.025*sin(t*.66+sign(p.x)*2.)+.038*play*sin(music.w*3.+sign(p.x)*1.57);
+        float chord=abs(p.y-lift-.03);
+        float echo=abs(bank-anchor)-.036-.21*music.z;
+        col+=signal*halo(chord,255.)*halo(echo,25.)*exp(-music.z*4.)*play;
         col = needle(col,vec2(bank-anchor,p.y-lift),.196,px,energy);
         col = needle(col,vec2(bank-anchor-.116,p.y-lift+.075),.106,px,energy);
         col = needle(col,vec2(bank-anchor+.086,p.y-lift+.051),.059,px,energy);
@@ -566,19 +558,14 @@ void main() {
     if(clock>=20. && (world!=1 || (!aquatic && depth==0.)))
         col=wildlife(col,lakePoint,wave,px);
     if(clock<20.){
-        vec2 anchor=uv-helm.xy*.17;
-        float a=atan(anchor.y,anchor.x);
-        float rain=haze(vec2(a*70.,length(anchor)*12.+clock*5.));
-        col+=vec3(.16,.69,1.)*rain*rain*rain*windowAt(clock,2.,7.,1.7)*length(anchor);
-        float conduit=windowAt(clock,5.9,18.8,1.4);
-        if(conduit>0.) col=mix(col,crossing(uv,clock),conduit);
-        float dark=windowAt(clock,10.7,journey.z>.5?17.6:14.4,1.18);
-        col=mix(col,vec3(.42,.13,.095)*halo(length(uv)-.044-.015*u_beat,92.),dark);
-        if(journey.z>.5 && clock>12.8 && clock<16.6)
-            col=watcher(uv,clock);
+        // Change the landscape while veiled. No camera push, roll or vortex.
+        float fade=journey.z>.5?windowAt(clock,0.,20.,4.):windowAt(clock,0.,20.,9.);
+        vec3 veil=vec3(.008,.012,.033);
+        if(journey.z>.5) veil+=watcher(uv,clock);
+        col=mix(col,veil,fade);
     }
     vec3 axis = vec3(.57735027);
-    float angle = u_grade.x+u_layers.y*3.2;
+    float angle = u_grade.x+u_layers.y*3.2+play*.54*sin(music.w*.5);
     col = col*cos(angle)+cross(axis,col)*sin(angle)+axis*dot(axis,col)*(1.-cos(angle));
     col *= 1.-.39*smoothstep(.4,1.13,length(uv));
     gl_FragColor = vec4(max(vec3(0.),col+.026*(grain-.5)),1.);
