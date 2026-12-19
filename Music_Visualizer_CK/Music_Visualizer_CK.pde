@@ -859,6 +859,7 @@ void setup() {
   midiBridge     = new MidiBridge();
   nowPlaying     = new NowPlaying();
   nowPlaying.start();
+  mediaKeys.start();   // media keys + Bluetooth remotes (MediaKeys.pde)
   playerCapture  = new PlayerAudioCapture(PLAYER_CAPTURE_SAMPLE_RATE);
   playerCapture.start();
   helpOverlay    = new HelpOverlay();
@@ -1033,6 +1034,7 @@ void shutdownCleanly(String reason) {
       try { if (streamer != null && streamer.running) streamer.stop(); } catch (Throwable ignored) {}
       try { if (midiBridge != null && midiBridge.enabled) midiBridge.stop(); } catch (Throwable ignored) {}
       try { if (playerCapture != null) playerCapture.stop(); } catch (Throwable ignored) {}
+      try { mediaKeys.stop(); } catch (Throwable ignored) {}
       try { if (featureFlagServer != null) featureFlagServer.stop(); } catch (Throwable ignored) {}
       try { if (controllerWS != null) controllerWS.stop(WEB_SOCKET_CLOSE_WAIT_MS); } catch (Throwable ignored) {}
       try { if (frameWatchdog != null) frameWatchdog.stop(); } catch (Throwable ignored) {}
@@ -1835,6 +1837,7 @@ void drawFrame() {
     enableVsync();
   }
   if (frameBudget != null) frameBudget.frameStart();
+  mediaKeys.poll();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
   // The startup screen warms heavy scenes between its own frames (StartupScene.pde);
   // anywhere else they warm behind the loading screen.

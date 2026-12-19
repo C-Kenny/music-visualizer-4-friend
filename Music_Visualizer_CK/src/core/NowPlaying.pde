@@ -203,6 +203,7 @@ class NowPlaying {
     for (String line : busList.split("\n")) {
       String busName = line.trim().split("\\s+")[0];
       if (!busName.startsWith(MPRIS_PREFIX) || !busName.matches(SAFE_BUS_NAME)) continue;
+      if (busName.equals(MEDIA_KEYS_BUS_NAME)) continue;  // the visualizer itself (MediaKeys.pde)
       JSONObject status = readProperty(busName, "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
       players.add(new String[] { busName, readIdentity(busName), status != null ? status.getString("data", "") : "" });
     }
