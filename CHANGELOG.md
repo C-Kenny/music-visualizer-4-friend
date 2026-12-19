@@ -3,6 +3,11 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.4.1 - 2026-12-19
+
+**Fixed**
+- The help screen (H) now lists Alt+Enter for fullscreen.
+
 ## 3.4.0 - 2026-12-19
 
 Maze Puzzle becomes a real visualizer, and fullscreen gets an easier key.
