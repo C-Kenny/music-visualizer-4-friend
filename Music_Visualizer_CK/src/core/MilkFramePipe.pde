@@ -37,7 +37,7 @@ class MilkFramePipe extends Thread {
   }
 
   MilkFramePipe(String path, java.nio.file.Path source) {
-    this(path, source, System.getenv("MV_MILK_SIZE"));
+    this(path, source, settingsMilkSize());   // MilkDrop detail setting; MV_MILK_SIZE still wins
   }
 
   MilkFramePipe(String path, java.nio.file.Path source, String sizeSetting) {

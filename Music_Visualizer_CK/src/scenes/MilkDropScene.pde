@@ -42,6 +42,8 @@ class MilkDropScene extends PresetLabScene {
   // browsing; saved in <user milkdrop>/switch-on-beat.txt.
   boolean switchOnBeat = true;
   int pendingSteps;        // presets to move once the beat comes, +ahead / -back
+  int pendingJumpTo = NO_JUMP;   // a random pick waiting for the beat (library index)
+  static final int NO_JUMP = -1;
   float secondsWaiting;
   final float NO_TEMPO_WAIT_SECONDS = 0.75f;   // longest wait before a tempo is known
   String selectedLabel = "", selectedPlace = "";
@@ -52,7 +54,23 @@ class MilkDropScene extends PresetLabScene {
   boolean voteNoteIsUp;
   float secondsSinceVote = VOTE_NOTE_HOLD_SECONDS + VOTE_NOTE_FADE_SECONDS;
   String location = "";
-  final String keyHelp = "J/K or D-pad left/right   Shift+J/K or up/down: folder   R rescan   E fx";
+  // Shuffle (Y key or button): J/K walk a random order instead of the folder
+  // order, because neighbouring files are often near copies of one preset
+  // (same author, "v2", "remix"). Each preset gets a random rank once per
+  // run, so the order stays put while browsing back and forth, through
+  // filter changes and rescans; turning shuffle on again deals a new order.
+  // Saved in <user milkdrop>/shuffle.txt; MV_MILK_PRESET turns it off for
+  // that run, so a numbered preset means the same file every time.
+  boolean shuffled = true;
+  java.util.Random dice = new java.util.Random();
+  java.util.HashMap<File, Long> shuffleRank = new java.util.HashMap<File, Long>();
+  // How far ahead to look for a preset that does not look like the one before.
+  final int SPREAD_LOOKAHEAD = 40;
+  // Names that start with the same letters count as alike: catches one
+  // author's series and numbered variants without reading the files.
+  final int ALIKE_LETTERS = 12;
+  final int BIG_SKIP = 10;   // A and F, or hold B with D-pad left/right
+  final String keyHelp = "J/K or D-pad left/right   A/F skip 10   X random   Y shuffle   Shift+J/K or up/down: folder   R rescan   E fx";
   MilkFx fx = new MilkFx();
   String controls = keyHelp;
 
@@ -129,7 +147,9 @@ class MilkDropScene extends PresetLabScene {
     votes.load();
     voteFilter = readVoteFilter();
     switchOnBeat = readSwitchOnBeat();
-    pendingSteps = 0;
+    shuffled = readShuffle();
+    if (SMOKE_TEST_MODE || frameClock.isFixed()) dice = new java.util.Random(1);   // same order every test run
+    cancelPendingMove();
     // Bundled first, then the user folder, then every MV_MILK_DIR folder.
     // Presets are read where they are, never copied, so the footer always
     // names the original file. Each folder is scanned once.
@@ -250,6 +270,7 @@ class MilkDropScene extends PresetLabScene {
       shown.add(file);
     }
     hiddenCount = brokenHidden;
+    if (shuffled) shuffleInto(shown);
     library = shown;
     controls = hiddenCount == 0 && !showBroken ? keyHelp
       : keyHelp + (showBroken ? "   B hide broken" : "   B show " + hiddenCount + " broken");
@@ -269,7 +290,7 @@ class MilkDropScene extends PresetLabScene {
   // all -> unvoted -> voted -> diamonds -> all, skipping a filter that matches nothing.
   void cycleVoteFilter() {
     if (everyPreset.isEmpty()) return;
-    pendingSteps = 0;   // the list changes: a waiting jump would land somewhere else
+    cancelPendingMove();   // the list changes: a waiting jump would land somewhere else
     for (int tries = 0; tries < VOTE_FILTER_NAMES.length; tries++) {
       voteFilter = (voteFilter + 1) % VOTE_FILTER_NAMES.length;
       applyFilter();
@@ -305,6 +326,7 @@ class MilkDropScene extends PresetLabScene {
   void toggleBroken() {
     if (broken.isEmpty()) return;
     showBroken = !showBroken;
+    cancelPendingMove();
     applyFilter();
     index = Math.max(0, library.indexOf(selected));
     selectPreset(0);
@@ -318,20 +340,24 @@ class MilkDropScene extends PresetLabScene {
     return new File(pack, "textures").isDirectory() ? pack.getAbsolutePath() : null;
   }
 
-  // Step to the first preset of the next (+1) or previous (-1) folder, so
-  // a pack sorted into themes (Fractal, Hypnotic, ...) is quick to browse.
+  // Step to the next (+1) or previous (-1) folder, so a pack sorted into
+  // themes (Fractal, Hypnotic, ...) is quick to browse. Folders keep the scan
+  // order even when shuffled; it lands on the folder's first preset in the
+  // order J/K walk (its first file, unless shuffled).
   void jumpFolder(int direction) {
     if (library.isEmpty()) return;
-    File current = library.get(index).getParentFile();
-    int target = index;
-    for (int n = 0; n < library.size(); n++) {
-      target = Math.floorMod(target + direction, library.size());
-      if (!library.get(target).getParentFile().equals(current)) break;
+    java.util.LinkedHashSet<File> shownFolders = new java.util.LinkedHashSet<File>();
+    for (File file : everyPreset) shownFolders.add(file.getParentFile());
+    java.util.HashSet<File> inLibrary = new java.util.HashSet<File>();
+    for (File file : library) inLibrary.add(file.getParentFile());
+    shownFolders.retainAll(inLibrary);
+    ArrayList<File> folders = new ArrayList<File>(shownFolders);
+    int here = folders.indexOf(library.get(index).getParentFile());
+    if (folders.size() < 2 || here < 0) return;
+    File wanted = folders.get(Math.floorMod(here + direction, folders.size()));
+    for (int i = 0; i < library.size(); i++) {
+      if (library.get(i).getParentFile().equals(wanted)) { selectPreset(i - index); return; }
     }
-    File folder = library.get(target).getParentFile();
-    while (library.get(Math.floorMod(target - 1, library.size())).getParentFile().equals(folder)
-           && Math.floorMod(target - 1, library.size()) != index) target = Math.floorMod(target - 1, library.size());
-    selectPreset(target - index);
   }
 
   // MV_MILK_PRESET: a 1-based number, or text found in a file name.
@@ -373,20 +399,100 @@ class MilkDropScene extends PresetLabScene {
     return next;
   }
 
+  // X key or button: any other preset, on the beat like a step. Voting through
+  // "unvoted", it picks one nobody has voted on yet when it finds one.
+  void requestRandom() {
+    if (library.size() < 2) return;
+    int from = pendingJumpTo != NO_JUMP ? pendingJumpTo : index;
+    int target = from;
+    for (int tries = 0; tries < SPREAD_LOOKAHEAD; tries++) {
+      target = Math.floorMod(from + 1 + dice.nextInt(library.size() - 1), library.size());
+      if (voteFilter != VOTES_UNVOTED || !hasVotes(library.get(target))) break;
+    }
+    if (!switchOnBeat) {
+      index = target;
+      showIndex(false);
+      return;
+    }
+    if (pendingSteps == 0 && pendingJumpTo == NO_JUMP) secondsWaiting = 0;
+    pendingSteps = 0;   // the random pick replaces steps asked for before it
+    pendingJumpTo = target;
+    rebuildBadge();
+  }
+
+  void cancelPendingMove() {
+    pendingSteps = 0;
+    pendingJumpTo = NO_JUMP;
+  }
+
+  // Random rank per preset, then a pass that moves a preset which looks
+  // like the one before it further down, so alike presets rarely meet.
+  void shuffleInto(ArrayList<File> list) {
+    for (File file : list) if (!shuffleRank.containsKey(file)) shuffleRank.put(file, dice.nextLong());
+    java.util.Collections.sort(list, (a, b) -> Long.compare(shuffleRank.get(a), shuffleRank.get(b)));
+    for (int i = 1; i < list.size(); i++) {
+      if (!alike(list.get(i - 1), list.get(i))) continue;
+      int last = Math.min(list.size() - 1, i + SPREAD_LOOKAHEAD);
+      for (int j = i + 1; j <= last; j++) {
+        if (!alike(list.get(i - 1), list.get(j))) { java.util.Collections.swap(list, i, j); break; }
+      }
+    }
+  }
+
+  boolean alike(File a, File b) {
+    return a.getParentFile().equals(b.getParentFile()) && nameStart(a).equals(nameStart(b));
+  }
+
+  // Letters only, lower case: "Geiss - Reaction Diffusion 2.milk" -> "geissreactio".
+  String nameStart(File file) {
+    String letters = file.getName().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
+    if (letters.endsWith("milk")) letters = letters.substring(0, letters.length() - 4);
+    return letters.substring(0, Math.min(ALIKE_LETTERS, letters.length()));
+  }
+
+  // Y key or button: shuffle on (a new order) or back to folder order.
+  void toggleShuffle() {
+    shuffled = !shuffled;
+    if (shuffled) shuffleRank.clear();
+    cancelPendingMove();
+    applyFilter();
+    index = Math.max(0, library.indexOf(selected));
+    try {
+      userFolder.mkdirs();
+      java.nio.file.Files.write(new File(userFolder, "shuffle.txt").toPath(), (shuffled ? "on" : "off").getBytes("UTF-8"));
+    } catch (Exception notSaved) {
+      println("[MilkDrop] shuffle not saved: " + notSaved.getMessage());
+    }
+    voteNote = shuffled ? "Shuffled: a new random order" : "Folder order";
+    voteNoteIsUp = true;
+    secondsSinceVote = 0;
+    if (!library.isEmpty()) showIndex(false);   // same preset, new place number
+  }
+
+  boolean readShuffle() {
+    String forced = System.getenv("MV_MILK_PRESET");
+    if (forced != null && !forced.trim().isEmpty()) return false;
+    try {
+      return !new String(java.nio.file.Files.readAllBytes(new File(userFolder, "shuffle.txt").toPath()), "UTF-8").trim().equals("off");
+    } catch (Exception none) {
+      return true;   // default: shuffled
+    }
+  }
+
   // J/K and D-pad left/right: now, or added up until the next beat.
   void requestStep(int step) {
     if (!switchOnBeat || library.isEmpty()) {
       selectPreset(step);
       return;
     }
-    if (pendingSteps == 0) secondsWaiting = 0;
+    if (pendingSteps == 0 && pendingJumpTo == NO_JUMP) secondsWaiting = 0;
     pendingSteps += step;
     rebuildBadge();
   }
 
   // Each frame: land a waiting jump on the beat, or after one beat at most.
   void landPendingStep() {
-    if (pendingSteps == 0) return;
+    if (pendingSteps == 0 && pendingJumpTo == NO_JUMP) return;
     secondsWaiting += frameClock.frameSeconds;
     float longestWait = analyzer.hasTempo && analyzer.bpm > 0 ? 60f / analyzer.bpm : NO_TEMPO_WAIT_SECONDS;
     if (beatOnce() || secondsWaiting >= longestWait) landPendingStepNow();
@@ -411,9 +517,12 @@ class MilkDropScene extends PresetLabScene {
   // loads only the preset it lands on, through the in-place helper switch.
   void landPendingStepNow() {
     int steps = pendingSteps;
-    pendingSteps = 0;
-    if (library.isEmpty() || steps == 0) return;
-    int target = index, direction = Integer.signum(steps);
+    int jumpTo = pendingJumpTo;
+    cancelPendingMove();
+    if (library.isEmpty() || (steps == 0 && jumpTo == NO_JUMP)) return;
+    // A random pick first, then any steps asked for after it.
+    int target = jumpTo != NO_JUMP && jumpTo < library.size() ? jumpTo : index;
+    int direction = Integer.signum(steps);
     for (int n = 0; n < Math.abs(steps); n++) target = stepIndex(target, direction);
     index = target;
     showIndex(false);
@@ -439,8 +548,8 @@ class MilkDropScene extends PresetLabScene {
     title = (index+1) + "/" + library.size() + "   " + (folder.equals("milkdrop") ? "" : folder + " / ") + label;
     println("[MilkDrop] preset " + title);
     selectedLabel = label;
-    selectedPlace = (index+1) + " of " + library.size() + (folder.equals("milkdrop") ? "" : "   " + folder);
-    pendingSteps = 0;
+    selectedPlace = (index+1) + " of " + library.size() + (shuffled ? " shuffled" : "") + (folder.equals("milkdrop") ? "" : "   " + folder);
+    cancelPendingMove();
     selectedSha = shaByFile.get(selected);
     if (selectedSha == null && votes != null) selectedSha = votes.sha256Of(selected);
     rebuildBadge();
@@ -484,10 +593,14 @@ class MilkDropScene extends PresetLabScene {
   }
   // + and = (same key without Shift) vote up, - and _ vote down. In live
   // mode these keys nudge input gain everywhere else; here voting wins.
-  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdDW".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdDWaAfFxXyY".indexOf(k) >= 0; }
   void handleKey(char k) {
     if (k == 'j') requestStep(-1);
     if (k == 'k') requestStep(1);
+    if (k == 'a' || k == 'A') requestStep(-BIG_SKIP);
+    if (k == 'f' || k == 'F') requestStep(BIG_SKIP);
+    if (k == 'x' || k == 'X') requestRandom();
+    if (k == 'y' || k == 'Y') toggleShuffle();
     if (k == 'W') toggleSwitchOnBeat();
     if (k == 'J') jumpFolder(-1);
     if (k == 'K') jumpFolder(1);
@@ -502,6 +615,12 @@ class MilkDropScene extends PresetLabScene {
   }
   boolean claimsDpad() { return true; }
   void applyController(Controller c) {
+    // Hold B: D-pad left/right skip 10. The press marks the chord, so its
+    // release does not also step one, and B's own release stays unused.
+    if (c.bButton && c.dpadLeftJustPressed)  { requestStep(-BIG_SKIP); c.dLeftWasChorded = true;  c.bWasChorded = true; }
+    if (c.bButton && c.dpadRightJustPressed) { requestStep(BIG_SKIP);  c.dRightWasChorded = true; c.bWasChorded = true; }
+    if (c.xJustPressed && !c.lbButton) requestRandom();     // LB+X belongs to PostFX
+    if (c.yJustPressed && !c.lbButton) toggleShuffle();     // LB+Y belongs to PostFX
     if (c.dpadLeftJustReleased && !c.dLeftWasChorded) requestStep(-1);
     else if (c.dpadRightJustReleased && !c.dRightWasChorded) requestStep(1);
     else if (c.dpadUpJustReleased && !c.dUpWasChorded) jumpFolder(-1);
@@ -511,6 +630,9 @@ class MilkDropScene extends PresetLabScene {
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] { new ControllerLayout("D-pad left/right", "Previous / next preset"),
                                     new ControllerLayout("D-pad up/down", "Previous / next folder"),
+                                    new ControllerLayout("B + D-pad left/right", "Skip 10 back / ahead"),
+                                    new ControllerLayout("X", "Random preset"),
+                                    new ControllerLayout("Y", "Shuffle on / off"),
                                     new ControllerLayout("LStick", "Spin / zoom (stays)"),
                                     new ControllerLayout("RStick", "Swirl / fisheye (springs back)"),
                                     new ControllerLayout("LT", "Kaleidoscope"),
@@ -560,12 +682,16 @@ class MilkDropScene extends PresetLabScene {
 
   void rebuildBadge() {
     boolean diamond = votes != null && votes.isDiamond(selectedSha);
-    String waiting = pendingSteps == 0 ? "" : "   next: " + (pendingSteps > 0 ? "+" : "") + pendingSteps + " on the beat";
+    String waiting = pendingJumpTo != NO_JUMP ? "   next: random on the beat"
+      : pendingSteps == 0 ? "" : "   next: " + (pendingSteps > 0 ? "+" : "") + pendingSteps + " on the beat";
     badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** DIAMOND ***  " : "") + selectedLabel, selectedPlace + waiting,
       votes != null ? votes.describe(selectedSha) : "",
-      "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted left   "
-        + (votes != null ? votes.diamonds.size() : 0) + " diamonds   U change   D diamond",
-      "D-pad left/right: preset" + (switchOnBeat ? " (on the beat, W off)" : " (at once, W on beat)") + "   up/down: folder" };
+      // Short lines: a wrapped hint pushes the badge out of line with AUDIO.
+      "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted   "
+        + (votes != null ? votes.diamonds.size() : 0) + " diamonds",
+      "+/- vote   D diamond   U filter   W beat " + (switchOnBeat ? "on" : "off"),
+      "J/K preset   A/F skip 10   X random   Y " + (shuffled ? "unshuffle" : "shuffle"),
+      "Pad: left/right preset   up/down folder   B+left/right 10" };
   }
 
   // + up, - down. Logged with the preset's path so the log reads on its own.

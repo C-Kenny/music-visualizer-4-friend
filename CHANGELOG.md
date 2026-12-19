@@ -3,6 +3,33 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.8.0 - 2026-12-19
+
+A new start screen with music, settings and a library that spans every drive.
+
+**New**
+- A start screen: the emblem moves gently with the music while you pick
+  your music and the first scene, then press Start. Heavy scenes get ready
+  in the background meanwhile, so there is no loading wait. Turn it off in
+  Settings to go straight to the visuals.
+- Settings: choose Low, Medium or High quality, or set the window size,
+  frame rate, smooth edges and MilkDrop detail one by one. Also strobe
+  safety, calm mode, changing scenes by itself and the start screen. Each
+  computer keeps its own settings.
+- Music folders: add folders from any drive (USB disks, a second hard
+  drive, a network share). Random song and the next track play from all
+  of them together. A drive that is not plugged in is skipped until it is.
+- A new window to choose songs and folders, in the visualizer's green and
+  black, the same on Windows and Linux, with your folders and drives one
+  click away.
+- MilkDrop: presets now play in a shuffled order, and presets that look
+  alike are spread apart. A jumps back 10 and F ahead 10 (or hold B with
+  the D-pad), X picks a random preset and Y turns shuffle on or off.
+
+**Improved**
+- The info boxes in the bottom right corner line up.
+- Text on the start screen is sharp.
+
 ## 3.7.0 - 2026-12-19
 
 A new scene: Claude Loom weaves the song into cloth, thread by thread.

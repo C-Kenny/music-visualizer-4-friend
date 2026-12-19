@@ -1,5 +1,26 @@
 # Lead handoff (living document)
 
+## 2026-12-19 (afternoon) - 3.7.0 released
+
+Claude Loom (scene/claude-loom, ClaudeLoomScene + ClaudeLoomPictures):
+music-woven cloth, five picture styles, built-in emblem from Emblem.pde,
+bring-your-own pictures in <user data>/loom/ (gitignored in dev). Page:
+documentation/claude_loom.md. Also fixed fullscreen (DisplayManager): since
+4205ba5 it only resized the window, so KDE kept title bar and taskbar; now
+NEWT setFullscreen on the EDT. User confirmed fullscreen and the emblem on
+screen; leaving fullscreen again not yet confirmed.
+
+- Full smoke 39 scenes / 468 checks, speed PASS (2.1 %), lint 0, export OK.
+  Push with hook 1:27; Release Build green (both builds); Smoke Test green
+  on master and develop.
+- Release notes now carry the changelog section with screenshots (raw
+  links at the tag); earlier releases have empty notes.
+- Committed the 3.6.0 lead notes above unchanged (706e697): they were left
+  uncommitted on develop and blocked git flow.
+- Open: a faint smooth song title drawn outside the loom (third screenshot
+  of the session, far end of the cloth), source not found yet; embroidery
+  (needle stitching outlines) idea parked.
+
 ## 2026-12-19 - 3.6.0 released
 
 User assigned Codex as lead for 3.6.0. Integrated codex/relaunch daf3fd9

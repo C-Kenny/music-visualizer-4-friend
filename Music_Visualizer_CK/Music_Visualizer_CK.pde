@@ -371,6 +371,7 @@ void setSongToVisualize() {
   logToStdout("Current song: " + config.SONG_TO_VISUALIZE);
   logToStdout("sketchPath() = " + sketchPath());
   logToStdout("user.dir     = " + System.getProperty("user.dir"));
+  startupScreenPlanned = wantStartupScreen();   // StartupScene.pde
 
   // Relaunched by show.sh after a crash: go straight back to the audio
   // source we had. Must come first - a restart must never sit waiting on
@@ -445,6 +446,9 @@ void setSongToVisualize() {
     logToStdout("No songs found in ~/Music, falling back to file picker");
     // fall through to dialog
   }
+
+  // The startup screen offers these choices itself, with music already playing.
+  if (startupScreenPlanned && pickRandomStartupSong()) return;
 
   // Show a startup dialog: Random Song vs Browse vs Live Audio
   int choice = javax.swing.JOptionPane.showOptionDialog(
@@ -672,6 +676,19 @@ int findNextWarmUp() {
   return -1;
 }
 
+// Also used by the startup screen, which warms scenes between its own frames.
+void warmUpScene(int id) {
+  IScene sc = scenes[id];
+  int sceneStarted = millis();
+  try {
+    sc.warmUp(sceneBuffer);
+  } catch (Throwable t) {
+    if (isThreadStopSignal(t)) throw (Error) t;
+    println("[WARMUP] " + sc.getClass().getSimpleName() + " failed, it will load on first use: " + t);
+  }
+  println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
+}
+
 // One step per frame. Returns true while still loading (draw() shows nothing else).
 boolean warmUpStep() {
   if (warmUpDone) return false;
@@ -684,17 +701,7 @@ boolean warmUpStep() {
     drawLoadingScreen(elapsed / (float) fadeMs);
     return true;
   }
-  if (warmUpPending >= 0) {
-    IScene sc = scenes[warmUpPending];
-    int sceneStarted = millis();
-    try {
-      sc.warmUp(sceneBuffer);
-    } catch (Throwable t) {
-      if (isThreadStopSignal(t)) throw (Error) t;
-      println("[WARMUP] " + sc.getClass().getSimpleName() + " failed, it will load on first use: " + t);
-    }
-    println("[WARMUP] " + sc.getClass().getSimpleName() + " " + (millis() - sceneStarted) + " ms");
-  }
+  if (warmUpPending >= 0) warmUpScene(warmUpPending);
   if (warmUpFadeOut < 0) warmUpPending = findNextWarmUp();
   if (warmUpPending < 0) {
     if (warmUpFadeOut < 0) warmUpFadeOut = millis();
@@ -786,7 +793,7 @@ void setup() {
   featureFlagServer.wsPort = wsPort;
   println("[DIAG] displayWidth=" + displayWidth + " displayHeight=" + displayHeight + " width=" + width + " height=" + height);
   sceneBuffer = createGraphics(sceneBufferRenderWidth(), sceneBufferRenderHeight(), P3D);
-  sceneBuffer.smooth(config.LOW_POWER_MODE ? 2 : 4);
+  applySceneSmoothing(sceneBuffer);   // Smooth edges setting (AppSettings.pde)
   println("[DIAG] sceneBuffer=" + sceneBuffer.width + "x" + sceneBuffer.height);
   sceneBuffer.beginDraw(); sceneBuffer.background(0); sceneBuffer.endDraw();
   background(200);
@@ -892,6 +899,7 @@ void setup() {
   if (sceneToRestore >= 0 && sceneToRestore < scenes.length && scenes[sceneToRestore] != null) {
     config.STATE = sceneToRestore;
   }
+  config.STATE = startupStartState(config.STATE);   // StartupScene.pde: the startup screen, when planned
 
   // Initial lifecycle trigger (skipped in smoke test - runner manages this)
   previousState = config.STATE;
@@ -1822,12 +1830,16 @@ void drawFrame() {
     // NEWT resize and Processing's animator restart need the GL lock.
     // Request them after setup releases it, especially on slow audio probes.
     if (!SMOKE_TEST_MODE) surface.setResizable(true);
-    frameRate(startupDrawTarget(SMOKE_TEST_MODE || frameClock.isFixed()));
+    boolean benchmarkClock = SMOKE_TEST_MODE || frameClock.isFixed();
+    frameRate(benchmarkClock ? startupDrawTarget(true) : settingsDrawTarget(startupDrawTarget(false)));
     enableVsync();
   }
   if (frameBudget != null) frameBudget.frameStart();
   if (frameWatchdog != null) frameWatchdog.tick(config.STATE);
-  if (!SMOKE_TEST_MODE && !warmUpDone) {           // loading screen while heavy scenes prepare
+  // The startup screen warms heavy scenes between its own frames (StartupScene.pde);
+  // anywhere else they warm behind the loading screen.
+  if (!SMOKE_TEST_MODE && !warmUpDone && warmUpBehindStartupScreen()) warmUpOneBehindStartupScreen();
+  else if (!SMOKE_TEST_MODE && !warmUpDone) {           // loading screen while heavy scenes prepare
     if (frameWatchdog != null) frameWatchdog.loadingScreen = true;
     boolean stillLoading = warmUpStep();
     if (frameWatchdog != null) {
@@ -1993,10 +2005,11 @@ void drawFrame() {
   if ((didRenderScene || renderEveryFrame) && config.STATE >= 0 && config.STATE < SCENE_COUNT) {
     int targetW = sceneBufferRenderWidth();
     int targetH = sceneBufferRenderHeight();
-    if (sceneBuffer.width != targetW || sceneBuffer.height != targetH) {
+    if (sceneBuffer.width != targetW || sceneBuffer.height != targetH || sceneBufferRebuildWanted) {
+      sceneBufferRebuildWanted = false;   // Smooth edges changed (AppSettings.pde)
       hudRoundRects.forget(sceneBuffer);   // its cached HUD boxes go with it
       sceneBuffer = createGraphics(targetW, targetH, P3D);
-      sceneBuffer.smooth(config.LOW_POWER_MODE ? 2 : 4);
+      applySceneSmoothing(sceneBuffer);   // Smooth edges setting (AppSettings.pde)
       sceneBuffer.beginDraw(); sceneBuffer.background(0); sceneBuffer.endDraw();
     }
 
@@ -2050,7 +2063,7 @@ void drawFrame() {
       // P3D renderer state may be corrupt mid-draw - recreate buffer fresh.
       hudRoundRects.forget(sceneBuffer);   // its cached HUD boxes go with it
       sceneBuffer = createGraphics(sceneBufferRenderWidth(), sceneBufferRenderHeight(), P3D);
-      sceneBuffer.smooth(config.LOW_POWER_MODE ? 2 : 4);
+      applySceneSmoothing(sceneBuffer);   // Smooth edges setting (AppSettings.pde)
       sceneBuffer.beginDraw(); sceneBuffer.background(0); sceneBuffer.endDraw();
     }
     if (skipTarget >= 0 && skipTarget != config.STATE) {
@@ -2604,11 +2617,13 @@ float drawAudioSourceBadge(float startY) {
   String[] lines = wrapHUDLines(raw, b[1]);
   float maxW = 0;
   for (String l : lines) { float w = textWidth(l); if (w > maxW) maxW = w; }
-  float textW = constrain(maxW, b[0], b[1]);
+  // Same width as the scene badge stacked above, so both edges line up.
+  float textW = constrain(max(maxW, sceneInfoBadgeWidest(b[1])), b[0], b[1]);
   float boxW = textW + pad * 2;
   float boxH = pad * 2 + lines.length * lineH + 12 + volRowH + traceH; // +12 for RMS bar
   float boxX = width - boxW - 12 * uiScale();
   float boxY = startY - boxH;
+  lastAudioBadgeTextW = textW;
 
   // Unified terminal style - bright green border + text, black bg.
   fill(0, 200);
@@ -2700,16 +2715,34 @@ void drawSpeakerVolumeIcon(float x, float yBottom, float h, float volume) {
   popStyle();
 }
 
+float lastAudioBadgeTextW = 0;   // set each frame by drawAudioSourceBadge()
+
 // What the scene itself is showing now (MilkDrop: the preset), straight
 // above the AUDIO badge and in the same terminal style, so a preset reads
 // like the song does. Scenes opt in with IScene.hudBadgeLines().
-float drawSceneInfoBadge(float startY) {
-  if (config.STATE < 0 || config.STATE >= SCENE_COUNT) return startY;
-  if (sceneGuard != null && (sceneGuard.isBlacklisted(config.STATE) || sceneGuard.isRecovering())) return startY;
+// The scene's badge lines, or null when it shows none (or must not now).
+String[] sceneInfoBadgeLines() {
+  if (config.STATE < 0 || config.STATE >= SCENE_COUNT) return null;
+  if (sceneGuard != null && (sceneGuard.isBlacklisted(config.STATE) || sceneGuard.isRecovering())) return null;
   String[] raw;
   try { raw = scenes[config.STATE].hudBadgeLines(); }
-  catch (Throwable ignored) { return startY; }   // a scene bug must never take the HUD down
-  if (raw == null || raw.length == 0) return startY;
+  catch (Throwable ignored) { return null; }   // a scene bug must never take the HUD down
+  return raw == null || raw.length == 0 ? null : raw;
+}
+
+// Widest wrapped line of the scene badge in the current font, 0 if none.
+// The AUDIO badge below uses it so the two boxes share one width.
+float sceneInfoBadgeWidest(float maxTextW) {
+  String[] raw = sceneInfoBadgeLines();
+  if (raw == null) return 0;
+  float widest = 0;
+  for (String l : wrapHUDLines(raw, maxTextW)) widest = max(widest, textWidth(l));
+  return widest;
+}
+
+float drawSceneInfoBadge(float startY) {
+  String[] raw = sceneInfoBadgeLines();
+  if (raw == null) return startY;
   pushStyle();
   textFont(monoFont);
   textSize(12 * uiScale());
@@ -2719,6 +2752,7 @@ float drawSceneInfoBadge(float startY) {
   String[] lines = wrapHUDLines(raw, widthBounds[1]);
   float widest = 0;
   for (String l : lines) widest = max(widest, textWidth(l));
+  widest = max(widest, lastAudioBadgeTextW);   // line up with the AUDIO badge below
   float boxW = constrain(widest, widthBounds[0], widthBounds[1]) + pad * 2;
   float boxH = pad * 2 + lines.length * lineH;
   float boxX = width - boxW - 12 * uiScale();

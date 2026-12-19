@@ -127,6 +127,7 @@ void registerNewScenes(SceneRegistry r) {
   r.add(new OctaveEarthScene());
   r.add(new PresetLabScene());
   r.add(new SeedlightScene());
+  r.add(new StartupScene());
 }
 
 // Builds scenes[], SCENE_COUNT and SCENE_ORDER. Called once, first thing in

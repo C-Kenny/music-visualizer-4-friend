@@ -37,6 +37,8 @@ int[] requestedResolution() {
       if (arg.startsWith(RESOLUTION_ARG)) return parseResolution(arg.substring(RESOLUTION_ARG.length()));
     }
   }
+  int[] fromSettings = settingsResolution();   // Window size setting (AppSettings.pde)
+  if (fromSettings != null) return fromSettings;
   try {
     java.io.File f = new java.io.File(userDataPath(RESOLUTION_FILE));
     if (f.exists()) {
