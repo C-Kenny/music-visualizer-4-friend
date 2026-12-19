@@ -50,7 +50,7 @@ class GravityStringsScene implements IScene {
   // Moving a stick hands control back for HANDS_OFF_SECONDS.
   static final int   BEATS_PER_PHRASE    = 4;
   static final int   PHRASES_PER_SECTION = 2;      // every 8 beats: a bigger change
-  static final float STICK_DEADZONE      = 0.15;   // of full tilt
+  static final float STICK_DEADZONE      = 0.08;   // match Controller.read, including web input
   static final float HANDS_OFF_SECONDS   = 4;
   static final float SPREAD_NARROWEST = 0.62, SPREAD_WIDEST = 1.22;   // anchor ring radius x
   static final float SPREAD_GLIDE     = 0.025;    // ease() rate toward a new spread
@@ -61,6 +61,7 @@ class GravityStringsScene implements IScene {
   static final float BEAT_PLUCK_HANDS_OFF = 0.9;  // the beat still nudges every string a little
   int   beatsThisPhrase = 0, phrasesDone = 0;
   float secondsSinceStick = HANDS_OFF_SECONDS;    // start hands-off
+  boolean steeringAnchors = false;
   float anchorSpread = 1, anchorSpreadTarget = 1;
   float loudness = 0;
   String lastChange = "";
@@ -114,19 +115,21 @@ class GravityStringsScene implements IScene {
   float[] wellX = new float[0], wellY = new float[0];
 
   void applyController(Controller c) {
-    float ly = map(c.ly, 0, height, -1, 1);
-    float rx = map(c.rx, 0, width, -1, 1);
-    boolean touched = abs(ly) > STICK_DEADZONE || abs(rx) > STICK_DEADZONE
+    float ly = constrain(map(c.ly, 0, height, -1, 1), -1, 1);
+    float rx = constrain(map(c.rx, 0, width, -1, 1), -1, 1);
+    boolean movingRight = abs(rx) >= STICK_DEADZONE;
+    boolean touched = abs(ly) >= STICK_DEADZONE || movingRight
       || c.aJustPressed || c.bJustPressed || c.xJustPressed || c.yJustPressed
       || c.leftStickClickJustPressed || c.rightStickClickJustPressed;
     if (touched) secondsSinceStick = 0;
-    // The sticks only steer while in use; at rest they would pin gravity and
-    // the anchor count every frame and undo the hands-off show.
     if (handsOn()) {
       gravity = map(ly, -1, 1, 3.0, 0.1);
-      int targetAnchors = round(map(rx, -1, 1, 4, 14));
-      if (shapeIdx == 0) numAnchors = constrain(targetAnchors, 4, 14);
+      // All layouts use numAnchors. Only a right-stick gesture should
+      // override a shape's native count. Apply centre once on release.
+      if (movingRight || steeringAnchors)
+        numAnchors = round(map(movingRight ? rx : 0, -1, 1, 4, 14));
     }
+    steeringAnchors = movingRight;
 
     // LT/RT: well count + spin
     if (c.rt > 0.5) wellSpin = lerp(wellSpin, 0.04, 0.05);
@@ -178,7 +181,7 @@ class GravityStringsScene implements IScene {
   }
 
   // Called on each beat while hands-off: counts beats into phrases and makes
-  // one change per phrase, two at the start of a 16-beat section.
+  // one change per phrase, two at the start of an 8-beat section.
   void directPhrase() {
     if (++beatsThisPhrase < BEATS_PER_PHRASE) return;
     beatsThisPhrase = 0;
@@ -594,6 +597,7 @@ class GravityStringsScene implements IScene {
     // Open on a different solid and let the director respond on beat two.
     cycleShape(1 + (int)random(shapeNames.length - 1));
     beatsThisPhrase = BEATS_PER_PHRASE - 2; phrasesDone = 0; lastChange = "";
+    steeringAnchors = false;
     secondsSinceStick = HANDS_OFF_SECONDS;
   }
   void onExit() {}
@@ -613,7 +617,7 @@ class GravityStringsScene implements IScene {
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] {
       new ControllerLayout("LStick ↕", "Gravity strength"),
-      new ControllerLayout("RStick ↔", "Anchor count (ring shape only)"),
+      new ControllerLayout("RStick ↔", "Anchor count (4-14)"),
       new ControllerLayout("A", "Pluck"),
       new ControllerLayout("B", "Cycle gravity wells (0-4)"),
       new ControllerLayout("Y", "Toggle magnetic mode"),
