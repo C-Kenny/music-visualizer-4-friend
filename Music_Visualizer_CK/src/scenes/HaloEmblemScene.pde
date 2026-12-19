@@ -528,6 +528,11 @@ class HaloEmblemScene implements IScene {
 
   void onExit() {}
 
+  // The HUD offers w for the waveform, but the sketch's global w jumps to
+  // the Math Wave scene, which plays a loud test tone; z would also toggle
+  // the drop choreographer. Claim both so they only do this scene's thing.
+  boolean claimsKey(char k) { return k == 'w' || k == 'W' || k == 'z'; }
+
   void handleKey(char k) {
     if (k == 'd') {
       moveTipsByKey(-1);
