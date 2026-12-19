@@ -1,10 +1,10 @@
 {
   "values": {
-    "profile": "medium",
-    "resolution": "auto",
+    "profile": "custom",
+    "resolution": "1920x1080",
     "frame_rate": "auto",
     "antialiasing": "4",
-    "milkdrop_size": "1280x720"
+    "milkdrop_size": "2560x1440"
   },
   "version": 1
 }

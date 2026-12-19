@@ -1948,7 +1948,9 @@ void drawFrame() {
                   + " songPlaying=" + config.SONG_PLAYING
                   + " complete=" + audio.isPlaybackComplete());
       }
-      if (audio.isPlaybackComplete()) {
+      // Only while the song is meant to play: a paused player also reads as
+      // "complete" (not playing), and pausing used to jump to a random song.
+      if (config.SONG_PLAYING && audio.isPlaybackComplete()) {
         logToStdout("[AutoAdvance] track ended -> shuffleSong()");
         shuffleSong();
       }
