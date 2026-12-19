@@ -12,7 +12,60 @@ class AfterglowScene extends PerformanceShaderScene {
   int realm, destination, trips, visitor, visitCount, taps, visits;
   boolean charging, triggerLatch, bothHeld, firstEye, autoDive;
 
+  // Local to this visit. Do not write rehearsal settings to featureflags.json.
+  final String[] cast = {"Shark","Manta","Saucer","Boat","Whale","Leviathan",
+                         "Astronaut","Shuttle","Tentacles"};
+  final String[] rehearsalBadge = {"=== AFTERGLOW REHEARSAL ===", "", ""};
+  int interval, selection, previewIndex;
+  float previewIn;
+
+  void clearRehearsal() {
+    for (int i = 5; i < knobs.length; i++) knobs[i].reset();
+    interval = selection = 0;
+    previewIndex = -1;
+    previewIn = 0;
+  }
+
+  void rehearseVisitors(float dt) {
+    int seconds = round(knobs[5].value);
+    int pick = round(knobs[6].value);
+    if (seconds == 0) {
+      if (interval != 0) {
+        visitAge = 100;
+        nextVisit = 7;
+        previewIndex = -1;
+      }
+      interval = 0;
+      return;
+    }
+    if (interval != seconds || selection != pick) previewIn = 0;
+    interval = seconds;
+    selection = pick;
+    if (voyage < 20) {
+      previewIn = 0;
+      return;
+    }
+    previewIn -= dt;
+    if (previewIn <= 0) {
+      previewIndex = selection == 0 ? (previewIndex+1)%cast.length : selection-1;
+      visitorCue(previewIndex);
+      // Centre the pass even at one-second intervals. Long intervals show
+      // the entire approach and departure at natural speed.
+      visitAge = max(0,8.5-interval*.5);
+      previewIn = interval;
+      rehearsalBadge[1] = (selection == 0 ? "Cycle" : "Repeat") + " every " +
+        interval + "s   " + (previewIndex+1) + " " + cast[previewIndex];
+    }
+  }
+
+  String[] hudBadgeLines() {
+    if (interval == 0) return null;
+    rehearsalBadge[2] = ", . select   ; finish   $ dive";
+    return rehearsalBadge;
+  }
+
   void resetVoyage() {
+    clearRehearsal();
     voyage = visitAge = beaconAge = 100;
     triggerHold = charge = blast = steerX = steerY = aimX = aimY = 0;
     charging = triggerLatch = bothHeld = firstEye = false;
@@ -30,7 +83,8 @@ class AfterglowScene extends PerformanceShaderScene {
     cooldown = 135;
     // One journey lasts 40 beats when a reliable musical tempo is available.
     cueLength = analyzer.bpm > 0 ? constrain(2400.0/analyzer.bpm, 16, 26) : 20;
-    firstEye = trips++ == 0;
+    if (interval > 0) cueLength = knobs[7].value;
+    firstEye = interval > 0 || trips++ == 0;
     destination = firstEye ? realm : (realm+1)%7;
     shower();
   }
@@ -75,7 +129,8 @@ class AfterglowScene extends PerformanceShaderScene {
       nextAwakening = 1180;
     }
     visitAge = min(100,visitAge+dt);
-    if (voyage >= 20 && (nextVisit -= dt) <= 0) {
+    rehearseVisitors(dt);
+    if (interval == 0 && voyage >= 20 && (nextVisit -= dt) <= 0) {
       ++visitCount;
       // Odd visits are sharks. Longer sets get progressively rarer encounters.
       int kind = visitCount%40 == 0 ? 5 : visitCount%20 == 0 ? 8 :
@@ -95,8 +150,17 @@ class AfterglowScene extends PerformanceShaderScene {
         new SceneParam("altitude", "Eclipse height", 0.22, 0.53, 0.395),
         new SceneParam("relief", "Peak height", 0, 2, 1),
         new SceneParam("speed", "Speed", 0, 3, 1),
-        new SceneParam("lens", "Zoom", 0.7, 1.45, 1)
+        new SceneParam("lens", "Zoom", 0.7, 1.45, 1),
+        new SceneParam("rehearse", "Rehearsal interval (s, 0 off)", 0, 30, 0),
+        new SceneParam("visitor", "Visitor (0 cycle, 1-9 repeat)", 0, 9, 0),
+        new SceneParam("dive", "Rehearsal dive (s)", 6, 26, 12)
       }, "Gravity wave", "Edge-on rings", "Ice age");
+    for (int i = 5; i < knobs.length; i++) knobs[i].drifts = false;
+  }
+
+  void onExit() {
+    clearRehearsal();
+    super.onExit();
   }
 
   void onEnter() {
@@ -139,7 +203,7 @@ class AfterglowScene extends PerformanceShaderScene {
     boolean surge = analyzer.kick.hit && analyzer.bass > max(0.68, lowFloor + 0.32);
     if (previousDirection != analyzer.rotDir || (surge && solarAge > 9)) solarAge = 0;
     musicLevel = lerp(musicLevel, constrain(analyzer.master,0,1), .035);
-    if (autoDive && cooldown <= 0 && (previousDirection != analyzer.rotDir ||
+    if (interval == 0 && autoDive && cooldown <= 0 && (previousDirection != analyzer.rotDir ||
         (surge && lowFloor < .32 && analyzer.bass > .85))) plunge();
     previousDirection = analyzer.rotDir;
     lowFloor = lerp(lowFloor, analyzer.bass, 0.025);
@@ -208,12 +272,21 @@ class AfterglowScene extends PerformanceShaderScene {
   }
 
   boolean claimsKey(char k) {
-    return super.claimsKey(k) || "!@#a$%^&*()".indexOf(k) >= 0;
+    return super.claimsKey(k) || (interval > 0 && (k == ',' || k == '.')) ||
+           "!@#a$%^&*();".indexOf(k) >= 0;
   }
 
   void handleKey(char k) {
     super.handleKey(k);
     switch (k) {
+      case ';': knobs[5].set(round(knobs[5].value) == 0 ? 5 : 0); break;
+      case ',': case '.':
+        if (interval > 0) {
+          int index = (max(0,previewIndex) + cast.length + (k == '.' ? 1 : -1)) % cast.length;
+          knobs[6].set(index+1);
+          previewIn = 0;
+        }
+        break;
       case 'a': pulseAge = 0; break;
       case '!': shower(); break;
       case '@': transit(); break;
