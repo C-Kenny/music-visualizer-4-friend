@@ -1,4 +1,4 @@
-// Claude Loom - the song weaves itself into cloth.
+// Claude Loom - the song weaves itself into cloth (documentation/claude_loom.md).
 //
 // Jacquard's loom (1804) read punched cards to choose which warp threads
 // lift for each pass of the shuttle. Those cards are an ancestor of the
