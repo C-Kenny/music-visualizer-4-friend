@@ -20,20 +20,7 @@ fi
 # The registry handles replacement before we register this launch.
 (( HAVE_PROCS )) && python3 scripts/dev/procs.py register --pid $$ --kind desktop || true
 
-run_processing() {
-  # Prefer snap when the processing snap is actually installed (not just when
-  # `snap` is on PATH - many CI runners have snap but no processing snap).
-  if command -v snap >/dev/null 2>&1 && snap list processing >/dev/null 2>&1; then
-    snap run processing cli "$@"
-  elif [[ -x /snap/bin/processing ]]; then
-    /snap/bin/processing cli "$@"
-  elif command -v processing >/dev/null 2>&1; then
-    processing cli "$@"
-  else
-    echo "Processing CLI not found. Install Processing 4 CLI or make 'snap run processing cli' available." >&2
-    return 127
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/dev/processing.sh"   # run_processing: picks Processing (documentation/architecture/06_local_toolchain.md)
 
 # ── Stage Build ───────────────────────────────────────────────────────────────
 # Processing requires the folder name to match the main .pde filename.
@@ -170,4 +157,5 @@ esac
 # Run using processing cli. --run must come last: everything after it goes to the
 # sketch as its own arguments (e.g. --resolution=WxH), not to Java. The CLI has no
 # option for JVM flags; to pass one (e.g. a heap cap), export JDK_JAVA_OPTIONS.
+echo "[run.sh] Processing: $(processing_source)"
 run_processing --sketch="$BUILD_DIR" --force --run "$@"

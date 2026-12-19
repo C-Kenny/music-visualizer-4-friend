@@ -414,6 +414,11 @@ void setSongToVisualize() {
         if (new java.io.File(devSongPath).exists()) {
           config.SONG_TO_VISUALIZE = devSongPath;
           config.SONG_NAME = getSongNameFromFilePath(devSongPath, config.OS_TYPE);
+          // The rest of its folder, as when a saved session resumes: without
+          // it Next / Previous (keys, media keys, remotes) had nothing to step to.
+          config.songList.clear();
+          collectSongs(new java.io.File(devSongPath).getAbsoluteFile().getParentFile(), config.songList);
+          config.currentSongIndex = max(0, config.songList.indexOf(new java.io.File(devSongPath).getAbsolutePath()));
           config.STATE = SCENE_ORIGINAL;
           logToStdout("Dev song: " + config.SONG_TO_VISUALIZE);
           return;

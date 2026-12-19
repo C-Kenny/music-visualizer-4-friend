@@ -42,8 +42,10 @@ if [[ -x "$LAUNCHER" ]]; then
 else
   warn "no show build yet - ./show.sh will build one (needs Processing installed)"
 fi
-if have snap && snap list processing >/dev/null 2>&1 || have processing || [[ -x /snap/bin/processing ]]; then
-  ok "Processing CLI available (needed only to rebuild)"
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/dev/processing.sh"   # processing_source (06_local_toolchain.md)
+PROCESSING_IN_USE="$(processing_source)"
+if [[ "$PROCESSING_IN_USE" != none ]]; then
+  ok "Processing CLI available (needed only to rebuild): $PROCESSING_IN_USE"
 else
   [[ -x "$LAUNCHER" ]] && warn "Processing CLI missing - cannot rebuild here, only --no-build" \
                        || fail "Processing CLI missing and no existing build"
@@ -54,7 +56,8 @@ fi
 # sketch starting at all. run.sh / show.sh work around it, but a surprise
 # update the day of a show is still a risk, so say whether updates are held.
 SNAP_PROCESSING_DIR="/snap/processing/current/opt/processing/lib/app/resources/jdk/lib"
-if have snap && snap list processing >/dev/null 2>&1; then
+# Only when the snap is the one in use: the project copy never updates itself.
+if [[ "$PROCESSING_IN_USE" == snap ]] && have snap && snap list processing >/dev/null 2>&1; then
   snap_revision=$(snap list processing 2>/dev/null | awk 'NR==2 {print $3}')
   if [[ -f "$SNAP_PROCESSING_DIR/jspawnhelper" && ! -x "$SNAP_PROCESSING_DIR/jspawnhelper" ]]; then
     warn "Processing snap rev $snap_revision: jspawnhelper not executable (known bad packaging) - launch scripts work around it with launchMechanism=FORK"

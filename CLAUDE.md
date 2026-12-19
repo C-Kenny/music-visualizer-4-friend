@@ -9,6 +9,11 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 ## Running the Visualizer
 
 ```bash
+# Once per clone: the project's own Processing 4.5.2 in .tools/ (like a venv;
+# CI's version, never updates itself, touches nothing outside the project).
+# Why: documentation/architecture/06_local_toolchain.md
+bash scripts/dev/install-processing.sh
+
 # Normal run (opens file picker for song selection)
 ./run.sh
 

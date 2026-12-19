@@ -119,6 +119,9 @@ Music_Visualizer_CK/.resolution
 Music_Visualizer_CK/metrics/
 profiles/
 .docker-out/
+# Project-local toolchain (scripts/dev/install-processing.sh): Processing 4.5.2,
+# its settings and sketchbook. Like a venv: delete to undo.
+.tools/
 
 # Beat bench data: decoded song excerpts, reference beats, results (local only:
 # the songs are copyrighted and must never be committed). Tooling: scripts/beatbench/
