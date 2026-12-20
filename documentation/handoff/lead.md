@@ -9,19 +9,22 @@ issue sync. Eight old review cards were verified as ancestors of d609c8b.
 After integration, post a final merged status for each worker. Beginning
 a done post with "ready to merge" puts it back in Doing on this board.
 
-- T11. PR #39 is open on docs/t9-scene-ratings b4e3cd3. T9 approval was
-  local. T10 checked all 80 rows against the registry. Remove trailing
-  spaces after commas, keep blank ratings, then recheck the PR base.
-- T12. Preserve the dirty codex/test-audio checkout at b71669a. A verified
-  local backup of its four tracked edits is in the main checkout under
-  .git/test-audio-recovery.SLEAM1I5/changes.patch. Its .gitignore contains
-  scene code. Port only relevant playback settings and tests onto a fresh
-  branch after comparing AppSettings. Never apply the entire patch to develop.
-- T13. Read codex/reef-coasts:HANDOFF.md at 59632b7 for hull, habitat,
-  camera and lure checks. Compare with current scenes before integration.
-- T14. MilkDrop da53c60 landed. The old triage outputs could not be found.
-  Reinventory today's approved packs and sample both engines in isolation
-  before committing GPU time. See milkdrop_triage.md.
+Local develop d79ddca matched candidate 5d728de exactly. Full smoke passed
+8118 checks across 41 scenes. Post-merge compile and 492 quick checks passed.
+No push. Check the physical controller, native renderer and display before a show.
+
+- T11 merged locally in e689958. Includes PR #39 head b4e3cd3 and whitespace
+  fix 65e4801. All 80 ratings are blank and in registry order. Check the PR
+  after an approved develop push before taking any further merge action.
+- T12 merged locally in d79ddca. See documentation/preset_lab.md for playback
+  precedence. Speed differences were 1.3% MilkDrop and 1.2% Preset Lab.
+  Original dirty codex/test-audio at b71669a preserved. Never apply the
+  whole .git/test-audio-recovery.SLEAM1I5/changes.patch backup because its
+  .gitignore contains scene code.
+- T13 merged locally in 33e91d2. Short speed differences were 0.4% NZ and
+  0.6% Canada. Visually check arch, kelp, hull waterline, crew and lure entry
+  across orbit and snorkel views. See codex/reef-review:HANDOFF.md.
+- T14 removed at user request. Keep milkdrop_triage.md for future reference.
 - T15 and T16. Hardware retest and PR workflow decisions remain deferred.
   Review docs/pr-workflow-decisions before changing team instructions.
   Keep codex/ideas assets separate from the shipped emblem.
