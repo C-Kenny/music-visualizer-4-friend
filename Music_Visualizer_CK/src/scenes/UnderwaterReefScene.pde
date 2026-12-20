@@ -1460,9 +1460,9 @@ class UnderwaterReefScene implements IScene {
 class NZReefScene extends UnderwaterReefScene {
   void configure() {
     title = "New Zealand Reef";
-    waterTop = 0xFF127A86; waterBottom = 0xFF042233;
+    waterTop = 0xFF107DC0; waterBottom = 0xFF041C46;
     kelpStalk = 0xFF9A7420; kelpLeaf = 0xFFC9983A;
-    floorColour = 0xFF1A2A2B; farFloorColour = 0xFF0B3036; rockColour = 0xFF2A3F3F;
+    floorColour = 0xFF556467; farFloorColour = 0xFF0B3036; rockColour = 0xFF584054;
     shaftColour = 0xFFC8F3F0;
     jellyBell = 0x99E6D6FF; jellyGlow = 0xFFD9C8FF;
     fanColours = new int[] { 0xFFE8502A, 0xFFD8D0C0, 0xFFC03040 };       // red and white gorgonians
@@ -1488,7 +1488,9 @@ class NZReefScene extends UnderwaterReefScene {
     addGroup("Hector's dolphin",    dolphin,  3, 220,  90, 180, 520, false, false, BAND_HIGH, 0.4).dance = DANCE_ARC;
     addGroup("Yellowtail kingfish", king,     1, 170, 100, 260, 600, false, true,  BAND_BASS, 1.0).dance = DANCE_LUNGE;
 
-    addForest(34, 380, 620);
+    FishLook maomao = new FishLook(0.32, 0.5, 0.7, 0.24, 0.26, 0xFF176BD4, 0xFF80EFFF, 0xFF2051AB);
+    addGroup("Blue maomao", maomao, 36, 74, 86, 270, 510, true, false, BAND_HIGH, 0.35).dance = DANCE_DART;
+    addForest(24, 220, 390);
     addCritter(CRITTER_SHELL, 0.12, 70, 0xFF8FD6C8, 0xFF2E6F73, 0);
     addCritter(CRITTER_SHELL, 0.47, 60, 0xFF7FC8D6, 0xFF2A6270, 0);
     addCritter(CRITTER_SHELL, 0.83, 75, 0xFF9FE0C8, 0xFF2E7060, 0);
@@ -1506,9 +1508,9 @@ class NZReefScene extends UnderwaterReefScene {
 class CanadaReefScene extends UnderwaterReefScene {
   void configure() {
     title = "Canada Pacific Reef";
-    waterTop = 0xFF1B6258; waterBottom = 0xFF031820;
-    kelpStalk = 0xFF626018; kelpLeaf = 0xFF8C8A2A;
-    floorColour = 0xFF18262A; farFloorColour = 0xFF0A2A2C; rockColour = 0xFF263A3E;
+    waterTop = 0xFF407D57; waterBottom = 0xFF072721;
+    kelpStalk = 0xFF74511D; kelpLeaf = 0xFFD09F34;
+    floorColour = 0xFF18262A; farFloorColour = 0xFF0A2A2C; rockColour = 0xFF753E58;
     shaftColour = 0xFFD2F5DC;
     jellyBell = 0xAAFF9A6A; jellyGlow = 0xFFFFC09A;
     fanColours = new int[] { 0xFFF0A0B8, 0xFFE8E0D8, 0xFFE07050 };       // pink and white soft corals
