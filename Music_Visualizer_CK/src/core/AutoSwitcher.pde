@@ -87,10 +87,13 @@ class AutoSwitcher {
       }
       case MODE_FAVS_ONLY: {
         ArrayList<Integer> pool = new ArrayList<Integer>();
-        for (int s : favs) if (s != config.STATE && !isBlocked(s)) pool.add(s);
+        for (int s : favs) if (order.contains(s) && s != config.STATE && !isBlocked(s)) pool.add(s);
         if (pool.isEmpty()) {
           // Fallback: any fav except current, ignoring history
-          for (int s : favs) if (s != config.STATE) pool.add(s);
+          for (int s : favs) {
+            if (order.contains(s) && s != config.STATE
+                && (sceneGuard == null || !sceneGuard.isBlacklisted(s))) pool.add(s);
+          }
         }
         if (pool.isEmpty()) return -1;
         return pool.get((int) random(pool.size()));

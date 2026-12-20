@@ -888,6 +888,7 @@ void setup() {
   autoSwitcher   = new AutoSwitcher();
   paramAutoPilot = new ParamAutoPilot();
   featureFlagServer.loadFromDisk();  // after autoSwitcher so AUTO_SWITCH_MODE applies
+  sceneSwitcher.setReviewAll(featureFlagServer.reviewAllScenes);
   sceneGuard     = new SceneGuard();
   frameWatchdog  = new FrameWatchdog();
   if (!SMOKE_TEST_MODE) frameWatchdog.start();
@@ -1886,6 +1887,7 @@ void enableVsync() {
 }
 
 void drawFrame() {
+  sceneSwitcher.setReviewAll(featureFlagServer.reviewAllScenes);
   if (!vsyncTried) {
     // NEWT resize and Processing's animator restart need the GL lock.
     // Request them after setup releases it, especially on slow audio probes.

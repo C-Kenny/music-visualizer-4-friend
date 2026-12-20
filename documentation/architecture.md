@@ -42,6 +42,18 @@ Scene cycling uses `SCENE_ORDER` = `CURATED_SCENE_ORDER` (original scenes, hand-
 - `RB` → `nextActiveScene()` - steps forward through SCENE_ORDER
 - Number keys 1–9, 0 → `SCENE_ORDER[0..9]`
 
+### Reviewing disabled scenes
+
+In the remote feature flags, turn on **Review all scenes (including disabled scenes)**
+(`REVIEW_ALL_SCENES`). The setting persists across launches. Press Tab to browse.
+The picker appends every registered scene outside the normal rotation and marks it
+`[review]`. This includes experimental and diagnostic scenes. LB/RB and auto-switch
+use the expanded list. Number keys and MIDI keep their usual mappings.
+
+Turn the flag off before performing. The active scene keeps playing until you
+switch. Review-only favourites remain saved but cannot enter automatic rotation
+while the flag is off. The normal order file never includes review-only entries.
+
 ## Controls overlay (HUD)
 
 Two HUD systems exist:

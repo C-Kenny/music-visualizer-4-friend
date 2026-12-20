@@ -40,6 +40,25 @@ class SceneSwitcher {
   // ── Scene name map (index → friendly label) ───────────────────────────────
   String[] SCENE_NAMES = new String[SCENE_COUNT];
 
+  final HashSet<Integer> curatedIds = new HashSet<Integer>();
+  boolean reviewingAll = false;
+
+  // Only the draw thread touches the live list. Keep existing positions so
+  // that enabling review preserves the performer's saved order.
+  void setReviewAll(boolean enabled) {
+    if (enabled == reviewingAll) return;
+    reviewingAll = enabled;
+    int selectedId = activeOrder.get(cursor);
+    if (enabled) {
+      for (int id = 0; id < scenes.length; id++) {
+        if (scenes[id] != null && !curatedIds.contains(id)) activeOrder.add(id);
+      }
+    } else {
+      activeOrder.retainAll(curatedIds);
+    }
+    cursor = Math.max(0, activeOrder.indexOf(selectedId));
+  }
+
   SceneSwitcher(int[] defaultOrder) {
     // Initialise palette colours inside constructor (Processing can't call color() at field-init time)
     BG_COLOR     = color(0, 210);
@@ -55,6 +74,7 @@ class SceneSwitcher {
     favourites  = new HashSet<Integer>();
 
     for (int s : defaultOrder) activeOrder.add(s);
+    curatedIds.addAll(activeOrder);
     buildNameMap();
     loadPrefs(); // override from persisted prefs if present
 
@@ -265,7 +285,9 @@ class SceneSwitcher {
 
     float lineH = 19 * uiScale();
     float pad   = 14 * uiScale();
-    int   visibleRows = activeOrder.size();
+    int rowLimit = max(1, floor((height - 2 * pad) / lineH) - 5);
+    int visibleRows = min(activeOrder.size(), rowLimit);
+    int firstRow = constrain(cursor - visibleRows / 2, 0, activeOrder.size() - visibleRows);
 
     // Header + footer rows + rows
     float headerLines = 2;
@@ -288,7 +310,8 @@ class SceneSwitcher {
     fill(TEXT_HEADER);
     textAlign(CENTER, TOP);
     textSize(13 * uiScale());
-    text("★  SCENE SWITCHER  ★", boxX + boxW / 2.0, ty);
+    String heading = reviewingAll ? "ALL SCENES" : "SCENE SWITCHER";
+    text(heading + "   " + (cursor + 1) + "/" + activeOrder.size(), boxX + boxW / 2.0, ty);
     ty += lineH;
 
     fill(TEXT_HINT);
@@ -299,7 +322,7 @@ class SceneSwitcher {
     // ── Scene rows ────────────────────────────────────────────────────────
     textAlign(LEFT, TOP);
     textSize(12 * uiScale());
-    for (int i = 0; i < activeOrder.size(); i++) {
+    for (int i = firstRow; i < firstRow + visibleRows; i++) {
       int   sceneIdx  = activeOrder.get(i);
       boolean isLive  = (sceneIdx == config.STATE);
       boolean isCursor= (i == cursor);
@@ -326,6 +349,7 @@ class SceneSwitcher {
 
       // Scene name
       String label = SCENE_NAMES[sceneIdx];
+      if (!curatedIds.contains(sceneIdx)) label += "  [review]";
       if (isLive) label += "  \u25c4 LIVE";
       fill(isLive ? TEXT_HEADER : (isCursor ? color(200, 255, 200) : TEXT_DIM));
       text(label, boxX + pad + 60 * uiScale(), ty);
@@ -353,9 +377,12 @@ class SceneSwitcher {
     StringBuilder sb = new StringBuilder();
     // ORDER line
     sb.append("ORDER=");
-    for (int i = 0; i < activeOrder.size(); i++) {
-      if (i > 0) sb.append(",");
-      sb.append(sceneKey(activeOrder.get(i)));   // number for original scenes, class name for new ones
+    boolean firstScene = true;
+    for (int id : activeOrder) {
+      if (!curatedIds.contains(id)) continue;
+      if (!firstScene) sb.append(",");
+      sb.append(sceneKey(id));
+      firstScene = false;
     }
     sb.append("\n");
     // FAVORITES line
