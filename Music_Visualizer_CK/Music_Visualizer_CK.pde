@@ -199,7 +199,6 @@ void setupController() {
   controller = new Controller(this);
   if (controller.isConnected()) {
     config.USING_CONTROLLER = true;
-    config.TITLE_BAR = "(t)unnel (b)lendmode, (d)iamonds, (f)in direction, (h)and-drawn, (p)lasma, (s)top, (w)ave, (>)toggle diamonds, (/)toggle fins";
     controller.debugPrintControls();
   }
   logToStdout("USING CONTROLLER? " + config.USING_CONTROLLER);
@@ -859,7 +858,7 @@ void setup() {
     println("[SMOKE TEST] Detected - will exercise every scene in rotation");
   }
   setSongToVisualize();
-  surface.setTitle(config.TITLE_BAR);
+  surface.setTitle(startupWindowTitle());
   setupController();
   sessionState.restoreAudioDevice();
   applyLaunchListenChoice();  // `./run.sh live`: listen to what this computer plays
@@ -2332,33 +2331,51 @@ void drawFrame() {
 // auto-sized box. Pass anchor = "TL" | "TR" | "BL" | "BR" or specific x/y via
 // drawTerminalPanelAt().
 //
-// All HUDs share the same width band so a Mandala HUD and an Audio HUD don't
-// look like different products. HUD_MIN_W / HUD_MAX_W are *interior* widths
-// (text region inside the padding). Lines longer than HUD_MAX_W are wrapped
-// on spaces, or hard-broken if a single token is too long.
-final float HUD_MIN_W = 360;
-final float HUD_MAX_W = 460;
+// Every terminal panel has the same width, whatever scene is on, so the boxes
+// read as one product and never jump in size as values change. HUD_TEXT_W is
+// the *interior* width (text region inside the padding). Lines wider than it
+// are wrapped on spaces, or hard-broken if a single word is too long, so text
+// always stays inside its box.
+final float HUD_TEXT_W = 460;
+final float HUD_TEXT_SIZE = 15;   // same size as monoFont is created at
+// The top-left scene panel keeps at least this many rows (title included),
+// so switching scenes doesn't make the box grow and shrink.
+final int HUD_SCENE_MIN_ROWS = 6;
 
-float[] hudWidthBounds() { return new float[] { HUD_MIN_W * uiScale(), HUD_MAX_W * uiScale() }; }
+// Min and max interior width: both the same, so every panel is one width.
+float[] hudWidthBounds() { return new float[] { HUD_TEXT_W * uiScale(), HUD_TEXT_W * uiScale() }; }
+
+// The one HUD font, on the main canvas or a scene's buffer. Wrapping must
+// measure with the same font and size it is drawn with, or lines overflow.
+void useHudFont(PGraphics target) {
+  target.textFont(monoFont);
+  target.textSize(HUD_TEXT_SIZE * uiScale());
+  target.textAlign(LEFT, BASELINE);
+}
 
 String[] wrapHUDLines(String[] lines, float maxTextW) {
+  return wrapHUDLines(g, lines, maxTextW);
+}
+
+// Wraps using the font currently set on `target`.
+String[] wrapHUDLines(PGraphics target, String[] lines, float maxTextW) {
   ArrayList<String> out = new ArrayList<String>();
   for (String raw : lines) {
     if (raw == null) { out.add(""); continue; }
-    if (textWidth(raw) <= maxTextW) { out.add(raw); continue; }
+    if (target.textWidth(raw) <= maxTextW) { out.add(raw); continue; }
     // Split on spaces, greedily pack onto current line.
     String[] words = raw.split(" ");
     String cur = "";
     for (String w : words) {
       String candidate = cur.length() == 0 ? w : (cur + " " + w);
-      if (textWidth(candidate) <= maxTextW) {
+      if (target.textWidth(candidate) <= maxTextW) {
         cur = candidate;
       } else if (cur.length() == 0) {
         // Single token wider than maxTextW - hard-break by characters.
         String chunk = "";
         for (int i = 0; i < w.length(); i++) {
           String next = chunk + w.charAt(i);
-          if (textWidth(next) > maxTextW && chunk.length() > 0) {
+          if (target.textWidth(next) > maxTextW && chunk.length() > 0) {
             out.add(chunk);
             chunk = "" + w.charAt(i);
           } else chunk = next;
@@ -2377,8 +2394,7 @@ String[] wrapHUDLines(String[] lines, float maxTextW) {
 void drawTerminalPanel(String[] rawLines, String anchor) {
   blendMode(BLEND);
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
 
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
@@ -2426,7 +2442,7 @@ void drawMetadataOverlay() {
     "Logical Frames  : " + config.logicalFrameCount,
     "",
     "=== AUDIO METADATA ===",
-    "Song Name       : " + (config.SONG_NAME.length() > 20 ? config.SONG_NAME.substring(0, 20) + "\u2026" : config.SONG_NAME),
+    "Song Name       : " + (config.SONG_NAME.length() > 30 ? config.SONG_NAME.substring(0, 30) + "\u2026" : config.SONG_NAME),
     "Playing         : " + config.SONG_PLAYING,
     "Controller Match: " + config.USING_CONTROLLER
   };
@@ -2448,20 +2464,16 @@ void sceneHUD(PGraphics pg, String title, String[] lines) {
   for (int i = 0; i < lines.length; i++) composed[i + 1] = lines[i];
 
   pg.pushStyle();
-  pg.textFont(monoFont);
-  pg.textAlign(LEFT, BASELINE);
+  useHudFont(pg);
 
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
-  float minTextW = HUD_MIN_W * uiScale(), maxTextW = HUD_MAX_W * uiScale();
-  // PGraphics textWidth uses pg's font metrics; wrapHUDLines uses the global
-  // canvas font. They're the same monoFont so widths match - wrap then size.
-  String[] wrapped = wrapHUDLines(composed, maxTextW);
-  float maxW = 0;
-  for (String l : wrapped) { float w = pg.textWidth(l); if (w > maxW) maxW = w; }
-  float textW = constrain(maxW, minTextW, maxTextW);
+  float textW = HUD_TEXT_W * uiScale();
+  // Measure on pg, the buffer we draw into: the main canvas may have any
+  // other font set at this point, which made long lines overflow the box.
+  String[] wrapped = wrapHUDLines(pg, composed, textW);
   float boxW = textW + pad * 2;
-  float boxH = pad * 2 + wrapped.length * lineH;
+  float boxH = pad * 2 + max(wrapped.length, HUD_SCENE_MIN_ROWS) * lineH;
   float boxX = 12 * uiScale();
   float boxY = 12 * uiScale();
 
@@ -2485,8 +2497,7 @@ void sceneHUD(PGraphics pg, String title, String[] lines) {
 void drawSceneControlsHUD(String[] rawLines) {
   blendMode(BLEND);
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
 
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
@@ -2511,8 +2522,7 @@ void drawCodeOverlay(String[] lines) {
   // Unified terminal style - left-anchored, vertically centered.
   blendMode(BLEND);
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
   float[] b = hudWidthBounds();
@@ -2537,8 +2547,7 @@ void drawWebControlBadge() {
   if (!haveUrls && !haveErr) return;
   // Unified terminal style - bottom-left anchored.
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
   int urlCount = haveUrls ? featureFlagServer.lanUrls.size() : 0;
   String pinLine = pinManager == null ? "" : ("PIN  " + pinManager.masterPin);
   String errLine = haveErr ? ("SERVER FAIL: " + featureFlagServer.startError) : "";
@@ -2641,10 +2650,7 @@ void drawLiveTrace(float x, float y, float w, float h) {
 float drawAudioSourceBadge(float startY) {
   if (audio == null) return startY;
   pushStyle();
-  textFont(monoFont);
-  float ts = 12 * uiScale();
-  textSize(ts);
-  textAlign(LEFT, TOP);
+  useHudFont(g);
 
   String mode = audio.isDeviceInput() ? "DEVICE" : "FILE";
   String src;
@@ -2819,8 +2825,7 @@ float drawSceneInfoBadge(float startY) {
   String[] raw = sceneInfoBadgeLines();
   if (raw == null) return startY;
   pushStyle();
-  textFont(monoFont);
-  textSize(12 * uiScale());
+  useHudFont(g);
   float pad   = 14 * uiScale();
   float lineH = 18 * uiScale();
   float[] widthBounds = hudWidthBounds();
@@ -3220,9 +3225,21 @@ void addFPSToTitleBar() {
   int now = millis();
   if (now - lastTitleRefreshMs < TITLE_REFRESH_MS) return;
   lastTitleRefreshMs = now;
+  // Startup screen: no scene or song yet, so keep the build title.
+  if (warmUpBehindStartupScreen()) { surface.setTitle(startupWindowTitle()); return; }
   surface.setTitle("Music Visualizer CK | fps: " + int(frameRate)
     + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart()
     + (devBuildLabel() != null ? " | dev: " + devBuildLabel() : ""));
+}
+
+// Shown while the app starts and scenes load, before the live title
+// (fps, scene, song) takes over: just what build this is.
+String startupWindowTitle() {
+  String title = "Music Visualizer CK";
+  String build = FrameMetrics.RELEASE_BUILD_ID;   // the tag in a release, "development" from source
+  if (!build.equals("development")) title += " | " + build;
+  if (devBuildLabel() != null) title += " | dev: " + devBuildLabel();
+  return title + " | loading...";
 }
 
 // "Canada Reef" for CanadaReefScene: the same friendly names the scene picker shows.
