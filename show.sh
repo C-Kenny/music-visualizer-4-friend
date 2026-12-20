@@ -25,9 +25,9 @@ set -uo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_DIR"
 
-# Per-machine performance settings (performance.env, see the .example).
+# Per-machine performance settings (config/performance.env, see the .example).
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/performance-env.sh"
-load_performance_env "$(dirname "${BASH_SOURCE[0]}")/performance.env"
+load_performance_env
 
 SKETCH_NAME="Music_Visualizer_CK"
 ORIGIN_DIR="$REPO_DIR/$SKETCH_NAME"

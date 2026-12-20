@@ -49,7 +49,7 @@ fresh helper, as before.
   cross-folder switches there; check that textures from `MV_MILK_DATA` still load.
 - Prefetch, or a short blend between presets (`selectPreset(index, false)` and
   `softCutDuration` on v3, `projectm_load_preset_file(..., true)` on v4).
-- Render size matching the window (`MV_MILK_SIZE=2560x1440` in `performance.env`):
+- Render size matching the window (`MV_MILK_SIZE=2560x1440` in `config/performance.env`):
   the user's 2560x1386 window looked better at 1440p.
 - More scene ports: Spirograph next (`milkdrop_scene_ports.md`). The two tunnel
   presets are still waiting for a visual check.

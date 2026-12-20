@@ -11,7 +11,7 @@
 // A setting that already had a home before this engine (web flags, strobe
 // safety) is edited where it lives, through a Store, so the web panel and
 // the settings page always agree. An MV_* environment variable named by a
-// setting wins over the file (performance.env, one-off test runs); the page
+// setting wins over the file (config/performance.env, one-off test runs); the page
 // shows such a setting as locked.
 //
 // Machine profiles set the performance settings in one go. Changing one of

@@ -8,7 +8,7 @@ so a new setting appears there without UI work.
 
 | Source | Wins over | Notes |
 |--------|-----------|-------|
-| `MV_*` environment variable named by the setting | everything | `performance.env`, one-off test runs. The page shows the setting as locked. |
+| `MV_*` environment variable named by the setting | everything | `config/performance.env`, one-off test runs. The page shows the setting as locked. |
 | The setting's old home (a `SettingStore`) | the file | Web flags (`featureflags.json`), strobe safety. The page edits them in place, so the web panel and the page agree. |
 | `<user data>/settings.json` | defaults | Per machine: the venue laptop and a desktop each keep their own. |
 | Default in the declaration | | Must equal the Medium profile. |

@@ -4,7 +4,7 @@ Status 2026-12-18: pixels no longer cross the pipe or any Java loop
 (shared-memory frames plus direct BGRA upload): 3 to 5 times faster, see
 `tools/milkplay/performance.md`. GPU-only sharing (option A) is still
 planned, not built.
-Per-machine size: `performance.env` (see `performance.env.example`).
+Per-machine size: `config/performance.env` (see `config/performance.env.example`).
 
 ## What happens today
 
@@ -63,7 +63,11 @@ the sketch so the copy into the driver is asynchronous too.
 
 ## Tuning per machine now
 
-Copy `performance.env.example` to `performance.env`. `run.sh` and
+If you already have a root-level `performance.env`, move it to
+`config/performance.env`. The launchers still read the old file when the
+new file is absent.
+
+For a new setup, copy `config/performance.env.example` to `config/performance.env`. `run.sh` and
 `show.sh` load it, the shell environment still wins. Today the only
 render knob is `MV_MILK_SIZE`; new knobs should use the same `MV_` names
 so the future settings UI can read the same file.
