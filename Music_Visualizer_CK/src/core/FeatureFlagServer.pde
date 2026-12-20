@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 // applyFlag() + snapshot(). UI renders automatically from the schema.
 class FeatureFlagServer {
   com.sun.net.httpserver.HttpServer server;
+  volatile boolean reviewAllScenes = false;
   String jsonPath;
   int port   = 8080;   // chosen at start() - may walk forward if 8080 taken
   int wsPort = 8081;   // set by main after ControllerWebSocket binds; injected into controller.html
@@ -39,6 +40,7 @@ class FeatureFlagServer {
     s.add(new FeatureFlagSpec("APPEAR_HAND_DRAWN",     "bool", "Hand-drawn aesthetic"));
     s.add(new FeatureFlagSpec("BACKGROUND_ENABLED",    "bool", "Scene background"));
     s.add(new FeatureFlagSpec("STARTUP_SCREEN",        "bool", "Startup screen at launch"));
+    s.add(new FeatureFlagSpec("REVIEW_ALL_SCENES", "bool", "Review all scenes (including disabled scenes)"));
     if (Config.CONTROLLER_GUIDE_ENABLED)
       s.add(new FeatureFlagSpec("SHOW_CONTROLLER_GUIDE", "bool", "Controller guide overlay"));
 
@@ -92,6 +94,7 @@ class FeatureFlagServer {
     o.setBoolean("APPEAR_HAND_DRAWN",     config.APPEAR_HAND_DRAWN);
     o.setBoolean("BACKGROUND_ENABLED",    config.BACKGROUND_ENABLED);
     o.setBoolean("STARTUP_SCREEN",        config.STARTUP_SCREEN);
+    o.setBoolean("REVIEW_ALL_SCENES", reviewAllScenes);
     if (Config.CONTROLLER_GUIDE_ENABLED)
       o.setBoolean("SHOW_CONTROLLER_GUIDE", config.SHOW_CONTROLLER_GUIDE);
     o.setFloat  ("WAVE_MULTIPLIER",       config.WAVE_MULTIPLIER);
@@ -119,6 +122,7 @@ class FeatureFlagServer {
     else if (key.equals("APPEAR_HAND_DRAWN"))     config.APPEAR_HAND_DRAWN     = v;
     else if (key.equals("BACKGROUND_ENABLED"))    config.BACKGROUND_ENABLED    = v;
     else if (key.equals("STARTUP_SCREEN"))        config.STARTUP_SCREEN        = v;
+    else if (key.equals("REVIEW_ALL_SCENES")) reviewAllScenes = v;
     else if (Config.CONTROLLER_GUIDE_ENABLED && key.equals("SHOW_CONTROLLER_GUIDE")) config.SHOW_CONTROLLER_GUIDE = v;
   }
   void applyFloat(String key, float v) {
@@ -597,7 +601,7 @@ class FeatureFlagServer {
     scene.setInt("id", curId);
     scene.setString("name", sceneNameOrFallback(curId));
     scene.setInt("orderIndex", _sceneOrderIndex(curId));
-    scene.setInt("orderCount", SCENE_ORDER.length);
+    scene.setInt("orderCount", reviewAllScenes ? SCENE_COUNT : SCENE_ORDER.length);
     scene.setString("song", config.SONG_NAME == null ? "" : config.SONG_NAME);
     root.setJSONObject("scene", scene);
 

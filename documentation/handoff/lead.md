@@ -1,5 +1,31 @@
 # Lead handoff (living document)
 
+## 2026-12-20 - Codex lead board cleanup
+
+Agent Hub assigned lead-codex. Local develop d609c8b includes audio-stalls,
+scene-review and hud-polish. Previous lead reported 492 smoke checks passed.
+Push requires user approval. The project uses local tickets without GitHub
+issue sync. Eight old review cards were verified as ancestors of d609c8b.
+After integration, post a final merged status for each worker. Beginning
+a done post with "ready to merge" puts it back in Doing on this board.
+
+- T11. PR #39 is open on docs/t9-scene-ratings b4e3cd3. T9 approval was
+  local. T10 checked all 80 rows against the registry. Remove trailing
+  spaces after commas, keep blank ratings, then recheck the PR base.
+- T12. Preserve the dirty codex/test-audio checkout at b71669a. A verified
+  local backup of its four tracked edits is in the main checkout under
+  .git/test-audio-recovery.SLEAM1I5/changes.patch. Its .gitignore contains
+  scene code. Port only relevant playback settings and tests onto a fresh
+  branch after comparing AppSettings. Never apply the entire patch to develop.
+- T13. Read codex/reef-coasts:HANDOFF.md at 59632b7 for hull, habitat,
+  camera and lure checks. Compare with current scenes before integration.
+- T14. MilkDrop da53c60 landed. The old triage outputs could not be found.
+  Reinventory today's approved packs and sample both engines in isolation
+  before committing GPU time. See milkdrop_triage.md.
+- T15 and T16. Hardware retest and PR workflow decisions remain deferred.
+  Review docs/pr-workflow-decisions before changing team instructions.
+  Keep codex/ideas assets separate from the shipped emblem.
+
 ## 2026-12-20 - 3.12.0 released
 
 emblem-claude acted as lead (user asked to release). Merged
