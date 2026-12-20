@@ -501,41 +501,84 @@ void setSongToVisualize() {
   config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
 }
 
-volatile boolean _loadingSong = false;
-// Cross-thread song-load request. Set by any thread (AWT-EDT picker, network
-// handler, etc); serviced on the draw thread via drainPendingSongLoad() so
-// Minim teardown/init never collides with audio.forward().
-volatile String _pendingSongPath = null;
+// One paused player in preparation and one latest request. Key repeats and
+// picker callbacks cannot build an unbounded queue of open audio devices.
+final java.util.concurrent.atomic.AtomicReference<String> requestedSong =
+  new java.util.concurrent.atomic.AtomicReference<String>();
+java.util.concurrent.CompletableFuture<Audio> preparingSong;
+Audio preparingFor;
+String preparingPath;
+boolean playingAtRequest;
 
 void requestSongLoad(String path) {
-  _pendingSongPath = path;
-}
-
-void drainPendingSongLoad() {
-  String path = _pendingSongPath;
-  if (path == null) return;
-  _pendingSongPath = null;
-  loadSongByPath(path);
+  requestedSong.set(path);
 }
 
 void loadSongByPath(String path) {
-  // Re-entrancy guard. With the pending-load queue this should only ever fire
-  // if loadSongByPath itself recurses; keeping it as a belt-and-suspenders.
-  if (_loadingSong) {
-    logToStdout("[Audio] loadSongByPath ignored - load already in flight: " + path);
+  requestSongLoad(path);
+}
+
+Audio prepareSong(String path) {
+  Audio candidate = new Audio(this);
+  try {
+    candidate.player = candidate.minim.loadFile(path);
+    if (candidate.player != null) return candidate;
+  } catch (Exception failed) {
+    println("[Audio] Could not prepare the requested file");
+  }
+  candidate.stop();
+  return null;
+}
+
+void drainPendingSongLoad() {
+  if (audio == null || audio.analysisOverride != null || shutdownStarted) return;
+  if (preparingSong == null) {
+    if (requestedSong.get() == null) return;
+    String path = requestedSong.getAndSet(null);
+    if (path == null) return;
+    preparingPath = path;
+    preparingFor = audio;
+    playingAtRequest = config.SONG_PLAYING;
+    preparingSong = java.util.concurrent.CompletableFuture.supplyAsync(() -> prepareSong(path), audioIO);
     return;
   }
-  _loadingSong = true;
-  try {
-    if (audio != null) audio.stop();
-    config.SONG_TO_VISUALIZE = path;
-    config.SONG_NAME = getSongNameFromFilePath(path, config.OS_TYPE);
-    loadSongToVisualize();
-    logToStdout("Now playing: " + config.SONG_NAME);
-    if (webQueueManager != null) webQueueManager.rotate();
-  } finally {
-    _loadingSong = false;
+  if (!preparingSong.isDone()) return;
+  Audio candidate = null;
+  try { candidate = preparingSong.join(); }
+  catch (java.util.concurrent.CompletionException failed) { println("[Audio] File preparation failed"); }
+  preparingSong = null;
+  boolean stale = preparingFor != audio || requestedSong.get() != null || !config.AUDIO_INPUT_MODE.equals("FILE");
+  preparingFor = null;
+  if (stale) {
+    if (candidate != null) retirePlayer(candidate);
+    return;
   }
+
+  config.SONG_TO_VISUALIZE = preparingPath;
+  config.SONG_NAME = getSongNameFromFilePath(preparingPath, config.OS_TYPE);
+  if (candidate == null) {
+    // An exclusive device may require closing first. Keep the existing
+    // corrupt-file retry and live-input fallback in that case too.
+    audio.stop();
+    loadSongToVisualize();
+  } else {
+    Audio previous = audio;
+    candidate.setVolume(previous.volume);
+    candidate.configureFile(config.bandsPerOctave);
+    if (previous.isDeviceInput()) candidate.applyDevVolume();
+    if (previous.player != null) previous.player.pause();
+    audio = candidate;
+    // Next starts a track even from pause, but honour a pause during loading.
+    config.SONG_PLAYING = !playingAtRequest || config.SONG_PLAYING;
+    if (config.SONG_PLAYING) audio.player.play();
+    retirePlayer(previous);
+    if (dropPredictor != null) dropPredictor.scan(preparingPath);
+  }
+  if (webQueueManager != null) webQueueManager.rotate();
+}
+
+void retirePlayer(Audio previous) {
+  audioIO.execute(() -> previous.stop());
 }
 
 void nextSong() {
@@ -975,7 +1018,7 @@ public void dispose() {
 
 final long SHUTDOWN_DEADLINE_MS = 3000;
 final int  WEB_SOCKET_CLOSE_WAIT_MS = 500;   // phone controllers get a proper close
-boolean shutdownStarted = false;
+volatile boolean shutdownStarted = false;
 
 void installShutdownHook() {
   Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
@@ -1047,6 +1090,12 @@ void shutdownCleanly(String reason) {
       try { if (featureFlagServer != null) featureFlagServer.stop(); } catch (Throwable ignored) {}
       try { if (controllerWS != null) controllerWS.stop(WEB_SOCKET_CLOSE_WAIT_MS); } catch (Throwable ignored) {}
       try { if (frameWatchdog != null) frameWatchdog.stop(); } catch (Throwable ignored) {}
+      try {
+        if (preparingSong != null) preparingSong.thenAccept(candidate -> {
+          if (candidate != null) candidate.stop();
+        });
+        audioIO.shutdown();
+      } catch (Throwable ignored) {}
       try { if (audio != null) audio.stop(); } catch (Throwable ignored) {}
     }
   }, "CleanShutdown");
@@ -1959,9 +2008,18 @@ void drawFrame() {
       }
       // Only while the song is meant to play: a paused player also reads as
       // "complete" (not playing), and pausing used to jump to a random song.
-      if (config.SONG_PLAYING && audio.isPlaybackComplete()) {
-        logToStdout("[AutoAdvance] track ended -> shuffleSong()");
-        shuffleSong();
+      if (config.SONG_PLAYING && audio.analysisOverride == null && preparingSong == null
+          && requestedSong.get() == null && audio.isPlaybackComplete()) {
+        // Instrument Lab deliberately pauses the player while it owns analysis.
+        // A single-track playlist already has the right decoder and output.
+        if (config.songList.size() == 1 && audio.player != null
+            && config.songList.get(0).equals(config.SONG_TO_VISUALIZE)) {
+          audio.player.rewind();
+          audio.player.play();
+          if (webQueueManager != null) webQueueManager.rotate();
+        } else {
+          shuffleSong();
+        }
       }
     }
 
