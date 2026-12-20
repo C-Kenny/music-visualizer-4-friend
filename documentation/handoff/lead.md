@@ -1,11 +1,32 @@
 # Lead handoff (living document)
 
+## 2026-12-20 - GitHub pickup enabled
+
+Use the GitHub issue card directly. T17 was archived when #40 became
+the canonical card. Use --local for internal tickets only. Adding a ticket
+without --local now creates a GitHub issue and requires publication approval.
+
+On the lead host, mv-issue-pickup.timer runs one sandboxed Codex worker
+at a time, checking again one minute after each run. The script lives in
+~/.local/lib/agent-hub/mv-issue-pickup.py. It uses Agent Hub's author
+permission check, claim lock and owner records. Keep the separate stock
+dispatcher off for this project because its default brief includes a push.
+Pause new starts with systemctl --user stop mv-issue-pickup.timer.
+
+Open issues with status:todo as their only status and a trusted author
+are eligible. Requeue existing claims via Agent Hub's To Do action so
+it releases the claim. Inspect the worker checkout, including uncommitted
+files, before accepting review. No automatic push, PR or merge.
+
+Test #40 reached review once. Local codex/mv-issue-40 at aaba6ef moves
+the example into config/ with a legacy fallback. No PR or merge yet.
+
 ## 2026-12-20 - Codex lead board cleanup
 
 Agent Hub assigned lead-codex. Local develop d609c8b includes audio-stalls,
 scene-review and hud-polish. Previous lead reported 492 smoke checks passed.
-Push requires user approval. The project uses local tickets without GitHub
-issue sync. Eight old review cards were verified as ancestors of d609c8b.
+Push requires user approval. Eight old review cards were verified as
+ancestors of d609c8b.
 After integration, post a final merged status for each worker. Beginning
 a done post with "ready to merge" puts it back in Doing on this board.
 
