@@ -68,7 +68,7 @@ class Reef3DView {
   final float STICK_EASE = 0.08;
 
   // ---- fog and light -----------------------------------------------------------------
-  final float FOG_DISTANCE = 1900;
+  float FOG_DISTANCE = 1900;
   final float FOG_MAX = 0.93;
   final float FOG_CURVE = 1.6;                    // above 1: nearby things stay clear, far things still vanish
   // Same per-channel fading as reef_water.glsl, so fogged things melt into the background.
@@ -98,14 +98,12 @@ class Reef3DView {
   final float BOAT_STERN_NARROWING = 0.1;         // the back end is 10% narrower than the widest point
   final int   BOAT_OUTLINE_POINTS = 18;           // per side
   final float BOAT_SURFACE_Y = 0;                 // the waterline: people stand here (above is negative y)
-  final float BOAT_HULL_DRAFT = 5;                // the hull's underside sits this far below the surface
+  final float BOAT_HULL_DRAFT = 44;                // the hull's underside sits this far below the surface
   final float WATERLINE_GROW = 1.03;              // a faint rim of churned water round the hull, this much bigger
   final float WATERLINE_BLUR = 22;
   final float WATERLINE_ALPHA = 35;
   final float CREW_SOLIDITY = 0.8;                // people seen through the surface: this share silhouette, the rest surface colour
   final int   CREW_SEEN_THROUGH = 0xFFBFE6E0;     // the bright surface they are seen through
-  final float BOAT_SOFT_EDGE = 22;                // its outline blurs over this many world units
-  final float BOAT_ALPHA = 225;
   final float BOAT_DARKNESS = 0.18;               // share of the water's colour left in the silhouette
   final float BOAT_ROCK = 0.04, BOAT_ROCK_RATE = 0.7;   // gentle side-to-side rocking (radians, per second)
   final float BOAT_FOG_SHARE = 0.6;               // only this much of the fog: the bright surface shows it up
@@ -171,6 +169,7 @@ class Reef3DView {
 
   Reef3DView(UnderwaterReefScene reef) {
     this.reef = reef;
+    if (reef instanceof NZReefScene) FOG_DISTANCE = 3100;
     portal = new ReefPortal(reef, this);
   }
 
@@ -785,13 +784,16 @@ class Reef3DView {
   void drawLureLine(PGraphics pg) {
     if (!reef.lureOn) return;
     float[] tip = rodTip();
-    float topX = tip[0], topY = tip[1], topZ = tip[2];
+    // Clip the line at the surface when the rod is hidden by reflection.
+    float entry = camY < 0.65 * distanceTo(reef.boatX, 0, reef.boatZ)
+        ? constrain(-tip[1] / max(1, reef.lureY-tip[1]), 0, 1) : 0;
+    float topX = lerp(tip[0], reef.lureX, entry), topY = lerp(tip[1], reef.lureY, entry), topZ = lerp(tip[2], reef.lureZ, entry);
     float sway = reef.LURE_LINE_SAG * sin(reef.time * reef.LURE_LINE_SWAY_RATE);
     float bendX = (topX + reef.lureX) * 0.5 - reef.lureVX * reef.LURE_LINE_DRAG + sway;
     float bendY = (topY + reef.lureY) * 0.5 - reef.lureVY * reef.LURE_LINE_DRAG;
     float bendZ = (topZ + reef.lureZ) * 0.5 - reef.lureVZ * reef.LURE_LINE_DRAG;
     pg.noFill();
-    pg.stroke(235, 245, 255, 150);
+    pg.stroke(205, 236, 240, 95);
     pg.strokeWeight(1.5);
     pg.beginShape();
     for (int i = 0; i <= LURE_LINE_POINTS; i++) {
@@ -969,6 +971,66 @@ class Reef3DView {
     pg.noStroke();
   }
 
+  // Mirror Tide's swept gunwale and copper stripe, viewed from the keel.
+  // Each strip follows one chine from the stem to the transom.
+  void hullPoint(PGraphics pg, float along, int band, int side) {
+    float bow = pow(1-along, 4);
+    float beam = boatHalfWidth(along) * (1 - 0.32*bow);
+    float width = band == 0 ? 0 : band == 1 ? 0.71 : band == 2 ? 0.94 : 1;
+    float draft = BOAT_HULL_DRAFT * (1-bow) * (1-0.25*along);
+    float y = band == 0 ? draft : band == 1 ? 0.58*draft : band == 2 ? -9*bow : -4-14*bow-2*sq(2*along-1);
+    pg.vertex(boatForward(along), y, side*beam*width);
+  }
+
+  void drawHull(PGraphics pg, int water, float fog) {
+    pg.pushMatrix();
+    pg.translate(reef.boatX, 2*sin(reef.time*1.4), reef.boatZ);
+    pg.rotateY(-boatHeadingNow);
+    // Expanding arcs around the waterline. Keep these level as the hull rolls.
+    pg.hint(DISABLE_DEPTH_MASK);
+    pg.noStroke();
+    for (int ring = 0; ring < 3; ring++) {
+      float age = (reef.time*0.34 + ring/3.0) % 1;
+      float opacity = 112*sq(1-age)*(1-fog);
+      pg.beginShape(QUAD_STRIP);
+      for (int k = 0; k <= 88; k++) {
+        float a = TWO_PI*k/88;
+        float ripple = sin(a*9 + reef.time*2) + 0.5*cos(a*17 - reef.time);
+        float expansion = 5 + age*108 + 5*ripple;
+        float x = (BOAT_LENGTH*0.51+expansion)*cos(a);
+        float z = (BOAT_BEAM*0.56+expansion)*sin(a);
+        pg.fill(190, 246, 239, opacity*(0.6+0.38*ripple));
+        pg.vertex(x, 1, z);
+        pg.fill(190, 246, 239, 0);
+        pg.vertex(x+12*cos(a), 1, z+12*sin(a));
+      }
+      pg.endShape();
+    }
+    pg.hint(ENABLE_DEPTH_MASK);
+    pg.rotateX(0.07*sin(reef.time*1.1));
+    pg.noStroke();
+    for (int side = -1; side <= 1; side += 2) {
+      for (int band = 0; band < 3; band++) {
+        int paint = band == 2 ? 0xFF996747 : band == 1 ? 0xFF214452 : 0xFF09172A;
+        if (side < 0) paint = lerpColor(paint, 0xFF02091B, 0.42);
+        pg.fill(lerpColor(paint, water, fog*0.75));
+        pg.beginShape(QUAD_STRIP);
+        for (int i = 0; i <= BOAT_OUTLINE_POINTS; i++) {
+          float u = i / (float) BOAT_OUTLINE_POINTS;
+          hullPoint(pg, u, band, side);
+          hullPoint(pg, u, band+1, side);
+        }
+        pg.endShape();
+      }
+    }
+    pg.fill(lerpColor(0xFF101C2A, water, fog));
+    pg.beginShape(TRIANGLE_FAN);
+    for (int k = 0; k <= 3; k++) hullPoint(pg, 1, k, 1);
+    for (int k = 3; k >= 1; k--) hullPoint(pg, 1, k, -1);
+    pg.endShape();
+    pg.popMatrix();
+  }
+
   // The boat seen from below, and its soft shadow on the seabed (cast a little
   // sideways, like the fish shadows, because the sun is not straight overhead).
   void drawBoat(PGraphics pg) {
@@ -988,15 +1050,17 @@ class Reef3DView {
     float fog = fogAt(distanceTo(reef.boatX, 0, reef.boatZ)) * BOAT_FOG_SHARE;
     int silhouette = lerpColor(dark, water, fog);
     // Waterline: the surface right round a floating hull is churned and bright.
-    drawBoatShape(pg, reef.boatX, BOAT_HULL_DRAFT, reef.boatZ, heading, WATERLINE_GROW, WATERLINE_BLUR, false,
+    drawBoatShape(pg, reef.boatX, 0, reef.boatZ, heading, WATERLINE_GROW, WATERLINE_BLUR, false,
                   0xFFFFFFFF, WATERLINE_ALPHA * (1 - fog));
-    drawBoatShape(pg, reef.boatX, BOAT_HULL_DRAFT, reef.boatZ, heading, 1, BOAT_SOFT_EDGE, false,
-                  silhouette, BOAT_ALPHA * (1 - fog));
-    // People: one solid colour (no see-through overlaps, which made the joints look
-    // broken), already blended with the surface they are seen through and the fog.
-    int crewColour = lerpColor(lerpColor(CREW_SEEN_THROUGH, silhouette, CREW_SOLIDITY), water, fog);
-    drawCrew(pg, crewColour);
     pg.hint(ENABLE_DEPTH_MASK);
+    drawHull(pg, water, fog);
+    // Above-water details disappear outside Snell's window.
+    float incidence = camY / max(1, distanceTo(reef.boatX, 0, reef.boatZ));
+    float visible = constrain((incidence - 0.65) / 0.14, 0, 1);
+    if (visible > 0) {
+      int crewColour = lerpColor(CREW_SEEN_THROUGH, silhouette, CREW_SOLIDITY * visible);
+      drawCrew(pg, lerpColor(crewColour, water, fog));
+    }
   }
 
   // See-through things: drawn last, far to near, without writing depth, so
