@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the actual scene's file and key handlers with a disposable user directory.
 set -eu
+unset MV_MILK_FPS MV_MILK_SIZE
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -15,6 +16,7 @@ class LabTest {
   boolean isFixed(){return fixed;}
   String dataPath(String name){return "data/"+name;}
   String userDataDir() { return "."; }
+  String settingsMilkSize() { return "640x360"; }
   interface IScene {}
   int RGB, CORNER;
   LabTest audio=this;
@@ -52,7 +54,8 @@ class LabTest {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}
   }
-  class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
+  class Controller { boolean bButton,bWasChorded,dpadLeftJustPressed,dpadRightJustPressed,lbButton,xJustPressed,yJustPressed,
+    dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
     dLeftWasChorded,dRightWasChorded,dUpWasChorded,dDownWasChorded,aJustPressed;
     float lx=960,ly=540,rx=960,ry=540,lt,rt; }   // sticks centred like the real controller
   int width=1920,height=1080;
@@ -173,7 +176,7 @@ cat <<'JAVA'
     assert scene.readVoteFilter() == scene.VOTES_VOTED;
     scene.cycleVoteFilter();
     assert scene.voteFilter == scene.VOTES_ALL && scene.library.size() == 13;
-    assert scene.hudBadgeLines()[4].startsWith("showing all   11 unvoted left   0 diamonds") : scene.hudBadgeLines()[4];
+    assert scene.hudBadgeLines()[4].startsWith("showing all   11 unvoted   0 diamonds") : scene.hudBadgeLines()[4];
     // Diamonds: D toggles, counts as reviewed, own filter, survives a restart.
     scene.selectPreset(0);
     File gem = scene.selected;
@@ -369,6 +372,16 @@ cat <<'JAVA'
   }
 
   public static void main(String[] args) throws Exception {
+    if (args.length == 1 && args[0].equals("launch")) {
+      LabTest host = new LabTest();
+      MilkDropScene milk = host.new MilkDropScene();
+      milk.loadPlayback();
+      assert milk.samplePeriod == 6944444L && milk.milkSize.equals(host.settingsMilkSize());
+      milk.pipe = host.new MilkFramePipe("", Path.of("."), milk.milkSize);
+      milk.report(milk.milkPlaying());
+      assert milk.getCodeLines()[2].contains("640x360   144 fps cap");
+      return;
+    }
     new LabTest().milkDropChecks();
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
@@ -402,9 +415,24 @@ cat <<'JAVA'
     for (String bad : new String[]{"size=1280x720\nfps=0", "size=bad\nfps=30", "other=1", "#".repeat(1025)}) {
       Files.writeString(config, bad);
       scene.onEnter();
-      assert scene.samplePeriod==16666667L && java.util.Objects.equals(scene.milkSize,System.getenv("MV_MILK_SIZE"));
+      assert scene.samplePeriod==16666667L && scene.milkSize.equals(source.settingsMilkSize());
       assert scene.status.contains("Invalid playback");
     }
+    Path env=Path.of(".env");
+    Files.writeString(config,"size=960x540\nfps=30");
+    Files.writeString(env,"# desktop\r\nMV_MILK_SIZE = 2560x1440 # quality\r\nMV_MILK_FPS=45\nUNRELATED=ignored");
+    scene.loadPlayback();
+    assert scene.milkSize.equals("2560x1440") && scene.samplePeriod==22222222L;
+    Files.writeString(env,"MV_MILK_SIZE=3840x2160\nMV_MILK_FPS=0");
+    scene.loadPlayback();
+    assert scene.milkSize.equals("960x540") && scene.samplePeriod==33333333L;
+    Files.writeString(env,"MV_MILK_SIZE=1920x1080\nMV_MILK_FPS=60");
+    scene.loadPlayback();
+    assert scene.milkSize.equals("1920x1080") && scene.samplePeriod==16666667L;
+    Files.writeString(env,"MV_MILK_FPS=144\n" + "#".repeat(16384));
+    scene.loadPlayback();
+    assert scene.milkSize.equals("960x540") && scene.samplePeriod==33333333L;
+    Files.delete(env);
     Files.delete(config);
     scene.onEnter();
     test.submitStereo(source.left(), source.right());
@@ -528,7 +556,9 @@ for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
 # An extra preset folder outside the user folder, listed twice to check it is scanned once.
 mkdir -p "$tmp/extra/X"
 cp tools/milkplay/orbit.milk "$tmp/extra/X/x.milk"
-(cd "$tmp" && javac LabTest.java && MV_MILK_DIR="$tmp/extra:$tmp/extra" java -ea LabTest)
+(cd "$tmp" && javac LabTest.java &&
+  MV_MILK_FPS=144 java -ea LabTest launch &&
+  MV_MILK_PRESET=1 MV_MILK_DIR="$tmp/extra:$tmp/extra" java -ea LabTest)
 python3 tools/preset_exchange.py "$tmp/output.json" "$tmp/output.milk" --allow-lossy
 if [[ -n "${MV_MILK_RENDERER:-}" ]]; then
   # Exercise exported waves in projectM, including the precision comment.
