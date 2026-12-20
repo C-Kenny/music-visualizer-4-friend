@@ -639,7 +639,13 @@ class MilkDropScene extends PresetLabScene {
                                     new ControllerLayout("RT", "Colour cycle"),
                                     new ControllerLayout("A", "Reset effects") };
   }
-  String[] getCodeLines() { return new String[] { title, location, status, controls, fx.describe() }; }
+  String[] getCodeLines() {
+    String playback = status;
+    if (pipe != null && status.equals(milkPlaying()) && samplePeriod > 0) {
+      playback += "   " + pipe.cols + "x" + pipe.rows + "   " + Math.round(1000000000.0d / samplePeriod) + " fps cap";
+    }
+    return new String[] { title, location, playback, controls, fx.describe() };
+  }
 
   void drawScene(PGraphics pg) {
     finishScan();
