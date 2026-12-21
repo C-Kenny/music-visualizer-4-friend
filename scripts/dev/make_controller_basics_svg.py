@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """make_controller_basics_svg.py - draws media/readme/controller-basics.svg,
 the small controller picture in README.md.
 

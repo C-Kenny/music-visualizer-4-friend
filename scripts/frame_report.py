@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/python" "$0" "$@"'
 """frame_report.py - read the visualizer's frame metrics and say which scenes struggled.
 
 The sketch writes, per session (see Music_Visualizer_CK/src/core/FrameMetrics.pde):

@@ -13,6 +13,7 @@
 # Requirements: xdotool, python3
 
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/python-env.sh" || exit 1
 
 OBS_SCENE_FILE="$HOME/.config/obs-studio/basic/scenes/Untitled.json"
 SOURCE_NAME="Processing"

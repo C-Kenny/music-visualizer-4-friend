@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """procs.py - who owns each running visualizer, and is it still needed?
 
 Every launch through run.sh, show.sh or scripts/docker.sh records itself, so

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/python" "$0" "$@"'
 """
 check_reserved_names.py - fails if any .pde file uses a Java "contextual"
 keyword as a variable, parameter or method name.

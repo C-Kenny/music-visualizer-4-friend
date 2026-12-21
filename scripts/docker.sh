@@ -309,7 +309,7 @@ case "$command_name" in
       esac
       shift
     done
-    soak_limit_seconds=$(python3 -c "print(int(float('$soak_minutes') * 60) + $SOAK_OUTER_MARGIN_SECONDS)")
+    soak_limit_seconds=$("$REPO_ROOT/scripts/python" -c "print(int(float('$soak_minutes') * 60) + $SOAK_OUTER_MARGIN_SECONDS)")
     run_in_container "$soak_limit_seconds" \
       -e SOAK_MINUTES="$soak_minutes" -e SOAK_CYCLES="$soak_cycles" -e SOAK_DWELL="$soak_dwell" \
       -e SOAK_SCENES="$soak_scenes" -e SOAK_RESOLUTION="${SOAK_RESOLUTION:-}" \
@@ -343,7 +343,7 @@ case "$command_name" in
     ;;
   lint)
     # Plain Python on the host: no image needed.
-    python3 "$REPO_ROOT/scripts/test/frame-lint.py" "$@"
+    "$REPO_ROOT/scripts/python" "$REPO_ROOT/scripts/test/frame-lint.py" "$@"
     ;;
   shell)
     require_image

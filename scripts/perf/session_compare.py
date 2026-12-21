@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """session_compare.py - one line per FrameMetrics session, to compare runs.
 
 Usage:

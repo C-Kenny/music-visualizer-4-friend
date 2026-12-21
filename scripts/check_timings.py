@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/python" "$0" "$@"'
 """How long the headless checks take, from .docker-out/timings/checks.tsv.
 
 scripts/docker.sh appends one line per run (compile, lint, smoke, speed,

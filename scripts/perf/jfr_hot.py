@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """jfr_hot.py - where the draw thread spends its samples in a JFR recording.
 
 Usage: python3 scripts/perf/jfr_hot.py RECORDING.jfr [--thread main-FPSAWTAnimator] [--top 20] [--bucket 10]

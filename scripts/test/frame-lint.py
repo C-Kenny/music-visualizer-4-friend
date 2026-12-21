@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """frame-lint.py - find code that still moves "per frame" in scenes that draw every frame.
 
     scripts/docker.sh lint [--warn] [--all] [files...]

@@ -18,6 +18,7 @@ export MV_AGENT="${MV_AGENT:-user}"
 # Per-machine performance settings (config/performance.env, see the .example).
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/performance-env.sh"
 load_performance_env
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/python-env.sh" || exit 1
 HAVE_PROCS=0
 command -v python3 >/dev/null 2>&1 && [[ -f scripts/dev/procs.py ]] && HAVE_PROCS=1
 # Only one desktop visualizer at a time (audio device, controller). Never

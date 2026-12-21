@@ -27,6 +27,7 @@
 # Results: <out>/<scene>.txt per scene and <out>/ranking.txt (sorted by scene
 # bytes per drawn frame). Exit status: 0 = every scene measured, 2 = a run failed.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 cd "$(dirname "$0")/../.."   # repo root (this file lives in scripts/test/)
 
 SKETCH_NAME="Music_Visualizer_CK"

@@ -21,6 +21,7 @@
 # Touches nothing outside this repo: no system settings, services or audio
 # routing are changed.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/python-env.sh" || exit 1
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_DIR"

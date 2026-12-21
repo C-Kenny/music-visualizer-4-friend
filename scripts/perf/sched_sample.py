@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """sched_sample.py - sample the draw thread's CPU and run-queue wait, and GPU busy.
 
 Usage: python3 scripts/perf/sched_sample.py PID OUT.csv [interval_s]

@@ -6,6 +6,7 @@
 #
 # Changes nothing on the machine. Exit code 0 = no FAIL lines.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/python-env.sh" || exit 1
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_DIR"

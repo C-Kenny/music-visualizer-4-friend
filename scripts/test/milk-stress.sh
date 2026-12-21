@@ -2,6 +2,7 @@
 # Exercise the real MilkFramePipe using disposable Python children. No GPU required.
 # bash scripts/test/milk-stress.sh [cycles [frames-per-cycle]] (JDK 17+)
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
