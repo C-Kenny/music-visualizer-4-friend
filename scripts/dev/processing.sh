@@ -93,3 +93,34 @@ run_processing() {
     return 127
   fi
 }
+
+# JVM flag for how Java starts child processes (pactl, busctl, ffmpeg, JOGL's
+# temp-dir probe). Prints nothing when the JDK that will run has a working
+# jspawnhelper, so the JDK default (posix_spawn) is used; prints the FORK
+# fallback only when jspawnhelper is not executable (the Processing 4.5.8 snap
+# shipped it without its execute bit) or cannot be found.
+#
+# Why not FORK everywhere (issue #42): fork() copies the page tables of the
+# whole multi-GB JVM, GPU mappings included, and the copy-on-write faults
+# after it stall the drawing thread. Live mode starts a few small processes
+# every 2 s (NowPlaying, PlayerAudioCapture), so with FORK every scene juddered
+# in bursts: 76-142 slow frames a minute against 1.4 with posix_spawn/vfork.
+#
+#   JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} $(process_launch_options)"        # run.sh
+#   JAVA_TOOL_OPTIONS="... $(process_launch_options "$APP_DIR/java")"           # exported app
+process_launch_options() {
+  local jdk="${1:-}" helper=""
+  if [[ -n "$jdk" ]]; then
+    helper="$jdk/lib/jspawnhelper"
+  elif [[ -n "${MV_PROCESSING:-}" ]]; then
+    helper="$(dirname "$(readlink -f "$MV_PROCESSING")")/../lib/app/resources/jdk/lib/jspawnhelper"
+  elif have_local_processing; then
+    helper="$MV_LOCAL_PROCESSING/Processing/lib/app/resources/jdk/lib/jspawnhelper"
+  elif have_snap_processing; then
+    helper="/snap/processing/current/opt/processing/lib/app/resources/jdk/lib/jspawnhelper"
+  elif command -v processing >/dev/null 2>&1; then
+    helper="$(dirname "$(readlink -f "$(command -v processing)")")/../lib/app/resources/jdk/lib/jspawnhelper"
+  fi
+  [[ -n "$helper" && -f "$helper" && -x "$helper" ]] && return 0
+  echo "-Djdk.lang.Process.launchMechanism=FORK"
+}

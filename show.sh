@@ -151,10 +151,10 @@ if [[ "$LISTEN_TO" == "speakers" ]]; then
 fi
 # Out of memory: exit at once (so we relaunch) instead of limping along.
 # JVM crash reports go to the log folder instead of littering the repo.
-# FORK: the Processing 4.5.8 snap ships jspawnhelper without its execute bit,
-# so the default launcher can't start ffmpeg/MediaMTX or let JOGL pick a temp
-# dir (see run.sh). Plain fork() sidesteps it on every JDK version.
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=$LOG_DIR/hs_err_%p.log -Djdk.lang.Process.launchMechanism=FORK"
+# Child processes: the JDK default unless the exported app's bundled Java has a
+# broken jspawnhelper, then fork() (see run.sh and issue #42: FORK on a working
+# JDK makes live mode judder every 2 s).
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=$LOG_DIR/hs_err_%p.log $(process_launch_options "$APP_DIR/java")"
 
 # A JVM crash dump goes to the show logs, not the folder show.sh was started from.
 export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:ErrorFile=$LOG_DIR/hs_err_pid%p.log"
