@@ -1924,7 +1924,7 @@ void drawFrame() {
     if (lastLogicalFrame == 0) lastLogicalFrame = now;
     dtMs = (now - lastLogicalFrame) / (float) NANOS_PER_MILLI;
     lastLogicalFrame = now;
-    if (dtMs > 100) dtMs = 16.666667;
+    dtMs = frameClock.liveStepMillis(dtMs);
   }
   accumulator += dtMs;
   
