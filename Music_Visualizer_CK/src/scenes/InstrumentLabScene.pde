@@ -148,15 +148,48 @@ class InstrumentLabScene implements IScene {
     if (showingScaleDemo) scaleDemo.start();
   }
 
+  // Cache only the current variant per pad. Re-entering the lab still creates
+  // fresh sampler voices so no ringing notes carry over from a previous visit.
+  final MultiChannelBuffer[] padSamples = new MultiChannelBuffer[INSTRUMENTS];
+  final int[] cachedVariant = new int[INSTRUMENTS];
+
+  boolean needsWarmUp() { return true; }
+  void warmUp(PGraphics pg) {
+    for (int i = 0; i < INSTRUMENTS; i++) samplesForPad(i);
+  }
+
+  MultiChannelBuffer samplesForPad(int instrument) {
+    int variant = sound[instrument];
+    if (padSamples[instrument] == null || cachedVariant[instrument] != variant) {
+      float[] samples = makeSound(instrument, variant);
+      MultiChannelBuffer buffer = new MultiChannelBuffer(samples.length, 1);
+      buffer.setChannel(0, samples);
+      padSamples[instrument] = buffer;
+      cachedVariant[instrument] = variant;
+    }
+    return padSamples[instrument];
+  }
+
+  // A file change can retire the song's Minim while the lab is open. Keep
+  // this output independent, with opens and closes serialized on audioIO.
+  Minim labMinim;
+  java.util.concurrent.CompletableFuture<AudioOutput> opening;
+
   void onEnter() {
-    if (audio == null || audio.minim == null) return;
-    // onEnter() can run twice without an onExit() in between (a direct scene
-    // switch). A second pass would open a second sound output that is never
-    // closed (its audio thread keeps running), and would see the song already
-    // paused, so onExit() would not start it again.
-    if (output != null) return;
+    if (audio == null || output != null || opening != null) return;
+    if (labMinim == null) labMinim = new Minim(Music_Visualizer_CK.this);
     int blockSize = audio.fft != null ? audio.fft.timeSize() : 1024;
-    output = audio.minim.getLineOut(Minim.MONO, blockSize, SAMPLE_RATE);
+    opening = java.util.concurrent.CompletableFuture.supplyAsync(
+      () -> labMinim.getLineOut(Minim.MONO, blockSize, SAMPLE_RATE), audioIO);
+    looping = false;
+    showingScaleDemo = false;
+  }
+
+  void finishOpening() {
+    if (opening == null || !opening.isDone()) return;
+    try { output = opening.join(); }
+    catch (java.util.concurrent.CompletionException failure) { output = null; }
+    opening = null;
     if (output == null) { println("[InstrumentLab] no audio output available"); return; }
     soundBus = new ddf.minim.ugens.Summer();
     volumeControl = new ddf.minim.ugens.Multiplier(audio.volume);
@@ -168,8 +201,6 @@ class InstrumentLabScene implements IScene {
     if (songWasPlaying) audio.player.pause();
     audio.analysisOverrideSampleRate = SAMPLE_RATE;
     audio.analysisOverride = analysisBuffer;
-    looping = false;
-    showingScaleDemo = false;
     solo(selected, false);
   }
 
@@ -180,9 +211,22 @@ class InstrumentLabScene implements IScene {
   void onExit() {
     scaleDemo.release();
     if (audio != null) audio.analysisOverride = null;
-    if (output != null) { output.close(); output = null; }
+    if (opening != null) {
+      // A fast scene switch can leave before the audio device opens.
+      opening.thenAcceptAsync(line -> { if (line != null) line.close(); }, audioIO);
+      opening = null;
+    }
+    if (output != null) {
+      if (volumeControl != null) volumeControl.setValue(0);
+      AudioOutput retired = output;
+      audioIO.execute(() -> retired.close());
+      output = null;
+    }
+    soundBus = null;
+    volumeControl = null;
+    analysisBuffer = null;
     for (int i = 0; i < INSTRUMENTS; i++) voices[i] = null;
-    if (songWasPlaying && audio != null && audio.player != null) audio.player.play();
+    if (songWasPlaying && config.SONG_PLAYING && audio != null && audio.player != null) audio.player.play();
     songWasPlaying = false;
   }
 
@@ -199,9 +243,7 @@ class InstrumentLabScene implements IScene {
   void loadPad(int instrument) {
     if (output == null) return;
     if (voices[instrument] != null) for (ddf.minim.ugens.Sampler v : voices[instrument]) v.unpatch(soundBus);
-    float[] samples = makeSound(instrument, sound[instrument]);
-    MultiChannelBuffer buffer = new MultiChannelBuffer(samples.length, 1);
-    buffer.setChannel(0, samples);
+    MultiChannelBuffer buffer = samplesForPad(instrument);
     voices[instrument] = new ddf.minim.ugens.Sampler[VOICES_PER_PAD];
     for (int v = 0; v < VOICES_PER_PAD; v++) {
       voices[instrument][v] = new ddf.minim.ugens.Sampler(buffer, SAMPLE_RATE, 1);
@@ -426,6 +468,7 @@ class InstrumentLabScene implements IScene {
   // ── Drawing ──
 
   void drawScene(PGraphics pg) {
+    finishOpening();
     followListeningVolume();
     if (showingScaleDemo) {
       for (int i = 0; i < INSTRUMENTS; i++) padGlow[i] = lerp(padGlow[i], 0, ease(PAD_FADE));
@@ -452,7 +495,8 @@ class InstrumentLabScene implements IScene {
     pg.fill(130);
     pg.textSize(14 * ts);
     pg.text("Click a pad (or press its key) to hear it alone.  The bar on each pad adds it to the loop.  Shapes at the bottom = what the visualizer hears.  d (pad Back) = scale demo.  Scroll wheel = octave.", margin, margin + 36 * ts);
-    if (output == null) { pg.fill(255, 120, 120); pg.text("No audio output: the lab cannot play sounds here.", margin, margin + 56 * ts); }
+    if (opening != null) { pg.fill(220); pg.text("Opening audio...", margin, margin + 56 * ts); }
+    else if (output == null) { pg.fill(255, 120, 120); pg.text("No audio output: the lab cannot play sounds here.", margin, margin + 56 * ts); }
 
     // Keep the top rows clear of the system HUD panel in the top-right corner.
     float topRowsWidth = W * 0.75 - margin;

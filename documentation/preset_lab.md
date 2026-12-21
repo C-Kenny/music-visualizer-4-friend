@@ -126,11 +126,23 @@ may look less smooth and audio response may change. The monitor refresh,
 JSON effects and other scenes are unaffected. Test on your own GPU before
 a show.
 
-Both keys are optional. Choose 30 or 60 for fps. Size accepts 640x360,
-960x540 or 1280x720 and overrides MV_MILK_SIZE. Without a size setting,
-the launch environment applies (normally 640x360). Unknown keys, invalid
-values or files over 1024 bytes discard the entire override. Delete the
-file to restore launch settings.
+Both keys are optional. MilkDrop and Preset Lab read the same settings
+on entry. Each later source overrides only the keys it supplies.
+
+1. The Picture menu sets detail (default 1280x720). A valid launch
+   `MV_MILK_SIZE` overrides the menu. `MV_MILK_FPS` sets the frame cap
+   (default 60).
+2. `preset-lab/playback.properties` accepts `size` and `fps`. Unknown keys,
+   invalid values or more than 1024 bytes invalidate the whole file.
+3. An optional `.env` in the user data directory (beside the `preset-lab`
+   folder) accepts plain lines like `MV_MILK_SIZE=960x540` and
+   `MV_MILK_FPS=45`. Comments start with `#`. Other keys are ignored.
+   Invalid playback values or more than 16384 bytes discard this entire
+   override. The app never executes the file.
+
+Sizes are 640x360, 960x540, 1280x720, 1920x1080, 2560x1440 and 3840x2160.
+Frame caps are 24, 30, 45, 60, 72, 90, 120 and 144. Remove both files
+to return to the launch and menu settings.
 
 ## Check a live beat
 

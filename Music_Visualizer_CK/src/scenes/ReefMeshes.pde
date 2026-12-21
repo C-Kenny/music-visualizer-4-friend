@@ -139,6 +139,7 @@ class ReefMeshes {
     thingsBuilt = 0;
 
     seabed(s);
+    if (reef instanceof NZReefScene) volcanicArch(s);
     // The hand-placed cast in the fish's box.
     for (int i = 0; i < reef.rockFractions.length; i++) {
       float x = reef.rockFractions[i] * reef.worldWidth;
@@ -199,6 +200,37 @@ class ReefMeshes {
 
   // ---- rocks and sponges -----------------------------------------------------------------
 
+  // A continuous, eroded basalt span behind the open swimming lane.
+  void volcanicArch(MeshBuilder b) {
+    // Buttresses tie the opening into the surrounding reef.
+    for (int side = -1; side <= 1; side += 2) {
+      for (int k = 0; k < 7; k++) {
+        float x = reef.worldWidth*0.5 + side*(940 + k*143);
+        float z = -235 + 190*sin(k*2.1 + side);
+        float size = 540 + 210*cos(1.6*k + side);
+        boulder(b, x, view.groundAt(x,z)+85, z, size, k+side, reef.rockColour, k, 0.85);
+      }
+    }
+    MeshVertex[] prev = null;
+    for (int i = 0; i <= 48; i++) {
+      float a = PI * i / 48;
+      MeshVertex[] ring = new MeshVertex[25];
+      for (int j = 0; j <= 24; j++) {
+        float v = TWO_PI * j / 24;
+        float crust = sin(17*a + 3*v) * cos(7*v - 9*a);
+        float r = 175 + 165 * sq(cos(a)) + 32*sin(11*a + v) + 34*crust;
+        float nx = cos(a)*cos(v), ny = -sin(a)*cos(v);
+        float x = reef.worldWidth*0.5 + 685*cos(a) + nx*r;
+        float y = 1100 - 940*sin(a) + ny*r;
+        float z = -160 + 90*sin(4*a) + r*sin(v);
+        int tintRock = lerpColor(0xFF201D32, 0xFF9E4452, constrain(crust + 0.25, 0, 1));
+        ring[j] = new MeshVertex(x, y, z, nx, ny, sin(v), tintRock);
+      }
+      if (prev != null) b.band(prev, ring);
+      prev = ring;
+    }
+  }
+
   // A squashed lumpy ball (same formula as MathSprites.boulder), turned by yaw and
   // stretched along its own length.
   void boulder(MeshBuilder b, float x, float y, float z, float size, float seed, int colour, float yaw, float stretch) {
@@ -248,6 +280,14 @@ class ReefMeshes {
     float ground = view.groundAt(x, z);
     if (specimen!=null && specimen.faces!=null &&
         kind==(specimen.plume ? CRITTER_ANEMONE : CRITTER_URCHIN)) {
+      // A patch of plumose anemones grows in the shelter of its neighbours.
+      if (specimen.plume && size >= 90) {
+        for (int n = 0; n < 2; n++) {
+          float dx = x + size*0.48*cos(seed + n*2.5);
+          float dz = z + size*0.48*sin(seed + n*2.5);
+          specimen.place(sway, dx, view.groundAt(dx,dz)+2, dz, size*(0.52+0.18*n), seed+n+1);
+        }
+      }
       specimen.place(specimen.plume ? sway : still,x,ground+size*.035,z,size,seed);
       return;
     }
@@ -383,12 +423,23 @@ class ReefMeshes {
   // each turned 137.5 degrees from the last (the golden angle again), and a
   // crown of blades at the top.
   void kelp(MeshBuilder b, float x, float y, float z, float height, float seed, int stalkColour, int leafColour) {
+    if (reef instanceof NZReefScene) {
+      // Low, spreading kelp leaves the channel and arch open.
+      strapKelp(b, x, y, z, height * 0.46, seed, stalkColour, leafColour);
+      return;
+    }
+    // Leave a window through the canopy over the central channel.
+    if (abs(x-reef.worldWidth*0.5) < 300 && z > reef.WORLD_DEPTH*0.35) {
+      strapKelp(b, x, y, z, height*0.21, seed, stalkColour, leafColour);
+      return;
+    }
+    height = min(y - 95 - 34*sin(seed), height * 1.46);
     float bottomRadius = max(3, height * 0.0175), topRadius = max(2, height * 0.0075);
     MeshVertex[] previous = null;
     for (int i = 0; i <= STALK_SEGMENTS; i++) {
       float up = i / (float) STALK_SEGMENTS;
       float cx = x + height * 0.03 * sin(up * 2 + seed), cy = y - up * height;
-      float r = lerp(bottomRadius, topRadius, up);
+      float r = i == STALK_SEGMENTS ? height*0.019 : lerp(bottomRadius, topRadius, up)*0.72;
       MeshVertex[] ring = new MeshVertex[STALK_SIDES + 1];
       for (int s = 0; s <= STALK_SIDES; s++) {
         float a = TWO_PI * s / STALK_SIDES;
@@ -399,19 +450,12 @@ class ReefMeshes {
       if (previous != null) b.band(previous, ring);
       previous = ring;
     }
-    float goldenAngle = PI * (3 - sqrt(5));
-    int blades = sp.GIANT_KELP_BLADES;
-    for (int k = 0; k < blades; k++) {
-      float up = lerp(0.18, 0.96, k / (float) (blades - 1));
-      float yaw = seed + k * goldenAngle;
-      float length = height * (sp.BLADE_LENGTH_LOW - sp.BLADE_LENGTH_SHRINK * up);
-      blade(b, x + height * 0.03 * sin(up * 2 + seed), y - up * height, z, yaw, sp.BLADE_RAISE_ANGLE, length,
-            height * sp.BLADE_WIDTH_FRACTION, seed + k, seed, lerpColor(stalkColour, leafColour, 0.4 + 0.6 * up), up, height);
-    }
-    for (int c = 0; c < sp.KELP_CROWN_BLADES; c++) {
-      float yaw = seed * 2 + c * TWO_PI / sp.KELP_CROWN_BLADES;
-      blade(b, x + height * 0.03 * sin(2 + seed), y - height, z, yaw, HALF_PI - 0.45, height * 0.2,
-            height * sp.BLADE_WIDTH_FRACTION, seed + c * 1.7, seed, lerpColor(stalkColour, leafColour, 0.9), 1.0, height);
+    // Bull kelp carries its blades at the surface on a single long stipe.
+    float crownX = x + height * 0.03 * sin(2 + seed);
+    for (int k = 0; k < 12; k++) {
+      float yaw = seed + k * 2.4;
+      blade(b, crownX, y-height, z, yaw, -0.29 - 0.25*sin(k+seed), height*(0.32 + 0.09*cos(k)),
+            height*0.065, seed+k, seed, lerpColor(stalkColour, leafColour, 0.58+0.31*sin(k)), 1, height);
     }
   }
 

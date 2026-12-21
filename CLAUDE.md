@@ -4,7 +4,11 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 
 > **CRITICAL RULE**: after a new feature or bug fix, ask the user for a visual check with `./run.sh`, so they can confirm it. Run the headless checks in `AGENTS.md` first, and only start `./run.sh` when the user says so (agents share one monitor).
 
-> **Several agents work here at once.** Before your first edit, read `AGENTS.md`: one worktree and branch per agent, only the lead merges into `develop`, no `git stash`, status posts every 15 minutes.
+> **Post your status first, even for read-only work.** The user watches the agent-hub board (http://127.0.0.1:8765). Before anything else, and then at least every 15 minutes and on every state change:
+> `agent-hub post --project music-visualizer --agent <name> [--parent <who spawned you>] --state working --task "one line" --eta 20m`
+> States: `working`, `blocked` (with `--blocker "..."`), `waiting`, `done`, `failed`. Each post also prints your unread messages.
+
+> **Several agents work here at once.** Before your first edit, read `AGENTS.md`: one worktree and branch per agent, only the lead merges into `develop`, no `git stash`.
 
 ## Running the Visualizer
 
