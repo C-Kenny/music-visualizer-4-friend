@@ -34,26 +34,43 @@ the same moves change each scene in its own way.
 
 Download the latest build from [Releases](https://github.com/C-Kenny/music-visualizer-4-friend/releases). Only Linux is supported for now.
 
-- **Linux:** `sudo dpkg -i music-visualizer_*.deb`, then run `music-visualizer`.
+- **Linux `.deb`:** `sudo dpkg -i music-visualizer_*.deb`. **Music Visualizer**
+  appears in your app menu (Multimedia / Sound & Video), or run `music-visualizer`.
+- **Linux `tar.gz`:** extract it, then add it to your app menu with
+  `bash Music_Visualizer_CK/data/install-desktop-entry.sh` (add `--desktop` for
+  a desktop icon too, `--uninstall` to remove it again). No sudo needed.
 - **Windows (not officially supported):** a build is included, unzip `MusicVisualizer-windows*.zip` and run the app inside.
 
-A file picker opens: choose a song and you're in. To react to Spotify,
-YouTube or a DJ mixer instead, press **`'`** and pick an audio source.
+Either way you get one stable shortcut: it always starts the version you
+installed. A file picker opens: choose a song and you're in. To react to
+Spotify, YouTube or a DJ mixer instead, press **`'`** and pick an audio source,
+or right-click the menu entry and choose **React to what this computer plays**.
+The installed app takes options too: `music-visualizer --help`.
 
-### Run from source
+## Developers
 
-Needs [Processing 4.5](https://processing.org/download) (or Docker, see
-[development](documentation/development.md)).
+Needs [Processing 4.5](https://processing.org/download) (or run
+`bash scripts/dev/install-processing.sh` for the project's own copy), or Docker,
+see [development](documentation/development.md).
 
 ```sh
 git clone https://github.com/C-Kenny/music-visualizer-4-friend.git
 cd music-visualizer-4-friend
-./run.sh          # file picker: choose a song
-./run.sh live     # react to whatever this computer plays (Spotify, YouTube...)
-./run.sh --help   # all options
+./show.sh         # builds the app if the code changed, then the song / audio picker
+./show.sh live    # react to whatever this computer plays (Spotify, YouTube...)
+./show.sh --help  # all options
 ```
 
-The installed app takes the same options: `music-visualizer --help`.
+`./run.sh` is the quick development loop: it skips the picker and plays a
+random song from `~/Music` (it only asks when `~/Music` has no songs).
+
+**App menu entry for developers:** `bash scripts/install-desktop-entry.sh`
+(add `--desktop` for a desktop icon) adds **Music Visualizer (dev)**. It runs
+`./show.sh` in the main folder of your clone, so it always follows the branch
+checked out there: the first launch after a change builds first (about half a
+minute), otherwise it starts straight away. Working in a git worktree? Run
+`./show.sh` from that folder instead; the menu entry stays on the main folder.
+Remove it with `--uninstall`.
 
 ## Controls
 
