@@ -55,6 +55,28 @@ cd music-visualizer-4-friend
 
 The installed app takes the same options: `music-visualizer --help`.
 
+### Add to the app menu or desktop (Linux)
+
+The `.deb` adds a menu entry by itself. From a source checkout or the
+extracted `tar.gz`, one command adds **Music Visualizer** to your app menu
+(under Multimedia / Sound & Video), with its icon, for your user only (no sudo):
+
+```sh
+bash scripts/install-desktop-entry.sh                       # source checkout
+bash Music_Visualizer_CK/data/install-desktop-entry.sh      # extracted tar.gz
+```
+
+- Add `--desktop` to also put an icon on your desktop. If your desktop shows
+  it as untrusted, right-click it and choose "Allow Launching".
+- Right-click the menu entry for **React to what this computer plays** (live
+  input from Spotify, YouTube...).
+- Undo with `--uninstall`: it removes exactly what it added.
+- From a source checkout the entry runs `./show.sh`, so each launch builds the
+  app from your checkout first (about half a minute before the window opens)
+  and then opens the song / audio picker. Install Processing first:
+  `bash scripts/dev/install-processing.sh`.
+- Moved the folder? Run the command again from the new place.
+
 ## Controls
 
 ![Controller basics](media/readme/controller-basics.svg)
