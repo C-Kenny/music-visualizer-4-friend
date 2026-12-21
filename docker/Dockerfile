@@ -48,8 +48,13 @@ RUN bash /opt/mv-toolchain/scripts/build/ci-install-libs.sh
 
 # Picture comparison for the speed test (scripts/test/speed-compare.py).
 # Its own layer at the end so adding it reused every layer above.
-RUN apt-get update && apt-get install -y --no-install-recommends python3-pil \
+RUN apt-get update && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /usr/local/bin/uv
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+RUN uv venv --no-python-downloads "$VIRTUAL_ENV" && uv pip install --no-cache pillow==11.3.0
 
 # Default entrypoint for docker compose. scripts/docker.sh uses the copy in the
 # mounted tree instead, so edits to the entrypoint also need no rebuild.

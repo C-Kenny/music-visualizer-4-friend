@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """soak-report.py - verdict for a soak run (scripts/test/soak.sh).
 
     python3 scripts/test/soak-report.py .docker-out/soak/soak.csv --log .docker-out/soak/soak.log

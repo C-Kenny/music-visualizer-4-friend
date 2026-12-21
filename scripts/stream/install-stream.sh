@@ -11,6 +11,7 @@
 # the URL printed in the HUD on a TV/phone browser on the same LAN.
 
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 
 VERSION="${MEDIAMTX_VERSION:-1.9.3}"
 ARCH="$(uname -m)"

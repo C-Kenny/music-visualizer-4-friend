@@ -2,6 +2,7 @@
 # smoketest.sh - run the smoke-test harness and report pass/fail
 
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 cd "$(dirname "$0")/../.."  # repo root (this file lives in scripts/test/)
 
 source "$(dirname "${BASH_SOURCE[0]}")/../dev/processing.sh"   # run_processing: picks Processing (documentation/architecture/06_local_toolchain.md)

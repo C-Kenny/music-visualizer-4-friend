@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """handoff.py - write or refresh HANDOFF.md, so anyone (any model, any
 company, or you in two months) can pick this branch up without unknown
 unknowns. See AGENTS.md, "Handing over and taking over".

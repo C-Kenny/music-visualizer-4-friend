@@ -93,6 +93,24 @@ controls the visualizer, just like it controls Spotify. The desktop's media
 widget shows the song too. Linux only.
 More: [media keys and Bluetooth](documentation/media_keys.md).
 
+## Python tools
+
+For a source checkout, create a virtual environment once per worktree with
+[uv](https://docs.astral.sh/uv/). Run these commands from the repository root.
+
+```bash
+uv venv .venv
+source .venv/bin/activate
+scripts/python scripts/check_reserved_names.py
+```
+
+Activate it in each new shell before using bare Python commands in the guides.
+Install optional dependencies with `uv pip install` in that environment.
+The launch scripts, pre-push hook and executable Python tools use the active
+virtual environment or the checkout's `.venv`. They stop if neither is usable.
+For Docker, rebuild with `scripts/docker.sh build` to use the image's own
+environment. Rebuild beatbench images separately if you use those tools.
+
 ## Guides
 
 - [At home](documentation/guide_casual.md) - put on music and enjoy it

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/python" "$0" "$@"'
 """
 gen_controls_doc.py - regenerates the "Keyboard" section of
 documentation/controls.md from HelpOverlay.pde's `lines` array - the SAME array shown

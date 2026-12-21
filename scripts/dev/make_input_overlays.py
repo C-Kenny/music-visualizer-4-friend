@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """make_input_overlays.py - controller panels for the README "You play it too" clip.
 
 One 960x540 SVG per scripted action (see MV_DEMO_SCRIPT in DemoInputDriver.pde):

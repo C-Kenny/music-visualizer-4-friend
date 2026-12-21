@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/python" "$0" "$@"'
 """Generate documentation/scene_list.md from SceneRegistry and CURATED_SCENE_ORDER.
 Run with --check to verify the committed table.
 """

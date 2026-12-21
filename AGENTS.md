@@ -35,8 +35,9 @@ Rule of git: a branch can be checked out in only one worktree at a time.
 
 1. **One worker, one worktree, one branch.** Never edit files in the main folder or in
    another agent's worktree. Read them if you like.
-2. **Only the lead merges into `develop`.** Workers never `git merge` into, commit to, or
-   reset `develop`, and never push. The user approves every push.
+2. **Only the lead merges into `develop`, through a pull request.** Workers never
+   `git merge` into, commit to, push to or reset `develop` or `master`. Workers may push
+   **their own branch** and open a PR into `develop` (see "Pull requests").
 3. **Commit early and often on your own branch.** Uncommitted work can't be merged and is
    lost if a worktree is removed. A small commit beats a big pile at the end.
 4. **Shared files need a claim.** These files are touched by many tasks:
@@ -351,9 +352,34 @@ in your handoff. Project lessons that are not in any one file (traps, gotchas)
 go in `documentation/known_issues_and_learnings.md`, never only in your own
 memory.
 
+## Pull requests
+
+Decided 2026-12-21 (ticket T16; background in
+`documentation/handoff/pr_workflow_decisions.md`):
+
+- One ticket or issue = one branch = one PR into `develop`. Branch from
+  `origin/develop`, never from a local `develop`. Name it
+  `<type>/<ticket>-<slug>` (e.g. `fix/42-process-launch`); dispatcher
+  branches `codex/mv-issue-N` are fine too.
+- Workers push their own branch and open the PR (a draft is fine while
+  work continues). They never merge, approve their own PR or push tags.
+- The PR body lists what changed, the checks run and their results, and
+  what was not tested (hardware, visuals).
+- The lead merges once CI is green (the Smoke Test workflow; it skips the
+  smoke job itself for PRs without app code) and, for visible changes,
+  after the user's visual check or go-ahead. Merge commits, not squash,
+  so each PR shows as one unit.
+- Releases (`master`, tags) only when the user asks for one.
+- GitHub deletes a PR's branch when it is merged; the lead removes the
+  worktree and the local branch.
+- Bugs and features the user files are GitHub issues, shown on the hub
+  board. Hub-only tickets (T-numbers) are for internal chores.
+
 ## Merging (lead only)
 
-In the main folder, one branch at a time:
+Merge PRs on GitHub (`gh pr merge N --merge`) once CI is green. To test a
+batch together first, or for a local-only branch, use an integration
+worktree, one branch at a time:
 
 ```bash
 git merge --no-ff <branch>           # --no-ff keeps the branch visible as one unit in history

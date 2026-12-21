@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/python" "$0" "$@"'
 """
 gen_changelog.py - lists the commits since the last release, as raw notes for
 writing the next CHANGELOG.md entry. It never edits CHANGELOG.md.
