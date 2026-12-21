@@ -1818,6 +1818,8 @@ void draw() {
     sessionState.capture();
   } catch (Throwable t) {
     renderGuard.frameFailed(t);
+  } finally {
+    if (frameBudget != null) frameBudget.drawReturnedNs = System.nanoTime();
   }
 }
 

@@ -83,3 +83,29 @@ For optional Linux AMD counters start `python3 scripts/gpu_record.py --seconds 6
 At 2560x1360 on the RX 6750 XT, the frame summary contained 9,887 frames across eight scenes, 16 intervals over 33.3 ms, and seven over 100 ms. Five of those seven occurred in StartupScene and the worst was 1,023 ms. Device-wide graphics busy was 12% median and 29% peak in 263 samples collected after launch. That recording misses startup and cannot rule out brief GPU waits. The launch also exposed a background geometry preparation error. Hold this combined commit until the renderer path is repaired or reverted and validated on the same hardware.
 
 The 77-second JFR contains a 136.46 ms G1 pause for a humongous allocation (GC 46 at 07:47:41.613 UTC) and a 34 ms pause at GC 48. The largest allocation sample weights in the 1.6 seconds before GC 46 were float arrays under Reef3DView.drawWithShader, followed by double arrays under Emblem.drawLayers and int arrays under the reef renderer. These are candidates for profiling. The samples do not identify the specific allocation that triggered GC or account for the earlier one-second hitch.
+
+## Issue #42: checking a choppy desktop session
+
+Run the same scene, audio source, resolution and display refresh for each
+comparison. Check windowed and fullscreen separately. Compare 3.10.0,
+3.12.0 and this branch. Use the same warm-up time and inspect p99 and
+slow frames per minute with `python3 scripts/frame_report.py --top 30`.
+Fixed-clock Docker comparisons do not exercise live recovery or desktop
+presentation. A single headless OriginalScene run per tag measured 138
+and 142 FPS respectively, which did not reproduce the desktop problem.
+
+For each slow frame the CSV now includes two additional measurements.
+
+- `draw_cpu_ms` counts CPU consumed by the drawing thread between render
+  starts, left blank if unsupported. Phase timers measure elapsed time.
+- `between_draws_ms` adds the gaps between returning from draw and the
+  next frame start, including intervening draws that reused the picture.
+  A large gap can include presentation, driver work or scheduling delays.
+  CPU and gap time can overlap. Do not add the two values.
+
+If gaps dominate, correlate the affected intervals with a matching JFR
+trace before changing vsync or preloading. If CPU dominates, profile the
+hot phase. Compare non-switch intervals separately from scene startup.
+The live clock now allows at most two catch-up ticks per picture. This
+limits repeated work after a hitch but can slow simulation below 30 FPS.
+The fixed clock and the reset after pauses longer than 100 ms are unchanged.

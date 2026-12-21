@@ -128,6 +128,8 @@ def report(summary_path, top):
         biggest = ", ".join(f"{p} {ms:.0f}" for ms, p in parts[:2] if ms >= 1)
         note = "  [after switch]" if r["after_switch"] == "switch" else ""
         cpu_hint = f"  draw thread CPU {r['draw_cpu_ms']} ms" if r.get("draw_cpu_ms") else ""
+        if r.get("between_draws_ms"):
+            cpu_hint += f"  between draws {r['between_draws_ms']} ms"
         print(f"  {float(r['seconds_into_session']):>8.1f}s  {r['name']:<26} {float(r['interval_ms']):>6.0f} ms  {biggest}{note}{cpu_hint}")
 
 
