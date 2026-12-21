@@ -45,6 +45,9 @@ LAUNCHER_NAME=$(basename "$LAUNCHER")
 # /usr/bin shim - chdir into /opt/<pkg> so relative paths (data/, libraries/) work.
 cat > "$ROOT/usr/bin/$PKG" <<EOF
 #!/bin/sh
+for arg in "\$@"; do
+  case "\$arg" in -h|--help) cat /opt/$PKG/data/usage.txt; exit 0 ;; esac
+done
 cd /opt/$PKG && exec ./$LAUNCHER_NAME "\$@"
 EOF
 chmod 755 "$ROOT/usr/bin/$PKG"
