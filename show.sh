@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # show.sh - launch the visualizer for a live show, and keep it up.
 #
-#   ./show.sh              build, then run with the startup audio dialog
-#   ./show.sh device       build, then run on live audio input (no dialog)
+#   ./show.sh              build if the code changed, then run with the startup audio dialog
+#   ./show.sh device       same, then run on live audio input (no dialog)
 #   ./show.sh live         live input listening to what this computer plays (Spotify etc.)
-#   ./show.sh --no-build   reuse the last build (fast relaunch at the venue)
+#   ./show.sh --no-build   reuse the last build, never build (fast relaunch at the venue)
+#   ./show.sh --rebuild    always build, even when nothing changed
+#
+# "Changed" means anything the build reads (the sketch, data, libraries, the
+# build scripts, BYO skyboxes, which Processing) differs from the last good
+# build, committed or not: see scripts/lib/build-fingerprint.sh. When it
+# cannot tell (not a git checkout, git error), it builds.
 #
 # Differences from ./run.sh, all of which matter on stage:
 #   - Runs an exported standalone build. ./run.sh goes through Processing's
@@ -47,15 +53,17 @@ RESTART_DELAY_SECONDS=1
 SLOW_RESTART_DELAY_SECONDS=5
 
 DO_BUILD=1
+FORCE_BUILD=0
 AUDIO_MODE=""
 LISTEN_TO=""
 SKETCH_ARGS=()
 for arg in "$@"; do
   case "$arg" in
     --no-build) DO_BUILD=0 ;;
+    --rebuild)  FORCE_BUILD=1 ;;
     device)     AUDIO_MODE="DEVICE" ;;
     live)       AUDIO_MODE="DEVICE"; LISTEN_TO="speakers" ;;
-    -h|--help)  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)          SKETCH_ARGS+=("$arg") ;;
   esac
 done
@@ -63,6 +71,10 @@ done
 say() { echo "[show.sh] $*"; }
 
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/dev/processing.sh"   # run_processing: picks Processing (documentation/architecture/06_local_toolchain.md)
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/build-fingerprint.sh"   # build_fingerprint: skip unchanged rebuilds
+
+# Written into the app folder after a good build: the inputs it was built from.
+FINGERPRINT_FILE="$APP_DIR/build-fingerprint"
 
 # Same staging as run.sh / release.yml: flatten the .pde tree and bundle the
 # resources the exported app looks for under data/.
@@ -89,6 +101,9 @@ build_app() {
     tail -n 20 "$build_log"
     return 1
   fi
+  # Record the inputs as they were when the build started, so an edit made
+  # during the build still triggers the next one.
+  [[ -n "$build_inputs" ]] && echo "$build_inputs" >"$SHOW_ROOT/app.new/$SKETCH_NAME/build-fingerprint"
   # Swap in only after a good build, so a failed build never destroys the
   # last working one.
   rm -rf "$SHOW_ROOT/app"
@@ -115,6 +130,18 @@ fi
 export MV_AGENT="${MV_AGENT:-user}"
 if command -v python3 >/dev/null 2>&1 && [[ -f "$REPO_DIR/scripts/dev/procs.py" ]]; then
   python3 "$REPO_DIR/scripts/dev/procs.py" register --pid $$ --kind show --purpose "live show" || true
+fi
+
+# Skip the build only when sure nothing changed: a fingerprint was computed,
+# matches the last good build, and that build's launcher is still there.
+build_inputs=""
+if [[ "$DO_BUILD" == 1 ]]; then
+  build_inputs="$(build_fingerprint "$REPO_DIR" "processing: $(processing_source)")" || build_inputs=""
+  if [[ "$FORCE_BUILD" == 0 && -n "$build_inputs" && -x "$LAUNCHER" && -f "$FINGERPRINT_FILE" \
+        && "$(cat "$FINGERPRINT_FILE")" == "$build_inputs" ]]; then
+    say "build up to date, skipping (--rebuild forces one)"
+    DO_BUILD=0
+  fi
 fi
 
 if [[ "$DO_BUILD" == 1 ]]; then

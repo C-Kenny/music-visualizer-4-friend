@@ -58,6 +58,9 @@ cp "$SKETCH/libraries/THIRD_PARTY_LICENSES.md" "$BUILD/data/licenses/processing-
 cp "$SKETCH/code/THIRD_PARTY_LICENSES.md" "$BUILD/data/licenses/bundled-jars.md"
 [ -f "$REPO_ROOT/LICENSE" ] && cp "$REPO_ROOT/LICENSE" "$BUILD/data/licenses/music-visualizer.txt"
 [ -d "$REPO_ROOT/web/remote" ] && mkdir -p "$BUILD/data/web" && cp -r "$REPO_ROOT/web/remote" "$BUILD/data/web/remote"
+# Linux tar.gz users get the app-menu installer too: from the extracted folder,
+# bash Music_Visualizer_CK/data/install-desktop-entry.sh (issue #59).
+cp "$REPO_ROOT/scripts/install-desktop-entry.sh" "$BUILD/data/install-desktop-entry.sh"
 
 # Keep the legacy dev-layout symlink so sketchPath("../../media/...") also
 # resolves during the staging phase (4th-priority fallback in resourcePath()).

@@ -18,7 +18,8 @@ Guidance for Claude Code (claude.ai/code) when working with this repo.
 # Why: documentation/architecture/06_local_toolchain.md
 bash scripts/dev/install-processing.sh
 
-# Normal run (opens file picker for song selection)
+# Dev run (plays a random song from ~/Music; asks for a file only when it has none).
+# For the song/audio picker use ./show.sh, or the app menu entry (scripts/install-desktop-entry.sh)
 ./run.sh
 
 # React to whatever this computer plays (Spotify, YouTube, ...): live input on

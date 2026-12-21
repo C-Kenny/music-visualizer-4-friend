@@ -17,7 +17,7 @@ usually work too.
 git clone https://github.com/C-Kenny/music-visualizer-4-friend.git
 cd music-visualizer-4-friend
 bash scripts/dev/install-processing.sh # once: the project's own Processing 4.5.2 (no system changes)
-./run.sh                                # opens a file picker, choose a song
+./run.sh                                # random song from ~/Music (picker only if none)
 ```
 
 `install-processing.sh` puts Processing 4.5.2 (the version CI uses), its
