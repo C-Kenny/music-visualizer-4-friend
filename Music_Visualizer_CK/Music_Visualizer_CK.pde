@@ -199,7 +199,6 @@ void setupController() {
   controller = new Controller(this);
   if (controller.isConnected()) {
     config.USING_CONTROLLER = true;
-    config.TITLE_BAR = "(t)unnel (b)lendmode, (d)iamonds, (f)in direction, (h)and-drawn, (p)lasma, (s)top, (w)ave, (>)toggle diamonds, (/)toggle fins";
     controller.debugPrintControls();
   }
   logToStdout("USING CONTROLLER? " + config.USING_CONTROLLER);
@@ -501,41 +500,84 @@ void setSongToVisualize() {
   config.SONG_NAME = getSongNameFromFilePath(config.SONG_TO_VISUALIZE, config.OS_TYPE);
 }
 
-volatile boolean _loadingSong = false;
-// Cross-thread song-load request. Set by any thread (AWT-EDT picker, network
-// handler, etc); serviced on the draw thread via drainPendingSongLoad() so
-// Minim teardown/init never collides with audio.forward().
-volatile String _pendingSongPath = null;
+// One paused player in preparation and one latest request. Key repeats and
+// picker callbacks cannot build an unbounded queue of open audio devices.
+final java.util.concurrent.atomic.AtomicReference<String> requestedSong =
+  new java.util.concurrent.atomic.AtomicReference<String>();
+java.util.concurrent.CompletableFuture<Audio> preparingSong;
+Audio preparingFor;
+String preparingPath;
+boolean playingAtRequest;
 
 void requestSongLoad(String path) {
-  _pendingSongPath = path;
-}
-
-void drainPendingSongLoad() {
-  String path = _pendingSongPath;
-  if (path == null) return;
-  _pendingSongPath = null;
-  loadSongByPath(path);
+  requestedSong.set(path);
 }
 
 void loadSongByPath(String path) {
-  // Re-entrancy guard. With the pending-load queue this should only ever fire
-  // if loadSongByPath itself recurses; keeping it as a belt-and-suspenders.
-  if (_loadingSong) {
-    logToStdout("[Audio] loadSongByPath ignored - load already in flight: " + path);
+  requestSongLoad(path);
+}
+
+Audio prepareSong(String path) {
+  Audio candidate = new Audio(this);
+  try {
+    candidate.player = candidate.minim.loadFile(path);
+    if (candidate.player != null) return candidate;
+  } catch (Exception failed) {
+    println("[Audio] Could not prepare the requested file");
+  }
+  candidate.stop();
+  return null;
+}
+
+void drainPendingSongLoad() {
+  if (audio == null || audio.analysisOverride != null || shutdownStarted) return;
+  if (preparingSong == null) {
+    if (requestedSong.get() == null) return;
+    String path = requestedSong.getAndSet(null);
+    if (path == null) return;
+    preparingPath = path;
+    preparingFor = audio;
+    playingAtRequest = config.SONG_PLAYING;
+    preparingSong = java.util.concurrent.CompletableFuture.supplyAsync(() -> prepareSong(path), audioIO);
     return;
   }
-  _loadingSong = true;
-  try {
-    if (audio != null) audio.stop();
-    config.SONG_TO_VISUALIZE = path;
-    config.SONG_NAME = getSongNameFromFilePath(path, config.OS_TYPE);
-    loadSongToVisualize();
-    logToStdout("Now playing: " + config.SONG_NAME);
-    if (webQueueManager != null) webQueueManager.rotate();
-  } finally {
-    _loadingSong = false;
+  if (!preparingSong.isDone()) return;
+  Audio candidate = null;
+  try { candidate = preparingSong.join(); }
+  catch (java.util.concurrent.CompletionException failed) { println("[Audio] File preparation failed"); }
+  preparingSong = null;
+  boolean stale = preparingFor != audio || requestedSong.get() != null || !config.AUDIO_INPUT_MODE.equals("FILE");
+  preparingFor = null;
+  if (stale) {
+    if (candidate != null) retirePlayer(candidate);
+    return;
   }
+
+  config.SONG_TO_VISUALIZE = preparingPath;
+  config.SONG_NAME = getSongNameFromFilePath(preparingPath, config.OS_TYPE);
+  if (candidate == null) {
+    // An exclusive device may require closing first. Keep the existing
+    // corrupt-file retry and live-input fallback in that case too.
+    audio.stop();
+    loadSongToVisualize();
+  } else {
+    Audio previous = audio;
+    candidate.setVolume(previous.volume);
+    candidate.configureFile(config.bandsPerOctave);
+    if (previous.isDeviceInput()) candidate.applyDevVolume();
+    if (previous.player != null) previous.player.pause();
+    audio = candidate;
+    // Next starts a track even from pause, but honour a pause during loading.
+    config.SONG_PLAYING = !playingAtRequest || config.SONG_PLAYING;
+    if (config.SONG_PLAYING) audio.player.play();
+    retirePlayer(previous);
+    if (dropPredictor != null) dropPredictor.scan(preparingPath);
+  }
+  if (webQueueManager != null) webQueueManager.rotate();
+}
+
+void retirePlayer(Audio previous) {
+  audioIO.execute(() -> previous.stop());
 }
 
 void nextSong() {
@@ -816,7 +858,7 @@ void setup() {
     println("[SMOKE TEST] Detected - will exercise every scene in rotation");
   }
   setSongToVisualize();
-  surface.setTitle(config.TITLE_BAR);
+  surface.setTitle(startupWindowTitle());
   setupController();
   sessionState.restoreAudioDevice();
   applyLaunchListenChoice();  // `./run.sh live`: listen to what this computer plays
@@ -845,6 +887,7 @@ void setup() {
   autoSwitcher   = new AutoSwitcher();
   paramAutoPilot = new ParamAutoPilot();
   featureFlagServer.loadFromDisk();  // after autoSwitcher so AUTO_SWITCH_MODE applies
+  sceneSwitcher.setReviewAll(featureFlagServer.reviewAllScenes);
   sceneGuard     = new SceneGuard();
   frameWatchdog  = new FrameWatchdog();
   if (!SMOKE_TEST_MODE) frameWatchdog.start();
@@ -975,7 +1018,7 @@ public void dispose() {
 
 final long SHUTDOWN_DEADLINE_MS = 3000;
 final int  WEB_SOCKET_CLOSE_WAIT_MS = 500;   // phone controllers get a proper close
-boolean shutdownStarted = false;
+volatile boolean shutdownStarted = false;
 
 void installShutdownHook() {
   Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
@@ -1047,6 +1090,12 @@ void shutdownCleanly(String reason) {
       try { if (featureFlagServer != null) featureFlagServer.stop(); } catch (Throwable ignored) {}
       try { if (controllerWS != null) controllerWS.stop(WEB_SOCKET_CLOSE_WAIT_MS); } catch (Throwable ignored) {}
       try { if (frameWatchdog != null) frameWatchdog.stop(); } catch (Throwable ignored) {}
+      try {
+        if (preparingSong != null) preparingSong.thenAccept(candidate -> {
+          if (candidate != null) candidate.stop();
+        });
+        audioIO.shutdown();
+      } catch (Throwable ignored) {}
       try { if (audio != null) audio.stop(); } catch (Throwable ignored) {}
     }
   }, "CleanShutdown");
@@ -1839,6 +1888,7 @@ void enableVsync() {
 }
 
 void drawFrame() {
+  sceneSwitcher.setReviewAll(featureFlagServer.reviewAllScenes);
   if (!vsyncTried) {
     // NEWT resize and Processing's animator restart need the GL lock.
     // Request them after setup releases it, especially on slow audio probes.
@@ -1961,9 +2011,18 @@ void drawFrame() {
       }
       // Only while the song is meant to play: a paused player also reads as
       // "complete" (not playing), and pausing used to jump to a random song.
-      if (config.SONG_PLAYING && audio.isPlaybackComplete()) {
-        logToStdout("[AutoAdvance] track ended -> shuffleSong()");
-        shuffleSong();
+      if (config.SONG_PLAYING && audio.analysisOverride == null && preparingSong == null
+          && requestedSong.get() == null && audio.isPlaybackComplete()) {
+        // Instrument Lab deliberately pauses the player while it owns analysis.
+        // A single-track playlist already has the right decoder and output.
+        if (config.songList.size() == 1 && audio.player != null
+            && config.songList.get(0).equals(config.SONG_TO_VISUALIZE)) {
+          audio.player.rewind();
+          audio.player.play();
+          if (webQueueManager != null) webQueueManager.rotate();
+        } else {
+          shuffleSong();
+        }
       }
     }
 
@@ -2274,33 +2333,51 @@ void drawFrame() {
 // auto-sized box. Pass anchor = "TL" | "TR" | "BL" | "BR" or specific x/y via
 // drawTerminalPanelAt().
 //
-// All HUDs share the same width band so a Mandala HUD and an Audio HUD don't
-// look like different products. HUD_MIN_W / HUD_MAX_W are *interior* widths
-// (text region inside the padding). Lines longer than HUD_MAX_W are wrapped
-// on spaces, or hard-broken if a single token is too long.
-final float HUD_MIN_W = 360;
-final float HUD_MAX_W = 460;
+// Every terminal panel has the same width, whatever scene is on, so the boxes
+// read as one product and never jump in size as values change. HUD_TEXT_W is
+// the *interior* width (text region inside the padding). Lines wider than it
+// are wrapped on spaces, or hard-broken if a single word is too long, so text
+// always stays inside its box.
+final float HUD_TEXT_W = 460;
+final float HUD_TEXT_SIZE = 15;   // same size as monoFont is created at
+// The top-left scene panel keeps at least this many rows (title included),
+// so switching scenes doesn't make the box grow and shrink.
+final int HUD_SCENE_MIN_ROWS = 6;
 
-float[] hudWidthBounds() { return new float[] { HUD_MIN_W * uiScale(), HUD_MAX_W * uiScale() }; }
+// Min and max interior width: both the same, so every panel is one width.
+float[] hudWidthBounds() { return new float[] { HUD_TEXT_W * uiScale(), HUD_TEXT_W * uiScale() }; }
+
+// The one HUD font, on the main canvas or a scene's buffer. Wrapping must
+// measure with the same font and size it is drawn with, or lines overflow.
+void useHudFont(PGraphics target) {
+  target.textFont(monoFont);
+  target.textSize(HUD_TEXT_SIZE * uiScale());
+  target.textAlign(LEFT, BASELINE);
+}
 
 String[] wrapHUDLines(String[] lines, float maxTextW) {
+  return wrapHUDLines(g, lines, maxTextW);
+}
+
+// Wraps using the font currently set on `target`.
+String[] wrapHUDLines(PGraphics target, String[] lines, float maxTextW) {
   ArrayList<String> out = new ArrayList<String>();
   for (String raw : lines) {
     if (raw == null) { out.add(""); continue; }
-    if (textWidth(raw) <= maxTextW) { out.add(raw); continue; }
+    if (target.textWidth(raw) <= maxTextW) { out.add(raw); continue; }
     // Split on spaces, greedily pack onto current line.
     String[] words = raw.split(" ");
     String cur = "";
     for (String w : words) {
       String candidate = cur.length() == 0 ? w : (cur + " " + w);
-      if (textWidth(candidate) <= maxTextW) {
+      if (target.textWidth(candidate) <= maxTextW) {
         cur = candidate;
       } else if (cur.length() == 0) {
         // Single token wider than maxTextW - hard-break by characters.
         String chunk = "";
         for (int i = 0; i < w.length(); i++) {
           String next = chunk + w.charAt(i);
-          if (textWidth(next) > maxTextW && chunk.length() > 0) {
+          if (target.textWidth(next) > maxTextW && chunk.length() > 0) {
             out.add(chunk);
             chunk = "" + w.charAt(i);
           } else chunk = next;
@@ -2319,8 +2396,7 @@ String[] wrapHUDLines(String[] lines, float maxTextW) {
 void drawTerminalPanel(String[] rawLines, String anchor) {
   blendMode(BLEND);
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
 
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
@@ -2368,7 +2444,7 @@ void drawMetadataOverlay() {
     "Logical Frames  : " + config.logicalFrameCount,
     "",
     "=== AUDIO METADATA ===",
-    "Song Name       : " + (config.SONG_NAME.length() > 20 ? config.SONG_NAME.substring(0, 20) + "\u2026" : config.SONG_NAME),
+    "Song Name       : " + (config.SONG_NAME.length() > 30 ? config.SONG_NAME.substring(0, 30) + "\u2026" : config.SONG_NAME),
     "Playing         : " + config.SONG_PLAYING,
     "Controller Match: " + config.USING_CONTROLLER
   };
@@ -2390,20 +2466,16 @@ void sceneHUD(PGraphics pg, String title, String[] lines) {
   for (int i = 0; i < lines.length; i++) composed[i + 1] = lines[i];
 
   pg.pushStyle();
-  pg.textFont(monoFont);
-  pg.textAlign(LEFT, BASELINE);
+  useHudFont(pg);
 
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
-  float minTextW = HUD_MIN_W * uiScale(), maxTextW = HUD_MAX_W * uiScale();
-  // PGraphics textWidth uses pg's font metrics; wrapHUDLines uses the global
-  // canvas font. They're the same monoFont so widths match - wrap then size.
-  String[] wrapped = wrapHUDLines(composed, maxTextW);
-  float maxW = 0;
-  for (String l : wrapped) { float w = pg.textWidth(l); if (w > maxW) maxW = w; }
-  float textW = constrain(maxW, minTextW, maxTextW);
+  float textW = HUD_TEXT_W * uiScale();
+  // Measure on pg, the buffer we draw into: the main canvas may have any
+  // other font set at this point, which made long lines overflow the box.
+  String[] wrapped = wrapHUDLines(pg, composed, textW);
   float boxW = textW + pad * 2;
-  float boxH = pad * 2 + wrapped.length * lineH;
+  float boxH = pad * 2 + max(wrapped.length, HUD_SCENE_MIN_ROWS) * lineH;
   float boxX = 12 * uiScale();
   float boxY = 12 * uiScale();
 
@@ -2427,8 +2499,7 @@ void sceneHUD(PGraphics pg, String title, String[] lines) {
 void drawSceneControlsHUD(String[] rawLines) {
   blendMode(BLEND);
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
 
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
@@ -2453,8 +2524,7 @@ void drawCodeOverlay(String[] lines) {
   // Unified terminal style - left-anchored, vertically centered.
   blendMode(BLEND);
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
   float lineH = 18 * uiScale();
   float pad   = 14 * uiScale();
   float[] b = hudWidthBounds();
@@ -2479,8 +2549,7 @@ void drawWebControlBadge() {
   if (!haveUrls && !haveErr) return;
   // Unified terminal style - bottom-left anchored.
   pushStyle();
-  textFont(monoFont);
-  textAlign(LEFT, BASELINE);
+  useHudFont(g);
   int urlCount = haveUrls ? featureFlagServer.lanUrls.size() : 0;
   String pinLine = pinManager == null ? "" : ("PIN  " + pinManager.masterPin);
   String errLine = haveErr ? ("SERVER FAIL: " + featureFlagServer.startError) : "";
@@ -2583,10 +2652,7 @@ void drawLiveTrace(float x, float y, float w, float h) {
 float drawAudioSourceBadge(float startY) {
   if (audio == null) return startY;
   pushStyle();
-  textFont(monoFont);
-  float ts = 12 * uiScale();
-  textSize(ts);
-  textAlign(LEFT, TOP);
+  useHudFont(g);
 
   String mode = audio.isDeviceInput() ? "DEVICE" : "FILE";
   String src;
@@ -2761,8 +2827,7 @@ float drawSceneInfoBadge(float startY) {
   String[] raw = sceneInfoBadgeLines();
   if (raw == null) return startY;
   pushStyle();
-  textFont(monoFont);
-  textSize(12 * uiScale());
+  useHudFont(g);
   float pad   = 14 * uiScale();
   float lineH = 18 * uiScale();
   float[] widthBounds = hudWidthBounds();
@@ -3162,9 +3227,21 @@ void addFPSToTitleBar() {
   int now = millis();
   if (now - lastTitleRefreshMs < TITLE_REFRESH_MS) return;
   lastTitleRefreshMs = now;
+  // Startup screen: no scene or song yet, so keep the build title.
+  if (warmUpBehindStartupScreen()) { surface.setTitle(startupWindowTitle()); return; }
   surface.setTitle("Music Visualizer CK | fps: " + int(frameRate)
     + " | scene: " + currentSceneDisplayName() + " | " + titleBarSongPart()
     + (devBuildLabel() != null ? " | dev: " + devBuildLabel() : ""));
+}
+
+// Shown while the app starts and scenes load, before the live title
+// (fps, scene, song) takes over: just what build this is.
+String startupWindowTitle() {
+  String title = "Music Visualizer CK";
+  String build = FrameMetrics.RELEASE_BUILD_ID;   // the tag in a release, "development" from source
+  if (!build.equals("development")) title += " | " + build;
+  if (devBuildLabel() != null) title += " | dev: " + devBuildLabel();
+  return title + " | loading...";
 }
 
 // "Canada Reef" for CanadaReefScene: the same friendly names the scene picker shows.

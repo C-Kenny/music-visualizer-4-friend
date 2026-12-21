@@ -136,15 +136,11 @@ class Config {
 
   String OS_TYPE;
 
-  String TITLE_BAR;
-
   int TUNNEL_ZOOM_INCREMENT;
 
   int logicalFrameCount;
 
   Config() {
-    TITLE_BAR = "(t)unnel (b)lendmode, (d)iamonds, (f)in direction, (h)and-drawn, (p)lasma, (s)top, (w)ave, (>)toggle diamonds, (/)toggle fins, (n)ext song, (N)shuffle, (m)etadata";
-
     OS_TYPE = discoverOperatingSystem();
 
     PULSE_VALUE = 19.0;
