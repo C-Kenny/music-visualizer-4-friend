@@ -40,6 +40,21 @@ Download the latest build from [Releases](https://github.com/C-Kenny/music-visua
 A file picker opens: choose a song and you're in. To react to Spotify,
 YouTube or a DJ mixer instead, press **`'`** and pick an audio source.
 
+### Run from source
+
+Needs [Processing 4.5](https://processing.org/download) (or Docker, see
+[development](documentation/development.md)).
+
+```sh
+git clone https://github.com/C-Kenny/music-visualizer-4-friend.git
+cd music-visualizer-4-friend
+./run.sh          # file picker: choose a song
+./run.sh live     # react to whatever this computer plays (Spotify, YouTube...)
+./run.sh --help   # all options
+```
+
+The installed app takes the same options: `music-visualizer --help`.
+
 ## Controls
 
 ![Controller basics](media/readme/controller-basics.svg)

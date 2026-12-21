@@ -44,6 +44,15 @@ class MilkDropScene extends PresetLabScene {
   // on the next beat, never later than one beat. W turns it off for fast
   // browsing; saved in <user milkdrop>/switch-on-beat.txt.
   boolean switchOnBeat = true;
+  // Auto-advance (issue #43 follow-up): the renderer never moves on by
+  // itself (preset duration 1e9), so one preset played forever unless
+  // someone pressed K. After AUTO_SECONDS on a preset the next one comes,
+  // on the beat when that is on. Any move restarts the count. Z turns it
+  // off for this session (not saved, so it can't silently stick).
+  static final float AUTO_SECONDS = 30;
+  boolean autoAdvance = true;
+  float secondsOnPreset;
+  String missingRendererLogged;
   int pendingSteps;        // presets to move once the beat comes, +ahead / -back
   int pendingJumpTo = NO_JUMP;   // a random pick waiting for the beat (library index)
   static final int NO_JUMP = -1;
@@ -482,6 +491,25 @@ class MilkDropScene extends PresetLabScene {
     if (beatOnce() || secondsWaiting >= longestWait) landPendingStepNow();
   }
 
+  // Each frame: ask for the next preset once this one has had its time.
+  void autoAdvanceStep() {
+    if (!autoAdvance || library.size() < 2 || scan != null) return;
+    if (pendingSteps != 0 || pendingJumpTo != NO_JUMP) return;
+    secondsOnPreset += frameClock.frameSeconds;
+    if (secondsOnPreset < AUTO_SECONDS) return;
+    secondsOnPreset = 0;
+    requestStep(1);
+  }
+
+  void toggleAutoAdvance() {
+    autoAdvance = !autoAdvance;
+    secondsOnPreset = 0;
+    voteNote = autoAdvance ? "Next preset every " + (int) AUTO_SECONDS + " s" : "Auto-advance off   K for next";
+    voteNoteIsUp = true;
+    secondsSinceVote = 0;
+    rebuildBadge();
+  }
+
   void toggleSwitchOnBeat() {
     switchOnBeat = !switchOnBeat;
     if (!switchOnBeat) landPendingStepNow();   // turning it off: a waiting jump lands now
@@ -534,6 +562,7 @@ class MilkDropScene extends PresetLabScene {
     selectedLabel = label;
     selectedPlace = (index+1) + " of " + library.size() + (shuffled ? " shuffled" : "") + (folder.equals("milkdrop") ? "" : "   " + folder);
     cancelPendingMove();
+    secondsOnPreset = 0;
     selectedSha = shaByFile.get(selected);
     if (selectedSha == null && votes != null) selectedSha = votes.sha256Of(selected);
     rebuildBadge();
@@ -544,8 +573,17 @@ class MilkDropScene extends PresetLabScene {
     String renderer = System.getenv("MV_MILK_RENDERER");
     if (!usable(selected)) report("File unavailable - R to rescan");
     else if (SMOKE_TEST_MODE || frameClock.isFixed()) report("Shader preview");
-    else if (renderer == null || !new File(renderer).isAbsolute() || !new File(renderer).canExecute())
+    else if (renderer == null || renderer.trim().isEmpty())
       report("Shader preview - set MV_MILK_RENDERER");
+    // Set but gone (e.g. built inside a worktree that was removed): say so,
+    // or every preset quietly becomes a rough preview.
+    else if (!new File(renderer).isAbsolute() || !new File(renderer).canExecute()) {
+      if (!renderer.equals(missingRendererLogged)) {
+        println("[MilkDrop] MV_MILK_RENDERER not runnable: " + renderer + "  (bash tools/milkplay/build.sh)");
+        missingRendererLogged = renderer;
+      }
+      report("Renderer missing - run tools/milkplay/build.sh (shader preview)");
+    }
     else {
       // Keep the old image during startup unless the new size could differ.
       if (restart) { stopMilk(); milkFrame = null; }
@@ -578,7 +616,7 @@ class MilkDropScene extends PresetLabScene {
   }
   // + and = (same key without Shift) vote up, - and _ vote down. In live
   // mode these keys nudge input gain everywhere else; here voting wins.
-  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdDWaAfFxXyY".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdDWaAfFxXyYZ".indexOf(k) >= 0; }
   void handleKey(char k) {
     if (k == 'j') requestStep(-1);
     if (k == 'k') requestStep(1);
@@ -587,6 +625,7 @@ class MilkDropScene extends PresetLabScene {
     if (k == 'x' || k == 'X') requestRandom();
     if (k == 'y' || k == 'Y') toggleShuffle();
     if (k == 'W') toggleSwitchOnBeat();
+    if (k == 'Z') toggleAutoAdvance();
     if (k == 'J') jumpFolder(-1);
     if (k == 'K') jumpFolder(1);
     if (k == 'r' || k == 'R') rescan();
@@ -635,6 +674,7 @@ class MilkDropScene extends PresetLabScene {
   void drawScene(PGraphics pg) {
     finishScan();
     landPendingStep();
+    autoAdvanceStep();
     super.drawScene(pg);
     fx.apply(pg);
     // The preset name lives in the bottom-right HUD badge, like the song
@@ -704,7 +744,8 @@ class MilkDropScene extends PresetLabScene {
       // Short lines: a wrapped hint pushes the badge out of line with AUDIO.
       "showing " + VOTE_FILTER_LABELS[voteFilter].toLowerCase() + "   " + unvotedLeft + " not rated   "
         + (votes != null ? votes.diamonds.size() : 0) + " favourites",
-      "+/- vote   D favourite   U filter   W beat " + (switchOnBeat ? "on" : "off"),
+      "+/- vote   D favourite   U filter   W beat " + (switchOnBeat ? "on" : "off")
+        + "   Z auto " + (autoAdvance ? (int) AUTO_SECONDS + "s" : "off"),
       "J/K preset   A/F skip 10   X random   Y " + (shuffled ? "unshuffle" : "shuffle"),
       "Pad: left/right preset   up/down folder   B+left/right 10" };
   }

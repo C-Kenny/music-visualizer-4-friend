@@ -210,6 +210,25 @@ cat <<'JAVA'
     assert rereadGems.diamonds.isEmpty() && !new File("milkdrop/diamonds.tsv.tmp").exists();
     scene.voteFilter = scene.VOTES_ALL;
     scene.applyFilter();
+    // Auto-advance: after AUTO_SECONDS the next preset comes by itself.
+    analyzer.isBeat = true;
+    frameSeconds = 1f;
+    scene.selectPreset(0);
+    int autoStart = scene.index, autoFrom = autoStart;
+    for (int f = 0; f < 29; f++) { scene.autoAdvanceStep(); scene.landPendingStep(); }
+    assert scene.index == autoFrom : "waits " + scene.AUTO_SECONDS + " s";
+    for (int f = 0; f < 2; f++) { scene.autoAdvanceStep(); scene.landPendingStep(); }
+    assert scene.index != autoFrom : "moves on by itself";
+    scene.handleKey('Z');
+    assert !scene.autoAdvance && scene.voteNote.startsWith("Auto-advance off");
+    autoFrom = scene.index;
+    for (int f = 0; f < 60; f++) { scene.autoAdvanceStep(); scene.landPendingStep(); }
+    assert scene.index == autoFrom : "Z stops it";
+    scene.handleKey('Z');
+    assert scene.autoAdvance;
+    analyzer.isBeat = false;
+    scene.index = autoStart;
+    scene.showIndex(false);
     // Switch on the beat: presses add up, land on the beat or after one beat.
     assert scene.switchOnBeat : "default is on the beat";
     scene.selectPreset(0);

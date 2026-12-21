@@ -2,6 +2,15 @@
 # run.sh - Stages a flattened build for Processing and runs it.
 set -euo pipefail
 
+# --help / -h anywhere: print the shared usage text (also shipped in the
+# app's data/, printed by the installed music-visualizer --help) and stop.
+for arg in "$@"; do
+  if [[ "$arg" == "--help" || "$arg" == "-h" ]]; then
+    cat "$(dirname "${BASH_SOURCE[0]}")/Music_Visualizer_CK/data/usage.txt"
+    exit 0
+  fi
+done
+
 # Who owns this run, so anyone can see it with scripts/dev/procs.py (AGENTS.md,
 # "Processes"). Agents set MV_AGENT to their board name; unset = the user.
 export MV_AGENT="${MV_AGENT:-user}"

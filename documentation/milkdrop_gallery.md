@@ -10,6 +10,9 @@ automatic rotation). Switch presets inside it:
 | Shift+K or D-pad down | First preset of the next folder |
 | Shift+J or D-pad up | First preset of the previous folder |
 | R | Rescan the preset folders |
+| Z | Auto-advance on/off (on by default: next preset every 30 s, on the beat) |
+| U | Filter: all presets, not rated yet, rated, favourites (a tag shows while one is on; every session starts with all) |
+| D | Add or remove the preset from favourites |
 
 ## Big community packs (download per machine, never commit)
 
