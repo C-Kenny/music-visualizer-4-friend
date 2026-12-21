@@ -261,7 +261,11 @@ Resolving conflicts in your branch means the lead's merge is clean.
 
 ## Handing off ("done")
 
-1. All checks pass in your worktree (headless, safe on the main monitor):
+1. All checks pass in your worktree (headless, safe on the main monitor).
+   Start with `scripts/test/affected.py`: it reads what the branch changed
+   and runs only the checks that covers (a README needs no smoke test, one
+   scene needs that scene's smoke, core code gets the full run; `--plan`
+   prints the plan). The full set, for core changes and before a merge:
    ```bash
    python3 scripts/check_reserved_names.py
    scripts/docker.sh compile

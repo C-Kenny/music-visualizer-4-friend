@@ -19,7 +19,32 @@ jobs:
       - name: Check no Java contextual keywords are used as names
         run: python3 scripts/check_reserved_names.py
 
+  # Pull requests that touch no app code (docs, scripts, tools) skip the
+  # 15-minute smoke run; scripts/test/affected.py decides, and errs towards
+  # running it. Pushes to develop and master always run it.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      app: ${{ steps.affected.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: affected
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          elif python3 scripts/test/affected.py --needs-app --base "origin/${{ github.base_ref }}"; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+          python3 scripts/test/affected.py --plan --base "origin/${{ github.base_ref || 'develop' }}" || true
+
   smoke-test:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
