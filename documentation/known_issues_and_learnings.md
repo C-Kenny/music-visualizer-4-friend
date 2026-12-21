@@ -113,9 +113,21 @@ and `RENDER_SCALE` loops are checked).
 
 ### Snap Processing: "Could not determine a temporary executable directory"
 A snap update shipped `jspawnhelper` without its execute bit, so Java could
-not start child processes and JOGL failed first. `run.sh` and `show.sh` set
-`-Djdk.lang.Process.launchMechanism=FORK`, which avoids it. Fallback:
-`sudo snap revert processing`.
+not start child processes and JOGL failed first. `run.sh`, `show.sh` and the
+smoke test fall back to `-Djdk.lang.Process.launchMechanism=FORK` only when the
+JDK they launch has that broken helper (`process_launch_options` in
+`scripts/dev/processing.sh`). Fallback: `sudo snap revert processing`, or use the
+project's own Processing (`bash scripts/dev/install-processing.sh`).
+
+### FORK on a working JDK makes live mode judder (issue #42)
+FORK was set unconditionally from 2026-12-04. `fork()` copies the page tables
+of the whole JVM (GBs of heap plus GPU mappings) and the copy-on-write faults
+afterwards stall the drawing thread for ~250 ms. Live mode starts small
+processes every 2 s (`busctl` for NowPlaying, `pactl` for PlayerAudioCapture),
+so every scene juddered in bursts: 140 slow frames a minute on a 41-scene live
+tour against 3 with the JDK default (posix_spawn). It grew with the preload work
+because a bigger JVM is slower to fork. File mode spawns almost nothing, so it
+looked fine. Measure with `scripts/perf/desktop-ab.sh` (AUDIO=live STEP=6).
 
 ### Scripts must never change the computer's audio setup
 `pactl set-default-*`, `systemctl`, killing sound servers: none of these in

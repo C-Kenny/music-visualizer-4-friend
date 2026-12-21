@@ -11,6 +11,9 @@ OUTSIDE the six draw() phases (interval minus their sum, non-switch frames).
 A large "outside" means the wait is between draw() calls (swap, vsync,
 compositor, context switch), not scene code.
 
+--scenes A.json B.json ... prints each scene's missed %, p95 and p99 side by
+side for those sessions (newest metrics if given --last N instead of files).
+
 --sched summarises a sched_sample.py CSV: draw thread CPU %, run-queue wait
 and GPU busy per 5 s window.
 Standard library only.
@@ -77,7 +80,30 @@ def sched_summary(path, window=5.0):
         print(f"t={k * window:5.0f}s  draw cpu%={100 * cpu / w:5.1f}  runq%={100 * runq / w:5.1f}  gpu%={gpu}")
 
 
+def scenes_table(files):
+    runs = [json.load(open(f)) for f in files]
+    names = []
+    for d in runs:
+        for s in d.get("scenes", []):
+            if s["name"] not in names:
+                names.append(s["name"])
+    print(f"{'scene':26}" + "".join(f"  {d['session'][5:]:>23}" for d in runs))
+    for n in names:
+        cells = []
+        for d in runs:
+            s = next((x for x in d["scenes"] if x["name"] == n), None)
+            cells.append("-" if not s else
+                         f"{100 * s.get('missed', 0) / max(s['frames'], 1):4.1f}% p95 {s['p95_ms']:>3.0f} p99 {s['p99_ms']:>3.0f}")
+        print(f"{n[:26]:26}" + "".join(f"  {c:>23}" for c in cells))
+
+
 def main(argv):
+    if argv[:1] == ["--scenes"]:
+        rest = argv[1:]
+        if rest[:1] == ["--last"]:
+            rest = sorted(glob.glob("Music_Visualizer_CK/metrics/frames-*.json"))[-int(rest[1]):]
+        scenes_table(rest)
+        return
     if argv[:1] == ["--sched"]:
         sched_summary(argv[1])
         return

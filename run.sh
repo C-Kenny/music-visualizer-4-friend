@@ -105,12 +105,14 @@ elif [[ "${1:-}" == "live" ]]; then
   fi
 fi
 
-# Start child processes with plain fork() instead of the JDK's jspawnhelper.
-# The Processing 4.5.8 snap (rev 45) ships jspawnhelper without its execute
-# bit, so every subprocess fails with "error=13, Permission denied" - which
-# kills OpenGL startup (JOGL test-runs a script to pick a temp dir), plus
-# ffmpeg (recording/stream) and MediaMTX. FORK works on every JDK version.
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechanism=FORK"
+# How Java starts child processes: the JDK default (posix_spawn), or plain
+# fork() only when the Processing in use has a broken jspawnhelper (the 4.5.8
+# snap shipped it without its execute bit: every subprocess failed, OpenGL
+# first). FORK on a working JDK made live mode judder (issue #42): see
+# process_launch_options in scripts/dev/processing.sh.
+launch_option="$(process_launch_options)"
+[[ -n "$launch_option" ]] && echo "[run.sh] jspawnhelper not usable: child processes use fork() (slower, see issue #42)"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} $launch_option"
 
 # MV_JFR=1 ./run.sh  records a Java Flight Recorder profile of this run (CPU hot
 # methods, garbage collection pauses, memory) into profiles/. Open the .jfr in JDK

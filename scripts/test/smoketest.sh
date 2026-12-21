@@ -58,10 +58,9 @@ export MV_USER_DATA_DIR="$(cd "$BUILD_DIR" && pwd)"
 # 80 px left for the taskbar). Override: SMOKE_RESOLUTION=2560x1360 scripts/test/smoketest.sh
 echo "${SMOKE_RESOLUTION:-1920x1000}" > "$MV_USER_DATA_DIR/.resolution"
 
-# Start child processes with plain fork() instead of the JDK's jspawnhelper.
-# The Processing 4.5.8 snap ships jspawnhelper without its execute bit, which
-# stops OpenGL starting at all (same fix as run.sh and show.sh).
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.lang.Process.launchMechanism=FORK"
+# Child processes: JDK default, or fork() only with a broken jspawnhelper
+# (same rule as run.sh and show.sh, process_launch_options in processing.sh).
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} $(process_launch_options)"
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 echo "${BOLD}Running smoke test across refactored structure…${RESET}"
