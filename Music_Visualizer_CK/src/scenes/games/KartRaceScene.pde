@@ -381,6 +381,25 @@ class KartRaceScene implements IScene {
     helicopterView = false;
   }
 
+  // Generate the default sky before the first race, on the GL thread.
+  boolean needsWarmUp() { return true; }
+  void warmUp(PGraphics pg) {
+    ensureResources(pg);
+    // Processing allocates buffers, uploads textures and compiles shaders on
+    // first draw. Render a stationary grid without advancing any race ticks.
+    for (Kart kart : karts) kart.placeForDrawing(0);
+    updateCamera(0);
+    updateTerrain(0);
+    float previousTurn = skyTurn;
+    pg.beginDraw();
+    try { renderRace(pg); }
+    finally {
+      skyTurn = previousTurn;
+      cameraPlaced = false;
+      pg.endDraw();
+    }
+  }
+
   void ensureResources(PGraphics pg) {
     if (worldBuffer == null || worldBuffer.width != pg.width || worldBuffer.height != pg.height) {
       worldBuffer = createGraphics(pg.width, pg.height, P3D);
@@ -463,6 +482,10 @@ class KartRaceScene implements IScene {
     updateCamera(frameSeconds);
     updateTerrain(frameSeconds);   // after the camera: the ground window follows it
 
+    renderRace(pg);
+  }
+
+  void renderRace(PGraphics pg) {
     worldBuffer.beginDraw();
     try {
       drawWorld(worldBuffer);

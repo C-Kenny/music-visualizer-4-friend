@@ -1,0 +1,30 @@
+Music Visualizer - play with the music.
+
+Installed (.deb):   music-visualizer [options]
+From source:        ./run.sh [device|live] [options]
+
+Start:
+  (nothing)         a file picker opens: choose a song
+  live              (run.sh) react to whatever this computer plays: Spotify,
+                    YouTube, a browser. In the app, press ' to pick a source.
+  device            (run.sh) listen to the default input (mic, DJ mixer)
+
+Options (passed to the app):
+  --resolution=WxH  draw at this size, e.g. --resolution=1920x1080
+  --fancy           bloom and anti-aliasing (needs a strong GPU)
+  --lowpower        draw at half resolution for slow machines
+  --lowpower-scale=N  draw at 1/N resolution (N >= 2)
+  --render-cap=H    cap the drawn height at H pixels; --no-render-cap removes it
+  --circuit-text=T  the word drawn by the circuit scene
+  -h, --help        this text
+
+Environment (run.sh):
+  MV_DEMO_MODE=1    synthetic controller input
+  MV_JFR=1          record a Java Flight Recorder profile into profiles/
+  MV_GC=zgc         another garbage collector (zgc, shenandoah, g1)
+  config/performance.env   per-machine settings (see the .example beside it)
+
+In the app:  < > change scene   Tab pick a scene   ? all shortcuts
+             Alt+Enter fullscreen   s play/stop   q quit
+
+More: README.md and documentation/controls.md

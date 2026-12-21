@@ -8,7 +8,7 @@ so a new setting appears there without UI work.
 
 | Source | Wins over | Notes |
 |--------|-----------|-------|
-| `MV_*` environment variable named by the setting | everything | `performance.env`, one-off test runs. The page shows the setting as locked. |
+| `MV_*` environment variable named by the setting | everything | `config/performance.env`, one-off test runs. The page shows the setting as locked. |
 | The setting's old home (a `SettingStore`) | the file | Web flags (`featureflags.json`), strobe safety. The page edits them in place, so the web panel and the page agree. |
 | `<user data>/settings.json` | defaults | Per machine: the venue laptop and a desktop each keep their own. |
 | Default in the declaration | | Must equal the Medium profile. |
@@ -46,7 +46,7 @@ declared with `inProfile`. Changing one of those by hand makes the profile
 | `resolution` | next launch | `requestedResolution()` (after `--resolution`, before `.resolution`) |
 | `frame_rate` | now | `settingsDrawTarget()` at the first draw and on change |
 | `antialiasing` | now (buffer rebuilt at the next frame) | `applySceneSmoothing()` |
-| `milkdrop_size` | next MilkDrop start | `MilkFramePipe` via `settingsMilkSize()` (`MV_MILK_SIZE` wins) |
+| `milkdrop_size` | next MilkDrop or Preset Lab entry | Menu, then `MV_MILK_SIZE`, then `playback.properties`, then `.env`. See [sizes, frame caps and file limits](preset_lab.md#reduce-native-playback-load-on-a-laptop) |
 | `strobe_safety` | now | `StrobeSafety` (its own file) |
 | `calm_mode` | now | web flag `HEADACHE_FREE_MODE` |
 | `auto_switch` | now | web flag `AUTO_SWITCH_MODE` |

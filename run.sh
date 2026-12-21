@@ -2,13 +2,22 @@
 # run.sh - Stages a flattened build for Processing and runs it.
 set -euo pipefail
 
+# --help / -h anywhere: print the shared usage text (also shipped in the
+# app's data/, printed by the installed music-visualizer --help) and stop.
+for arg in "$@"; do
+  if [[ "$arg" == "--help" || "$arg" == "-h" ]]; then
+    cat "$(dirname "${BASH_SOURCE[0]}")/Music_Visualizer_CK/data/usage.txt"
+    exit 0
+  fi
+done
+
 # Who owns this run, so anyone can see it with scripts/dev/procs.py (AGENTS.md,
 # "Processes"). Agents set MV_AGENT to their board name; unset = the user.
 export MV_AGENT="${MV_AGENT:-user}"
 
-# Per-machine performance settings (performance.env, see the .example).
+# Per-machine performance settings (config/performance.env, see the .example).
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/performance-env.sh"
-load_performance_env "$(dirname "${BASH_SOURCE[0]}")/performance.env"
+load_performance_env
 HAVE_PROCS=0
 command -v python3 >/dev/null 2>&1 && [[ -f scripts/dev/procs.py ]] && HAVE_PROCS=1
 # Only one desktop visualizer at a time (audio device, controller). Never

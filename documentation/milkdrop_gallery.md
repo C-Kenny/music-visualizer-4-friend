@@ -10,6 +10,9 @@ automatic rotation). Switch presets inside it:
 | Shift+K or D-pad down | First preset of the next folder |
 | Shift+J or D-pad up | First preset of the previous folder |
 | R | Rescan the preset folders |
+| Z | Auto-advance on/off (on by default: next preset every 30 s, on the beat) |
+| U | Filter: all presets, not rated yet, rated, favourites (a tag shows while one is on; every session starts with all) |
+| D | Add or remove the preset from favourites |
 
 ## Big community packs (download per machine, never commit)
 
@@ -44,7 +47,7 @@ read in place and never copied, so the footer always shows the original
 file, and textures kept beside a preset load from that folder too.
 To test one preset directly, start with `MV_MILK_PRESET=9` or
 `MV_MILK_PRESET=cascade` (a number, or part of the file name), for example
-in `performance.env`.
+in `config/performance.env`.
 
 | File in data/milkdrop | Motif |
 |---|---|
@@ -61,7 +64,7 @@ in `performance.env`.
 
 Native playback needs the [projectM helper](../tools/milkplay/README.md):
 set `MV_MILK_RENDERER` to its absolute path and `MV_MILK_SIZE` to the render
-size (see `performance.env.example`). Without it, and in smoke or fixed-time
+size (see `config/performance.env.example`). Without it, and in smoke or fixed-time
 tests, the scene shows the shader preview. The render path is explained in
 [milkdrop_render_path.md](milkdrop_render_path.md).
 

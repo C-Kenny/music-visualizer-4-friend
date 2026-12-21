@@ -1,5 +1,55 @@
 # Lead handoff (living document)
 
+## 2026-12-20 - GitHub pickup enabled
+
+Use the GitHub issue card directly. T17 was archived when #40 became
+the canonical card. Use --local for internal tickets only. Adding a ticket
+without --local now creates a GitHub issue and requires publication approval.
+
+On the lead host, mv-issue-pickup.timer runs one sandboxed Codex worker
+at a time, checking again one minute after each run. The script lives in
+~/.local/lib/agent-hub/mv-issue-pickup.py. It uses Agent Hub's author
+permission check, claim lock and owner records. Keep the separate stock
+dispatcher off for this project because its default brief includes a push.
+Pause new starts with systemctl --user stop mv-issue-pickup.timer.
+
+Open issues with status:todo as their only status and a trusted author
+are eligible. Requeue existing claims via Agent Hub's To Do action so
+it releases the claim. Inspect the worker checkout, including uncommitted
+files, before accepting review. No automatic push, PR or merge.
+
+Test #40 reached review once. Local codex/mv-issue-40 at aaba6ef moves
+the example into config/ with a legacy fallback. No PR or merge yet.
+
+## 2026-12-20 - Codex lead board cleanup
+
+Agent Hub assigned lead-codex. Local develop d609c8b includes audio-stalls,
+scene-review and hud-polish. Previous lead reported 492 smoke checks passed.
+Push requires user approval. Eight old review cards were verified as
+ancestors of d609c8b.
+After integration, post a final merged status for each worker. Beginning
+a done post with "ready to merge" puts it back in Doing on this board.
+
+Local develop d79ddca matched candidate 5d728de exactly. Full smoke passed
+8118 checks across 41 scenes. Post-merge compile and 492 quick checks passed.
+No push. Check the physical controller, native renderer and display before a show.
+
+- T11 merged locally in e689958. Includes PR #39 head b4e3cd3 and whitespace
+  fix 65e4801. All 80 ratings are blank and in registry order. Check the PR
+  after an approved develop push before taking any further merge action.
+- T12 merged locally in d79ddca. See documentation/preset_lab.md for playback
+  precedence. Speed differences were 1.3% MilkDrop and 1.2% Preset Lab.
+  Original dirty codex/test-audio at b71669a preserved. Never apply the
+  whole .git/test-audio-recovery.SLEAM1I5/changes.patch backup because its
+  .gitignore contains scene code.
+- T13 merged locally in 33e91d2. Short speed differences were 0.4% NZ and
+  0.6% Canada. Visually check arch, kelp, hull waterline, crew and lure entry
+  across orbit and snorkel views. See codex/reef-review:HANDOFF.md.
+- T14 removed at user request. Keep milkdrop_triage.md for future reference.
+- T15 and T16. Hardware retest and PR workflow decisions remain deferred.
+  Review docs/pr-workflow-decisions before changing team instructions.
+  Keep codex/ideas assets separate from the shipped emblem.
+
 ## 2026-12-20 - 3.12.0 released
 
 emblem-claude acted as lead (user asked to release). Merged

@@ -45,6 +45,16 @@ class FrameBudget {
   FrameMetrics metrics = new FrameMetrics();
   boolean renderedThisDraw = false, drawCompleted = true, chainBroken = true;
   long renderStartNs = 0;
+  long frameStartCpuNs, renderCpuNs = -1;
+  // Includes presentation and scheduling between callbacks. Not GPU time.
+  long drawReturnedNs, betweenDrawsNs;
+  // Phase timers measure elapsed time, including waits and descheduling.
+  // Sample thread CPU at draw start to distinguish the two.
+  final java.lang.management.ThreadMXBean cpuClock = java.lang.management.ManagementFactory.getThreadMXBean();
+  long drawThreadCpuNs() {
+    if (!cpuClock.isCurrentThreadCpuTimeSupported()) return -1;
+    return cpuClock.getCurrentThreadCpuTime();
+  }
   int renderScene = -1;
   long[] sinceRenderUs = new long[N_PHASES];
 
@@ -61,6 +71,8 @@ class FrameBudget {
     drawCompleted = false;
     renderedThisDraw = false;
     frameStartNs = System.nanoTime();
+    if (drawReturnedNs != 0) betweenDrawsNs += frameStartNs - drawReturnedNs;
+    frameStartCpuNs = drawThreadCpuNs();
     for (int i = 0; i < N_PHASES; i++) curUs[i] = 0;
   }
 
@@ -91,11 +103,16 @@ class FrameBudget {
       return;
     }
     // A new picture: the previous render's frame is complete; its interval runs to now.
+    long cpuNs = frameStartCpuNs;
     if (!chainBroken && renderScene >= 0) {
-      metrics.recordFrame(renderScene, (frameStartNs - renderStartNs) / 1000L, sinceRenderUs);
+      metrics.recordFrame(renderScene, (frameStartNs - renderStartNs) / 1000L, sinceRenderUs,
+                          renderCpuNs >= 0 && cpuNs >= renderCpuNs ? (cpuNs - renderCpuNs) / 1000L : -1,
+                          betweenDrawsNs / 1000L);
     }
+    betweenDrawsNs = 0;
     chainBroken = false;
     renderStartNs = frameStartNs;
+    renderCpuNs = cpuNs;
     renderScene = config.STATE;
     System.arraycopy(curUs, 0, sinceRenderUs, 0, N_PHASES);
   }

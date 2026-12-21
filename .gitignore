@@ -130,8 +130,9 @@ profiles/
 /Music_Visualizer_CK/preset-lab/
 /Music_Visualizer_CK/display.properties
 
-# Per-machine performance settings (see performance.env.example)
+# Per-machine performance settings (see config/performance.env.example)
 performance.env
+Music_Visualizer_CK/.env
 
 # Community MilkDrop presets fetched per machine (no licence, never commit)
 Music_Visualizer_CK/milkdrop/

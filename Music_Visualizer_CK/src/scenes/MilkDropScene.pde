@@ -30,10 +30,13 @@ class MilkDropScene extends PresetLabScene {
   volatile java.util.HashMap<File, String> scannedShas;
   // U cycles which presets J/K step through, to vote through the library:
   // all, only those nobody reviewed yet (no vote, no diamond), only reviewed
-  // ones, only diamonds (D, the stand-outs). Saved in
-  // <user milkdrop>/vote-filter.txt so a restart carries on where it was.
+  // ones, only diamonds. Keep review filters only until the scene closes.
   static final int VOTES_ALL = 0, VOTES_UNVOTED = 1, VOTES_VOTED = 2, VOTES_DIAMONDS = 3;
   final String[] VOTE_FILTER_NAMES = { "all", "unvoted", "voted", "diamonds" };
+  // What the screen says. "Diamonds" (the D key, diamonds.tsv) are shown as
+  // favourites: the word people expect. A filter is easy to forget, so while
+  // one is on a small tag stays at the top of the picture (drawFilterTag).
+  final String[] VOTE_FILTER_LABELS = { "All presets", "Not rated yet", "Rated", "Favourites" };
   int voteFilter = VOTES_ALL;
   int unvotedLeft;         // presets nobody has voted on, for the badge
   // Switch on the beat (idea from Geiss, which swapped warp maps only on a
@@ -41,6 +44,15 @@ class MilkDropScene extends PresetLabScene {
   // on the next beat, never later than one beat. W turns it off for fast
   // browsing; saved in <user milkdrop>/switch-on-beat.txt.
   boolean switchOnBeat = true;
+  // Auto-advance (issue #43 follow-up): the renderer never moves on by
+  // itself (preset duration 1e9), so one preset played forever unless
+  // someone pressed K. After AUTO_SECONDS on a preset the next one comes,
+  // on the beat when that is on. Any move restarts the count. Z turns it
+  // off for this session (not saved, so it can't silently stick).
+  static final float AUTO_SECONDS = 30;
+  boolean autoAdvance = true;
+  float secondsOnPreset;
+  String missingRendererLogged;
   int pendingSteps;        // presets to move once the beat comes, +ahead / -back
   int pendingJumpTo = NO_JUMP;   // a random pick waiting for the beat (library index)
   static final int NO_JUMP = -1;
@@ -145,7 +157,6 @@ class MilkDropScene extends PresetLabScene {
     userFolder = local;
     if (votes == null) votes = new MilkVotes(local);
     votes.load();
-    voteFilter = readVoteFilter();
     switchOnBeat = readSwitchOnBeat();
     shuffled = readShuffle();
     if (SMOKE_TEST_MODE || frameClock.isFixed()) dice = new java.util.Random(1);   // same order every test run
@@ -195,7 +206,7 @@ class MilkDropScene extends PresetLabScene {
       broken = scannedBroken != null ? scannedBroken : new java.util.HashMap<String, Long>();
       shaByFile = scannedShas != null ? scannedShas : new java.util.HashMap<File, String>();
       applyFilter();
-      // A saved filter that now matches nothing (every preset voted, say)
+      // A filter that now matches nothing (every preset voted, say)
       // must not leave an empty scene: fall back to all.
       if (library.isEmpty() && voteFilter != VOTES_ALL) {
         voteFilter = VOTES_ALL;
@@ -296,31 +307,13 @@ class MilkDropScene extends PresetLabScene {
       applyFilter();
       if (!library.isEmpty()) break;
     }
-    saveVoteFilter();
     println("[MilkDrop] showing " + VOTE_FILTER_NAMES[voteFilter] + ": " + library.size() + " presets");
     index = Math.max(0, library.indexOf(selected));
     selectPreset(0);
-  }
-
-  File voteFilterFile() { return new File(userFolder, "vote-filter.txt"); }
-
-  int readVoteFilter() {
-    try {
-      String saved = new String(java.nio.file.Files.readAllBytes(voteFilterFile().toPath()), "UTF-8").trim();
-      int found = java.util.Arrays.asList(VOTE_FILTER_NAMES).indexOf(saved);
-      return found >= 0 ? found : VOTES_ALL;
-    } catch (Exception none) {
-      return VOTES_ALL;   // no file yet: everything
-    }
-  }
-
-  void saveVoteFilter() {
-    try {
-      userFolder.mkdirs();
-      java.nio.file.Files.write(voteFilterFile().toPath(), VOTE_FILTER_NAMES[voteFilter].getBytes("UTF-8"));
-    } catch (Exception notSaved) {
-      println("[MilkDrop] vote filter not saved: " + notSaved.getMessage());
-    }
+    voteNote = voteFilter == VOTES_ALL ? "Showing all presets   " + library.size()
+      : "Showing " + VOTE_FILTER_LABELS[voteFilter].toLowerCase() + " only   " + library.size() + " of " + everyPreset.size();
+    voteNoteIsUp = true;
+    secondsSinceVote = 0;
   }
 
   void toggleBroken() {
@@ -498,6 +491,25 @@ class MilkDropScene extends PresetLabScene {
     if (beatOnce() || secondsWaiting >= longestWait) landPendingStepNow();
   }
 
+  // Each frame: ask for the next preset once this one has had its time.
+  void autoAdvanceStep() {
+    if (!autoAdvance || library.size() < 2 || scan != null) return;
+    if (pendingSteps != 0 || pendingJumpTo != NO_JUMP) return;
+    secondsOnPreset += frameClock.frameSeconds;
+    if (secondsOnPreset < AUTO_SECONDS) return;
+    secondsOnPreset = 0;
+    requestStep(1);
+  }
+
+  void toggleAutoAdvance() {
+    autoAdvance = !autoAdvance;
+    secondsOnPreset = 0;
+    voteNote = autoAdvance ? "Next preset every " + (int) AUTO_SECONDS + " s" : "Auto-advance off   K for next";
+    voteNoteIsUp = true;
+    secondsSinceVote = 0;
+    rebuildBadge();
+  }
+
   void toggleSwitchOnBeat() {
     switchOnBeat = !switchOnBeat;
     if (!switchOnBeat) landPendingStepNow();   // turning it off: a waiting jump lands now
@@ -550,6 +562,7 @@ class MilkDropScene extends PresetLabScene {
     selectedLabel = label;
     selectedPlace = (index+1) + " of " + library.size() + (shuffled ? " shuffled" : "") + (folder.equals("milkdrop") ? "" : "   " + folder);
     cancelPendingMove();
+    secondsOnPreset = 0;
     selectedSha = shaByFile.get(selected);
     if (selectedSha == null && votes != null) selectedSha = votes.sha256Of(selected);
     rebuildBadge();
@@ -560,8 +573,17 @@ class MilkDropScene extends PresetLabScene {
     String renderer = System.getenv("MV_MILK_RENDERER");
     if (!usable(selected)) report("File unavailable - R to rescan");
     else if (SMOKE_TEST_MODE || frameClock.isFixed()) report("Shader preview");
-    else if (renderer == null || !new File(renderer).isAbsolute() || !new File(renderer).canExecute())
+    else if (renderer == null || renderer.trim().isEmpty())
       report("Shader preview - set MV_MILK_RENDERER");
+    // Set but gone (e.g. built inside a worktree that was removed): say so,
+    // or every preset quietly becomes a rough preview.
+    else if (!new File(renderer).isAbsolute() || !new File(renderer).canExecute()) {
+      if (!renderer.equals(missingRendererLogged)) {
+        println("[MilkDrop] MV_MILK_RENDERER not runnable: " + renderer + "  (bash tools/milkplay/build.sh)");
+        missingRendererLogged = renderer;
+      }
+      report("Renderer missing - run tools/milkplay/build.sh (shader preview)");
+    }
     else {
       // Keep the old image during startup unless the new size could differ.
       if (restart) { stopMilk(); milkFrame = null; }
@@ -579,6 +601,7 @@ class MilkDropScene extends PresetLabScene {
   }
 
   void onEnter() {
+    voteFilter = VOTES_ALL;
     travel = linePulse = 0;
     surfaceLab.restartClock();
     surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
@@ -593,7 +616,7 @@ class MilkDropScene extends PresetLabScene {
   }
   // + and = (same key without Shift) vote up, - and _ vote down. In live
   // mode these keys nudge input gain everywhere else; here voting wins.
-  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdDWaAfFxXyY".indexOf(k) >= 0; }
+  boolean claimsKey(char k) { return "jJkKrRbBeE+=-_uUdDWaAfFxXyYZ".indexOf(k) >= 0; }
   void handleKey(char k) {
     if (k == 'j') requestStep(-1);
     if (k == 'k') requestStep(1);
@@ -602,6 +625,7 @@ class MilkDropScene extends PresetLabScene {
     if (k == 'x' || k == 'X') requestRandom();
     if (k == 'y' || k == 'Y') toggleShuffle();
     if (k == 'W') toggleSwitchOnBeat();
+    if (k == 'Z') toggleAutoAdvance();
     if (k == 'J') jumpFolder(-1);
     if (k == 'K') jumpFolder(1);
     if (k == 'r' || k == 'R') rescan();
@@ -639,11 +663,18 @@ class MilkDropScene extends PresetLabScene {
                                     new ControllerLayout("RT", "Colour cycle"),
                                     new ControllerLayout("A", "Reset effects") };
   }
-  String[] getCodeLines() { return new String[] { title, location, status, controls, fx.describe() }; }
+  String[] getCodeLines() {
+    String playback = status;
+    if (pipe != null && status.equals(milkPlaying()) && samplePeriod > 0) {
+      playback += "   " + pipe.cols + "x" + pipe.rows + "   " + Math.round(1000000000.0d / samplePeriod) + " fps cap";
+    }
+    return new String[] { title, location, playback, controls, fx.describe() };
+  }
 
   void drawScene(PGraphics pg) {
     finishScan();
     landPendingStep();
+    autoAdvanceStep();
     super.drawScene(pg);
     fx.apply(pg);
     // The preset name lives in the bottom-right HUD badge, like the song
@@ -652,6 +683,30 @@ class MilkDropScene extends PresetLabScene {
     secondsSinceVote += frameClock.frameSeconds;
     if (scan != null || statusNeedsAttention()) drawFooter(pg);
     else drawVoteNote(pg);
+    drawFilterTag(pg);
+  }
+
+  // Top centre, small and steady while a filter hides presets, so playing
+  // only a few favourites is never a mystery. Nothing with all presets.
+  void drawFilterTag(PGraphics pg) {
+    if (voteFilter == VOTES_ALL || everyPreset.isEmpty()) return;
+    String tag = VOTE_FILTER_LABELS[voteFilter] + " only  \u00b7  " + library.size() + " of " + everyPreset.size()
+      + " presets  \u00b7  U: next filter";
+    float size = Math.max(11f, pg.height / 80f);
+    float pad = size * 0.5f;
+    pg.pushStyle();
+    pg.textSize(size);
+    float w = pg.textWidth(tag);
+    float x = (pg.width - w) / 2;
+    float y = pad * 2;
+    pg.rectMode(CORNER);
+    pg.noStroke();
+    pg.fill(4, 9, 18, 150);
+    pg.rect(x - pad, y, w + 2 * pad, size * 1.4f + pad, pad);
+    pg.textAlign(LEFT, TOP);
+    pg.fill(255, 214, 102, 220);
+    pg.text(tag, x, y + pad * 0.5f);
+    pg.popStyle();
   }
 
   // Bottom centre, small and brief: confirms a vote was saved without
@@ -684,12 +739,13 @@ class MilkDropScene extends PresetLabScene {
     boolean diamond = votes != null && votes.isDiamond(selectedSha);
     String waiting = pendingJumpTo != NO_JUMP ? "   next: random on the beat"
       : pendingSteps == 0 ? "" : "   next: " + (pendingSteps > 0 ? "+" : "") + pendingSteps + " on the beat";
-    badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** DIAMOND ***  " : "") + selectedLabel, selectedPlace + waiting,
+    badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** FAVOURITE ***  " : "") + selectedLabel, selectedPlace + waiting,
       votes != null ? votes.describe(selectedSha) : "",
       // Short lines: a wrapped hint pushes the badge out of line with AUDIO.
-      "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted   "
-        + (votes != null ? votes.diamonds.size() : 0) + " diamonds",
-      "+/- vote   D diamond   U filter   W beat " + (switchOnBeat ? "on" : "off"),
+      "showing " + VOTE_FILTER_LABELS[voteFilter].toLowerCase() + "   " + unvotedLeft + " not rated   "
+        + (votes != null ? votes.diamonds.size() : 0) + " favourites",
+      "+/- vote   D favourite   U filter   W beat " + (switchOnBeat ? "on" : "off")
+        + "   Z auto " + (autoAdvance ? (int) AUTO_SECONDS + "s" : "off"),
       "J/K preset   A/F skip 10   X random   Y " + (shuffled ? "unshuffle" : "shuffle"),
       "Pad: left/right preset   up/down folder   B+left/right 10" };
   }
@@ -704,12 +760,12 @@ class MilkDropScene extends PresetLabScene {
       boolean nowReviewed = votes.hasVotes(selectedSha) || nowDiamond;
       if (!wasReviewed && nowReviewed) unvotedLeft--;
       if (wasReviewed && !nowReviewed) unvotedLeft++;
-      voteNote = (nowDiamond ? "Added to diamonds" : "Removed from diamonds") + "   " + votes.diamonds.size() + " in the list";
+      voteNote = (nowDiamond ? "Added to favourites" : "Removed from favourites") + "   " + votes.diamonds.size() + " in the list";
       voteNoteIsUp = nowDiamond;
       println("[MilkDrop] " + (nowDiamond ? "diamond + " : "diamond - ") + selectedLabel);
     } else {
-      report("Diamonds not saved - see log");
-      voteNote = "Diamond not saved";
+      report("Favourites not saved - see log");
+      voteNote = "Favourite not saved";
       voteNoteIsUp = false;
     }
     secondsSinceVote = 0;

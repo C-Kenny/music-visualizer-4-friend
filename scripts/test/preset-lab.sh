@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the actual scene's file and key handlers with a disposable user directory.
 set -eu
+unset MV_MILK_FPS MV_MILK_SIZE
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -15,6 +16,7 @@ class LabTest {
   boolean isFixed(){return fixed;}
   String dataPath(String name){return "data/"+name;}
   String userDataDir() { return "."; }
+  String settingsMilkSize() { return "640x360"; }
   interface IScene {}
   int RGB, CORNER;
   LabTest audio=this;
@@ -52,7 +54,8 @@ class LabTest {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}
   }
-  class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
+  class Controller { boolean bButton,bWasChorded,dpadLeftJustPressed,dpadRightJustPressed,xJustPressed,yJustPressed,lbButton,
+    dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
     dLeftWasChorded,dRightWasChorded,dUpWasChorded,dDownWasChorded,aJustPressed;
     float lx=960,ly=540,rx=960,ry=540,lt,rt; }   // sticks centred like the real controller
   int width=1920,height=1080;
@@ -141,6 +144,8 @@ cat <<'JAVA'
   // One scene, every preset reachable with J/K, wrapping both ways.
   void milkDropChecks() throws Exception {
     SMOKE_TEST_MODE=true;
+    Files.createDirectories(Path.of("milkdrop"));
+    Files.writeString(Path.of("milkdrop/shuffle.txt"), "off");
     MilkDropScene scene = scannedScene();
     assert !scene.needsWarmUp() && scene.inRotation() : "MilkDrop must be reachable with LB/RB";
     // 10 bundled + 2 bundled scene ports (data/milkdrop/Our scenes) + the
@@ -157,12 +162,11 @@ cat <<'JAVA'
     reread.load();
     assert reread.describe(scene.selectedSha).equals("votes: +1  (2 up, 1 down)") : reread.describe(scene.selectedSha);
     assert scene.claimsKey('+') && scene.claimsKey('=') && scene.claimsKey('-') && scene.claimsKey('_');
-    // Vote filter: U cycles all -> unvoted -> voted -> all and is saved.
+    // Vote filter: U cycles all -> unvoted -> voted -> all.
     File voted = scene.selected;
     assert scene.shaByFile.size() == 13 && scene.unvotedLeft == 12 : scene.shaByFile.size() + " " + scene.unvotedLeft;
     scene.cycleVoteFilter();
     assert scene.voteFilter == scene.VOTES_UNVOTED && scene.library.size() == 12 && !scene.library.contains(voted) : scene.library.size();
-    assert new String(java.nio.file.Files.readAllBytes(new File("milkdrop/vote-filter.txt").toPath())).equals("unvoted");
     File justVoted = scene.selected;
     scene.castVote(1);                       // voting keeps it on screen...
     assert scene.selected.equals(justVoted) && scene.unvotedLeft == 11;
@@ -170,17 +174,28 @@ cat <<'JAVA'
     assert !scene.selected.equals(justVoted) && !scene.hasVotes(scene.selected) : scene.selected;
     scene.cycleVoteFilter();
     assert scene.voteFilter == scene.VOTES_VOTED && scene.library.size() == 2 : scene.library.size();
-    assert scene.readVoteFilter() == scene.VOTES_VOTED;
-    scene.cycleVoteFilter();
+    scene.rescan();
+    scene.scan.get(5, java.util.concurrent.TimeUnit.SECONDS);
+    scene.finishScan();
+    assert scene.library.size()==2;
+    // A legacy saved filter must not restrict playback on re-entry.
+    Files.writeString(Path.of("milkdrop/vote-filter.txt"), "voted");
+    scene.onExit();
+    scene.onEnter();
+    scene.scan.get(5, java.util.concurrent.TimeUnit.SECONDS);
+    scene.finishScan();
+    java.util.Set<File> visited = new java.util.HashSet<>();
+    for (int i=0; i<13; i++) { visited.add(scene.selected); scene.selectPreset(1); }
+    assert visited.size()==13 : visited.size();
     assert scene.voteFilter == scene.VOTES_ALL && scene.library.size() == 13;
-    assert scene.hudBadgeLines()[4].startsWith("showing all   11 unvoted left   0 diamonds") : scene.hudBadgeLines()[4];
+    assert scene.hudBadgeLines()[4].startsWith("showing all presets   11 not rated   0 favourites") : scene.hudBadgeLines()[4];
     // Diamonds: D toggles, counts as reviewed, own filter, survives a restart.
     scene.selectPreset(0);
     File gem = scene.selected;
     boolean gemWasReviewed = scene.hasVotes(gem);
     scene.toggleDiamond();
-    assert scene.isDiamond(gem) && scene.hasVotes(gem) && scene.hudBadgeLines()[1].startsWith("*** DIAMOND ***") : scene.hudBadgeLines()[1];
-    assert scene.voteNote.equals("Added to diamonds   1 in the list") : scene.voteNote;
+    assert scene.isDiamond(gem) && scene.hasVotes(gem) && scene.hudBadgeLines()[1].startsWith("*** FAVOURITE ***") : scene.hudBadgeLines()[1];
+    assert scene.voteNote.equals("Added to favourites   1 in the list") : scene.voteNote;
     assert scene.unvotedLeft == (gemWasReviewed ? 11 : 10) : scene.unvotedLeft;
     MilkVotes rereadGems = new MilkVotes(new File("milkdrop"));
     rereadGems.load();
@@ -189,12 +204,31 @@ cat <<'JAVA'
     scene.cycleVoteFilter();
     assert scene.voteFilter == scene.VOTES_DIAMONDS && scene.library.size() == 1 && scene.library.get(0).equals(gem);
     scene.toggleDiamond();
-    assert !scene.isDiamond(gem) && scene.unvotedLeft == 11 && scene.voteNote.startsWith("Removed from diamonds");
+    assert !scene.isDiamond(gem) && scene.unvotedLeft == 11 && scene.voteNote.startsWith("Removed from favourites");
     rereadGems = new MilkVotes(new File("milkdrop"));
     rereadGems.load();
     assert rereadGems.diamonds.isEmpty() && !new File("milkdrop/diamonds.tsv.tmp").exists();
     scene.voteFilter = scene.VOTES_ALL;
     scene.applyFilter();
+    // Auto-advance: after AUTO_SECONDS the next preset comes by itself.
+    analyzer.isBeat = true;
+    frameSeconds = 1f;
+    scene.selectPreset(0);
+    int autoStart = scene.index, autoFrom = autoStart;
+    for (int f = 0; f < 29; f++) { scene.autoAdvanceStep(); scene.landPendingStep(); }
+    assert scene.index == autoFrom : "waits " + scene.AUTO_SECONDS + " s";
+    for (int f = 0; f < 2; f++) { scene.autoAdvanceStep(); scene.landPendingStep(); }
+    assert scene.index != autoFrom : "moves on by itself";
+    scene.handleKey('Z');
+    assert !scene.autoAdvance && scene.voteNote.startsWith("Auto-advance off");
+    autoFrom = scene.index;
+    for (int f = 0; f < 60; f++) { scene.autoAdvanceStep(); scene.landPendingStep(); }
+    assert scene.index == autoFrom : "Z stops it";
+    scene.handleKey('Z');
+    assert scene.autoAdvance;
+    analyzer.isBeat = false;
+    scene.index = autoStart;
+    scene.showIndex(false);
     // Switch on the beat: presses add up, land on the beat or after one beat.
     assert scene.switchOnBeat : "default is on the beat";
     scene.selectPreset(0);
@@ -229,7 +263,6 @@ cat <<'JAVA'
     scene.toggleSwitchOnBeat();
     scene.index = before;
     scene.showIndex(false);
-    scene.saveVoteFilter();
     scene.handleKey('k');
     assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
     scene.handleKey('j');
@@ -369,6 +402,16 @@ cat <<'JAVA'
   }
 
   public static void main(String[] args) throws Exception {
+    if (args.length == 1 && args[0].equals("launch")) {
+      LabTest host = new LabTest();
+      MilkDropScene milk = host.new MilkDropScene();
+      milk.loadPlayback();
+      assert milk.samplePeriod == 6944444L && milk.milkSize.equals(host.settingsMilkSize());
+      milk.pipe = host.new MilkFramePipe("", Path.of("."), milk.milkSize);
+      milk.report(milk.milkPlaying());
+      assert milk.getCodeLines()[2].contains("640x360   144 fps cap");
+      return;
+    }
     new LabTest().milkDropChecks();
     PresetLabScene scene = new LabTest().new PresetLabScene();
     scene.onEnter();
@@ -402,9 +445,24 @@ cat <<'JAVA'
     for (String bad : new String[]{"size=1280x720\nfps=0", "size=bad\nfps=30", "other=1", "#".repeat(1025)}) {
       Files.writeString(config, bad);
       scene.onEnter();
-      assert scene.samplePeriod==16666667L && java.util.Objects.equals(scene.milkSize,System.getenv("MV_MILK_SIZE"));
+      assert scene.samplePeriod==16666667L && scene.milkSize.equals(source.settingsMilkSize());
       assert scene.status.contains("Invalid playback");
     }
+    Path env=Path.of(".env");
+    Files.writeString(config,"size=960x540\nfps=30");
+    Files.writeString(env,"# desktop\r\nMV_MILK_SIZE = 2560x1440 # quality\r\nMV_MILK_FPS=45\nUNRELATED=ignored");
+    scene.loadPlayback();
+    assert scene.milkSize.equals("2560x1440") && scene.samplePeriod==22222222L;
+    Files.writeString(env,"MV_MILK_SIZE=3840x2160\nMV_MILK_FPS=0");
+    scene.loadPlayback();
+    assert scene.milkSize.equals("960x540") && scene.samplePeriod==33333333L;
+    Files.writeString(env,"MV_MILK_SIZE=1920x1080\nMV_MILK_FPS=60");
+    scene.loadPlayback();
+    assert scene.milkSize.equals("1920x1080") && scene.samplePeriod==16666667L;
+    Files.writeString(env,"MV_MILK_FPS=144\n" + "#".repeat(16384));
+    scene.loadPlayback();
+    assert scene.milkSize.equals("960x540") && scene.samplePeriod==33333333L;
+    Files.delete(env);
     Files.delete(config);
     scene.onEnter();
     test.submitStereo(source.left(), source.right());
@@ -528,7 +586,9 @@ for n in 1 2; do cp tools/milkplay/orbit.milk "$tmp/preset-lab/$n.milk"; done
 # An extra preset folder outside the user folder, listed twice to check it is scanned once.
 mkdir -p "$tmp/extra/X"
 cp tools/milkplay/orbit.milk "$tmp/extra/X/x.milk"
-(cd "$tmp" && javac LabTest.java && MV_MILK_DIR="$tmp/extra:$tmp/extra" java -ea LabTest)
+(cd "$tmp" && javac LabTest.java &&
+  MV_MILK_FPS=144 java -ea LabTest launch &&
+  MV_MILK_PRESET=1 MV_MILK_DIR="$tmp/extra:$tmp/extra" java -ea LabTest)
 python3 tools/preset_exchange.py "$tmp/output.json" "$tmp/output.milk" --allow-lossy
 if [[ -n "${MV_MILK_RENDERER:-}" ]]; then
   # Exercise exported waves in projectM, including the precision comment.

@@ -125,12 +125,12 @@ def report(summary_path, top):
     slow.sort(key=lambda r: float(r["interval_ms"]), reverse=True)
     for r in slow[:top]:
         parts = sorted(((float(r[f"{p}_ms"]), p) for p in phases), reverse=True)
-        cpu = sum(ms for ms, _ in parts)
         biggest = ", ".join(f"{p} {ms:.0f}" for ms, p in parts[:2] if ms >= 1)
         note = "  [after switch]" if r["after_switch"] == "switch" else ""
-        # Little CPU time in a slow frame: the wait was elsewhere (graphics card, screen, garbage collection).
-        gpu_hint = "  (CPU busy only %.0f ms: graphics card / GC?)" % cpu if cpu < float(r["interval_ms"]) * 0.5 else ""
-        print(f"  {float(r['seconds_into_session']):>8.1f}s  {r['name']:<26} {float(r['interval_ms']):>6.0f} ms  {biggest}{note}{gpu_hint}")
+        cpu_hint = f"  draw thread CPU {r['draw_cpu_ms']} ms" if r.get("draw_cpu_ms") else ""
+        if r.get("between_draws_ms"):
+            cpu_hint += f"  between draws {r['between_draws_ms']} ms"
+        print(f"  {float(r['seconds_into_session']):>8.1f}s  {r['name']:<26} {float(r['interval_ms']):>6.0f} ms  {biggest}{note}{cpu_hint}")
 
 
 def main():

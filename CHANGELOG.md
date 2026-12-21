@@ -3,6 +3,38 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.13.0 - 2026-12-21
+
+MilkDrop keeps moving, smoother scene changes, and help on the command line.
+
+**New**
+- MilkDrop moves to the next preset every 30 seconds by itself, on the
+  beat. Press Z to stay on one preset.
+- `music-visualizer --help` (and `./run.sh --help`) lists the start
+  options, and the README has launch steps again.
+- Scene review: look through the scenes that are out of the rotation and
+  mark favourites, without changing what plays normally.
+- Every scene now has a line in the rating list, ready for your scores.
+
+**Fixed**
+- MilkDrop no longer gets stuck on a few presets. A filter (favourites,
+  rated, not rated yet) is never kept from the last session, a tag at
+  the top says when one is on, and "diamonds" are now called favourites.
+- When the MilkDrop renderer is missing, the screen says so and how to
+  build it, instead of quietly showing rough previews.
+- No more hitch when the song changes or the Instrument Lab opens a
+  sound: audio files load away from the drawing.
+- The reef scenes show both coasts properly again, and the fishing boat
+  has its hull below the water.
+- HUD panels share one width and text stays inside its box.
+
+**Improved**
+- Performance settings live in `config/` now. An existing
+  `performance.env` keeps working.
+- Smoother after a slow frame: the catch-up work after a stall is capped.
+- Quicker checks for changes that don't touch the app, such as docs or
+  scripts.
+
 ## 3.12.1 - 2026-12-21
 
 Smooth again when listening live.
