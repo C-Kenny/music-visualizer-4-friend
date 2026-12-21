@@ -3,6 +3,20 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.12.1 - 2026-12-21
+
+Smooth again when listening live.
+
+**Fixed**
+- Live mode (reacting to Spotify, a browser or any other player) no
+  longer stutters every couple of seconds. Every scene now runs as
+  smoothly as with a song file, windowed and fullscreen.
+
+**Improved**
+- New tools for measuring smoothness on a real screen: a tour through
+  every scene with keyboard and controller input, with a song file or
+  live audio, and a side-by-side report per scene.
+
 ## 3.12.0 - 2026-12-20
 
 Two new scenes and a proper app icon.
