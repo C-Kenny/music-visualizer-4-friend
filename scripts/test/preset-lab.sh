@@ -187,14 +187,14 @@ cat <<'JAVA'
     for (int i=0; i<13; i++) { visited.add(scene.selected); scene.selectPreset(1); }
     assert visited.size()==13 : visited.size();
     assert scene.voteFilter == scene.VOTES_ALL && scene.library.size() == 13;
-    assert scene.hudBadgeLines()[4].startsWith("showing all   11 unvoted   0 diamonds") : scene.hudBadgeLines()[4];
+    assert scene.hudBadgeLines()[4].startsWith("showing all presets   11 not rated   0 favourites") : scene.hudBadgeLines()[4];
     // Diamonds: D toggles, counts as reviewed, own filter, survives a restart.
     scene.selectPreset(0);
     File gem = scene.selected;
     boolean gemWasReviewed = scene.hasVotes(gem);
     scene.toggleDiamond();
-    assert scene.isDiamond(gem) && scene.hasVotes(gem) && scene.hudBadgeLines()[1].startsWith("*** DIAMOND ***") : scene.hudBadgeLines()[1];
-    assert scene.voteNote.equals("Added to diamonds   1 in the list") : scene.voteNote;
+    assert scene.isDiamond(gem) && scene.hasVotes(gem) && scene.hudBadgeLines()[1].startsWith("*** FAVOURITE ***") : scene.hudBadgeLines()[1];
+    assert scene.voteNote.equals("Added to favourites   1 in the list") : scene.voteNote;
     assert scene.unvotedLeft == (gemWasReviewed ? 11 : 10) : scene.unvotedLeft;
     MilkVotes rereadGems = new MilkVotes(new File("milkdrop"));
     rereadGems.load();
@@ -203,7 +203,7 @@ cat <<'JAVA'
     scene.cycleVoteFilter();
     assert scene.voteFilter == scene.VOTES_DIAMONDS && scene.library.size() == 1 && scene.library.get(0).equals(gem);
     scene.toggleDiamond();
-    assert !scene.isDiamond(gem) && scene.unvotedLeft == 11 && scene.voteNote.startsWith("Removed from diamonds");
+    assert !scene.isDiamond(gem) && scene.unvotedLeft == 11 && scene.voteNote.startsWith("Removed from favourites");
     rereadGems = new MilkVotes(new File("milkdrop"));
     rereadGems.load();
     assert rereadGems.diamonds.isEmpty() && !new File("milkdrop/diamonds.tsv.tmp").exists();

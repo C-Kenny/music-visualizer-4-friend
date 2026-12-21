@@ -33,6 +33,10 @@ class MilkDropScene extends PresetLabScene {
   // ones, only diamonds. Keep review filters only until the scene closes.
   static final int VOTES_ALL = 0, VOTES_UNVOTED = 1, VOTES_VOTED = 2, VOTES_DIAMONDS = 3;
   final String[] VOTE_FILTER_NAMES = { "all", "unvoted", "voted", "diamonds" };
+  // What the screen says. "Diamonds" (the D key, diamonds.tsv) are shown as
+  // favourites: the word people expect. A filter is easy to forget, so while
+  // one is on a small tag stays at the top of the picture (drawFilterTag).
+  final String[] VOTE_FILTER_LABELS = { "All presets", "Not rated yet", "Rated", "Favourites" };
   int voteFilter = VOTES_ALL;
   int unvotedLeft;         // presets nobody has voted on, for the badge
   // Switch on the beat (idea from Geiss, which swapped warp maps only on a
@@ -297,6 +301,10 @@ class MilkDropScene extends PresetLabScene {
     println("[MilkDrop] showing " + VOTE_FILTER_NAMES[voteFilter] + ": " + library.size() + " presets");
     index = Math.max(0, library.indexOf(selected));
     selectPreset(0);
+    voteNote = voteFilter == VOTES_ALL ? "Showing all presets   " + library.size()
+      : "Showing " + VOTE_FILTER_LABELS[voteFilter].toLowerCase() + " only   " + library.size() + " of " + everyPreset.size();
+    voteNoteIsUp = true;
+    secondsSinceVote = 0;
   }
 
   void toggleBroken() {
@@ -629,6 +637,30 @@ class MilkDropScene extends PresetLabScene {
     secondsSinceVote += frameClock.frameSeconds;
     if (scan != null || statusNeedsAttention()) drawFooter(pg);
     else drawVoteNote(pg);
+    drawFilterTag(pg);
+  }
+
+  // Top centre, small and steady while a filter hides presets, so playing
+  // only a few favourites is never a mystery. Nothing with all presets.
+  void drawFilterTag(PGraphics pg) {
+    if (voteFilter == VOTES_ALL || everyPreset.isEmpty()) return;
+    String tag = VOTE_FILTER_LABELS[voteFilter] + " only  \u00b7  " + library.size() + " of " + everyPreset.size()
+      + " presets  \u00b7  U: next filter";
+    float size = Math.max(11f, pg.height / 80f);
+    float pad = size * 0.5f;
+    pg.pushStyle();
+    pg.textSize(size);
+    float w = pg.textWidth(tag);
+    float x = (pg.width - w) / 2;
+    float y = pad * 2;
+    pg.rectMode(CORNER);
+    pg.noStroke();
+    pg.fill(4, 9, 18, 150);
+    pg.rect(x - pad, y, w + 2 * pad, size * 1.4f + pad, pad);
+    pg.textAlign(LEFT, TOP);
+    pg.fill(255, 214, 102, 220);
+    pg.text(tag, x, y + pad * 0.5f);
+    pg.popStyle();
   }
 
   // Bottom centre, small and brief: confirms a vote was saved without
@@ -661,12 +693,12 @@ class MilkDropScene extends PresetLabScene {
     boolean diamond = votes != null && votes.isDiamond(selectedSha);
     String waiting = pendingJumpTo != NO_JUMP ? "   next: random on the beat"
       : pendingSteps == 0 ? "" : "   next: " + (pendingSteps > 0 ? "+" : "") + pendingSteps + " on the beat";
-    badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** DIAMOND ***  " : "") + selectedLabel, selectedPlace + waiting,
+    badgeLines = new String[] { "=== MILKDROP ===", (diamond ? "*** FAVOURITE ***  " : "") + selectedLabel, selectedPlace + waiting,
       votes != null ? votes.describe(selectedSha) : "",
       // Short lines: a wrapped hint pushes the badge out of line with AUDIO.
-      "showing " + VOTE_FILTER_NAMES[voteFilter] + "   " + unvotedLeft + " unvoted   "
-        + (votes != null ? votes.diamonds.size() : 0) + " diamonds",
-      "+/- vote   D diamond   U filter   W beat " + (switchOnBeat ? "on" : "off"),
+      "showing " + VOTE_FILTER_LABELS[voteFilter].toLowerCase() + "   " + unvotedLeft + " not rated   "
+        + (votes != null ? votes.diamonds.size() : 0) + " favourites",
+      "+/- vote   D favourite   U filter   W beat " + (switchOnBeat ? "on" : "off"),
       "J/K preset   A/F skip 10   X random   Y " + (shuffled ? "unshuffle" : "shuffle"),
       "Pad: left/right preset   up/down folder   B+left/right 10" };
   }
@@ -681,12 +713,12 @@ class MilkDropScene extends PresetLabScene {
       boolean nowReviewed = votes.hasVotes(selectedSha) || nowDiamond;
       if (!wasReviewed && nowReviewed) unvotedLeft--;
       if (wasReviewed && !nowReviewed) unvotedLeft++;
-      voteNote = (nowDiamond ? "Added to diamonds" : "Removed from diamonds") + "   " + votes.diamonds.size() + " in the list";
+      voteNote = (nowDiamond ? "Added to favourites" : "Removed from favourites") + "   " + votes.diamonds.size() + " in the list";
       voteNoteIsUp = nowDiamond;
       println("[MilkDrop] " + (nowDiamond ? "diamond + " : "diamond - ") + selectedLabel);
     } else {
-      report("Diamonds not saved - see log");
-      voteNote = "Diamond not saved";
+      report("Favourites not saved - see log");
+      voteNote = "Favourite not saved";
       voteNoteIsUp = false;
     }
     secondsSinceVote = 0;
