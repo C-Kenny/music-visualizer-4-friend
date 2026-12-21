@@ -3,6 +3,18 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.13.1 - 2026-12-21
+
+Tidier tools behind the scenes. The app itself is unchanged.
+
+**Improved**
+- All the project's Python tools now run inside their own environment
+  (`.venv` on your computer, a separate one in the Docker toolchain),
+  never the system Python. When running from source, run
+  `uv venv .venv` once in the project folder.
+- How changes get reviewed and merged is written down in one place
+  (`AGENTS.md`, "Pull requests").
+
 ## 3.13.0 - 2026-12-21
 
 MilkDrop keeps moving, smoother scene changes, and help on the command line.
