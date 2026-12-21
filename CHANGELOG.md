@@ -3,6 +3,28 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.14.0 - 2026-12-22
+
+Start the visualizer from your app menu or desktop, no terminal needed.
+
+**New**
+- Linux: add the visualizer to your app menu (under Multimedia) and,
+  if you like, a desktop icon. From the download folder run
+  `bash Music_Visualizer_CK/data/install-desktop-entry.sh`
+  (add `--desktop` for the desktop icon, `--uninstall` to remove it).
+  The `.deb` package already adds a menu entry by itself.
+- Right-click the menu entry and pick "React to what this computer
+  plays" to start straight on live input.
+
+**Improved**
+- For people running from source: a "Music Visualizer (dev)" menu entry
+  that always runs your latest code. `./show.sh` now skips the half-minute
+  build when nothing has changed since the last one (`--rebuild` forces it).
+
+**Fixed**
+- The README no longer says `./run.sh` opens a song picker (it plays a
+  random song from your Music folder); it points to `./show.sh` instead.
+
 ## 3.13.1 - 2026-12-21
 
 Tidier tools behind the scenes. The app itself is unchanged.
