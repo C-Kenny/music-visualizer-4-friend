@@ -33,7 +33,7 @@
 final float TUNED_AT_FPS = 60;              // the rate every scene's numbers were written for
 final float LONGEST_FRAME_SECONDS = 1 / 15f; // a hitch (scene switch, memory clean-up) moves things at most this far
 final float NANOS_PER_SECOND = 1e9f;
-final float LOGIC_TICK_MS = 16.666667;      // one 60 Hz logic tick, the same number the frame loop uses
+final float LOGIC_TICK_MS = 16.666667f;      // one 60 Hz logic tick, the same number the frame loop uses
 final float TICK_ROUNDING_SLACK = 0.5;      // test mode: half a tick on top so float rounding never drops one
 final int TEST_MODE_RANDOM_SEED = 1;        // test mode: same random()/noise() in every run
 final int MILLIS_PER_SECOND = 1000;
@@ -60,6 +60,15 @@ class FrameClock {
   void seedRandomness() {
     randomSeed(TEST_MODE_RANDOM_SEED);
     noiseSeed(TEST_MODE_RANDOM_SEED);
+  }
+
+  // Replaying a long gap repeatedly analyses the same live audio buffer
+  // and polls the controller before the next picture can reach the screen.
+  // Keep two ticks plus the sub-tick phase. Preserve the existing long-pause
+  // reset and leave fixed-rate test clocks alone.
+  float liveStepMillis(float elapsedMs) {
+    if (elapsedMs > 100) return LOGIC_TICK_MS;
+    return Math.min(elapsedMs, 2 * LOGIC_TICK_MS);
   }
 
   boolean isFixed() { return fixedFps > 0; }
