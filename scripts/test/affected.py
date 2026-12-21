@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """Run only the checks a change needs (issue #49).
 
 A README or script change does not need the whole visualizer smoke test.
@@ -33,9 +33,9 @@ SCENES = SKETCH + "src/scenes/"
 MILK = {"MilkDropScene", "PresetLabScene", "MilkVotes", "MilkFx", "MilkPipe"}
 
 DOC_CHECKS = [
-    ["python3", "scripts/gen_scene_list.py", "--check"],
-    ["python3", "scripts/gen_controls_doc.py", "--check"],
-    ["python3", "scripts/check_architecture_docs.py"],
+    [sys.executable, "scripts/gen_scene_list.py", "--check"],
+    [sys.executable, "scripts/gen_controls_doc.py", "--check"],
+    [sys.executable, "scripts/check_architecture_docs.py"],
 ]
 
 
@@ -86,10 +86,10 @@ def plan(files):
             scenes.add(stem)
             reasons.append(f"{f}: scene {stem}")
         elif f.endswith(".py") and not f.startswith(SKETCH):
-            add(["python3", "-m", "py_compile", f])
+            add([sys.executable, "-m", "py_compile", f])
             t = own_test(f) or (f if base.startswith("test_") else None)
             if t:
-                add(["python3", "-m", "pytest", "-q", t] if has_pytest() else ["python3", t])
+                add([sys.executable, "-m", "pytest", "-q", t] if has_pytest() else [sys.executable, t])
             reasons.append(f"{f}: script" + (f" + {t}" if t else ""))
             if f.startswith("scripts/") and base in ("gen_scene_list.py", "gen_controls_doc.py", "check_architecture_docs.py"):
                 docs = True
@@ -107,7 +107,7 @@ def plan(files):
         for c in DOC_CHECKS:
             add(c)
     if scenes or full:
-        add(["python3", "scripts/check_reserved_names.py"])
+        add([sys.executable, "scripts/check_reserved_names.py"])
         add(["scripts/docker.sh", "compile"])
         if full:
             add(["scripts/docker.sh", "smoke"])

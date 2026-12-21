@@ -17,6 +17,7 @@
 #
 # Deps: docker (toolchain image built), ffmpeg with libwebp, google-chrome.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 cd "$(dirname "$0")/../.."   # repo root (this file lives in scripts/dev/)
 
 # One timeline drives both the pad and the controller panel. Scene seconds.

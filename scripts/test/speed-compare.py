@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """speed-compare.py - compare the pictures of two speed-test runs.
 
     speed-compare.py [--threshold N] [--label NAME] <folder at 60 fps> <folder at 144 fps>
@@ -14,7 +14,7 @@ because most of the picture is empty. 0 = identical; over 100 is possible
 when a bright thing sits where the other picture is dark.
 
 PASS when every moment scores at or below the threshold. Exit 0 = PASS,
-1 = FAIL, 2 = nothing to compare. Needs Pillow (python3-pil, in the Docker
+1 = FAIL, 2 = nothing to compare. Needs Pillow (included in the Docker
 image).
 """
 import argparse

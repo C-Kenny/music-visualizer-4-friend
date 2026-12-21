@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/python" "$0" "$@"'
 """
 check_perf_regression.py - compares the smoke test's per-scene frame-time
 numbers against a checked-in baseline and fails if any scene got

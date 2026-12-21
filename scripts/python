@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Use the checkout's environment even when invoked from another directory.
+set -eu
+source "$(dirname "${BASH_SOURCE[0]}")/lib/python-env.sh"
+exec "$VIRTUAL_ENV/bin/python3" "$@"

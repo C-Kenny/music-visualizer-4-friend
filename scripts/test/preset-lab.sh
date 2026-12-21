@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the actual scene's file and key handlers with a disposable user directory.
 set -eu
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 unset MV_MILK_FPS MV_MILK_SIZE
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)

@@ -42,6 +42,7 @@
 #   profiles/<LABEL>-<time>/{sched.csv,run.log,events.log} (+ profiles/run-*.jfr)
 #   and the usual Music_Visualizer_CK/metrics/.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 cd "$(dirname "$0")/../.."
 label=$1 secs=$2 mode=$3 target=$4 jfr=${5:-}
 if [[ $secs == tour ]]; then

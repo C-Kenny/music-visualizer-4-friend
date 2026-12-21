@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S sh -c 'exec "$(dirname "$0")/../python" "$0" "$@"'
 """contact-sheet.py - put a scene's captured pictures in one labelled grid.
 
     python3 scripts/test/contact-sheet.py <capture folder> <sheet.png>

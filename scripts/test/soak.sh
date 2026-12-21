@@ -29,6 +29,7 @@
 #
 # Exit status: soak-report.py's (0 PASS, 1 FAIL), 2 when the run did not finish.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 cd "$(dirname "$0")/../.."   # repo root (this file lives in scripts/test/)
 
 SKETCH_NAME="Music_Visualizer_CK"

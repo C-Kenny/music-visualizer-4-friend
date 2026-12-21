@@ -15,6 +15,7 @@
 # scripts/beatbench), output in .beatbench/tempo/<name>/, mixes in
 # .beatbench/transitions/. Songs are only ever named by index number.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/python-env.sh" || exit 1
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DATA_DIR="${BEATBENCH_DATA:-$REPO_ROOT/.beatbench}"
