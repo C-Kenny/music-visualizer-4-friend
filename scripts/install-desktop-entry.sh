@@ -9,24 +9,30 @@
 #   bash scripts/install-desktop-entry.sh --uninstall  remove everything it added
 #   bash scripts/install-desktop-entry.sh --app DIR    use the copy in DIR
 #
-# Works from two kinds of copy, found next to this script (or given by --app):
-#   - a source checkout (has show.sh): the menu runs ./show.sh, which builds
-#     the app from this checkout and opens it with the song / audio picker.
-#   - an extracted release tar.gz (has the Music_Visualizer_CK program; this
-#     script ships in its data/ folder): the menu runs that program.
+# Two modes, picked from the copy next to this script (or given by --app):
+#   - release (an extracted tar.gz, which ships this script in its data/
+#     folder): "Music Visualizer", runs that fixed build. For normal users.
+#   - developer (a source checkout, has show.sh): "Music Visualizer (dev)",
+#     runs ./show.sh of the MAIN checkout, so it follows whatever branch is
+#     checked out there and rebuilds only after changes. Run from a git
+#     worktree it still points at the main checkout: worktrees come and go,
+#     so in a worktree run ./show.sh from a terminal instead.
 #
-# What it writes, all inside your home folder:
-#   $XDG_DATA_HOME/applications/music-visualizer-local.desktop  (menu entry)
-#   $XDG_DATA_HOME/icons/hicolor/256x256/apps/music-visualizer-local.png
-#   <your Desktop folder>/music-visualizer-local.desktop  (only with --desktop)
+# What it writes, all inside your home folder (<id> below):
+#   $XDG_DATA_HOME/applications/<id>.desktop          (menu entry)
+#   $XDG_DATA_HOME/icons/hicolor/256x256/apps/<id>.png
+#   <your Desktop folder>/<id>.desktop                (only with --desktop)
 # ($XDG_DATA_HOME is ~/.local/share unless you set it.) Running it again just
 # rewrites the same files. It never touches system folders or settings.
 #
-# The id is "music-visualizer-local", not the .deb's "music-visualizer", so
-# this entry and an installed .deb never overwrite or hide each other.
+# <id> is music-visualizer-local (release) or music-visualizer-dev
+# (developer), never the .deb's "music-visualizer", so no entry overwrites or
+# hides another. --uninstall removes both.
 set -euo pipefail
 
-ENTRY_ID="music-visualizer-local"
+RELEASE_ENTRY_ID="music-visualizer-local"
+DEV_ENTRY_ID="music-visualizer-dev"
+ALL_ENTRY_IDS=("$RELEASE_ENTRY_ID" "$DEV_ENTRY_ID")
 SKETCH_NAME="Music_Visualizer_CK"
 ICON_SIZE_FOLDER="256x256"   # media/icon.png is 256 x 256 (tools/emblem_icon.py)
 # Written into every file we create, so --uninstall only removes our own files.
@@ -37,7 +43,7 @@ say()  { echo "[desktop-entry] $*"; }
 warn() { echo "[desktop-entry] warning: $*" >&2; }
 fail() { echo "[desktop-entry] error: $*" >&2; exit 1; }
 
-usage() { sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # ── arguments ─────────────────────────────────────────────────────────────────
 want_desktop_icon=0
@@ -59,8 +65,6 @@ done
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 applications_dir="$data_home/applications"
 icon_dir="$data_home/icons/hicolor/$ICON_SIZE_FOLDER/apps"
-menu_entry="$applications_dir/$ENTRY_ID.desktop"
-icon_file="$icon_dir/$ENTRY_ID.png"
 
 # The desktop folder can be renamed or translated ("Schreibtisch"), so ask
 # xdg-user-dir. Prints nothing when there is no desktop folder.
@@ -90,17 +94,19 @@ refresh_menu_cache() {
 if (( uninstall )); then
   removed=0
   desktop_dir="$(desktop_folder)"
-  for file in "$menu_entry" ${desktop_dir:+"$desktop_dir/$ENTRY_ID.desktop"}; do
-    if is_ours "$file"; then
-      rm -f "$file"; say "removed $file"; removed=1
-    elif [[ -e "$file" ]]; then
-      warn "left $file alone: this script did not write it"
+  for entry_id in "${ALL_ENTRY_IDS[@]}"; do
+    for file in "$applications_dir/$entry_id.desktop" ${desktop_dir:+"$desktop_dir/$entry_id.desktop"}; do
+      if is_ours "$file"; then
+        rm -f "$file"; say "removed $file"; removed=1
+      elif [[ -e "$file" ]]; then
+        warn "left $file alone: this script did not write it"
+      fi
+    done
+    # The icon has no room for a mark; its id is ours alone.
+    if [[ -f "$icon_dir/$entry_id.png" ]]; then
+      rm -f "$icon_dir/$entry_id.png"; say "removed $icon_dir/$entry_id.png"; removed=1
     fi
   done
-  # The icon has no room for a mark; its id is ours alone.
-  if [[ -f "$icon_file" ]]; then
-    rm -f "$icon_file"; say "removed $icon_file"; removed=1
-  fi
   [[ -d "$applications_dir" ]] && refresh_menu_cache
   (( removed )) || say "nothing to remove"
   exit 0
@@ -119,6 +125,17 @@ if [[ -z "$app_dir" ]]; then
 fi
 [[ -d "$app_dir" ]] || fail "not a folder: $app_dir"
 app_dir="$(cd "$app_dir" && pwd)"
+# Developer mode always means the main checkout, never a worktree.
+if [[ -x "$app_dir/show.sh" ]] && command -v git >/dev/null 2>&1; then
+  git_common_dir="$(git -C "$app_dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [[ -n "$git_common_dir" && -x "$(dirname "$git_common_dir")/show.sh" \
+        && "$(dirname "$git_common_dir")" != "$app_dir" ]]; then
+    say "this is a git worktree; the dev entry points at the main checkout instead:"
+    app_dir="$(dirname "$git_common_dir")"
+    say "  $app_dir"
+    say "  (in this worktree, run ./show.sh from a terminal)"
+  fi
+fi
 # A line break cannot be written into a .desktop file at all, and GLib (GNOME,
 # Xfce, ...) cannot start a program whose path holds a % even when escaped.
 [[ "$app_dir" == *$'\n'* ]] && fail "the folder path contains a line break; move the folder somewhere plainer"
@@ -126,11 +143,15 @@ app_dir="$(cd "$app_dir" && pwd)"
 
 if [[ -x "$app_dir/show.sh" ]]; then
   kind="source checkout"
+  entry_id="$DEV_ENTRY_ID"
+  entry_name="Music Visualizer (dev)"
   program="$app_dir/show.sh"
   live_command=("$program" live)
   source_icon="$app_dir/media/icon.png"
 elif [[ -x "$app_dir/$SKETCH_NAME" ]]; then
   kind="release build"
+  entry_id="$RELEASE_ENTRY_ID"
+  entry_name="Music Visualizer"
   program="$app_dir/$SKETCH_NAME"
   # Same settings show.sh live passes; the app finds the speaker monitor itself.
   live_command=(env MV_AUDIO_MODE=DEVICE MV_LISTEN_TO=speakers "$program")
@@ -138,6 +159,8 @@ elif [[ -x "$app_dir/$SKETCH_NAME" ]]; then
 else
   fail "$app_dir has neither show.sh nor the $SKETCH_NAME program"
 fi
+menu_entry="$applications_dir/$entry_id.desktop"
+icon_file="$icon_dir/$entry_id.png"
 
 # ── .desktop escaping (freedesktop Desktop Entry spec) ────────────────────────
 # A plain string value: only backslashes need escaping.
@@ -164,18 +187,18 @@ exec_line() {
   printf '%s' "${words[*]}"
 }
 
-# Name, categories and keywords match the .deb (scripts/build/build-deb.sh).
+# Categories and keywords match the .deb (scripts/build/build-deb.sh).
 write_entry() {
   cat <<EOF
 [Desktop Entry]
 Type=Application
-Name=Music Visualizer
+Name=$entry_name
 GenericName=Audio Visualizer
 Comment=Audio-reactive visualizer with 40+ scenes
 Exec=$(exec_line "$program")
 TryExec=$(escape_string "$program")
 Path=$(escape_string "$app_dir")
-Icon=$ENTRY_ID
+Icon=$entry_id
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 Keywords=music;audio;visualizer;fft;
@@ -192,7 +215,7 @@ EOF
 # sees half a file, and running twice gives the same result.
 install_text() {
   local target="$1" mode="$2" temporary
-  temporary="$(mktemp "$(dirname "$target")/.$ENTRY_ID.XXXXXX")"
+  temporary="$(mktemp "$(dirname "$target")/.$entry_id.XXXXXX")"
   write_entry >"$temporary"
   chmod "$mode" "$temporary"
   mv -f "$temporary" "$target"
@@ -200,6 +223,15 @@ install_text() {
 
 # ── install ───────────────────────────────────────────────────────────────────
 mkdir -p "$applications_dir"
+# Before the dev entry had its own id, a source checkout was installed under
+# the release id. Remove such a leftover so the menu shows one dev entry.
+if [[ "$entry_id" == "$DEV_ENTRY_ID" ]]; then
+  for old_file in "$applications_dir/$RELEASE_ENTRY_ID.desktop" "$(desktop_folder)/$RELEASE_ENTRY_ID.desktop"; do
+    if is_ours "$old_file" && grep -q '^Exec=.*show\.sh"' "$old_file"; then
+      rm -f "$old_file" "$icon_dir/$RELEASE_ENTRY_ID.png"; say "removed old-style entry $old_file"
+    fi
+  done
+fi
 install_text "$menu_entry" 644
 say "menu entry: $menu_entry"
 say "  runs $program ($kind)"
@@ -223,7 +255,7 @@ if (( want_desktop_icon )); then
   if [[ -z "$desktop_dir" ]]; then
     warn "no desktop folder found; skipped the desktop icon"
   else
-    desktop_copy="$desktop_dir/$ENTRY_ID.desktop"
+    desktop_copy="$desktop_dir/$entry_id.desktop"
     # Desktops only launch icons that are executable (and, on GNOME, trusted).
     install_text "$desktop_copy" 755
     if command -v gio >/dev/null 2>&1 && gio set "$desktop_copy" metadata::trusted true 2>/dev/null; then
@@ -236,7 +268,8 @@ if (( want_desktop_icon )); then
 fi
 
 if [[ "$kind" == "source checkout" ]]; then
-  say "first launch builds the app (about half a minute) before the window opens."
+  say "it follows the branch checked out in $app_dir: a launch after a code"
+  say "change builds first (about half a minute), otherwise it starts at once."
 fi
-say "done. Look for 'Music Visualizer' under Multimedia / Sound & Video."
+say "done. Look for '$entry_name' under Multimedia / Sound & Video."
 say "undo with: bash \"$script_dir/install-desktop-entry.sh\" --uninstall"
