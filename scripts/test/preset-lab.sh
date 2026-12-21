@@ -14,6 +14,7 @@ class LabTest {
   boolean SMOKE_TEST_MODE, fixed;
   boolean isFixed(){return fixed;}
   String dataPath(String name){return "data/"+name;}
+  String settingsMilkSize(){return "";}
   String userDataDir() { return "."; }
   interface IScene {}
   int RGB, CORNER;
@@ -52,7 +53,8 @@ class LabTest {
     float smoothBass,smoothMid,smoothHigh;
     void restartClock(){} void draw(PGraphics p,PShader s,Object o){}
   }
-  class Controller { boolean dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
+  class Controller { boolean bButton,bWasChorded,dpadLeftJustPressed,dpadRightJustPressed,xJustPressed,yJustPressed,lbButton,
+    dpadLeftJustReleased,dpadRightJustReleased,dpadUpJustReleased,dpadDownJustReleased,
     dLeftWasChorded,dRightWasChorded,dUpWasChorded,dDownWasChorded,aJustPressed;
     float lx=960,ly=540,rx=960,ry=540,lt,rt; }   // sticks centred like the real controller
   int width=1920,height=1080;
@@ -141,6 +143,8 @@ cat <<'JAVA'
   // One scene, every preset reachable with J/K, wrapping both ways.
   void milkDropChecks() throws Exception {
     SMOKE_TEST_MODE=true;
+    Files.createDirectories(Path.of("milkdrop"));
+    Files.writeString(Path.of("milkdrop/shuffle.txt"), "off");
     MilkDropScene scene = scannedScene();
     assert !scene.needsWarmUp() && scene.inRotation() : "MilkDrop must be reachable with LB/RB";
     // 10 bundled + 2 bundled scene ports (data/milkdrop/Our scenes) + the
@@ -157,12 +161,11 @@ cat <<'JAVA'
     reread.load();
     assert reread.describe(scene.selectedSha).equals("votes: +1  (2 up, 1 down)") : reread.describe(scene.selectedSha);
     assert scene.claimsKey('+') && scene.claimsKey('=') && scene.claimsKey('-') && scene.claimsKey('_');
-    // Vote filter: U cycles all -> unvoted -> voted -> all and is saved.
+    // Vote filter: U cycles all -> unvoted -> voted -> all.
     File voted = scene.selected;
     assert scene.shaByFile.size() == 13 && scene.unvotedLeft == 12 : scene.shaByFile.size() + " " + scene.unvotedLeft;
     scene.cycleVoteFilter();
     assert scene.voteFilter == scene.VOTES_UNVOTED && scene.library.size() == 12 && !scene.library.contains(voted) : scene.library.size();
-    assert new String(java.nio.file.Files.readAllBytes(new File("milkdrop/vote-filter.txt").toPath())).equals("unvoted");
     File justVoted = scene.selected;
     scene.castVote(1);                       // voting keeps it on screen...
     assert scene.selected.equals(justVoted) && scene.unvotedLeft == 11;
@@ -170,10 +173,21 @@ cat <<'JAVA'
     assert !scene.selected.equals(justVoted) && !scene.hasVotes(scene.selected) : scene.selected;
     scene.cycleVoteFilter();
     assert scene.voteFilter == scene.VOTES_VOTED && scene.library.size() == 2 : scene.library.size();
-    assert scene.readVoteFilter() == scene.VOTES_VOTED;
-    scene.cycleVoteFilter();
+    scene.rescan();
+    scene.scan.get(5, java.util.concurrent.TimeUnit.SECONDS);
+    scene.finishScan();
+    assert scene.library.size()==2;
+    // A legacy saved filter must not restrict playback on re-entry.
+    Files.writeString(Path.of("milkdrop/vote-filter.txt"), "voted");
+    scene.onExit();
+    scene.onEnter();
+    scene.scan.get(5, java.util.concurrent.TimeUnit.SECONDS);
+    scene.finishScan();
+    java.util.Set<File> visited = new java.util.HashSet<>();
+    for (int i=0; i<13; i++) { visited.add(scene.selected); scene.selectPreset(1); }
+    assert visited.size()==13 : visited.size();
     assert scene.voteFilter == scene.VOTES_ALL && scene.library.size() == 13;
-    assert scene.hudBadgeLines()[4].startsWith("showing all   11 unvoted left   0 diamonds") : scene.hudBadgeLines()[4];
+    assert scene.hudBadgeLines()[4].startsWith("showing all   11 unvoted   0 diamonds") : scene.hudBadgeLines()[4];
     // Diamonds: D toggles, counts as reviewed, own filter, survives a restart.
     scene.selectPreset(0);
     File gem = scene.selected;
@@ -229,7 +243,6 @@ cat <<'JAVA'
     scene.toggleSwitchOnBeat();
     scene.index = before;
     scene.showIndex(false);
-    scene.saveVoteFilter();
     scene.handleKey('k');
     assert scene.title.startsWith("2/13") && scene.title.endsWith("Tide") : scene.title;
     scene.handleKey('j');

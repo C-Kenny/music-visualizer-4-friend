@@ -30,8 +30,7 @@ class MilkDropScene extends PresetLabScene {
   volatile java.util.HashMap<File, String> scannedShas;
   // U cycles which presets J/K step through, to vote through the library:
   // all, only those nobody reviewed yet (no vote, no diamond), only reviewed
-  // ones, only diamonds (D, the stand-outs). Saved in
-  // <user milkdrop>/vote-filter.txt so a restart carries on where it was.
+  // ones, only diamonds. Keep review filters only until the scene closes.
   static final int VOTES_ALL = 0, VOTES_UNVOTED = 1, VOTES_VOTED = 2, VOTES_DIAMONDS = 3;
   final String[] VOTE_FILTER_NAMES = { "all", "unvoted", "voted", "diamonds" };
   int voteFilter = VOTES_ALL;
@@ -145,7 +144,6 @@ class MilkDropScene extends PresetLabScene {
     userFolder = local;
     if (votes == null) votes = new MilkVotes(local);
     votes.load();
-    voteFilter = readVoteFilter();
     switchOnBeat = readSwitchOnBeat();
     shuffled = readShuffle();
     if (SMOKE_TEST_MODE || frameClock.isFixed()) dice = new java.util.Random(1);   // same order every test run
@@ -195,7 +193,7 @@ class MilkDropScene extends PresetLabScene {
       broken = scannedBroken != null ? scannedBroken : new java.util.HashMap<String, Long>();
       shaByFile = scannedShas != null ? scannedShas : new java.util.HashMap<File, String>();
       applyFilter();
-      // A saved filter that now matches nothing (every preset voted, say)
+      // A filter that now matches nothing (every preset voted, say)
       // must not leave an empty scene: fall back to all.
       if (library.isEmpty() && voteFilter != VOTES_ALL) {
         voteFilter = VOTES_ALL;
@@ -296,31 +294,9 @@ class MilkDropScene extends PresetLabScene {
       applyFilter();
       if (!library.isEmpty()) break;
     }
-    saveVoteFilter();
     println("[MilkDrop] showing " + VOTE_FILTER_NAMES[voteFilter] + ": " + library.size() + " presets");
     index = Math.max(0, library.indexOf(selected));
     selectPreset(0);
-  }
-
-  File voteFilterFile() { return new File(userFolder, "vote-filter.txt"); }
-
-  int readVoteFilter() {
-    try {
-      String saved = new String(java.nio.file.Files.readAllBytes(voteFilterFile().toPath()), "UTF-8").trim();
-      int found = java.util.Arrays.asList(VOTE_FILTER_NAMES).indexOf(saved);
-      return found >= 0 ? found : VOTES_ALL;
-    } catch (Exception none) {
-      return VOTES_ALL;   // no file yet: everything
-    }
-  }
-
-  void saveVoteFilter() {
-    try {
-      userFolder.mkdirs();
-      java.nio.file.Files.write(voteFilterFile().toPath(), VOTE_FILTER_NAMES[voteFilter].getBytes("UTF-8"));
-    } catch (Exception notSaved) {
-      println("[MilkDrop] vote filter not saved: " + notSaved.getMessage());
-    }
   }
 
   void toggleBroken() {
@@ -579,6 +555,7 @@ class MilkDropScene extends PresetLabScene {
   }
 
   void onEnter() {
+    voteFilter = VOTES_ALL;
     travel = linePulse = 0;
     surfaceLab.restartClock();
     surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
