@@ -10,7 +10,7 @@
  *   interval   time from one scene render to the next. This is what the
  *              audience sees (it includes waiting for the graphics card and the
  *              screen), so it is what "slow" is judged by. ~16.7 ms when smooth.
- *   phases     the CPU time of each part of draw() (audio, input, scene, postfx,
+ *   phases     the elapsed time of each part of draw() (audio, input, scene, postfx,
  *              compose, hud) summed over every draw() in that gap, from
  *              FrameBudget, to explain WHY a frame was slow.
  *
@@ -87,6 +87,7 @@ class FrameMetrics {
   final int[] slowScene = new int[SLOW_LOG_LIMIT];
   final float[] slowMs = new float[SLOW_LOG_LIMIT];
   final boolean[] slowSwitch = new boolean[SLOW_LOG_LIMIT];
+  final long[] slowCpuUs = new long[SLOW_LOG_LIMIT];
   final long[] slowPhaseUs = new long[SLOW_LOG_LIMIT * FrameBudget.N_PHASES];
   int slowLogged = 0, slowFlushed = 0;
   int lastScene = -1, framesSinceSwitch = 0;
@@ -98,7 +99,7 @@ class FrameMetrics {
   String metricsDir() { return userDataDir() + java.io.File.separator + "metrics"; }
 
   // Called once per completed frame by FrameBudget.
-  synchronized void recordFrame(int scene, long intervalUs, long[] phaseUs) {
+  synchronized void recordFrame(int scene, long intervalUs, long[] phaseUs, long cpuUs) {
     if (scene < 0 || scene >= SCENE_COUNT) return;
     if (scene != lastScene) { lastScene = scene; framesSinceSwitch = 0; }
     else framesSinceSwitch++;
@@ -123,6 +124,7 @@ class FrameMetrics {
         slowSeconds[row] = (System.currentTimeMillis() - sessionStartMs) / 1000.0;
         slowScene[row] = scene;
         slowMs[row] = ms;
+        slowCpuUs[row] = cpuUs;
         slowSwitch[row] = framesSinceSwitch < SWITCH_FRAMES;
         System.arraycopy(phaseUs, 0, slowPhaseUs, row * FrameBudget.N_PHASES, FrameBudget.N_PHASES);
       }
@@ -172,7 +174,7 @@ class FrameMetrics {
       if (fresh) {
         out.write("seconds_into_session,scene,name,interval_ms,after_switch");
         for (String label : frameBudget.LABELS) out.write("," + label + "_ms");
-        out.write("\n");
+        out.write(",draw_cpu_ms\n");
       }
       StringBuilder line = new StringBuilder(128);
       for (int row = first; row < end; row++) {
@@ -185,6 +187,8 @@ class FrameMetrics {
           long us = slowPhaseUs[row * FrameBudget.N_PHASES + i];
           line.append(',').append(String.format(java.util.Locale.ROOT, "%.1f", us / 1000.0));
         }
+        line.append(',');
+        if (slowCpuUs[row] >= 0) line.append(slowCpuUs[row] / 1000.0);
         out.write(line.append('\n').toString());
       }
       out.close();
