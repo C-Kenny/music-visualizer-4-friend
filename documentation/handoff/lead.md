@@ -1,5 +1,26 @@
 # Lead handoff (living document)
 
+## 2026-12-20 - 3.12.0 released
+
+emblem-claude acted as lead (user asked to release). Merged
+scene/halo-emblem 917f3c3 (HaloEmblemScene, a vector redraw of scene 1
+true to media/h3_emblem.jpg, a user-made emblem; emblem app icon from
+tools/emblem_icon.py, window icon via PJOGL.setIcon in settings()) and
+codex/afterglow c5a7b50 (Astra's AfterglowScene, confirmed final by the
+afterglow agent; documentation/afterglow.md).
+
+- Full smoke 41 scenes / 492 checks, speed PASS (Afterglow 3.3 %, Halo
+  Emblem 2.7 %), lint 0, reserved OK, diagrams OK, export OK. .deb carries
+  the hicolor menu icon. Release Build green (Linux, Windows, diagrams),
+  Smoke Test green on master and develop, Mirror Code and Mirror Release
+  green (develop mirror run cancelled by the shared queue, as in 3.11.2).
+- codex/emblem is superseded by scene/halo-emblem (it rewrote scene 1 in
+  place): do not merge, can be deleted.
+- Left out: docs/claude-hub-post (agent instructions only, not reviewed
+  for this release), codex/perf-combined (awaiting hardware retest).
+- Open: scene 1 has the same global `w` clash (jumps to the loud Math Wave
+  tone); installed .deb launcher icon and Windows icon untested.
+
 ## 2026-12-20 - 3.11.0 and 3.11.1 released
 
 scout acted as lead (user asked to release). Bluetooth remotes and media
