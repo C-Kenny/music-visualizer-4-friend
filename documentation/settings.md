@@ -46,7 +46,7 @@ declared with `inProfile`. Changing one of those by hand makes the profile
 | `resolution` | next launch | `requestedResolution()` (after `--resolution`, before `.resolution`) |
 | `frame_rate` | now | `settingsDrawTarget()` at the first draw and on change |
 | `antialiasing` | now (buffer rebuilt at the next frame) | `applySceneSmoothing()` |
-| `milkdrop_size` | next MilkDrop start | `MilkFramePipe` via `settingsMilkSize()` (`MV_MILK_SIZE` wins) |
+| `milkdrop_size` | next MilkDrop or Preset Lab entry | Menu, then `MV_MILK_SIZE`, then `playback.properties`, then `.env`. See [sizes, frame caps and file limits](preset_lab.md#reduce-native-playback-load-on-a-laptop) |
 | `strobe_safety` | now | `StrobeSafety` (its own file) |
 | `calm_mode` | now | web flag `HEADACHE_FREE_MODE` |
 | `auto_switch` | now | web flag `AUTO_SWITCH_MODE` |

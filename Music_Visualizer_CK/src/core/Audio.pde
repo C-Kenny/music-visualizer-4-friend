@@ -4,6 +4,15 @@ import ddf.minim.spi.*;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Mixer;
 
+// Serialize device opens and closes. Only the draw thread publishes a player
+// or patches a live instrument graph. Never wait for I/O in draw().
+final java.util.concurrent.ExecutorService audioIO =
+  java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+    Thread worker = new Thread(task, "AudioIO");
+    worker.setDaemon(true);
+    return worker;
+  });
+
 class Audio {
   Minim minim;
   AudioPlayer player;     // null if using device input
@@ -148,6 +157,20 @@ class Audio {
     System.out.println("[Audio] AGC re-enabled");
   }
 
+  // Runtime switches own their Minim explicitly. Using its service provider
+  // avoids registering a new Processing dispose callback on a worker thread.
+  Audio(PApplet applet) {
+    minim = new Minim(new ddf.minim.javasound.JSMinim(applet));
+  }
+
+  void configureFile(int bandsPerOctave) {
+    volumeEffect = new DevVolumeEffect(volume);
+    player.addEffect(volumeEffect);
+    beat = makeBeatDetector(player.sampleRate());
+    fft = new FFT(player.bufferSize(), player.sampleRate());
+    fft.logAverages(22, bandsPerOctave);
+  }
+
   // Constructor for FILE INPUT (original behavior)
   Audio(PApplet applet, String songToVisualize, int bandsPerOctave) {
     this(applet, songToVisualize, bandsPerOctave, false, -1);
@@ -170,13 +193,9 @@ class Audio {
         player = null;
       }
       if (player == null) return;
-      player.play();
-      volumeEffect = new DevVolumeEffect(volume);
-      player.addEffect(volumeEffect);
+      configureFile(bandsPerOctave);
       applyDevVolume();
-      beat = makeBeatDetector(player.sampleRate());
-      fft = new FFT(player.bufferSize(), player.sampleRate());
-      fft.logAverages(22, bandsPerOctave);
+      player.play();
     } else {
       // DEVICE INPUT MODE
       inputMode = "DEVICE";

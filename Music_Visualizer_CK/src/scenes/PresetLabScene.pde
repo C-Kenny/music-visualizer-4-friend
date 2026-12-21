@@ -51,8 +51,56 @@ class PresetLabScene implements IScene {
 
   // Local machine settings stay independent of shared artwork.
   void loadPlayback() {
-    milkSize = System.getenv("MV_MILK_SIZE");
+    milkSize = settingsMilkSize();
     samplePeriod = 16666667L;
+    String rate = System.getenv("MV_MILK_FPS");
+    if (validMilkRate(rate)) samplePeriod = milkPeriod(rate);
+
+    loadLegacyPlayback();
+
+    // Read data only. Never source a shell script or log unrelated secrets.
+    java.nio.file.Path env = java.nio.file.Paths.get(userDataDir(), ".env");
+    if (!java.nio.file.Files.isRegularFile(env, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+    try (java.io.InputStream input = java.nio.file.Files.newInputStream(env, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      byte[] data = input.readNBytes(16385);
+      if (data.length > 16384) throw new IOException();
+      String newSize = milkSize;
+      long newPeriod = samplePeriod;
+      for (String raw : new String(data, java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+        int comment = raw.indexOf('#');
+        String line = (comment < 0 ? raw : raw.substring(0, comment)).trim();
+        int equal = line.indexOf('=');
+        if (equal < 0) continue;
+        String key = line.substring(0, equal).trim();
+        String value = line.substring(equal+1).trim();
+        if (key.equals("MV_MILK_SIZE")) {
+          if (!validMilkSize(value)) throw new IOException();
+          newSize = value;
+        } else if (key.equals("MV_MILK_FPS")) {
+          if (!validMilkRate(value)) throw new IOException();
+          newPeriod = milkPeriod(value);
+        }
+      }
+      milkSize = newSize;
+      samplePeriod = newPeriod;
+    } catch (IOException e) {
+      report("Invalid MilkDrop .env settings. Ignoring file");
+    }
+  }
+
+  boolean validMilkSize(String size) {
+    return size != null && size.matches("640x360|960x540|1280x720|1920x1080|2560x1440|3840x2160");
+  }
+
+  boolean validMilkRate(String rate) {
+    return rate != null && rate.matches("24|30|45|60|72|90|120|144");
+  }
+
+  long milkPeriod(String rate) {
+    return Math.round(1000000000.0d / Integer.parseInt(rate));
+  }
+
+  void loadLegacyPlayback() {
     java.nio.file.Path config = folder().resolve("playback.properties");
     if (java.nio.file.Files.isSymbolicLink(folder()) ||
         !java.nio.file.Files.isRegularFile(config, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
@@ -65,11 +113,11 @@ class PresetLabScene implements IScene {
         if (!key.equals("size") && !key.equals("fps")) throw new IOException();
       }
       String size = options.getProperty("size");
-      String rate = options.getProperty("fps", "60");
-      if (size != null && !size.matches("640x360|960x540|1280x720|1920x1080|2560x1440|3840x2160")) throw new IOException();
-      if (!rate.matches("30|60")) throw new IOException();
+      String rate = options.getProperty("fps");
+      if (size != null && !validMilkSize(size)) throw new IOException();
+      if (rate != null && !validMilkRate(rate)) throw new IOException();
       if (size != null) milkSize = size;
-      if (rate.equals("30")) samplePeriod = 33333333L;
+      if (rate != null) samplePeriod = milkPeriod(rate);
     } catch (IOException | IllegalArgumentException error) {
       report("Invalid playback.properties. Using launch settings");
     }
