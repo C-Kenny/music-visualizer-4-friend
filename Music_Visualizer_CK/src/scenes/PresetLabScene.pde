@@ -32,6 +32,8 @@ class PresetLabScene implements IScene {
   }
 
   void onEnter() {
+    // Always enter the JSON editor, including after a direct re-entry.
+    stopMilk();
     travel = linePulse = 0;
     surfaceLab.restartClock();
     surfaceLab.smoothBass = surfaceLab.smoothMid = surfaceLab.smoothHigh = 0;
@@ -209,7 +211,10 @@ class PresetLabScene implements IScene {
   }
 
   void drawScene(PGraphics pg) {
-    if (drawMilk(pg)) return;
+    if (!drawMilk(pg)) drawPreset(pg);
+  }
+
+  void drawPreset(PGraphics pg) {
     if (effect == null) effect = loadShader("preset_lab.glsl");
     // Travel follows the preset speed even when the input falls silent.
     travel += min(frameClock.frameSeconds, 0.1f) * knobs[0].value;
