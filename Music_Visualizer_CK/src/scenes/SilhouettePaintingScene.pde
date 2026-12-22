@@ -278,9 +278,8 @@ class SilhouettePaintingScene implements IScene {
     return a + (b - a) * ty;
   }
 
-  // Scale factor: 1 SDF unit ≈ (RENDER_RES/SDF_W) output pixels.
-  // Edge band measured in SDF units stays visually consistent on output.
-  static final float EDGE_SDF = 1.6;
+  // edgeAlpha blends from -edge to +edge. Keep the ramp two output pixels wide.
+  static final float EDGE_SDF = (SDF_W - 1) / (float)(RENDER_RES - 1);
 
   void maskMorph(float[] A, float[] B, float t) {
     float step = (SDF_W - 1) / (float)(RENDER_RES - 1);
