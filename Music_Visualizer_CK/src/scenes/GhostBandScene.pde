@@ -620,6 +620,12 @@ class GhostBandScene implements IScene {
   }
 
   void listen(float dt) {
+    // Bring existing motion to this frame before applying contacts at time.
+    kickSkin.advance(dt); beater.advance(dt); snareSkin.advance(dt); hihat.advance(dt); cymbal.advance(dt);
+    float flashFade = exp(-dt * FLASH_FADE_PER_SECOND);
+    kickFlash *= flashFade; snareFlash *= flashFade; hatsFlash *= flashFade;
+    ringAge += dt;
+
     kickTrust.update(analyzer.kick, dt);
     snareTrust.update(analyzer.snare, dt);
     hatsTrust.update(analyzer.hats, dt);
@@ -637,10 +643,6 @@ class GhostBandScene implements IScene {
     }
     perform(dt);   // snare, hi-hat and crash: played by the ghost hands
     playScheduledKick(dt, strength);
-    kickSkin.advance(dt); beater.advance(dt); snareSkin.advance(dt); hihat.advance(dt); cymbal.advance(dt);
-    float flashFade = exp(-dt * FLASH_FADE_PER_SECOND);
-    kickFlash *= flashFade; snareFlash *= flashFade; hatsFlash *= flashFade;
-    ringAge += dt;
     // Speaker cones follow the bass line level: fast out, slower back.
     // The bass lane is the least reliable one, so the kick also shoves the cones (real speakers do that too).
     float bass = constrain(bassTrust.lift() * (UNSURE_DRIFT + (1 - UNSURE_DRIFT) * bassTrust.calmness()) * bassTrust.presence() + KICK_SHARE_OF_CONES * kickFlash, 0, 1);
