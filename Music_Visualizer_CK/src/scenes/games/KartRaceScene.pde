@@ -7,7 +7,8 @@
  *   drops        every kart fires its boost at once, the camera kicks back
  *                and the kart_rush shader streaks the picture
  *   build-ups    (file playback) the predicted drop is what fires the boost
- *   beats        every kart hops; the kart in last place gets a short boost
+ *   beats        drivers may hop, charge slides and cash in gold sound bars
+ *                for a boost. Last place gets a push
  *                (keeps the pack tight so overtakes keep happening)
  *
  * The karts drive themselves: they brake for corners, take the inside line,
@@ -276,7 +277,14 @@ class KartRaceScene implements IScene {
   float   eyeX, eyeY, eyeZ, lookX, lookY, lookZ;
   boolean cameraPlaced = false;
 
-  KartRaceScene() {
+  // Two independent sound bars per row. Ramp clearance leaves room after each pad.
+  static final int BAR_OFFSET = 16;
+  static final float BAR_LANE = 0.55;
+  float[] barReadyAt = new float[2 * BOOST_PAD_COUNT];
+  boolean trackReady = false;
+
+  void ensureTrack() {
+    if (trackReady) return;
     buildTrack();
     measureTerrainAgainstTrack();
     for (int pad = 0; pad < BOOST_PAD_COUNT; pad++) {
@@ -288,6 +296,7 @@ class KartRaceScene implements IScene {
       rampSamples[ramp] = sample;
     }
     resetRace();
+    trackReady = true;
   }
 
   // ── Setup ────────────────────────────────────────────────────────────────
@@ -384,6 +393,7 @@ class KartRaceScene implements IScene {
   // Generate the default sky before the first race, on the GL thread.
   boolean needsWarmUp() { return true; }
   void warmUp(PGraphics pg) {
+    ensureTrack();
     ensureResources(pg);
     // Processing allocates buffers, uploads textures and compiles shaders on
     // first draw. Render a stationary grid without advancing any race ticks.
@@ -459,6 +469,7 @@ class KartRaceScene implements IScene {
   // ── Per-frame ────────────────────────────────────────────────────────────
 
   void drawScene(PGraphics pg) {
+    ensureTrack();
     ensureResources(pg);
 
     // Looks (glows, flames, camera, sparks) move by the shared frame clock.
@@ -816,6 +827,7 @@ class KartRaceScene implements IScene {
     drawTrack(world);
     drawBoostPads(world);
     drawRamps(world);
+    drawSoundBars(world);
 
     world.ambientLight(95, 95, 120);
     world.directionalLight(255, 240, 225, 0.3, 1, -0.4);   // from above (+Y is down)
@@ -903,7 +915,10 @@ class KartRaceScene implements IScene {
       int i = step % TRACK_SAMPLES;
       float behindLight = (lightHead - i + TRACK_SAMPLES) % TRACK_SAMPLES;
       float glow = max(0, 1 - behindLight / 30.0) * (0.4 + beatPulse * 0.6);
-      world.fill(26 + glow * 90, 26 + glow * 120, 44 + glow * 150);
+      int sector = (i * BOOST_PAD_COUNT / TRACK_SAMPLES) % 3;
+      world.fill((sector == 0 ? 68 : 24) + glow * 90,
+                 (sector == 1 ? 62 : 24) + glow * 120,
+                 (sector == 2 ? 92 : 60) + glow * 150);
       addTrackEdgePair(world, i, -TRACK_HALF_WIDTH, TRACK_HALF_WIDTH, 0);
     }
     world.endShape();
@@ -916,7 +931,12 @@ class KartRaceScene implements IScene {
         int i = step % TRACK_SAMPLES;
         boolean bright = (i / KERB_STRIPE_SAMPLES) % 2 == 0;
         if (bright) world.fill(255 * kerbGlow, 255 * kerbGlow, 255 * kerbGlow);
-        else        world.fill(255 * kerbGlow, 40 * kerbGlow, 170 * kerbGlow);
+        else {
+          int sector = (i * BOOST_PAD_COUNT / TRACK_SAMPLES) % 3;
+          world.fill((sector == 1 ? 25 : 255) * kerbGlow,
+                     (sector == 0 ? 45 : 215) * kerbGlow,
+                     (sector == 2 ? 35 : 245) * kerbGlow);
+        }
         float inner = side * TRACK_HALF_WIDTH, outer = side * (TRACK_HALF_WIDTH + KERB_WIDTH);
         addTrackEdgePair(world, i, inner, outer, 1);
       }
@@ -948,6 +968,49 @@ class KartRaceScene implements IScene {
     trackVertex(world, sample, sidewaysA, lift);
     trackVertex(world, sample, sidewaysB, lift);
   }
+
+  // Three bouncing equalizer columns. The same symbol rides above the
+  // driver from collection until the beat, even in the overhead view.
+  void soundBar(PGraphics world, float phase) {
+    for (int column = -1; column <= 1; column++) {
+      float tall = (column == 0 ? 32 : 19) + 5 * sin(phase + column * 2) + 9 * beatPulse;
+      world.pushMatrix();
+      world.translate(column * 11, -tall * 0.5, 0);
+      world.fill(255, 155 + 70 * beatPulse, 24);
+      world.box(8, tall, 9);
+      world.translate(0, -tall * 0.5, 0);
+      world.fill(255, 255, 195);
+      world.box(8, 5, 9);
+      world.popMatrix();
+    }
+  }
+
+  void drawSoundBars(PGraphics world) {
+    for (int slot = 0; slot < barReadyAt.length; slot++) {
+      if (raceTickSeconds < barReadyAt[slot]) continue;
+      int i = padSamples[slot / 2] + BAR_OFFSET;
+      if (sq(trackX[i] - eyeX) + sq(trackZ[i] - eyeZ) > sq(HAZE_FULL_AT)) continue;
+      float offset = barLane(slot) * USABLE_LANE_WIDTH;
+      float phase = raceSeconds * 6 + slot;
+      world.pushMatrix();
+      world.translate(trackX[i] + rightX[i] * offset, trackY[i] - 16 - 5 * sin(phase),
+                      trackZ[i] + rightZ[i] * offset);
+      world.rotateY(atan2(forwardX[i], forwardZ[i]) + 0.45 * sin(phase));
+      soundBar(world, phase);
+      world.popMatrix();
+    }
+    for (Kart kart : karts) {
+      if (kart.barSeconds <= 0) continue;
+      world.pushMatrix();
+      world.translate(kart.x, kart.y - 54, kart.z);
+      world.rotateY(atan2(kart.headingX, kart.headingZ));
+      world.scale(0.7);
+      soundBar(world, raceSeconds * 9);
+      world.popMatrix();
+    }
+  }
+
+  float barLane(int slot) { return slot % 2 == 0 ? -BAR_LANE : BAR_LANE; }
 
   void drawBoostPads(PGraphics world) {
     world.noStroke();
@@ -1040,6 +1103,7 @@ class KartRaceScene implements IScene {
   }
 
   void boostEveryone() {
+    ensureTrack();
     for (Kart kart : karts) kart.boost(MANUAL_BOOST_SECONDS);
   }
 
@@ -1052,7 +1116,8 @@ class KartRaceScene implements IScene {
       "speed  = base * pace * cornerBraking * (1 + bass/4)",
       "lane   = inside of the next corner, unless passing",
       "drop   -> every kart boosts, camera kicks back",
-      "beat   -> karts hop, last place gets a push",
+      "gold bars -> boost on the next beat",
+      "beat   -> charge slides, hop, push last place",
       "corner -> powerslide: sparks, smoke, boost on exit",
       "ramps  -> jump; karts are solid and bump apart",
       "ground = noise(x, z + flow) * bass, flat near the road"
@@ -1189,8 +1254,45 @@ class KartRaceScene implements IScene {
       return lerp(lowest, highest, zeroToOne);
     }
 
-    // Heard a beat: maybe hop, and not exactly on it.
+    float barSeconds = 0;
+
+    // Aim for the nearer available lane before applying traffic avoidance.
+    void chaseBar() {
+      if (barSeconds > 0 || airborne) return;
+      for (int row = 0; row < BOOST_PAD_COUNT; row++) {
+        float gap = (padSamples[row] + BAR_OFFSET - trackPosition + TRACK_SAMPLES) % TRACK_SAMPLES;
+        if (gap > 28) continue;
+        int slot = row * 2 + (lane < 0 ? 0 : 1);
+        if (raceTickSeconds < barReadyAt[slot]) slot ^= 1;
+        if (raceTickSeconds >= barReadyAt[slot]) {
+          laneTarget = lerp(laneTarget, barLane(slot), constrain((28 - gap) / 12, 0, 1));
+        }
+        return;
+      }
+    }
+
+    void collectBar(float advance) {
+      if (barSeconds > 0 || hopHeight > 45) return;
+      for (int row = 0; row < BOOST_PAD_COUNT; row++) {
+        float gap = (padSamples[row] + BAR_OFFSET - trackPosition + TRACK_SAMPLES) % TRACK_SAMPLES;
+        if (gap > advance) continue;
+        int slot = row * 2 + (lane < 0 ? 0 : 1);
+        if (raceTickSeconds >= barReadyAt[slot] && abs(lane - barLane(slot)) * USABLE_LANE_WIDTH < 33) {
+          barReadyAt[slot] = raceTickSeconds + 3;
+          barSeconds = 1.5;
+        }
+        return;
+      }
+    }
+
+    void spendBar() {
+      barSeconds = 0;
+      boostSecondsLeft = min(DROP_BOOST_SECONDS, boostSecondsLeft + 1.1);
+    }
+
     void hearBeat() {
+      if (barSeconds > 0) spendBar();
+      if (drifting) driftChargeSeconds += 0.3;
       if (decide(0, 1) < hopChance && hopInSeconds < 0) hopInSeconds = decide(0, MAX_HOP_DELAY_SECONDS);
     }
 
@@ -1312,6 +1414,12 @@ class KartRaceScene implements IScene {
       laneTarget = lerp(favouriteLane, insideLine, constrain(sharpestTurn * 40, 0, 1) * INSIDE_LINE_PULL);
       laneTarget -= driftDirection * driftAmount * DRIFT_RUNS_WIDE;
 
+      if (barSeconds > 0) {
+        barSeconds -= frameSeconds;
+        if (barSeconds <= 0) spendBar();   // quiet passage
+      }
+      chaseBar();
+
       // Other karts. Anyone alongside, or close ahead, claims their strip of
       // road: our wanted lane is pushed just far enough to clear them, on
       // the side we picked when they first came into range. Keeping to that
@@ -1361,7 +1469,9 @@ class KartRaceScene implements IScene {
       lean = lerp(lean, constrain(laneSpeed * LEAN_PER_LANE_SPEED, -MAX_BODY_LEAN, MAX_BODY_LEAN), LEAN_EASE);
 
       // Advance along the loop.
-      trackPosition += speed * frameSeconds / sampleSpacing[here];
+      float advance = speed * frameSeconds / sampleSpacing[here];
+      collectBar(advance);
+      trackPosition += advance;
       if (trackPosition >= TRACK_SAMPLES) { trackPosition -= TRACK_SAMPLES; lap++; }
       wheelTurn += speed * frameSeconds / (WHEEL_SIZE * 0.5);
 
