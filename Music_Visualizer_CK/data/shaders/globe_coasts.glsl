@@ -140,9 +140,12 @@ vec3 shadeCoast(vec3 g, vec3 centre, vec3 east, vec3 north, float mapSize, float
   vec3 ground = mix(cLand * (0.55 + 0.8 * ridges), cPeak, smoothstep(0.55, 0.85, height));
 
   // ---- join sea and land, with a bright line of surf on the shoreline ----
-  float landAmount = 1.0 - smoothstep(-0.0018, 0.0018, sdf);
+  // Tighten the land edge with the surf as the camera approaches.
+  float shoreZoom = smoothstep(.38, .66, u_dive);
+  float edge = mix(.0018, .00035, shoreZoom);
+  float landAmount = 1.0 - smoothstep(-edge, edge, sdf);
   vec3 col = mix(sea, ground, landAmount);
-  float surf = 1.0 - smoothstep(0.0, mix(.006, .0007, smoothstep(.38, .66, u_dive)), abs(sdf));
+  float surf = 1.0 - smoothstep(0.0, mix(.006, .0007, shoreZoom), abs(sdf));
   col = mix(col, vec3(0.92, 0.98, 1.0), surf * 0.64 * (0.7 + 0.3 * u_beat));
 
   seaAmount = 1.0 - landAmount;
