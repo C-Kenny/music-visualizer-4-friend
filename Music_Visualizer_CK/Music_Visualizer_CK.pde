@@ -1540,7 +1540,7 @@ public void getUserInput() {
   // 2. Global Controller Shortcuts
   // D-Pad Toggles (Backgrounds): Fired on Release to allow D-pad chords if needed.
   // A scene that uses the D-pad itself says so (IScene.claimsDpad()).
-  if (config.STATE != SCENE_TUNNEL_YANTRA && !scenes[config.STATE].claimsDpad()) {
+  if (!scenes[config.STATE].claimsDpad()) {
     if (controller.dpadUpJustReleased && !controller.dUpWasChorded) {
       config.DRAW_TUNNEL = !config.DRAW_TUNNEL;
       if (config.DRAW_TUNNEL) enableOneBackgroundAndDisableOthers("tunnel");
@@ -1619,7 +1619,6 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_ORIGINAL,
   SCENE_MAZE_PUZZLE,
   SCENE_LISSAJOUS_KNOT,
-  // SCENE_TABLE_TENNIS,
   SCENE_TABLE_TENNIS_3D,
   // SCENE_TT_SIM_LAB,         // hidden from cycling: a tuning tool, not a show scene; reach it via the web picker or .devscene
   SCENE_SIM_CUBE,
@@ -1633,7 +1632,6 @@ final int[] CURATED_SCENE_ORDER = {
   // SCENE_KALEIDOSCOPE,       // hidden 2026-12-19: needs fixing, see KaleidoscopeScene.pde
   SCENE_VOID_BLOOM,
   // SCENE_CIRCUIT_MAZE,        // disabled - dynamic circuit maze, revisit later
-  // SCENE_HOURGLASS,          // hidden 2026-12-19 at the user's request, code kept
   SCENE_SACRED_GEOMETRY,
   // SCENE_MATH_WAVE - hotkey-only ('w'), excluded from rotation
   SCENE_TORUS_KNOT,
@@ -1645,7 +1643,6 @@ final int[] CURATED_SCENE_ORDER = {
   // SCENE_DOT_MANDALA,         // disabled, revisit later
   SCENE_MERKABA_STAR,
   SCENE_PENTAGONAL_VORTEX,
-  // SCENE_TUNNEL_YANTRA,       // disabled - combo layer scene, revisit later
   // SCENE_CHLADNI_PLATE,       // disabled - chladni skybox, revisit later
   SCENE_STRANGE_ATTRACTOR,
   SCENE_HYPERSPACE_BLOOM,
@@ -1656,7 +1653,6 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_KART_RACE,
   SCENE_SHADER_TUNNEL,
   SCENE_COAST_GLOBE,
-  // SCENE_SPRITE_LAB stays available via .devscene for sprite debugging.
   SCENE_NZ_REEF,
   SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
@@ -1761,7 +1757,7 @@ void switchScene(int newState) {
   // Allow any scene in the switcher's active order (or direct calls from switcher itself)
   if (!sceneSwitcher.isInRotation(newState) && newState != config.STATE) {
     // Also allow direct jumps - just let it through if it's a valid scene index
-    if (newState < 0 || newState >= SCENE_COUNT) return;
+    if (newState < 0 || newState >= SCENE_COUNT || scenes[newState] == null) return;
   }
   if (config.STATE == newState) return;
   // Queue for beat-timed execution
@@ -1796,7 +1792,7 @@ int nextNonBlacklistedScene(int from) {
 // Direct switch called from SceneSwitcher - bypasses rotation guard
 void switchSceneDirect(int newState) {
   if (SMOKE_TEST_MODE) return;
-  if (newState < 0 || newState >= SCENE_COUNT) return;
+  if (newState < 0 || newState >= SCENE_COUNT || scenes[newState] == null) return;
   if (config.STATE == newState) return;
   beginCrossfade();
   config.STATE = newState;

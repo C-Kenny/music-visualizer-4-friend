@@ -40,7 +40,6 @@ OUT_ROOT="${ALLOC_OUT:-$(pwd)/.docker-out/alloc}"
 RUN_TIMEOUT_SECONDS="${ALLOC_RUN_TIMEOUT_SECONDS:-600}"
 JDK_BIN="${JDK_BIN:-/opt/processing/lib/app/resources/jdk/bin}"
 SILENT_SONG="$(pwd)/$SKETCH_NAME/data/smoke-test.wav"
-FIRST_SCENE=0
 EXIT_RUN_FAILED=2
 EXIT_USAGE=64
 
@@ -55,8 +54,8 @@ fi
 
 IFS=',' read -r window_start window_end <<< "$WINDOW"
 if [[ "$*" == "all" ]]; then
-  scene_count="$(bash scripts/test/scene-count.sh .)"
-  scene_list=($(seq "$FIRST_SCENE" $((scene_count - 1))))
+  scene_ids="$(bash scripts/test/scene-count.sh . --ids)"
+  mapfile -t scene_list <<< "$scene_ids"
 else
   IFS=',' read -r -a scene_list <<< "$*"
 fi
