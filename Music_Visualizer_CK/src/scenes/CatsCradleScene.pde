@@ -171,6 +171,22 @@ class CatsCradleScene implements IScene {
       }
     }
 
+    // Original crossed loops inspired by Maori string figures. Each pair
+    // shares two outer anchors and crosses at an inner diamond.
+    pg.stroke(255, 221, 164, 150 + pulse * 70);
+    pg.strokeWeight(1.2 * uiScale());
+    for (int i = 0; i < numAnchors; i++) {
+      int j = (i + 1) % numAnchors;
+      float reach = 0.52 + 0.08 * sin(breathPhase + i * TWO_PI / numAnchors);
+      float x = lerp(pg.width * 0.5, ax[i], reach);
+      float y = lerp(pg.height * 0.5, ay[i], reach);
+      float nextX = lerp(pg.width * 0.5, ax[j], reach);
+      float nextY = lerp(pg.height * 0.5, ay[j], reach);
+      pg.line(ax[i], ay[i], nextX, nextY);
+      pg.line(nextX, nextY, x, y);
+      pg.line(x, y, ax[j], ay[j]);
+    }
+
     // --- anchor dots ----------------------------------------------------
     pg.noStroke();
     for (int i = 0; i < numAnchors; i++) {

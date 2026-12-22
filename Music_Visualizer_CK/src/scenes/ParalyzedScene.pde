@@ -508,6 +508,16 @@ class ParalyzedScene implements IScene {
     // Grounded on a crack, the discharge runs at full charge regardless of aim.
     float chargeLevel = attached ? 1.0 : constrain(0.18 + 0.82 * aimMag, 0, 1);
 
+    // Foreshortened windings expand around the discharge terminal.
+    pg.noFill();
+    for (int turn = 0; turn < 5; turn++) {
+      float radius = uiScale() * (8 + turn * 3 + 4 * sparkBurst);
+      float energy = 0.65 + 0.35 * sin(animationFrames() * 0.18 - turn);
+      pg.stroke(120, 185, 255, 155 * chargeLevel * energy * pGlow.value);
+      pg.strokeWeight(uiScale());
+      pg.ellipse(sparkX, sparkY + turn * 4 * uiScale(), radius * 2, radius * 0.72);
+    }
+
     // Tesla-coil arc - bright core + soft outer glow, flickering with tension.
     for (float[] b : teslaBolt) {
       boolean isBranch = b.length > 4;

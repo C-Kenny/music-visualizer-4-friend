@@ -26,6 +26,10 @@ class SacredFractalsScene implements IScene {
   float hueShift = 0;
   long  rngSeed  = 1;
   boolean showHalo   = true;
+  float spin = 0;
+  SceneParam spinRate = new SceneParam("spin", "Rotation Speed", -2, 2, 1);
+  SceneParam[] rotationParams = { spinRate };
+  SceneParam[] getParams() { return rotationParams; }
   boolean autoRotate = true;
 
   SacredFractalsScene() {
@@ -47,7 +51,7 @@ class SacredFractalsScene implements IScene {
   boolean rendersEveryFrame() { return true; }
 
   void onEnter() {
-    rotation = 0; hueShift = 0;
+    rotation = spin = 0; hueShift = 0;
     sBass = sMid = sHigh = 0;
     rngSeed = millis();
   }
@@ -57,7 +61,9 @@ class SacredFractalsScene implements IScene {
     sBass = lerp(sBass, analyzer.bass, ease(0.18));
     sMid  = lerp(sMid,  analyzer.mid,  ease(0.18));
     sHigh = lerp(sHigh, analyzer.high, ease(0.22));
-    if (autoRotate) rotation += stepAt60(analyzer.rotDir * (0.0025 + sMid * 0.012));
+    float targetSpin = analyzer.rotDir * spinRate.value * (0.0025 + sMid * 0.012);
+    spin = autoRotate ? lerp(spin, targetSpin, ease(0.055)) : 0;
+    rotation += stepAt60(spin);
     hueShift = (hueShift + stepAt60(0.3 + sHigh * 4.0)) % 360;
     boolean beatNow = beatOnce();
     if (beatNow) rngSeed++;

@@ -31,6 +31,7 @@ uniform float u_high;         // 0..1 high sounds
 uniform float u_beat;         // 1 on a beat, fades to 0
 uniform float u_travel;       // how far down the tunnel we have flown (see note)
 // ---- live knobs (phone Tweaks tab / controller), "p_" + knob id --------------
+uniform float p_wall;
 uniform float p_twist;        // how much the spokes spiral
 uniform float p_spokes;       // number of spokes around the wall
 
@@ -77,9 +78,22 @@ void main() {
 
   //    Spokes: lines that repeat around the angle. Adding "depth * twist" makes
   //    them spiral as they go deeper.
-  float spokes = stripe(angle / TAU * p_spokes + depth * p_twist * 0.05, 0.05);
+  float around = angle / TAU * floor(p_spokes + 0.5) + depth * p_twist * 0.05;
+  float spokes = stripe(around, 0.05);
 
   float pattern = max(rings, spokes * 0.7);
+
+  // Blend continuously between grid, braided helices and scalloped scales.
+  float along = depth * 0.35 + u_travel;
+  if (p_wall > 0.0) {
+    float braid = max(stripe(around + along, ringWidth),
+                      stripe(around - along, 0.08) * 0.75);
+    pattern = mix(pattern, braid, min(p_wall, 1.0));
+  }
+  if (p_wall > 1.0) {
+    float scales = stripe(along + 0.24 * cos(TAU * around), ringWidth);
+    pattern = mix(pattern, scales + 0.25 * spokes, p_wall - 1.0);
+  }
 
   // 5. COLOUR. The hue drifts with depth, travel and (very slowly) plain time,
   //    and mids push it around.

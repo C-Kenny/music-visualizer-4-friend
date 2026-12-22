@@ -77,6 +77,19 @@ class PentagonalVortexScene implements IScene {
   static final int   MAX_LAYERS = 34;
 
   // ── Symmetry + colour ─────────────────────────────────────────────────────
+  PShader prism;
+  SceneParam dispersion = new SceneParam("dispersion", "Prism Strength", 0, 2, 1);
+  SceneParam[] prismParams = { dispersion };
+  SceneParam[] getParams() { return prismParams; }
+
+  void drawPrism(PGraphics pg) {
+    if (dispersion.value <= 0) return;
+    if (prism == null) prism = loadShader("shaders/vortex_prism.glsl");
+    if (prism == null) return;
+    prism.set("spread", dispersion.value * (0.002 + 0.006 * sBeat));
+    pg.filter(prism);
+  }
+
   int symmetry  = 5;
   int colorMode = 0;
 
@@ -253,6 +266,7 @@ class PentagonalVortexScene implements IScene {
     pg.blendMode(BLEND);
     pg.image(buf, 0, 0);
 
+    drawPrism(pg);
     float hts = uiScale();
     pg.textFont(monoFont);
     pg.textSize(9 * hts);
@@ -323,6 +337,7 @@ class PentagonalVortexScene implements IScene {
 
     pg.blendMode(BLEND);
     pg.resetMatrix();
+    drawPrism(pg);
     float hts = uiScale();
     pg.textFont(monoFont);
     pg.textSize(9 * hts);
