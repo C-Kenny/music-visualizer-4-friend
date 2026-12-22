@@ -321,12 +321,12 @@ class DotMandalaScene implements IScene, IForeground {
   void setDotColor(PGraphics pg, int ri, int di, float bright, float wave) {
     switch (colorMode) {
       case 0: // blue/gold alternating
-        if (wave > 0.1) {
-          pg.fill(255, 255, 255, (int)(wave * 200));
-        } else if (ri % 2 == 0) {
-          pg.fill(55, 130 + (int)(bright * 125), 240, 160 + (int)(bright * 95));
+        // Fade into the crest without losing opacity at its edges.
+        float crest = constrain(wave, 0, 1);
+        if (ri % 2 == 0) {
+          pg.fill(lerp(55, 255, crest), lerp(130 + bright * 125, 255, crest), lerp(240, 255, crest), 160 + (int)(bright * 95));
         } else {
-          pg.fill(245, 195 + (int)(bright * 45), 30, 145 + (int)(bright * 110));
+          pg.fill(lerp(245, 255, crest), lerp(195 + bright * 45, 255, crest), lerp(30, 255, crest), 145 + (int)(bright * 110));
         }
         break;
       case 1: // rainbow

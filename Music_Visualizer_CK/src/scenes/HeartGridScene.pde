@@ -74,8 +74,8 @@ class HeartGridScene implements IScene {
     heartHue = (heartHue + hueDiff * ease(0.012) + 360) % 360;
 
     pg.colorMode(HSB, 360, 255, 255);
-    color c0 = color(heartHue, 210, 220);
-    color c1 = color((heartHue + 180) % 360, 210, 220);
+    color c0 = pg.color(heartHue, 210, 220);
+    color c1 = pg.color((heartHue + 180) % 360, 210, 220);
     pg.colorMode(RGB, 255);
     primaryHeart.fillRed = red(c0);
     primaryHeart.fillGreen = green(c0);

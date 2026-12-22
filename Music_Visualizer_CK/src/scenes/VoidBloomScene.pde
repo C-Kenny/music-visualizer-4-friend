@@ -213,7 +213,16 @@ class VoidBloomScene implements IScene {
       float alpha = 13 - r * 2;
       pg.stroke(h, 50, 65, alpha);
       pg.strokeWeight(1.0);
+      pg.noFill();
       pg.ellipse(cx, cy, ringR * 2, ringR * 2);
+      float orbit = globalRotation * (r % 2 == 0 ? -1 : 1) * (5 - r) + r;
+      float x = cx + cos(orbit) * ringR, y = cy + sin(orbit) * ringR;
+      float size = base * (0.012 + beatFlash * 0.02);
+      pg.noStroke();
+      pg.fill(h, 80, 100, 18);
+      pg.ellipse(x, y, size * 3, size * 3);
+      pg.fill(h, 25, 100, 90);
+      pg.ellipse(x, y, size, size);
     }
   }
 

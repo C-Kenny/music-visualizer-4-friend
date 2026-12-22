@@ -28,9 +28,10 @@ class ShaderTunnelScene implements IScene {
   SceneParam pSpeed  = new SceneParam("speed",  "Flight Speed",   0.2, 3.0, 1.0);
   SceneParam pTwist  = new SceneParam("twist",  "Spiral Twist",  -3.0, 3.0, 1.0);
   SceneParam pSpokes = new SceneParam("spokes", "Spokes",         3.0, 24.0, 12.0);
-  SceneParam[] params = { pSpeed, pTwist, pSpokes };
+  SceneParam pWall = new SceneParam("wall", "Wall: Grid / Braid / Scales", 0, 2, 0);
+  SceneParam[] params = { pSpeed, pTwist, pSpokes, pWall };
   // Only the knobs the shader itself reads. Flight speed is used here in Java.
-  SceneParam[] shaderParams = { pTwist, pSpokes };
+  SceneParam[] shaderParams = { pTwist, pSpokes, pWall };
 
   void onEnter() {
     if (shader == null) shader = loadShader("shaders/tunnel.glsl");   // once: a reload per visit leaks a GL program
@@ -60,11 +61,13 @@ class ShaderTunnelScene implements IScene {
   SceneParam[] getParams() { return params; }
 
   void applyController(Controller c) {}   // knobs are driven through getParams()
-  void handleKey(char k) {}
+  void handleKey(char k) {
+    if (k == 'c' || k == 'C') pWall.value = (round(pWall.value) + 1) % 3;
+  }
 
   String[] getCodeLines() {
     return new String[] {
-      "=== Shader Tunnel ===",
+      "=== Shader Tunnel ===  C: cycle wall",
       "// one pass per pixel, drawn at " + int(canvas.currentScale() * 100) + "% size",
       "depth  = 1.0 / (radius + 0.05);",
       "rings  = stripe(depth * 0.35 + travel, width);",
