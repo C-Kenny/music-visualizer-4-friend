@@ -98,6 +98,26 @@ Output goes to `.docker-out/` (gitignored):
   it also need no rebuild. The image keeps a copy for `docker compose`; rebuild
   after changing it if you use compose.
 
+## Several agents at once
+
+Each agent works in its own worktree, and its checks start their own
+containers, named `mv-toolchain-<agent>-<pid>` (from `MV_AGENT`), so `docker ps`
+shows whose run is whose. Headless containers publish no ports (each has its
+own virtual screen inside) and use no GPU (they render on the CPU), so the
+shared resource is the CPU:
+
+- Ordinary checks (compile, smoke, capture, export, ...) share a few load
+  slots: `MV_DOCKER_SLOTS`, default one per 4 CPU cores. Extra runs wait and
+  say so.
+- `speed`, `alloc` and `soak` measure frame times, so they run alone: they
+  wait for other checks to finish, and others wait for them.
+- The locks are `flock` files in `~/.cache/music-visualizer/docker-slots/`.
+  They are released when the run ends, even after a crash, so they can't go
+  stale. `MV_DOCKER_NO_SLOTS=1` turns them off.
+- `scripts/docker.sh run` (the real screen) and `shell` take no slot.
+
+Tested by `bash scripts/test/docker-slots.sh` (stand-in docker, a few seconds).
+
 ## Soak test (long-run leaks)
 
 A show runs for hours and switches scenes hundreds of times. `scripts/docker.sh

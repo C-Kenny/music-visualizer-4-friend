@@ -66,6 +66,8 @@ require_image() {
 source "$REPO_ROOT/scripts/lib/progress.sh"
 # shellcheck source=lib/check-stamps.sh
 source "$REPO_ROOT/scripts/lib/check-stamps.sh"
+# shellcheck source=lib/docker-slots.sh
+source "$REPO_ROOT/scripts/lib/docker-slots.sh"
 
 # The mounted folder is stampable when it equals HEAD before AND after the
 # run (an edit made mid-run must not earn a pass). Call with "before" first.
@@ -118,7 +120,8 @@ run_in_container() {
   local terminal_flags=()
   [[ -t 0 && -t 1 ]] && terminal_flags=(-it)
   mkdir -p "$OUT_DIR"
-  CONTAINER_NAME="mv-toolchain-$$"
+  CONTAINER_NAME="$(docker_container_name)"
+  take_docker_slot
   timeout "$time_limit" docker run --rm --init --name "$CONTAINER_NAME" "${OWNER_LABELS[@]}" \
     --platform "$PLATFORM" \
     "${terminal_flags[@]}" \
@@ -205,6 +208,15 @@ build_desktop_args() {
   DESKTOP_ARGS+=(-e MV_EXTRA_GROUPS="${DESKTOP_GROUPS[*]}")
 }
 
+# Timing checks run alone; interactive and real-screen runs take no slot.
+take_docker_slot() {
+  case "$command_name" in
+    shell|run) ;;
+    speed|alloc|soak) acquire_docker_slot "$command_name" 1 ;;
+    *) acquire_docker_slot "$command_name" 0 ;;
+  esac
+}
+
 case "$command_name" in
   build)
     run_with_progress build timeout "$BUILD_TIMEOUT_SECONDS" docker build --platform "$PLATFORM" -t "$IMAGE_NAME" -f "$REPO_ROOT/docker/Dockerfile" "$@" "$REPO_ROOT"
@@ -232,7 +244,8 @@ case "$command_name" in
     release_version="$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null | sed 's/^v//' || true)"
     [[ -n "$release_version" ]] || release_version="0.0.0-$(date +%Y%m%d)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
     mkdir -p "$OUT_DIR"
-    CONTAINER_NAME="mv-toolchain-$$"
+    CONTAINER_NAME="$(docker_container_name)"
+    take_docker_slot
     run_with_progress export timeout "$EXPORT_TIMEOUT_SECONDS" docker run --rm --init --name "$CONTAINER_NAME" "${OWNER_LABELS[@]}" \
       --platform "$PLATFORM" \
       -v "$CLEAN_TREE:/src:ro" \
