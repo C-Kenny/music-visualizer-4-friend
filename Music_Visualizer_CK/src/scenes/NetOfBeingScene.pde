@@ -1,21 +1,7 @@
 /**
- * NetOfBeingScene (scene 37) - Alex Grey "Net of Being"
- *
- * Tessellated grid of luminous eye/face nodes connected by glowing energy
- * threads. Inspired by Grey's dense decorative linear webs and his painting
- * "Net of Being" - an infinite lattice of interconnected consciousness.
- *
- * Visual layers:
- *   1. Background grid of hexagonal cells
- *   2. Eye-like nodes at each vertex that pulse with audio
- *   3. Luminous connecting threads that brighten with mid/high
- *   4. Radiating aura halos on beat
- *
- * Audio:
- *   Bass - grid breathing (scale pulse) + node size
- *   Mid - thread brightness + connection density
- *   High - iris detail + color saturation
- *   Beat - aura flash + ripple wave
+ * Net of Being - a breathing lattice of blossoms on golden threads.
+ * Bass sways the lattice, mids brighten the threads and highs light the
+ * petals. Each beat lifts the whole net and opens the flowers.
  *
  * Controller:
  *   LStick ↕ - zoom
@@ -31,24 +17,23 @@ class NetOfBeingScene implements IScene, IForeground {
   float targetCell   = 260;
   float zoom         = 1.0;
   float targetZoom   = 1.0;
-  float hueBase      = 200;
-  float targetHue    = 200;
+  float hueBase      = 18;
+  float targetHue    = 18;
   int   paletteIdx   = 0;
 
   // Palettes: [base hue, accent hue, thread hue]
   float[][] palettes = {
-    {200, 280, 170},   // blue-violet-teal (classic Grey)
-    {30,  50,  15},    // golden amber
-    {300, 340, 260},   // magenta-pink-purple
-    {140, 200, 100},   // green-cyan-emerald
-    {0,   30,  330},   // red-orange-crimson
+    {18, 350, 42},  // peach and rose
+    {42, 22, 54},   // marigold
+    {345, 12, 35},  // raspberry
+    {28, 52, 16},   // citrus
+    {326, 355, 32}, // pink sunset
   };
 
   // ── Animation state ───────────────────────────────────────────────────────
   float phase        = 0;
   float breathPhase  = 0;
-  float rippleCenter = 0;
-  float rippleAlpha  = 0;
+  float lift = 0;
 
   // ── Audio smoothing ───────────────────────────────────────────────────────
   float sBass = 0, sMid = 0, sHigh = 0, sBeat = 0;
@@ -73,7 +58,7 @@ class NetOfBeingScene implements IScene, IForeground {
 
     if (c.lbJustPressed) { paletteIdx = (paletteIdx - 1 + palettes.length) % palettes.length; applyPalette(); }
     if (c.rbJustPressed) { paletteIdx = (paletteIdx + 1) % palettes.length; applyPalette(); }
-    if (c.aJustPressed)  { targetZoom = 1.0; targetCell = 90; paletteIdx = 0; applyPalette(); }
+    if (c.aJustPressed)  { targetZoom = 1.0; targetCell = 260; paletteIdx = 0; applyPalette(); }
   }
 
   void handleKey(char k) {
@@ -92,7 +77,8 @@ class NetOfBeingScene implements IScene, IForeground {
 
   void drawScene(PGraphics pg) {
     pg.beginDraw();
-    pg.background(4, 3, 8);
+    pg.colorMode(RGB, 255);
+    pg.background(91, 39, 69);
     drawForeground(pg);
 
     // ── HUD ─────────────────────────────────────────────────────────────
@@ -118,8 +104,10 @@ class NetOfBeingScene implements IScene, IForeground {
     sBass = lerp(sBass, analyzer.bass, ease(0.10));
     sMid  = lerp(sMid,  analyzer.mid,  ease(0.10));
     sHigh = lerp(sHigh, analyzer.high, ease(0.10));
-    if (audio.beat.isOnset() && newTick()) { sBeat = 1.0; rippleCenter = 0; rippleAlpha = 1.0; }
-    sBeat = lerp(sBeat, 0, ease(0.06));
+    // A fast rise and slower release keep repeated beats continuous.
+    if (beatOnce()) sBeat = 1;
+    sBeat = lerp(sBeat, 0, ease(0.08));
+    lift = lerp(lift, sBeat, ease(0.22));
 
     zoom     = lerp(zoom,     targetZoom, ease(0.04));
     cellSize = lerp(cellSize, targetCell,  ease(0.04));
@@ -127,150 +115,72 @@ class NetOfBeingScene implements IScene, IForeground {
 
     phase       += stepAt60(0.008 + sMid * 0.02);
     breathPhase += stepAt60(0.015 + sBass * 0.03);
-    rippleCenter += stepAt60(4.0 + sBass * 6.0);
-    rippleAlpha  = lerp(rippleAlpha, 0, ease(0.03));
 
-    float accentHue = palettes[paletteIdx][1];
-    float threadHue = palettes[paletteIdx][2];
-
+    pg.pushStyle();
     pg.hint(DISABLE_DEPTH_TEST);
     pg.colorMode(HSB, 360, 100, 100, 100);
-    pg.noFill();
-
-    float ts   = uiScale();
-    float cs   = cellSize * zoom;
-    float hexH = cs * sqrt(3) * 0.5;
-
-    // How many cells to cover screen
-    int cols = (int)(pg.width  / (cs * 1.5)) + 4;
-    int rows = (int)(pg.height / hexH) + 4;
-
-    float ox = pg.width  * 0.5 - cols * cs * 0.75;
-    float oy = pg.height * 0.5 - rows * hexH * 0.5;
-
-    // Breathing offset
-    float breathAmt = sin(breathPhase) * cs * 0.06 * (1 + sBass * 0.8);
-
-    // ── Pass 1: Connecting threads ──────────────────────────────────────
-    pg.blendMode(ADD);
-    float threadBright = 20 + sMid * 35 + sHigh * 15;
-    float threadAlpha  = 12 + sMid * 20;
-
-    for (int row = -1; row < rows; row++) {
-      for (int col = -1; col < cols; col++) {
-        float cx = ox + col * cs * 1.5;
-        float cy = oy + row * hexH + ((col % 2 == 0) ? 0 : hexH * 0.5);
-        cx += breathAmt * sin(phase + row * 0.3);
-        cy += breathAmt * cos(phase + col * 0.3);
-
-        // Connect to 3 neighbours (right, bottom-right, bottom-left)
-        float[][] neighbours = {
-          {cx + cs * 1.5, cy + ((col % 2 == 0) ? hexH * 0.5 : -hexH * 0.5)},
-          {cx + cs * 1.5, cy + ((col % 2 == 0) ? -hexH * 0.5 : hexH * 0.5)},
-          {cx, cy + hexH}
-        };
-
-        for (float[] nb : neighbours) {
-          float nbx = nb[0] + breathAmt * sin(phase + row * 0.3 + 1);
-          float nby = nb[1] + breathAmt * cos(phase + col * 0.3 + 1);
-          float distToCenter = dist(cx, cy, pg.width * 0.5, pg.height * 0.5);
-          float cHue = (threadHue + distToCenter * 0.08 + phase * 20) % 360;
-
-          pg.strokeWeight((0.6 + sMid * 1.2) * ts);
-          pg.stroke(cHue, 50 + sHigh * 30, threadBright, threadAlpha);
-          pg.line(cx, cy, nbx, nby);
-        }
-      }
-    }
-
-    // ── Pass 2: Eye nodes ───────────────────────────────────────────────
     pg.blendMode(BLEND);
-    for (int row = -1; row < rows; row++) {
-      for (int col = -1; col < cols; col++) {
-        float cx = ox + col * cs * 1.5;
-        float cy = oy + row * hexH + ((col % 2 == 0) ? 0 : hexH * 0.5);
-        cx += breathAmt * sin(phase + row * 0.3);
-        cy += breathAmt * cos(phase + col * 0.3);
+    pg.ellipseMode(CENTER);
 
-        // Skip nodes outside screen with margin
-        if (cx < -cs || cx > pg.width + cs || cy < -cs || cy > pg.height + cs) continue;
+    // Anchor the middle flower so zoom changes only add rows at the edges.
+    float cs = cellSize * zoom;
+    float dx = cs * 1.5;
+    float dy = cs * sqrt(3) * 0.5;
+    int cols = ceil(pg.width / (2 * dx)) + 1;
+    int rows = ceil(pg.height / (2 * dy)) + 1;
+    float ox = pg.width * 0.5;
+    float oy = pg.height * 0.5 - cs * lift * 0.22;
+    float sway = sin(breathPhase) * cs * (0.04 + 0.03 * sBass);
 
-        float distToCenter = dist(cx, cy, pg.width * 0.5, pg.height * 0.5);
-        float maxDist = dist(0, 0, pg.width * 0.5, pg.height * 0.5);
-        float falloff = 1.0 - constrain(distToCenter / maxDist, 0, 1) * 0.4;
-
-        drawEyeNode(pg, cx, cy, cs * 0.18 * falloff, distToCenter, ts);
+    pg.strokeWeight(uiScale() * (1.3 + sMid));
+    pg.stroke(palettes[paletteIdx][2], 48, 100, 32 + 35 * sMid);
+    for (int col = -cols; col <= cols; col++) {
+      float x = ox + col * dx;
+      float y = oy + (col & 1) * dy * 0.5 + sway * cos(phase + col * 0.6);
+      float nextY = oy + ((col + 1) & 1) * dy * 0.5 + sway * cos(phase + (col + 1) * 0.6);
+      int offset = (col & 1) == 0 ? -1 : 1;
+      for (int row = -rows; row <= rows; row++) {
+        float cx = x + sway * sin(phase + row * 0.5);
+        float cy = y + row * dy;
+        pg.line(cx, cy, x + sway * sin(phase + (row + 1) * 0.5), cy + dy);
+        pg.line(cx, cy, cx + dx, nextY + row * dy);
+        pg.line(cx, cy, x + dx + sway * sin(phase + (row + offset) * 0.5),
+                nextY + (row + offset) * dy);
       }
     }
 
-    // ── Pass 3: Beat ripple ─────────────────────────────────────────────
-    if (rippleAlpha > 0.01) {
-      pg.blendMode(ADD);
-      pg.noFill();
-      float rr = rippleCenter;
-      pg.strokeWeight(2.5 * ts);
-      pg.stroke(hueBase, 40, 80, rippleAlpha * 30);
-      pg.ellipse(pg.width * 0.5, pg.height * 0.5, rr * 2, rr * 2);
-      pg.strokeWeight(1.2 * ts);
-      pg.stroke((hueBase + 30) % 360, 50, 60, rippleAlpha * 20);
-      pg.ellipse(pg.width * 0.5, pg.height * 0.5, rr * 2.3, rr * 2.3);
+    pg.noStroke();
+    for (int col = -cols; col <= cols; col++) {
+      float x = ox + col * dx;
+      float y = oy + (col & 1) * dy * 0.5 + sway * cos(phase + col * 0.6);
+      for (int row = -rows; row <= rows; row++) {
+        float cx = x + sway * sin(phase + row * 0.5);
+        float cy = y + row * dy;
+        float margin = cs * 0.45;
+        if (cx < -margin || cx > pg.width + margin || cy < -margin || cy > pg.height + margin) continue;
+        float wave = sin(phase + col * 1.3 + row * 0.8);
+        float radius = cs * (0.23 + 0.025 * wave + 0.04 * lift);
+        float petalHue = ((row + col) & 1) == 0 ? hueBase : palettes[paletteIdx][1];
+        drawBlossom(pg, cx, cy, radius, petalHue, wave);
+      }
     }
-
     pg.hint(ENABLE_DEPTH_TEST);
-    pg.blendMode(BLEND);
-    pg.colorMode(RGB, 255);
+    pg.popStyle();
   }
 
-  // ── Googly eye node ────────────────────────────────────────────────────────
-  // Draws a cute googly eye at (cx, cy) with radius r. The pupil wobbles
-  // around based on audio and phase - friendly, not creepy!
-  void drawEyeNode(PGraphics pg, float cx, float cy, float r, float distC, float ts) {
-    float nodePhase = phase + distC * 0.005;
-
-    // Soft aura glow behind eye
-    pg.blendMode(ADD);
-    float auraR = r * (1.4 + sBeat * 0.8);
-    float auraA = 5 + sBeat * 14;
-    pg.noStroke();
-    pg.fill(hueBase, 35, 50, auraA);
-    pg.ellipse(cx, cy, auraR * 2, auraR * 2);
-
-    // White of the eye (sclera)
-    pg.blendMode(BLEND);
-    pg.noStroke();
-    pg.fill(0, 0, 95, 80);
-    pg.ellipse(cx, cy, r * 2, r * 2);
-
-    // Slight outline
-    pg.noFill();
-    pg.strokeWeight(0.6 * ts);
-    pg.stroke(hueBase, 30, 60, 40);
-    pg.ellipse(cx, cy, r * 2, r * 2);
-
-    // Wobbling pupil - bounces around inside the eye
-    float wobbleX = sin(nodePhase * 1.3 + sBass * 3) * r * 0.28;
-    float wobbleY = cos(nodePhase * 1.7 + sMid * 2) * r * 0.28;
-    float pupilR = r * (0.45 + sBass * 0.15);
-    float px = cx + wobbleX;
-    float py = cy + wobbleY;
-
-    // Iris (colored ring)
-    pg.noStroke();
-    float irisHue = (hueBase + distC * 0.08 + nodePhase * 10) % 360;
-    pg.fill(irisHue, 60 + sHigh * 25, 60 + sHigh * 20, 75);
-    pg.ellipse(px, py, pupilR * 2, pupilR * 2);
-
-    // Black pupil
-    pg.fill(0, 0, 3, 90);
-    pg.ellipse(px, py, pupilR * 1.1, pupilR * 1.1);
-
-    // Specular highlight - makes it look glossy and alive
-    pg.fill(0, 0, 100, 50 + sBeat * 25);
-    float hlSize = pupilR * 0.35;
-    pg.ellipse(px - pupilR * 0.25, py - pupilR * 0.25, hlSize, hlSize);
-    // Tiny secondary highlight
-    pg.fill(0, 0, 100, 25);
-    pg.ellipse(px + pupilR * 0.15, py + pupilR * 0.2, hlSize * 0.4, hlSize * 0.4);
+  void drawBlossom(PGraphics pg, float x, float y, float r, float petalHue, float wave) {
+    pg.fill(petalHue, 48, 100, 12 + 12 * lift);
+    pg.ellipse(x, y, r * 2.8, r * 2.8);
+    float spread = r * (0.56 + 0.14 * lift);
+    for (int i = 0; i < 6; i++) {
+      float a = i * TWO_PI / 6 + wave * 0.35;
+      pg.fill(petalHue, 53 + (i % 2) * 9 - 18 * sHigh, 100);
+      pg.ellipse(x + spread * cos(a), y + spread * sin(a), r * 0.88, r * 0.88);
+    }
+    pg.fill(46, 76, 100);
+    pg.ellipse(x, y, r * 0.84, r * 0.84);
+    pg.fill(50, 24, 100);
+    pg.ellipse(x - r * 0.1, y - r * 0.12, r * 0.24, r * 0.24);
   }
 
   // ── Angle lerp ────────────────────────────────────────────────────────────
@@ -283,21 +193,13 @@ class NetOfBeingScene implements IScene, IForeground {
   String[] getCodeLines() {
     return new String[]{
       "=== Net of Being ===",
-      "  (after Alex Grey)",
+      "A lattice of blossoms",
+      "on golden threads.",
       "",
-      "Hexagonal tessellation of",
-      "luminous eye-nodes connected",
-      "by glowing energy threads.",
-      "",
-      "Each eye: concentric iris",
-      "rings + radial ray detail",
-      "+ dark pupil + aura halo.",
-      "",
-      "Audio mapping:",
-      "  Bass \u2192 breathing + pupils",
-      "  Mid  \u2192 thread brightness",
-      "  High \u2192 iris detail + sat",
-      "  Beat \u2192 ripple + aura flash",
+      "Bass sways the net.",
+      "Mids brighten the threads.",
+      "Highs lighten the petals.",
+      "Beats lift and open blooms.",
     };
   }
 
