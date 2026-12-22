@@ -17,7 +17,10 @@ class SongSwitchTest {
   int rotations, shuffles;
   class Player {
     boolean playing;
-    int rewinds;
+    int rewinds, duration = -1, positionMs;
+    int length() { return duration; }
+    int position() { return positionMs; }
+    boolean isPlaying() { return playing; }
     void play() { playing = true; }
     void pause() { playing = false; }
     void rewind() { rewinds++; }
@@ -31,7 +34,10 @@ class SongSwitchTest {
     Audio(SongSwitchTest sketch) {}
     Player loadFile(String path) { return path.equals("bad") ? null : new Player(); }
     boolean isDeviceInput() { return false; }
-    boolean isPlaybackComplete() { return true; }
+    boolean isUsingDeviceInput;
+JAVA
+sed -n '/^  boolean isPlaybackComplete()/,/^  }$/p' Music_Visualizer_CK/src/core/Audio.pde
+cat <<'JAVA'
     void stop() { stopped = true; }
     void setVolume(float v) { volume = v; }
     void configureFile(int bands) {}
@@ -89,6 +95,17 @@ cat <<'JAVA'
     audio.analysisOverride = null;
     checkEnd();
     assert audio.player.rewinds == 1 && audio.player.playing && rotations == 2;
+    checkEnd();
+    assert audio.player.rewinds == 1;
+    audio.player.duration = 10000;
+    audio.player.positionMs = 9800;
+    checkEnd();
+    assert audio.player.rewinds == 2;
+    songList.add("other");
+    audio.player.duration = 0;
+    audio.player.pause();
+    checkEnd();
+    assert shuffles == 1;
     requestSongLoad("stale");
     drainPendingSongLoad();
     Audio replacement = new Audio(this);

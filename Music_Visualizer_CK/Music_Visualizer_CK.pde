@@ -405,7 +405,8 @@ void setSongToVisualize() {
   }
 
   // Dev / smoke-test shortcuts - skip the dialog
-  if (isDevMode() || SMOKE_TEST_MODE) {
+  devPlaybackDiagnostics = isDevMode() && !SMOKE_TEST_MODE;
+  if (devPlaybackDiagnostics || SMOKE_TEST_MODE) {
     try {
       java.io.File devSongFile = new java.io.File(sketchPath(".devsong"));
       if (devSongFile.exists()) {
@@ -1853,6 +1854,7 @@ int lastVerboseLogMs = 0;
 // can skip a multiple between ticks at 144 fps, or repeat it when one draw
 // runs several ticks.
 final int STATE_LOG_EVERY_TICKS = 480;     // 8 s
+boolean devPlaybackDiagnostics;
 final int AUTO_ADVANCE_LOG_EVERY_TICKS = 240;  // 4 s
 float accumulator = 0;
 
@@ -2001,13 +2003,18 @@ void drawFrame() {
     if (!audio.isDeviceInput() && config.songList.size() > 0) {
       // Periodic diagnostic (~every 4s at 60fps logical) so we can see why
       // auto-advance might not fire.
-      if (config.logicalFrameCount % AUTO_ADVANCE_LOG_EVERY_TICKS == 0) {
+      if ((devPlaybackDiagnostics || config.LOGGING_ENABLED)
+          && config.logicalFrameCount % AUTO_ADVANCE_LOG_EVERY_TICKS == 0) {
         int pos = (audio.player != null) ? audio.player.position() : -1;
         int len = (audio.player != null) ? audio.player.length()   : -1;
         boolean playing = (audio.player != null) && audio.player.isPlaying();
-        logToStdout("[AutoAdvance] pos=" + pos + "/" + len + " playing=" + playing
+        println("[AutoAdvance] pos=" + pos + "/" + len + " playing=" + playing
                   + " songPlaying=" + config.SONG_PLAYING
-                  + " complete=" + audio.isPlaybackComplete());
+                  + " complete=" + audio.isPlaybackComplete()
+                  + " queued=" + (requestedSong.get() != null)
+                  + " preparing=" + (preparingSong != null)
+                  + " override=" + (audio.analysisOverride != null)
+                  + " scene=" + currentSceneDisplayName());
       }
       // Only while the song is meant to play: a paused player also reads as
       // "complete" (not playing), and pausing used to jump to a random song.
