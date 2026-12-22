@@ -34,6 +34,7 @@ The global `core/TransitionEngine.pde` composites a frozen outgoing image with t
 
 | Module | What it gives you |
 |---|---|
+| `core/IForeground.pde` | Use `RoseCurveScene`, `SacredGeometryScene`, `SacredFractalsScene` or `SriYantraScene` as layers. Keep a separate instance per layer, call `onEnter()` when entering the host (builds Yantra shapes), then `drawForeground(pg)` once per frame inside the host draw pass and `onExit()` on exit. For standalone Yantra glow, set ADD before drawing it. Each returns to BLEND. |
 | `core/Emblem.pde` | Draw the startup emblem with `drawLayers(pg, cx, cy, side, pointAngle, rotorAngle, spread)`. Angles are radians. Spread uses the 70-unit design grid. |
 | `core/ShaderCanvas.pde` | Plumbing for a full-screen shader scene: most of a new scene is then one `.glsl` file. |
 | `core/LaneShapes.pde` | Small versions of the familiar shapes, one per instrument lane (kick ring, bass rose, ...). |

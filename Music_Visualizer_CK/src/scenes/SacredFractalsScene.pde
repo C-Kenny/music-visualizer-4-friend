@@ -13,7 +13,7 @@
  *   high  -> stroke jitter / weight / hue speed
  *   beat  -> bumps RNG seed (regenerates stochastic fractals)
  */
-class SacredFractalsScene implements IScene {
+class SacredFractalsScene implements IScene, IForeground {
 
   FractalRenderer[] renderers;
   MandelbrotRenderer mandel;   // kept typed for pan/zoom controller wiring
@@ -57,7 +57,17 @@ class SacredFractalsScene implements IScene {
   }
   void onExit() {}
 
+  String fgLabel() { return "Sacred Fractals"; }
+
   void drawScene(PGraphics pg) {
+    pg.background(4, 3, 10);
+    drawForeground(pg);
+    drawHUD(pg);
+  }
+
+  void drawForeground(PGraphics pg) {
+    pg.pushStyle();
+    pg.colorMode(RGB, 255);
     sBass = lerp(sBass, analyzer.bass, ease(0.18));
     sMid  = lerp(sMid,  analyzer.mid,  ease(0.18));
     sHigh = lerp(sHigh, analyzer.high, ease(0.22));
@@ -70,7 +80,6 @@ class SacredFractalsScene implements IScene {
 
     params.set(sBass, sMid, sHigh, hueShift, beatNow, rngSeed);
 
-    pg.background(4, 3, 10);
 
     if (showHalo) {
       pg.pushMatrix();
@@ -85,9 +94,8 @@ class SacredFractalsScene implements IScene {
     pg.rotate(rotation);
     renderers[mode].draw(pg, params);
     pg.popMatrix();
-
-    pg.colorMode(RGB, 255);
-    drawHUD(pg);
+    pg.popStyle();
+    pg.blendMode(BLEND);
   }
 
   void drawHUD(PGraphics pg) {

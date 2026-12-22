@@ -4,7 +4,7 @@
  * Procedural geometric patterns: Flower of Life and Metatron's Cube.
  * Responds to frequency bands by increasing layering and complexity.
  */
-class SacredGeometryScene implements IScene {
+class SacredGeometryScene implements IScene, IForeground {
   float rotation = 0;
   float sBass = 0, sMid = 0, sHigh = 0;
   int geometryType = 0; // 0: Flower, 1: Metatron, 2: Seed, 3: Torus
@@ -25,14 +25,24 @@ class SacredGeometryScene implements IScene {
   // Moves by elapsed time, so it can draw on every screen refresh.
   boolean rendersEveryFrame() { return true; }
 
+  String fgLabel() { return "Sacred Geometry"; }
+
   void drawScene(PGraphics pg) {
+    pg.background(5, 5, 10);
+    drawForeground(pg);
+    drawHUD(pg);
+  }
+
+  void drawForeground(PGraphics pg) {
+    pg.pushStyle();
+    pg.colorMode(RGB, 255);
     sBass = lerp(sBass, analyzer.bass, ease(0.1));
     sMid = lerp(sMid, analyzer.mid, ease(0.1));
     sHigh = lerp(sHigh, analyzer.high, ease(0.1));
     
     rotation += stepAt60(analyzer.rotDir * (0.005 + sMid * 0.02) * pSpin.value);
 
-    pg.background(5, 5, 10);
+    pg.pushMatrix();
     pg.translate(pg.width/2, pg.height/2);
     pg.rotate(rotation);
 
@@ -51,8 +61,9 @@ class SacredGeometryScene implements IScene {
       int detail = 12 + (int)(sMid * 20) + round((pDepth.value - 3) * 4);
       drawTorus(pg, (100 + sBass * 50) * pScale.value, max(4, detail));
     }
-    
-    drawHUD(pg);
+    pg.popMatrix();
+    pg.popStyle();
+    pg.blendMode(BLEND);
   }
 
   // Self-similar Flower of Life: center circle + 6 petals at radius r,
