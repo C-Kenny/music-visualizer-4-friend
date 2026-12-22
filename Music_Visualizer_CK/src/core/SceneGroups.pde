@@ -27,9 +27,14 @@ ArrayList<SceneGroup> buildSceneGroups() {
   SceneGroup demos = new SceneGroup("Demos (client-facing)");
   demos.add(SCENE_EXPLAINER, "Visualizer Explainer");
   demos.add(SCENE_MATH_WAVE, "Math Wave");
-  demos.add(SCENE_BEAT_DEBUG, "Beat Debug");
-  demos.add(SCENE_INSTRUMENT_LAB, "Instrument Lab");
   g.add(demos);
+
+  if (isDevMode()) {
+    SceneGroup debug = new SceneGroup("Debug");
+    debug.add(SCENE_BEAT_DEBUG, "Beat Debug");
+    debug.add(SCENE_INSTRUMENT_LAB, "Instrument Lab");
+    g.add(debug);
+  }
 
   SceneGroup production = new SceneGroup("Production (concert)");
   production.add(SCENE_ORIGINAL,          "Original");
