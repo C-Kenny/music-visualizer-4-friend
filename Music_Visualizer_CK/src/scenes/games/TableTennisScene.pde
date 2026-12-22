@@ -1,4 +1,4 @@
-// Table Tennis Scene - state 6
+// Shared game logic for Table Tennis 3D. The original 2D slot is retired.
 //
 // Two AI paddles rally. First to 11 wins (must lead by 2).
 // Serve alternates every 2 points.
@@ -8,7 +8,7 @@
 //
 // Controls: +/-  gravity    [/]  Magnus strength
 
-class TableTennisScene implements IScene {
+abstract class TableTennisScene implements IScene {
 
   // ── ball ──────────────────────────────────────────────────────────────────
   float ballX, ballY;
@@ -196,47 +196,7 @@ class TableTennisScene implements IScene {
     rallyStarted    = false;
   }
 
-  // ── main draw ─────────────────────────────────────────────────────────────
-
-  void drawScene(PGraphics pg) {
-    pg.background(15, 35, 15);
-
-    // Re-layout to current buffer dims. Window resize via DisplayManager and
-    // 1080p render-cap on 4K stages both change pg dims; without this rebuild
-    // table/paddles/net would draw to obsolete cached coords.
-    relayoutForBuffer(pg.width, pg.height);
-
-    float bass = 0, mid = 0;
-    for (int i = 0; i < 8; i++) bass += analyzer.spectrum[i];
-    for (int i = 8; i < 24; i++) mid += analyzer.spectrum[i];
-    bass /= 8.0;
-    mid /= 16.0;
-
-    // onBeat nudges spin and paddle lunges (gameplay), so once per beat.
-    if (beatOnce()) onBeat(bass, mid);
-    // Glows and flashes fade by elapsed time.
-    impactFlash *= decay(0.82);
-    pointFlash  *= decay(0.88);
-    powerFlash  *= decay(0.85);
-    bassSmooth   = lerp(bassSmooth, bass, ease(0.15));
-
-    drawTable(pg);
-    // The beat glow is the power-shot charge: game state, so it fades on the
-    // tick with its tuned number. Fading it per frame let a shot be a power
-    // shot at one frame rate and not the other.
-    if (newTick()) {
-      beatGlow  *= BEAT_GLOW_FADE_PER_TICK;
-      powerReady = beatGlow > POWER_READY_GLOW;
-      stepGame();
-    }
-    drawTrail(pg);
-    drawPaddles(pg);
-    drawBall(pg);
-
-    drawScore(pg);
-    drawHUD(pg);
-    drawSongNameOnScreen(pg, config.SONG_NAME, pg.width / 2.0, pg.height - 5);
-  }
+  // ── game tick ─────────────────────────────────────────────────────────────
 
   // One step of the game: AI, paddles, ball, collisions, scoring. Runs on
   // the 60 Hz logic tick only, so the physics step and the collisions stay
@@ -754,137 +714,6 @@ class TableTennisScene implements IScene {
 
   // ── drawing ───────────────────────────────────────────────────────────────
 
-  void drawTable(PGraphics pg) {
-    pg.pushStyle();
-      pg.noStroke();
-      pg.fill(0, 90, 0);
-      pg.rect(0, tableY, pg.width, pg.height - tableY);
-
-      pg.stroke(255, 255, 255, 200);
-      pg.strokeWeight(3);
-      pg.line(0, tableY, pg.width, tableY);
-
-      pg.stroke(255, 255, 255, 55);
-      pg.strokeWeight(1.5);
-      pg.line(pg.width / 2.0, tableY, pg.width / 2.0, pg.height);
-
-      // Net
-      float nx = pg.width / 2.0;
-      pg.stroke(220, 220, 220, 240);
-      pg.strokeWeight(6);
-      pg.line(nx, tableY - NET_H, nx, tableY);
-      pg.strokeWeight(3);
-      pg.line(nx - 6, tableY - NET_H, nx + 6, tableY - NET_H);
-      for (int dy = (int)(tableY - NET_H + 4); dy < tableY; dy += 7) {
-        pg.stroke(200, 200, 200, 120);
-        pg.strokeWeight(1.5);
-        pg.point(nx, dy);
-      }
-    pg.popStyle();
-  }
-
-  void drawTrail(PGraphics pg) {
-    if (trail.size() < 2) return;
-    pg.pushStyle();
-      pg.colorMode(HSB, 360, 255, 255, 255);
-      pg.noFill();
-      for (int i = 1; i < trail.size(); i++) {
-        float a = map(i, 0, trail.size(), 0, 150);
-        float w = map(i, 0, trail.size(), 0.5, BALL_RADIUS * 0.7);
-        pg.stroke(ballHue, 180, 255, a);
-        pg.strokeWeight(w);
-        PVector p = trail.get(i - 1), c = trail.get(i);
-        pg.line(p.x, p.y, c.x, c.y);
-      }
-      pg.colorMode(RGB, 255);
-    pg.popStyle();
-  }
-
-  void drawPaddles(PGraphics pg) {
-    float lx = leftPaddleX  + leftLungeX;
-    float rx = rightPaddleX - rightLungeX;
-
-    // Bass breathing - visual height only, not hitbox
-    float breathe = bassSmooth * 18;
-    float lh = PADDLE_H + breathe;
-    float rh = PADDLE_H + breathe;
-
-    pg.pushStyle();
-      pg.rectMode(CENTER);
-      pg.noStroke();
-      pg.colorMode(HSB, 360, 255, 255, 255);
-
-      // Beat-glow aura on the active (receiving) paddle
-      if (beatGlow > 0.05) {
-        boolean leftActive = ballVX < 0;
-        float ax = leftActive ? lx : rx;
-        float ay = leftActive ? leftPaddleY : rightPaddleY;
-        float ah = leftActive ? lh : rh;
-        float hue = powerReady ? 45 : 200;   // gold when power-ready, blue otherwise
-        for (int ring = 3; ring >= 1; ring--) {
-          float spread = ring * 12 * beatGlow;
-          pg.fill(hue, 220, 255, beatGlow * 60 / ring);
-          pg.rect(ax, ay, PADDLE_W + spread * 2, ah + spread * 2, 6);
-        }
-      }
-
-      // Power-shot burst - wide radial flash at both paddles
-      if (powerFlash > 0.05) {
-        float spread = powerFlash * 60;
-        pg.fill(45, 255, 255, powerFlash * 90);
-        pg.ellipse(lx, leftPaddleY,  spread * 2, spread * 2);
-        pg.ellipse(rx, rightPaddleY, spread * 2, spread * 2);
-      }
-
-      // Impact flash (white) on both paddles
-      if (impactFlash > 0.05) {
-        pg.fill(0, 0, 255, impactFlash * 120);
-        pg.rect(lx, leftPaddleY,  PADDLE_W + 10, lh + 10, 4);
-        pg.rect(rx, rightPaddleY, PADDLE_W + 10, rh + 10, 4);
-      }
-
-      pg.colorMode(RGB, 255);
-
-      pg.fill(200, 40, 40);
-      pg.rect(lx, leftPaddleY, PADDLE_W, lh, 3);
-      pg.fill(220, 70, 70, 140);
-      pg.rect(lx + 1, leftPaddleY, PADDLE_W * 0.4, lh * 0.85, 2);
-
-      pg.fill(40, 40, 200);
-      pg.rect(rx, rightPaddleY, PADDLE_W, rh, 3);
-      pg.fill(70, 70, 220, 140);
-      pg.rect(rx - 1, rightPaddleY, PADDLE_W * 0.4, rh * 0.85, 2);
-
-      // Serve indicator - small dot above the serving paddle
-      pg.fill(255, 220, 0, 180);
-      float dotY = tableY - 150;
-      pg.ellipse(leftServes  ? lx : rx, dotY, 8, 8);
-    pg.popStyle();
-  }
-
-  void drawBall(PGraphics pg) {
-    pg.pushStyle();
-      pg.colorMode(HSB, 360, 255, 255, 255);
-      if (impactFlash > 0.05) {
-        float gr = BALL_RADIUS * 4 * impactFlash;
-        pg.noStroke();
-        pg.fill(ballHue, 200, 255, impactFlash * 70);
-        pg.ellipse(ballX, ballY, gr * 2, gr * 2);
-      }
-      pg.noStroke();
-      pg.fill(ballHue, 160, 255);
-      pg.ellipse(ballX, ballY, BALL_RADIUS * 2, BALL_RADIUS * 2);
-
-      pg.stroke(ballHue, 255, 255, 200);
-      pg.strokeWeight(2.5);
-      float angle = config.logicalFrameCount * spin * 4;
-      float r     = BALL_RADIUS * 0.65;
-      pg.line(ballX + cos(angle)*r, ballY + sin(angle)*r,
-           ballX - cos(angle)*r, ballY - sin(angle)*r);
-      pg.colorMode(RGB, 255);
-    pg.popStyle();
-  }
-
   // Spin kicks the ball as it leaves the table (see BallSpin). The flat game
   // has topspin/backspin only; TableTennis3DScene adds sidespin.
   void applySpinKick() {
@@ -940,15 +769,6 @@ class TableTennisScene implements IScene {
       pg.fill(120, 120, 255, 200);
       pg.text(rightGames, cx + 110 * sc, gy);
     pg.popStyle();
-  }
-
-  void drawHUD(PGraphics pg) {
-    String sp = ballSpin.describe(spin, 0);
-    sceneHUD(pg, "Table Tennis", new String[]{
-      "Spin: " + sp + " (" + nf(spin,1,2) + ")",
-      "Gravity: " + nf(gravity,1,2) + "  (+/-)   Magnus: " + nf(magnusStrength,1,3) + "  ([/])",
-      "Speed: " + nf(speedMult,1,1) + "x  (,/.)"
-    });
   }
 
   // ── keyboard tuning ───────────────────────────────────────────────────────

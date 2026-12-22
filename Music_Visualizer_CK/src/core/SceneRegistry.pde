@@ -27,16 +27,25 @@
 final int FIXED_ID_SCENE_COUNT = 66;   // SCENE_RIP (0) .. SCENE_INSTRUMENT_LAB (65); never grows
 
 // Set by registerScenes() at the start of setup(); read everywhere after.
-int   SCENE_COUNT = 0;
+int   SCENE_COUNT = 0;  // array length, including retired slots
+int   registeredSceneCount = 0;
 int[] SCENE_ORDER = new int[0];   // LB/RB and number-key cycling order
 
 class SceneRegistry {
   final IScene[] fixedIdScenes = new IScene[FIXED_ID_SCENE_COUNT];
   final ArrayList<IScene> newScenes = new ArrayList<IScene>();
 
+  // Keep retired slots empty so old numeric keys cannot select another scene.
+  final boolean[] retired = new boolean[FIXED_ID_SCENE_COUNT];
+
+  void retire(int id) {
+    if (fixedIdScenes[id] != null || retired[id]) throw new IllegalStateException("duplicate fixed id " + id);
+    retired[id] = true;
+  }
+
   void fixed(int id, IScene scene) {
     if (id < 0 || id >= FIXED_ID_SCENE_COUNT) throw new IllegalArgumentException("fixed scene id out of range: " + id);
-    if (fixedIdScenes[id] != null) throw new IllegalStateException("two scenes registered with fixed id " + id);
+    if (retired[id] || fixedIdScenes[id] != null) throw new IllegalStateException("two scenes registered with fixed id " + id);
     fixedIdScenes[id] = scene;
   }
 
@@ -46,27 +55,27 @@ class SceneRegistry {
 // The original scenes, at their fixed numbers. Closed list: new scenes go in
 // registerNewScenes() below.
 void registerFixedIdScenes(SceneRegistry r) {
-  r.fixed(SCENE_RIP,               new RIPScene());
+  r.retire(SCENE_RIP);
   r.fixed(SCENE_ORIGINAL,          new OriginalScene(this));
   r.fixed(SCENE_HEART_GRID,        new HeartGridScene());
   r.fixed(SCENE_SHAPES_3D,         new Shapes3DScene());
   r.fixed(SCENE_CATS_CRADLE,       new CatsCradleScene());
   r.fixed(SCENE_OSCILLOSCOPE,      new OscilloscopeScene());
-  r.fixed(SCENE_TABLE_TENNIS,      new TableTennisScene());
+  r.retire(SCENE_TABLE_TENNIS);
   r.fixed(SCENE_PRISM_CODEX,       new PrismCodexScene());
-  r.fixed(SCENE_PARTICLE_FOUNTAIN, new ParticleFountainScene());
-  r.fixed(SCENE_HALO2_LOGO,        new Halo2LogoScene());
+  r.retire(SCENE_PARTICLE_FOUNTAIN);
+  r.retire(SCENE_HALO2_LOGO);
   r.fixed(SCENE_AURORA_RIBBONS,    new AuroraRibbonsScene());
-  r.fixed(SCENE_RADIAL_FFT,        new RadialFFTScene());
+  r.retire(SCENE_RADIAL_FFT);
   r.fixed(SCENE_SPIROGRAPH,        new SpirographScene());
   r.fixed(SCENE_GRAVITY_STRINGS,   new GravityStringsScene());
   r.fixed(SCENE_NEURAL_WEAVE,      new NeuralWeaveScene());
   r.fixed(SCENE_SHOAL_LUMINA,      new ShoalLuminaScene());
-  r.fixed(SCENE_ANTIGRAVITY,       new AntigravityScene());
+  r.retire(SCENE_ANTIGRAVITY);
   r.fixed(SCENE_FRACTAL,           new FractalScene());
   r.fixed(SCENE_SHADER,            new ShaderScene());
   r.fixed(SCENE_WORM,              new WormScene());
-  r.fixed(SCENE_FFT_WORM,          new FFTWormScene());
+  r.retire(SCENE_FFT_WORM);
   r.fixed(SCENE_DEEP_SPACE,        new DeepSpaceScene());
   r.fixed(SCENE_CYBER_GRID,        new CyberGridScene());
   r.fixed(SCENE_RECURSIVE_MANDALA, new RecursiveMandalaScene());
@@ -77,7 +86,7 @@ void registerFixedIdScenes(SceneRegistry r) {
   r.fixed(SCENE_MAZE_PUZZLE,       new MazePuzzleScene());
   r.fixed(SCENE_LISSAJOUS_KNOT,    new LissajousKnotScene());
   r.fixed(SCENE_FLUID_SIM,         new FluidSimScene());
-  r.fixed(SCENE_HOURGLASS,         new HourglassScene());
+  r.retire(SCENE_HOURGLASS);
   r.fixed(SCENE_SACRED_GEOMETRY,   new SacredGeometryScene());
   r.fixed(SCENE_MATH_WAVE,         new MathWaveScene());
   r.fixed(SCENE_TORUS_KNOT,        new TorusKnotScene());
@@ -90,7 +99,7 @@ void registerFixedIdScenes(SceneRegistry r) {
   r.fixed(SCENE_DOT_MANDALA,       new DotMandalaScene());
   r.fixed(SCENE_MERKABA_STAR,      new MerkabaStarScene());
   r.fixed(SCENE_PENTAGONAL_VORTEX, new PentagonalVortexScene());
-  r.fixed(SCENE_TUNNEL_YANTRA,     new TunnelYantraScene());
+  r.retire(SCENE_TUNNEL_YANTRA);
   r.fixed(SCENE_EXPLAINER,         new VisualizerExplainerScene());
   r.fixed(SCENE_CHLADNI_PLATE,     new ChladniPlateScene());
   r.fixed(SCENE_STRANGE_ATTRACTOR, new StrangeAttractorScene());
@@ -107,7 +116,7 @@ void registerFixedIdScenes(SceneRegistry r) {
   r.fixed(SCENE_KART_RACE,         new KartRaceScene());
   r.fixed(SCENE_SHADER_TUNNEL,     new ShaderTunnelScene());
   r.fixed(SCENE_COAST_GLOBE,       new CoastGlobeScene());
-  r.fixed(SCENE_SPRITE_LAB,        new SpriteLabScene());
+  r.retire(SCENE_SPRITE_LAB);
   r.fixed(SCENE_NZ_REEF,           new NZReefScene());
   r.fixed(SCENE_CANADA_REEF,       new CanadaReefScene());
   r.fixed(SCENE_BEAT_DEBUG,        new BeatDebugScene());
@@ -142,6 +151,7 @@ void registerScenes() {
   SCENE_COUNT = FIXED_ID_SCENE_COUNT + r.newScenes.size();
   scenes = new IScene[SCENE_COUNT];
   for (int id = 0; id < FIXED_ID_SCENE_COUNT; id++) {
+    if (r.retired[id]) continue;
     scenes[id] = r.fixedIdScenes[id];
     if (scenes[id] == null) System.err.println("[SCENES] no scene registered for fixed id " + id);
   }
@@ -167,7 +177,9 @@ void registerScenes() {
     if (scenes[id].inRotation()) order.append(id);
   }
   SCENE_ORDER = order.array();
-  println("[SCENES] " + SCENE_COUNT + " scenes (" + r.newScenes.size() + " new), " + SCENE_ORDER.length + " in rotation");
+  registeredSceneCount = 0;
+  for (IScene scene : scenes) if (scene != null) registeredSceneCount++;
+  println("[SCENES] " + registeredSceneCount + " scenes (" + r.newScenes.size() + " new), " + SCENE_ORDER.length + " in rotation");
 }
 
 // How a scene is written in saved files (.scene_prefs, session_state.txt):
@@ -187,7 +199,7 @@ int sceneIdFromKey(String key) {
   if (key.isEmpty() || scenes == null) return -1;
   try {
     int id = Integer.parseInt(key);
-    return (id >= 0 && id < SCENE_COUNT) ? id : -1;
+    return (id >= 0 && id < SCENE_COUNT && scenes[id] != null) ? id : -1;
   } catch (NumberFormatException notANumber) {}
   for (int id = 0; id < SCENE_COUNT; id++) {
     if (scenes[id] != null && scenes[id].getClass().getSimpleName().equals(key)) return id;

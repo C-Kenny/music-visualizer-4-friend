@@ -408,7 +408,7 @@ class FeatureFlagServer {
           JSONObject patch = parseJSONObject(new String(in, StandardCharsets.UTF_8));
           if (patch == null || !patch.hasKey("id")) throw new RuntimeException("missing id");
           int id = patch.getInt("id");
-          if (id < 0 || id >= SCENE_COUNT) throw new RuntimeException("scene id out of range: " + id);
+          if (id < 0 || id >= SCENE_COUNT || scenes[id] == null) throw new RuntimeException("scene id out of range: " + id);
           switchScene(id);
         }
         byte[] body = buildScenePayload().getBytes(StandardCharsets.UTF_8);
@@ -601,7 +601,7 @@ class FeatureFlagServer {
     scene.setInt("id", curId);
     scene.setString("name", sceneNameOrFallback(curId));
     scene.setInt("orderIndex", _sceneOrderIndex(curId));
-    scene.setInt("orderCount", reviewAllScenes ? SCENE_COUNT : SCENE_ORDER.length);
+    scene.setInt("orderCount", reviewAllScenes ? registeredSceneCount : SCENE_ORDER.length);
     scene.setString("song", config.SONG_NAME == null ? "" : config.SONG_NAME);
     root.setJSONObject("scene", scene);
 

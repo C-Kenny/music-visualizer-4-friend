@@ -205,7 +205,7 @@ class Config {
 
     SONG_TO_VISUALIZE = "";
 
-    STATE = 0;
+    STATE = SCENE_ORIGINAL;
 
     GLOBAL_REDNESS = 0.0;
 
