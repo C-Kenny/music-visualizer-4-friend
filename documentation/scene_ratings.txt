@@ -1,6 +1,6 @@
 # Scene ratings (T9). Fill in a rating after each comma, e.g. 1-10.
 # Order: active rotation, then hotkey-only, then scenes not in the rotation.
-# All 80 scenes.
+# See scene_notes.md for demos and background, and 8d_audio.md for Spatial Orbit lessons.
 Original,
 Maze Puzzle,
 Lissajous Knot,
@@ -74,7 +74,6 @@ They Dont Know,
 Live Code,
 Silhouette Painting,
 TT Sim Lab,
-Spatial Orbit,
 Sprite Lab,
 Beat Debug,
 Instrument Lab,

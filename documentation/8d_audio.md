@@ -46,15 +46,25 @@ right after `analyzer.update()`.
 | `spatial.width` | stereo width: 0 mono .. 1 fully decorrelated |
 | `spatial.debugLine()` | one-line HUD readout ("8D: orbit 80% lap 8.0s angle 135°") |
 
-## Scenes wired so far
+## Lessons from Spatial Orbit
 
-- **Spatial Orbit (state 56, `SpatialOrbitScene.pde`)** - the showcase scene,
-  in rotation after Fable Murmuration. Top-down view of the listener's head;
-  a comet marks where the tracker hears the sound. Normal stereo: comet sways
-  along the front arc with pan. 8D detected: comet ignites and laps the head
-  at the song's lap rate with a fading trail. FFT bar ring (bass front, highs
-  behind) + beat shockwaves keep it audio-reactive without 8D. Knobs:
-  ring/trail/glow/tilt/bars.
+The retired scene (fixed slot 56) showed a comet circling a listener
+seen from above. The tracker remains available to other scenes.
+
+- Put front at the top. Offset the comet by `r * sin(azimuth)` horizontally
+  and `-r * cos(azimuth)` vertically. A positive pan then moves right.
+- Follow the tracker's angle. Ordinary stereo sweeps the front arc, while
+  a detected orbit can pass behind the listener. A free-running spin would
+  imply rear motion even on a simple left-to-right pan. Use confidence to
+  brighten the comet as the tracker locks on.
+- Sample the trail by elapsed time. At 60 samples per second a circular
+  buffer of 150 angles and radii holds 2.5 seconds even on a 144 Hz display.
+  Storing the radius preserves earlier bass kicks as the bass subsides.
+- Give stationary sound something to show. Mirrored spectrum bars around
+  the ring and expanding beat ripples convey energy independently of pan.
+
+## Scenes using the tracker
+
 - **Deep Space** - vanishing point slides toward the sound; behind-the-head
   shifts it vertically. HUD shows the 8D readout while an orbit is active.
 - **Fable Murmuration** - camera orbit hands over to the sound's lap rate

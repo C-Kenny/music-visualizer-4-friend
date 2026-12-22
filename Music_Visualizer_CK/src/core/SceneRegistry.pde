@@ -111,7 +111,7 @@ void registerFixedIdScenes(SceneRegistry r) {
   r.fixed(SCENE_TT_SIM_LAB,        new TableTennisSimScene());
   r.fixed(SCENE_SIM_CUBE,          new SimCubeScene());
   r.fixed(SCENE_FABLE_MURMURATION, new FableMurmurationScene());
-  r.fixed(SCENE_SPATIAL_ORBIT,     new SpatialOrbitScene());
+  r.retire(SCENE_SPATIAL_ORBIT);
   r.fixed(SCENE_PARALYZED,         new ParalyzedScene());
   r.fixed(SCENE_KART_RACE,         new KartRaceScene());
   r.fixed(SCENE_SHADER_TUNNEL,     new ShaderTunnelScene());
