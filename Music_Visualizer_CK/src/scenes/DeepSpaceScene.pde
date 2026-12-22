@@ -141,22 +141,6 @@ class DeepSpaceScene implements IScene {
       }
     }
     pg.popStyle();
-
-    // ── top-left HUD ──────────────────────────────────────────────────────
-    pg.pushStyle();
-      float ts = 11 * uiScale(), lh = ts * 1.3, mg = 6 * uiScale();
-      boolean show8d = spatial.orbitStrength > 0.05;
-      pg.fill(0, 140); pg.noStroke(); pg.rectMode(CORNER);
-      pg.rect(8, 8, 280 * uiScale(), mg * 2 + lh * (show8d ? 3 : 2));
-      pg.fill(255, 220, 120); pg.textSize(ts); pg.textAlign(LEFT, TOP);
-      pg.text("Deep Space  (warp speed: " + nf(speed, 1, 1) + ")", 12, 8 + mg);
-      pg.fill(200, 200, 200);
-      pg.text("speed \u221d audio energy  \u00d72 on bass hit", 12, 8 + mg + lh);
-      if (show8d) {
-        pg.fill(140, 220, 255);
-        pg.text(spatial.debugLine(), 12, 8 + mg + lh * 2);
-      }
-    pg.popStyle();
   }
 
   void onEnter() {

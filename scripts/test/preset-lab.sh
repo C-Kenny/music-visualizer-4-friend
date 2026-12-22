@@ -147,6 +147,10 @@ cat <<'JAVA'
     SMOKE_TEST_MODE=true;
     Files.createDirectories(Path.of("milkdrop"));
     Files.writeString(Path.of("milkdrop/shuffle.txt"), "off");
+    MilkDropScene loading = new MilkDropScene();
+    loading.scan = new java.util.concurrent.FutureTask<ArrayList<File>>(() -> new ArrayList<File>());
+    loading.drawScene(new PGraphics());
+    assert loading.effect == null : "Library scan flashed the Lab shader";
     MilkDropScene scene = scannedScene();
     assert !scene.needsWarmUp() && scene.inRotation() : "MilkDrop must be reachable with LB/RB";
     // 10 bundled + 2 bundled scene ports (data/milkdrop/Our scenes) + the
@@ -418,7 +422,9 @@ cat <<'JAVA'
     scene.onEnter();
     LabTest source=new LabTest();
     PresetLabScene flow=source.new PresetLabScene();
+    flow.pipe = source.new MilkFramePipe("", Path.of("."));
     flow.onEnter();
+    assert flow.pipe == null : "Lab re-entry retained MilkDrop playback";
     PGraphics canvas=source.new PGraphics();
     for(int fps:new int[]{30,60,144}) {
       source.frameSeconds=1f/fps;

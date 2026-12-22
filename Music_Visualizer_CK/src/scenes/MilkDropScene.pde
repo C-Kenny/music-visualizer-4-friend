@@ -675,7 +675,11 @@ class MilkDropScene extends PresetLabScene {
     finishScan();
     landPendingStep();
     autoAdvanceStep();
-    super.drawScene(pg);
+    // Keep the Lab shader for unavailable renderers, never for startup.
+    if (!drawMilk(pg)) {
+      if (scan != null || pipe != null) pg.background(0);
+      else drawPreset(pg);
+    }
     fx.apply(pg);
     // The preset name lives in the bottom-right HUD badge, like the song
     // (hudBadgeLines). The footer only shows a scan or a problem; the full

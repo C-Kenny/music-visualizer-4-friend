@@ -299,21 +299,20 @@ class StrangeAttractorScene implements IScene {
     pg.background(3, 3, 8);
 
     // Track particle-cloud centroid so we render around the cloud's actual
-    // center, not the world origin. Sampled across all N particles each
+    // center, not the world origin. Sampled across active particles each
     // frame, lerp-smoothed so it doesn't jitter during morph transitions.
     float sx = 0, sy = 0, sz = 0;
     for (int i = 0; i < activeN; i++) { sx += px[i]; sy += py[i]; sz += pz[i]; }
-    float meanX = sx / N, meanY = sy / N, meanZ = sz / N;
+    float meanX = sx / activeN, meanY = sy / activeN, meanZ = sz / activeN;
     float centerEase = ease(0.06);
     centerX = lerp(centerX, meanX, centerEase);
     centerY = lerp(centerY, meanY, centerEase);
     centerZ = lerp(centerZ, meanZ, centerEase);
 
     pg.pushMatrix();
-    pg.translate(pg.width * 0.5, pg.height * 0.5, 0);
+    pg.translate(pg.width * 0.5, pg.height * 0.5, -camDist);
     pg.rotateX(camPitch);
     pg.rotateY(camAzim);
-    pg.translate(0, 0, -camDist);
     pg.translate(-centerX, -centerY, -centerZ);
 
     pg.colorMode(HSB, 360, 100, 100, 100);

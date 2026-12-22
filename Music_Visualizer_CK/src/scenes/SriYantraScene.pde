@@ -138,16 +138,6 @@ class SriYantraScene implements IScene, IForeground {
     drawForeground(pg);
     pg.blendMode(BLEND);
 
-    // ── Labels ─────────────────────────────────────────────────────────────
-    float ts = uiScale();
-    pg.textFont(monoFont);
-    pg.fill(255, 215, 80, 140);
-    pg.textSize(10 * ts);
-    pg.textAlign(RIGHT, BOTTOM);
-    pg.text("Sri Yantra", pg.width / 2 - 12 * ts, pg.height / 2 - 12 * ts);
-    pg.fill(255, 255, 255, 60);
-    pg.text("A rotate  B colour", pg.width / 2 - 12 * ts, pg.height / 2 - 1 * ts);
-
     pg.endDraw();
   }
 
