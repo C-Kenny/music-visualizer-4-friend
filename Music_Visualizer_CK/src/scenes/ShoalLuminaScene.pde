@@ -114,20 +114,22 @@ class ShoalLuminaScene implements IScene {
     // Wave stacks - each layer samples a band; deeper layers = lower bands
     int layers = constrain(waveLayers, 14, 44);
     float layerBoost = layerScale * (0.92 + glow * 0.35 + surge * 0.4);
+    float seaHeight = pg.height - horizon;
     for (int layer = 0; layer < layers; layer++) {
       float t = (layers > 1) ? (float)layer / (layers - 1) : 0;
-      int bi = constrain((int)(t * (analyzer.spectrum.length - 1)), 0, analyzer.spectrum.length - 1);
-      float amp = smoothAmp[bi] * (14 + layer * 1.1) * layerBoost;
+      int bi = round((1 - t) * (smoothAmp.length - 1));
+      float energy = constrain(smoothAmp[bi], 0, 1);
+      float amp = seaHeight * (0.012 + 0.04 * t) * (0.45 + energy) * layerBoost;
       float wlen = 0.0028 + t * 0.006 + bass * 0.0015;
       float h = paletteHue(t, smoothAmp[bi]);
-      float al = (8 + amp * 2.2 + mid * 18) * (0.45 + sparkle * 0.55);
+      float al = (72 + energy * 95 + mid * 18) * (0.75 + sparkle * 0.25);
       pg.stroke(h, 185 + (int)(sparkle * 40), 255, constrain(al, 4, 120));
-      pg.strokeWeight(0.6 + amp * 0.35 + surge * 0.5);
+      pg.strokeWeight(max(1, uiScale() * (1 + t + energy * 2 + surge)));
       pg.noFill();
       pg.beginShape(LINE_STRIP);
       for (int x = 0; x <= pg.width; x += 4) {
         float u = x * wlen + phase * (1.0 + t * 0.7);
-        float y = horizon + layer * (5.2 * uiScale())
+        float y = horizon + seaHeight * (0.025 + 0.88 * t)
                 + sin(u) * amp
                 + sin(u * 2.17 + layer * 0.3) * amp * 0.45
                 + sin(x * 0.001 + animationFrames() * 0.02) * amp * 0.15;
@@ -142,6 +144,7 @@ class ShoalLuminaScene implements IScene {
     pg.line(0, horizon, pg.width, horizon);
 
     // Foam sparks - drift with mids
+    pg.noStroke();
     for (int i = 0; i < NUM_SPARKS; i++) {
       float sx = sparkX[i] * pg.width;
       float baseY = horizon + sparkY[i] * (pg.height - horizon) * 0.92;
