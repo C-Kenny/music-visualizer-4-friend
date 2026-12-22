@@ -26,7 +26,7 @@
  *   High - saturation + brightness
  *   Beat - rotation snap + flash
  */
-class RoseCurveScene implements IScene {
+class RoseCurveScene implements IScene, IForeground {
 
   // ── Spirograph parameters ─────────────────────────────────────────────────
   // Hypotrochoid: outer radius R, inner radius r, pen distance d
@@ -125,7 +125,42 @@ class RoseCurveScene implements IScene {
   // Moves by elapsed time, so it can draw on every screen refresh.
   boolean rendersEveryFrame() { return true; }
 
+  String fgLabel() { return "Rose Curve"; }
+
   void drawScene(PGraphics pg) {
+    pg.beginDraw();
+    pg.hint(DISABLE_DEPTH_TEST);
+    pg.background(4, 4, 12);
+    drawForeground(pg);
+    pg.translate(pg.width * 0.5, pg.height * 0.5);
+    float ts = uiScale();
+    pg.colorMode(RGB, 255);
+
+    // ── HUD ────────────────────────────────────────────────────────────────
+    pg.textFont(monoFont);
+    pg.fill(255, 255, 255, 170 + (int)(sBeat * 85));
+    pg.textSize(18 * ts);
+    pg.textAlign(LEFT, TOP);
+    pg.text("R=" + nf(spiroR,1,0) + "  r=" + nf(spiror,1,1) + "  d=" + nf(spirod,1,1),
+            -pg.width/2 + 18*ts, -pg.height/2 + 14*ts);
+
+    pg.fill(255, 255, 255, 80);
+    pg.textSize(11 * ts);
+    pg.text("preset " + (presetIdx + 1) + "/" + presets.length,
+            -pg.width/2 + 18*ts, -pg.height/2 + 38*ts);
+
+    pg.fill(255, 255, 255, 60);
+    pg.textSize(10 * ts);
+    pg.textAlign(RIGHT, TOP);
+    pg.text("[ ] preset   -/= pen dist", pg.width/2 - 14*ts, -pg.height/2 + 14*ts);
+    pg.text("spd \u00d7" + nf(speedMult, 1, 1), pg.width/2 - 14*ts, -pg.height/2 + 28*ts);
+
+    pg.endDraw();
+  }
+
+  void drawForeground(PGraphics pg) {
+    pg.pushStyle();
+    pg.colorMode(RGB, 255);
     // Audio smoothing
     sBass = lerp(sBass, analyzer.bass, ease(0.08));
     sMid  = lerp(sMid,  analyzer.mid,  ease(0.08));
@@ -153,9 +188,7 @@ class RoseCurveScene implements IScene {
     // GCD-based period: curve closes after lcm(R, r) / R full turns
     float totalAngle = computeTotalAngle(spiroR, spiror);
 
-    pg.beginDraw();
-    pg.hint(DISABLE_DEPTH_TEST);
-    pg.background(4, 4, 12);
+    pg.pushMatrix();
     pg.translate(pg.width * 0.5, pg.height * 0.5);
     pg.noFill();
     pg.colorMode(HSB, 360, 100, 100, 100);
@@ -188,30 +221,9 @@ class RoseCurveScene implements IScene {
 
       pg.popMatrix();
     }
-
-    pg.colorMode(RGB, 255);
+    pg.popMatrix();
+    pg.popStyle();
     pg.blendMode(BLEND);
-
-    // ── HUD ────────────────────────────────────────────────────────────────
-    pg.textFont(monoFont);
-    pg.fill(255, 255, 255, 170 + (int)(sBeat * 85));
-    pg.textSize(18 * ts);
-    pg.textAlign(LEFT, TOP);
-    pg.text("R=" + nf(spiroR,1,0) + "  r=" + nf(spiror,1,1) + "  d=" + nf(spirod,1,1),
-            -pg.width/2 + 18*ts, -pg.height/2 + 14*ts);
-
-    pg.fill(255, 255, 255, 80);
-    pg.textSize(11 * ts);
-    pg.text("preset " + (presetIdx + 1) + "/" + presets.length,
-            -pg.width/2 + 18*ts, -pg.height/2 + 38*ts);
-
-    pg.fill(255, 255, 255, 60);
-    pg.textSize(10 * ts);
-    pg.textAlign(RIGHT, TOP);
-    pg.text("[ ] preset   -/= pen dist", pg.width/2 - 14*ts, -pg.height/2 + 14*ts);
-    pg.text("spd \u00d7" + nf(speedMult, 1, 1), pg.width/2 - 14*ts, -pg.height/2 + 28*ts);
-
-    pg.endDraw();
   }
 
   // ── Spirograph drawing with per-vertex rainbow hue ────────────────────────
