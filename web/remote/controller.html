@@ -263,6 +263,13 @@
     margin-left: 4px;
     border-radius: 3px;
   }
+  #motion { display:flex; gap:4px; padding:0 4px; align-items:center; }
+  #motion button {
+    background:black; color:var(--green); border:1px solid var(--border);
+    font:inherit; padding:6px; white-space:nowrap;
+  }
+  #motion button[aria-pressed="true"] { background:var(--green); color:black; }
+  #motion-status { font-size:10px; }
 </style>
 </head>
 <body>
@@ -289,6 +296,13 @@
   <div class="shoulder" id="btnLB">LB</div>
   <div class="shoulder" id="btnRB">RB</div>
   <div class="shoulder" id="btnRT">RT</div>
+</div>
+
+<div id="motion">
+  <button id="tilt" aria-pressed="false">L Tilt</button>
+  <button id="gyro" aria-pressed="false">R Gyro</button>
+  <button id="center" hidden>Center</button>
+  <span id="motion-status" role="status">Hold still to enable tilt</span>
 </div>
 
 <div class="layout">
@@ -397,6 +411,8 @@ let helloSent = false;
 let wsRetryAttempt = 0;
 
 function connect() {
+  // The sketch only serves plain WS. Use same-origin requests behind TLS.
+  if (location.protocol === "https:") return enableHttpFallback("HTTPS");
   helloSent = false;
   try { ws = new WebSocket(WS_URL); }
   catch (e) { enableHttpFallback("WS construct failed"); return; }
@@ -507,6 +523,10 @@ function setupPad(side, padEl, knobEl, coordEl) {
     const radius = Math.min(r.width, r.height) / 2;
     let dx = (clientX - cx) / radius;
     let dy = (clientY - cy) / radius;
+    setPad(dx, dy);
+  }
+
+  function setPad(dx, dy) {
     const mag = Math.hypot(dx, dy);
     if (mag > 1) { dx /= mag; dy /= mag; }
     stickState[side].x = dx;
@@ -515,14 +535,11 @@ function setupPad(side, padEl, knobEl, coordEl) {
     knobEl.style.top  = (50 + dy * 50) + "%";
     coordEl.textContent = dx.toFixed(2) + ", " + dy.toFixed(2);
   }
+  stickState[side].setPad = setPad;
 
   function release() {
-    stickState[side].x = 0;
-    stickState[side].y = 0;
     stickState[side].active = false;
-    knobEl.style.left = "50%";
-    knobEl.style.top  = "50%";
-    coordEl.textContent = "0.00, 0.00";
+    setPad(0, 0);
     pointerId = null;
   }
 
@@ -544,17 +561,129 @@ function setupPad(side, padEl, knobEl, coordEl) {
 setupPad("L", document.getElementById("padL"), document.getElementById("knobL"), document.getElementById("coordL"));
 setupPad("R", document.getElementById("padR"), document.getElementById("knobR"), document.getElementById("coordR"));
 
+// Accelerometer gravity relative to the starting grip, and gyro rates in deg/s.
+const motionStatus = document.getElementById("motion-status");
+const center = document.getElementById("center");
+const tilt = document.getElementById("tilt");
+const gyro = document.getElementById("gyro");
+let neutral = null;
+let permissionError = "";
+
+function resetMotionPad(pad) {
+  pad.sample = null;
+  if (!pad.active) pad.setPad(0, 0);
+}
+
+function recenter() {
+  neutral = null;
+  resetMotionPad(stickState.L);
+}
+center.onclick = recenter;
+
+function onMotion(event) {
+  const now = performance.now();
+  const angle = screen.orientation?.angle ?? window.orientation ?? 0;
+  const a = event.accelerationIncludingGravity;
+  if (stickState.L.enabled && Number.isFinite(a?.x) && Number.isFinite(a.y)) {
+    if (!neutral || neutral.angle !== angle) neutral = {x:a.x, y:a.y, angle};
+    stickState.L.sample = {x:(a.x-neutral.x)/5, y:(neutral.y-a.y)/5, angle, now};
+  }
+  const r = event.rotationRate;
+  if (stickState.R.enabled && Number.isFinite(r?.gamma) && Number.isFinite(r.beta)) {
+    stickState.R.sample = {x:r.gamma/120, y:r.beta/120, angle, now};
+  }
+}
+
+function enableMotion(side, enabled) {
+  const pad = stickState[side];
+  pad.enabled = enabled;
+  resetMotionPad(pad);
+  if (side === "L") {
+    neutral = null;
+    center.hidden = !enabled;
+  }
+  (side === "L" ? tilt : gyro).setAttribute("aria-pressed", String(enabled));
+  if (stickState.L.enabled || stickState.R.enabled) {
+    window.addEventListener("devicemotion", onMotion);
+  } else {
+    window.removeEventListener("devicemotion", onMotion);
+  }
+  permissionError = "";
+  motionStatus.textContent = enabled ? "Waiting for sensor" : "";
+}
+
+async function toggleMotion(side) {
+  if (stickState[side].enabled) return enableMotion(side, false);
+  if (!window.isSecureContext) {
+    motionStatus.textContent = "Motion needs HTTPS";
+    return;
+  }
+  const sensor = window.DeviceMotionEvent;
+  if (!sensor) {
+    motionStatus.textContent = "Motion unavailable";
+    return;
+  }
+  try {
+    if (sensor.requestPermission && await sensor.requestPermission() !== "granted") {
+      motionStatus.textContent = permissionError = "Motion permission denied";
+      return;
+    }
+    if (!document.hidden) enableMotion(side, true);
+  } catch {
+    motionStatus.textContent = permissionError = "Motion permission failed";
+  }
+}
+tilt.onclick = () => toggleMotion("L");
+gyro.onclick = () => toggleMotion("R");
+
+function applyMotion(pad, now) {
+  if (!pad.enabled) return;
+  const sample = pad.sample;
+  if (!sample || now - sample.now > 350) {
+    resetMotionPad(pad);
+    return;
+  }
+  if (pad.active) return;
+  const {x, y, angle} = sample;
+  const radians = -angle * Math.PI / 180;
+  const c = Math.cos(radians), s = Math.sin(radians);
+  // Radial dead zone suppresses hand tremor without changing direction.
+  const gain = Math.max(0, 1 - 0.06 / Math.hypot(x, y)) / 0.94;
+  pad.setPad((x*c - y*s)*gain, (x*s + y*c)*gain);
+}
+
 let lastSent = { lx:0, ly:0, rx:0, ry:0 };
-stickSendTimer = setInterval(() => {
+function sendSticks() {
+  const now = performance.now();
+  const {L, R} = stickState;
+  applyMotion(L, now);
+  applyMotion(R, now);
+  if ((L.enabled || R.enabled) && !permissionError) {
+    const missing = [L.enabled && !L.sample && "Tilt", R.enabled && !R.sample && "Gyro"]
+      .filter(Boolean).join(" + ");
+    const message = missing ? missing + ": no data" : "Touch overrides motion";
+    if (motionStatus.textContent !== message) motionStatus.textContent = message;
+  }
   const lx = stickState.L.x, ly = stickState.L.y;
   const rx = stickState.R.x, ry = stickState.R.y;
   const changed = lx !== lastSent.lx || ly !== lastSent.ly || rx !== lastSent.rx || ry !== lastSent.ry;
   const anyActive = stickState.L.active || stickState.R.active;
-  if (changed || anyActive) {
+  if (changed || anyActive || lx || ly || rx || ry) {
     send({ type: "sticks", lx, ly, rx, ry });
     lastSent = { lx, ly, rx, ry };
   }
-}, 1000 / SEND_HZ);
+}
+stickSendTimer = setInterval(sendSticks, 1000 / SEND_HZ);
+function stopMotion() {
+  if (!stickState.L.enabled && !stickState.R.enabled) return;
+  enableMotion("L", false);
+  enableMotion("R", false);
+  sendSticks();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopMotion();
+});
+window.addEventListener("pagehide", stopMotion);
 
 // ---- Buttons ----
 function wireButton(id, name) {
