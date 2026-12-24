@@ -49,17 +49,26 @@ The installed app takes options too: `music-visualizer --help`.
 
 ## Developers
 
-Needs [Processing 4.5](https://processing.org/download) (or run
-`bash scripts/dev/install-processing.sh` for the project's own copy), or Docker,
-see [development](documentation/development.md).
+One command sets up a clone: it checks the machine (reports missing audio,
+display, libraries and tools), creates the checkout's Python virtualenv, and
+installs the project's own Processing 4.5.2 and bundled libraries. It uses no
+sudo and changes nothing outside the project folder (except your home folder's
+app menu entry if you ask for one).
 
 ```sh
 git clone https://github.com/C-Kenny/music-visualizer-4-friend.git
 cd music-visualizer-4-friend
+./setup.sh        # once: check + install what is missing (--check only reports)
 ./show.sh         # builds the app if the code changed, then the song / audio picker
 ./show.sh live    # react to whatever this computer plays (Spotify, YouTube...)
 ./show.sh --help  # all options
 ```
+
+`./setup.sh --check` prints what is present or missing without changing
+anything; `./setup.sh --json` gives the same report for scripts. Missing system
+packages are printed as the exact install command for you to run. Details and
+undo steps: [setup](documentation/setup.md). Prefer to install by hand, or
+using Docker? See [development](documentation/development.md).
 
 `./run.sh` is the quick development loop: it skips the picker and plays a
 random song from `~/Music` (it only asks when `~/Music` has no songs).
@@ -112,11 +121,12 @@ More: [media keys and Bluetooth](documentation/media_keys.md).
 
 ## Python tools
 
-For a source checkout, create a virtual environment once per worktree with
-[uv](https://docs.astral.sh/uv/). Run these commands from the repository root.
+For a source checkout, `./setup.sh` creates a virtual environment once per
+worktree. To do it by hand with [uv](https://docs.astral.sh/uv/) or Python, run
+these commands from the repository root:
 
 ```bash
-uv venv .venv
+uv venv .venv        # or: python3 -m venv .venv
 source .venv/bin/activate
 scripts/python scripts/check_reserved_names.py
 ```
