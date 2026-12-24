@@ -132,8 +132,12 @@ class TheyDontKnowScene implements IScene {
       ? manifest.getInt("drawn_triangles") : 44346;
     println("[TheyDontKnow] " + (meshesFromBlender ? "Blender meshes" : "some meshes missing")
       + ", " + drawnTriangles + " triangles per frame, "
-      + (1 + 2 + crowd.length * 3 + 1) + " draw calls");
+      + drawCallCount() + " draw calls");
   }
+
+  // Static world mesh, the lonely body and arm, three PShapes per dancer, and
+  // the disco ball.
+  int drawCallCount() { return 4 + (crowd == null ? 0 : crowd.length * 3); }
 
   PShape loadPart(PGraphics pg, String name, float seed) {
     TDKMeshBuilder builder = new TDKMeshBuilder();
@@ -423,7 +427,7 @@ class TheyDontKnowScene implements IScene {
   String[] getCodeLines() {
     return new String[] {
       "They Dont Know   " + (meshesFromBlender ? "Blender diorama" : "placeholder / missing meshes"),
-      "meshes " + drawnTriangles + " triangles, " + (1 + 2 + crowd.length * 3 + 1) + " draw calls",
+      "meshes " + drawnTriangles + " triangles, " + drawCallCount() + " draw calls",
       "bass " + nf(bass, 1, 2) + "  mid " + nf(mid, 1, 2) + "  high " + nf(high, 1, 2),
       "thought " + (quoteIndex + 1) + "/" + QUOTES.length + "  every " + nf(pThink.value, 1, 1) + " s",
       "< > select knob, - + nudge" };
