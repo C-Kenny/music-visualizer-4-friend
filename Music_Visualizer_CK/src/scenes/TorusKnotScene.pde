@@ -268,6 +268,7 @@ class TorusKnotScene implements IScene {
     float ts = uiScale();
     pg.textFont(monoFont);
 
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     // Title
     pg.fill(255, 255, 255, 180 + (int)(sBeat * 75 * BEAT_WASH_STRENGTH));
     pg.textSize(20 * ts);
@@ -294,6 +295,7 @@ class TorusKnotScene implements IScene {
   }
 
   void drawAudioBar(PGraphics pg, float ts) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float bx = 18 * ts, by = pg.height - 28 * ts, bw = 6 * ts, bh = 20 * ts, gap = 10 * ts;
     String[] labels = {"B", "M", "H"};
     float[]  levels = {sBass, sMid, sHigh};

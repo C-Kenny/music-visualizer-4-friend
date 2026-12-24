@@ -163,6 +163,7 @@ class ShoalLuminaScene implements IScene {
 
     drawSongNameOnScreen(pg, config.SONG_NAME, pg.width * 0.5, pg.height - 5);
 
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.pushStyle();
     float ts = 11 * uiScale(), lh = ts * 1.28, mg = 5 * uiScale();
     pg.fill(0, 150);

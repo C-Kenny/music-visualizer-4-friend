@@ -392,6 +392,7 @@ class SilhouettePaintingScene implements IScene {
   }
 
   void drawHUD(PGraphics pg, boolean inv) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.pushStyle();
       float ts = 11 * uiScale();
       float lh = ts * 1.3;

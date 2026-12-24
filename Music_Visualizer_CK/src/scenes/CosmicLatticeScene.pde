@@ -175,6 +175,7 @@ class CosmicLatticeScene implements IScene {
     // ── Pass 1c: near parallax lattice (foreground) ─────────────────────
     drawLatticeLayer(pg, centerX, centerY, gs * 0.72, driftX * 1.55, 0.55, 1.35, false, ts);
 
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     // ── HUD ─────────────────────────────────────────────────────────────
     pg.blendMode(BLEND);
     pg.colorMode(RGB, 255);

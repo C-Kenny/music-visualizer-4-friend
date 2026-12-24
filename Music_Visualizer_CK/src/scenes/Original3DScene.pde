@@ -163,6 +163,7 @@ class Original3DScene implements IScene {
     pg.blendMode(BLEND);
     pg.image(buf, 0, 0);
     float ts = uiScale();
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.textFont(monoFont);
     pg.pushStyle();
     float hudLh = 11 * ts * 1.3, hudMg = 6 * ts;

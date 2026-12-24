@@ -181,6 +181,7 @@ class AuroraRibbonsScene implements IScene {
   }
 
   void drawHud(PGraphics pg, float low, float mid, float high) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.pushStyle();
       float ts = 11 * uiScale();
       float lh = ts * 1.3;

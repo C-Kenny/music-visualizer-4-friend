@@ -128,6 +128,7 @@ class DotMandalaScene implements IScene, IForeground {
     drawForeground(pg);
     pg.blendMode(BLEND);
 
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     // ── HUD ───────────────────────────────────────────────────────────────
     float ts = uiScale();
     String[] modeNames = {"Blue/Gold", "Rainbow", "Ice", "Ember"};

@@ -504,6 +504,7 @@ class ChladniPlateScene implements IScene {
   // ── HUD ───────────────────────────────────────────────────────────────────
 
   void drawHUD(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float ts = uiScale();
     pg.textFont(monoFont);
     pg.textAlign(LEFT, TOP);

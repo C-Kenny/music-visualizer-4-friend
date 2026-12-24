@@ -81,6 +81,7 @@ class NetOfBeingScene implements IScene, IForeground {
     pg.background(91, 39, 69);
     drawForeground(pg);
 
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     // ── HUD ─────────────────────────────────────────────────────────────
     float ts = uiScale();
     pg.blendMode(BLEND);
