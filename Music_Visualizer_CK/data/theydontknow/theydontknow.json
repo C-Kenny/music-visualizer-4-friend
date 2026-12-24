@@ -1,0 +1,435 @@
+{
+ "version": 1,
+ "units": "m",
+ "up": "+Y",
+ "audience": "+Z",
+ "floor_y": 0.0,
+ "generator": "tools/they_dont_know.py",
+ "bake": {
+  "samples": 64,
+  "exposure": 0.1965
+ },
+ "files": {
+  "lonely_body": {
+   "file": "lonely_body.obj",
+   "triangles": 3900,
+   "vertices": 4862,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.313,
+    -0.012,
+    -0.207
+   ],
+   "bounds_max": [
+    0.235,
+    2.1724,
+    0.207
+   ]
+  },
+  "lonely_arm": {
+   "file": "lonely_arm.obj",
+   "triangles": 392,
+   "vertices": 677,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.0636,
+    -0.2938,
+    -0.2935
+   ],
+   "bounds_max": [
+    0.1277,
+    0.035,
+    0.0618
+   ]
+  },
+  "dancer_a_body": {
+   "file": "dancer_a_body.obj",
+   "triangles": 2324,
+   "vertices": 3177,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.205,
+    -0.007,
+    -0.181
+   ],
+   "bounds_max": [
+    0.205,
+    1.78,
+    0.181
+   ]
+  },
+  "dancer_a_arm": {
+   "file": "dancer_a_arm.obj",
+   "triangles": 264,
+   "vertices": 564,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.041,
+    -0.0381,
+    -0.0536
+   ],
+   "bounds_max": [
+    0.3387,
+    0.415,
+    0.0602
+   ]
+  },
+  "dancer_b_body": {
+   "file": "dancer_b_body.obj",
+   "triangles": 2460,
+   "vertices": 3060,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.26,
+    -0.007,
+    -0.26
+   ],
+   "bounds_max": [
+    0.26,
+    1.77,
+    0.26
+   ]
+  },
+  "dancer_b_arm": {
+   "file": "dancer_b_arm.obj",
+   "triangles": 324,
+   "vertices": 619,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.0336,
+    -0.0313,
+    -0.0488
+   ],
+   "bounds_max": [
+    0.3387,
+    0.415,
+    0.0583
+   ]
+  },
+  "dancer_c_body": {
+   "file": "dancer_c_body.obj",
+   "triangles": 2624,
+   "vertices": 3389,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.205,
+    -0.007,
+    -0.181
+   ],
+   "bounds_max": [
+    0.205,
+    1.84,
+    0.205
+   ]
+  },
+  "dancer_c_arm": {
+   "file": "dancer_c_arm.obj",
+   "triangles": 224,
+   "vertices": 418,
+   "kind": 0,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.0424,
+    -0.0395,
+    -0.0555
+   ],
+   "bounds_max": [
+    0.3387,
+    0.415,
+    0.0679
+   ]
+  },
+  "floor": {
+   "file": "floor.obj",
+   "triangles": 1152,
+   "vertices": 731,
+   "kind": 2,
+   "local": false,
+   "emissive": false,
+   "bounds_min": [
+    -5.5,
+    -0.15,
+    -5.5
+   ],
+   "bounds_max": [
+    5.5,
+    0.0,
+    7.3
+   ]
+  },
+  "room": {
+   "file": "room.obj",
+   "triangles": 4356,
+   "vertices": 3840,
+   "kind": 0,
+   "local": false,
+   "emissive": false,
+   "bounds_min": [
+    -5.5,
+    0.0,
+    -4.9
+   ],
+   "bounds_max": [
+    5.5,
+    4.55,
+    7.0
+   ]
+  },
+  "lights": {
+   "file": "lights.obj",
+   "triangles": 1408,
+   "vertices": 1804,
+   "kind": 1,
+   "local": false,
+   "emissive": true,
+   "bounds_min": [
+    -4.8705,
+    3.242,
+    -2.6523
+   ],
+   "bounds_max": [
+    4.8705,
+    3.9039,
+    0.6523
+   ]
+  },
+  "speaker": {
+   "file": "speaker.obj",
+   "triangles": 1400,
+   "vertices": 1860,
+   "kind": 0,
+   "local": false,
+   "emissive": false,
+   "bounds_min": [
+    3.6869,
+    0.04,
+    -4.2465
+   ],
+   "bounds_max": [
+    4.5131,
+    1.89,
+    -3.4535
+   ]
+  },
+  "speaker_led": {
+   "file": "speaker_led.obj",
+   "triangles": 480,
+   "vertices": 480,
+   "kind": 1,
+   "local": false,
+   "emissive": true,
+   "bounds_min": [
+    3.7424,
+    0.064,
+    -3.7844
+   ],
+   "bounds_max": [
+    4.1333,
+    1.536,
+    -3.4829
+   ]
+  },
+  "plant": {
+   "file": "plant.obj",
+   "triangles": 1518,
+   "vertices": 2445,
+   "kind": 0,
+   "local": false,
+   "emissive": false,
+   "bounds_min": [
+    -3.5117,
+    0.0,
+    0.05
+   ],
+   "bounds_max": [
+    -2.9822,
+    1.0481,
+    0.5962
+   ]
+  },
+  "table": {
+   "file": "table.obj",
+   "triangles": 2284,
+   "vertices": 3056,
+   "kind": 0,
+   "local": false,
+   "emissive": false,
+   "bounds_min": [
+    -4.1838,
+    0.0,
+    -3.7692
+   ],
+   "bounds_max": [
+    -2.5162,
+    1.0734,
+    -2.7308
+   ]
+  },
+  "disco_ball": {
+   "file": "disco_ball.obj",
+   "triangles": 360,
+   "vertices": 760,
+   "kind": 4,
+   "local": true,
+   "emissive": false,
+   "bounds_min": [
+    -0.36,
+    -0.36,
+    -0.36
+   ],
+   "bounds_max": [
+    0.36,
+    0.36,
+    0.36
+   ]
+  }
+ },
+ "pivots": {
+  "lonely_shoulder": [
+   0.235,
+   1.46,
+   0.0
+  ],
+  "dancer_shoulder": {
+   "a": [
+    0.19,
+    1.37,
+    0.0
+   ],
+   "b": [
+    0.18,
+    1.35,
+    0.0
+   ],
+   "c": [
+    0.19,
+    1.37,
+    0.0
+   ]
+  },
+  "disco_ball": [
+   0.95,
+   3.55,
+   -1.35
+  ]
+ },
+ "figures": {
+  "lonely": {
+   "pos": [
+    -1.85,
+    0.75
+   ],
+   "yaw": 0.28,
+   "scale": 1.0,
+   "phase": 0.7
+  },
+  "crowd": [
+   {
+    "variant": "a",
+    "pos": [
+     0.35,
+     -2.75
+    ],
+    "yaw": -0.22,
+    "scale": 1.0,
+    "phase": 0.0
+   },
+   {
+    "variant": "b",
+    "pos": [
+     1.25,
+     -2.95
+    ],
+    "yaw": 0.14,
+    "scale": 0.97,
+    "phase": 0.37
+   },
+   {
+    "variant": "c",
+    "pos": [
+     2.15,
+     -2.45
+    ],
+    "yaw": -0.3,
+    "scale": 1.03,
+    "phase": 0.71
+   },
+   {
+    "variant": "a",
+    "pos": [
+     3.0,
+     -1.95
+    ],
+    "yaw": 0.36,
+    "scale": 0.98,
+    "phase": 0.18
+   },
+   {
+    "variant": "c",
+    "pos": [
+     -0.35,
+     -1.75
+    ],
+    "yaw": 0.2,
+    "scale": 0.96,
+    "phase": 0.55
+   },
+   {
+    "variant": "b",
+    "pos": [
+     0.75,
+     -1.5
+    ],
+    "yaw": -0.12,
+    "scale": 1.02,
+    "phase": 0.83
+   },
+   {
+    "variant": "a",
+    "pos": [
+     1.75,
+     -1.22
+    ],
+    "yaw": 0.24,
+    "scale": 1.0,
+    "phase": 0.29
+   },
+   {
+    "variant": "b",
+    "pos": [
+     2.62,
+     -0.8
+    ],
+    "yaw": -0.2,
+    "scale": 0.95,
+    "phase": 0.64
+   },
+   {
+    "variant": "c",
+    "pos": [
+     0.05,
+     -0.68
+    ],
+    "yaw": 0.3,
+    "scale": 0.99,
+    "phase": 0.92
+   }
+  ]
+ },
+ "drawn_triangles": 44346
+}
