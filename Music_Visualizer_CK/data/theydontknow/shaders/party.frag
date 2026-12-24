@@ -4,7 +4,7 @@
 #ifdef GL_ES
 precision mediump float;
 #endif
-#define PROCESSING_LIGHT_SHADER
+#define PROCESSING_COLOR_SHADER
 
 uniform float uTime;       // seconds since the scene started
 uniform float uPulse;      // beat flash, 0..1, fades by elapsed time

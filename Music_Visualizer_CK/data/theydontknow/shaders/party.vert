@@ -1,7 +1,9 @@
 // They Dont Know party diorama: vertex shader.
 // Blender baked soft light into the vertex colours, so the CPU only sends a
 // handful of look values and the fragment shader does the rest.
-#define PROCESSING_LIGHT_SHADER
+// A COLOR-type shader: the baked vertex colours are the lighting, and there
+// are no Processing lights in the scene, so no LIGHT-type shader is needed.
+#define PROCESSING_COLOR_SHADER
 
 uniform mat4 transformMatrix;
 uniform mat4 modelviewMatrix;
