@@ -1657,7 +1657,7 @@ final int[] CURATED_SCENE_ORDER = {
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
   // SCENE_BEAT_DEBUG - hotkey-only ('/'), excluded from rotation
   // SCENE_INSTRUMENT_LAB - hotkey-only ('~'), excluded from rotation
-  // SCENE_THEY_DONT_KNOW,      // disabled, revisit later
+  SCENE_THEY_DONT_KNOW,
   // SCENE_LIVE_CODE,           // disabled - live code console, revisit later
   // SCENE_SILHOUETTE_PAINTING  // disabled, revisit later
 };
