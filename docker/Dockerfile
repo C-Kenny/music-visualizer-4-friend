@@ -56,6 +56,13 @@ ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 RUN uv venv --no-python-downloads "$VIRTUAL_ENV" && uv pip install --no-cache pillow==11.3.0
 
+# OCR for scripts/docker.sh screenshot: scripts/test/screenshot-guard.py reads
+# each picture and fails it on paths, audio file names or the user's names.
+# Its own layer at the end, like python3 above, so adding it reused every
+# layer before it.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 # Default entrypoint for docker compose. scripts/docker.sh uses the copy in the
 # mounted tree instead, so edits to the entrypoint also need no rebuild.
 COPY docker/docker-entrypoint.sh /usr/local/bin/mv-entrypoint
