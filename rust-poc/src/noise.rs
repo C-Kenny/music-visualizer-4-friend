@@ -24,7 +24,12 @@ impl Noise {
         let cos_table = (0..SINCOS_LENGTH)
             .map(|i| ((i as f32) * std::f32::consts::PI / 180.0 * 0.5).cos())
             .collect();
-        Noise { perlin, cos_table, octaves: 4, amp_falloff: 0.5 }
+        Noise {
+            perlin,
+            cos_table,
+            octaves: 4,
+            amp_falloff: 0.5,
+        }
     }
 
     fn fsc(&self, i: f32) -> f32 {
@@ -48,7 +53,9 @@ impl Noise {
         let mut r = 0.0;
         let mut ampl = 0.5;
         for _ in 0..self.octaves {
-            let mut of = xi.wrapping_add(yi << PERLIN_YWRAPB).wrapping_add(zi << PERLIN_ZWRAPB);
+            let mut of = xi
+                .wrapping_add(yi << PERLIN_YWRAPB)
+                .wrapping_add(zi << PERLIN_ZWRAPB);
             let rxf = self.fsc(xf);
             let ryf = self.fsc(yf);
             let mut n1 = self.p(of);
@@ -65,12 +72,24 @@ impl Noise {
             n1 += self.fsc(zf) * (n2 - n1);
             r += n1 * ampl;
             ampl *= self.amp_falloff;
-            xi <<= 1; xf *= 2.0;
-            yi <<= 1; yf *= 2.0;
-            zi <<= 1; zf *= 2.0;
-            if xf >= 1.0 { xi += 1; xf -= 1.0; }
-            if yf >= 1.0 { yi += 1; yf -= 1.0; }
-            if zf >= 1.0 { zi += 1; zf -= 1.0; }
+            xi <<= 1;
+            xf *= 2.0;
+            yi <<= 1;
+            yf *= 2.0;
+            zi <<= 1;
+            zf *= 2.0;
+            if xf >= 1.0 {
+                xi += 1;
+                xf -= 1.0;
+            }
+            if yf >= 1.0 {
+                yi += 1;
+                yf -= 1.0;
+            }
+            if zf >= 1.0 {
+                zi += 1;
+                zf -= 1.0;
+            }
         }
         r
     }

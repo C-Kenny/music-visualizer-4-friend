@@ -13,9 +13,15 @@ use tiny_skia::{
 pub struct Rgba(pub f32, pub f32, pub f32, pub f32);
 
 impl Rgba {
-    pub fn gray(v: f32) -> Self { Rgba(v, v, v, 255.0) }
-    pub fn rgb(r: f32, g: f32, b: f32) -> Self { Rgba(r, g, b, 255.0) }
-    pub fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self { Rgba(r, g, b, a) }
+    pub fn gray(v: f32) -> Self {
+        Rgba(v, v, v, 255.0)
+    }
+    pub fn rgb(r: f32, g: f32, b: f32) -> Self {
+        Rgba(r, g, b, 255.0)
+    }
+    pub fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
+        Rgba(r, g, b, a)
+    }
     /// Processing colorMode(HSB, 360, 255, 255).
     pub fn hsb(h: f32, s: f32, b: f32, a: f32) -> Self {
         let h = (h.rem_euclid(360.0)) / 60.0;
@@ -70,14 +76,23 @@ impl Canvas {
             pix: Pixmap::new(w.max(1), h.max(1)).expect("pixmap"),
             t: Transform::identity(),
             matrix_stack: Vec::new(),
-            style: Style { fill: Some(Rgba::gray(255.0)), stroke: Some(Rgba::gray(0.0)), weight: 1.0, cap: LineCap::Round },
+            style: Style {
+                fill: Some(Rgba::gray(255.0)),
+                stroke: Some(Rgba::gray(0.0)),
+                weight: 1.0,
+                cap: LineCap::Round,
+            },
             style_stack: Vec::new(),
             font: Font::load(),
         }
     }
 
-    pub fn width(&self) -> f32 { self.pix.width() as f32 }
-    pub fn height(&self) -> f32 { self.pix.height() as f32 }
+    pub fn width(&self) -> f32 {
+        self.pix.width() as f32
+    }
+    pub fn height(&self) -> f32 {
+        self.pix.height() as f32
+    }
 
     pub fn resize(&mut self, w: u32, h: u32) {
         if w != self.pix.width() || h != self.pix.height() {
@@ -93,27 +108,61 @@ impl Canvas {
     }
 
     // ── state ──────────────────────────────────────────────────────────────
-    pub fn fill(&mut self, c: Rgba) { self.style.fill = Some(c); }
-    pub fn no_fill(&mut self) { self.style.fill = None; }
-    pub fn stroke(&mut self, c: Rgba) { self.style.stroke = Some(c); }
-    pub fn no_stroke(&mut self) { self.style.stroke = None; }
-    pub fn stroke_weight(&mut self, w: f32) { self.style.weight = w; }
-    pub fn stroke_cap_square(&mut self) { self.style.cap = LineCap::Square; }
-    pub fn stroke_cap_round(&mut self) { self.style.cap = LineCap::Round; }
-    pub fn push_style(&mut self) { self.style_stack.push(self.style.clone()); }
-    pub fn pop_style(&mut self) { if let Some(s) = self.style_stack.pop() { self.style = s; } }
-    pub fn push_matrix(&mut self) { self.matrix_stack.push(self.t); }
-    pub fn pop_matrix(&mut self) { if let Some(t) = self.matrix_stack.pop() { self.t = t; } }
-    pub fn translate(&mut self, x: f32, y: f32) { self.t = self.t.pre_translate(x, y); }
-    pub fn scale(&mut self, sx: f32, sy: f32) { self.t = self.t.pre_scale(sx, sy); }
+    pub fn fill(&mut self, c: Rgba) {
+        self.style.fill = Some(c);
+    }
+    pub fn no_fill(&mut self) {
+        self.style.fill = None;
+    }
+    pub fn stroke(&mut self, c: Rgba) {
+        self.style.stroke = Some(c);
+    }
+    pub fn no_stroke(&mut self) {
+        self.style.stroke = None;
+    }
+    pub fn stroke_weight(&mut self, w: f32) {
+        self.style.weight = w;
+    }
+    pub fn stroke_cap_square(&mut self) {
+        self.style.cap = LineCap::Square;
+    }
+    pub fn stroke_cap_round(&mut self) {
+        self.style.cap = LineCap::Round;
+    }
+    pub fn push_style(&mut self) {
+        self.style_stack.push(self.style.clone());
+    }
+    pub fn pop_style(&mut self) {
+        if let Some(s) = self.style_stack.pop() {
+            self.style = s;
+        }
+    }
+    pub fn push_matrix(&mut self) {
+        self.matrix_stack.push(self.t);
+    }
+    pub fn pop_matrix(&mut self) {
+        if let Some(t) = self.matrix_stack.pop() {
+            self.t = t;
+        }
+    }
+    pub fn translate(&mut self, x: f32, y: f32) {
+        self.t = self.t.pre_translate(x, y);
+    }
+    pub fn scale(&mut self, sx: f32, sy: f32) {
+        self.t = self.t.pre_scale(sx, sy);
+    }
     /// Radians, like Processing's rotate().
     pub fn rotate(&mut self, a: f32) {
         let (s, c) = a.sin_cos();
-        self.t = self.t.pre_concat(Transform::from_row(c, s, -s, c, 0.0, 0.0));
+        self.t = self
+            .t
+            .pre_concat(Transform::from_row(c, s, -s, c, 0.0, 0.0));
     }
 
     // ── drawing ────────────────────────────────────────────────────────────
-    pub fn background(&mut self, c: Rgba) { self.pix.fill(c.to_color()); }
+    pub fn background(&mut self, c: Rgba) {
+        self.pix.fill(c.to_color());
+    }
 
     fn paint(c: Rgba) -> Paint<'static> {
         let mut p = Paint::default();
@@ -125,17 +174,25 @@ impl Canvas {
     fn draw_path(&mut self, path: tiny_skia::Path, closed_fill: bool) {
         if closed_fill {
             if let Some(f) = self.style.fill {
-                self.pix.fill_path(&path, &Self::paint(f), FillRule::Winding, self.t, None);
+                self.pix
+                    .fill_path(&path, &Self::paint(f), FillRule::Winding, self.t, None);
             }
         }
         if let Some(s) = self.style.stroke {
-            let stroke = Stroke { width: self.style.weight, line_cap: self.style.cap, ..Default::default() };
-            self.pix.stroke_path(&path, &Self::paint(s), &stroke, self.t, None);
+            let stroke = Stroke {
+                width: self.style.weight,
+                line_cap: self.style.cap,
+                ..Default::default()
+            };
+            self.pix
+                .stroke_path(&path, &Self::paint(s), &stroke, self.t, None);
         }
     }
 
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32) {
-        if w <= 0.0 || h <= 0.0 { return; }
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
         if let Some(r) = Rect::from_xywh(x, y, w, h) {
             let path = PathBuilder::from_rect(r);
             self.draw_path(path, true);
@@ -149,12 +206,24 @@ impl Canvas {
         pb.line_to(x3, y3);
         pb.line_to(x4, y4);
         pb.close();
-        if let Some(path) = pb.finish() { self.draw_path(path, true); }
+        if let Some(path) = pb.finish() {
+            self.draw_path(path, true);
+        }
     }
 
     /// bezier(x1,y1, cx1,cy1, cx2,cy2, x2,y2): filled as a closed shape and
     /// stroked open, like Processing.
-    pub fn bezier(&mut self, x1: f32, y1: f32, cx1: f32, cy1: f32, cx2: f32, cy2: f32, x2: f32, y2: f32) {
+    pub fn bezier(
+        &mut self,
+        x1: f32,
+        y1: f32,
+        cx1: f32,
+        cy1: f32,
+        cx2: f32,
+        cy2: f32,
+        x2: f32,
+        y2: f32,
+    ) {
         let mut pb = PathBuilder::new();
         pb.move_to(x1, y1);
         pb.cubic_to(cx1, cy1, cx2, cy2, x2, y2);
@@ -164,7 +233,8 @@ impl Canvas {
                 closed.push_path(&path);
                 closed.close();
                 if let Some(cp) = closed.finish() {
-                    self.pix.fill_path(&cp, &Self::paint(f), FillRule::Winding, self.t, None);
+                    self.pix
+                        .fill_path(&cp, &Self::paint(f), FillRule::Winding, self.t, None);
                 }
             }
             self.draw_path(path, false);
@@ -175,20 +245,32 @@ impl Canvas {
         let mut pb = PathBuilder::new();
         pb.move_to(x1, y1);
         pb.line_to(x2, y2);
-        if let Some(path) = pb.finish() { self.draw_path(path, false); }
+        if let Some(path) = pb.finish() {
+            self.draw_path(path, false);
+        }
     }
 
     /// A connected polyline with round joins. Processing's LINES pairs
     /// (p0-p1, p1-p2, ...) with round caps draw the same picture; one
     /// outline is several times cheaper than a thousand capped segments.
     pub fn polyline(&mut self, pts: &[(f32, f32)]) {
-        if pts.len() < 2 { return; }
+        if pts.len() < 2 {
+            return;
+        }
         let mut pb = PathBuilder::new();
         pb.move_to(pts[0].0, pts[0].1);
-        for p in &pts[1..] { pb.line_to(p.0, p.1); }
+        for p in &pts[1..] {
+            pb.line_to(p.0, p.1);
+        }
         if let (Some(path), Some(s)) = (pb.finish(), self.style.stroke) {
-            let stroke = Stroke { width: self.style.weight, line_cap: self.style.cap, line_join: tiny_skia::LineJoin::Round, ..Default::default() };
-            self.pix.stroke_path(&path, &Self::paint(s), &stroke, self.t, None);
+            let stroke = Stroke {
+                width: self.style.weight,
+                line_cap: self.style.cap,
+                line_join: tiny_skia::LineJoin::Round,
+                ..Default::default()
+            };
+            self.pix
+                .stroke_path(&path, &Self::paint(s), &stroke, self.t, None);
         }
     }
 
@@ -202,21 +284,32 @@ impl Canvas {
         }
         let sx = w / img.width() as f32;
         let sy = h / img.height() as f32;
-        let t = self.t.pre_concat(Transform::from_row(sx, 0.0, 0.0, sy, x, y));
-        let paint = PixmapPaint { quality: FilterQuality::Bilinear, blend_mode: BlendMode::SourceOver, ..Default::default() };
+        let t = self
+            .t
+            .pre_concat(Transform::from_row(sx, 0.0, 0.0, sy, x, y));
+        let paint = PixmapPaint {
+            quality: FilterQuality::Bilinear,
+            blend_mode: BlendMode::SourceOver,
+            ..Default::default()
+        };
         self.pix.draw_pixmap(0, 0, img.as_ref(), &paint, t, None);
     }
 
     // ── text ───────────────────────────────────────────────────────────────
 
     pub fn text_width(&mut self, s: &str, size: f32) -> f32 {
-        match self.font.as_mut() { Some(f) => f.width(s, size), None => 0.0 }
+        match self.font.as_mut() {
+            Some(f) => f.width(s, size),
+            None => 0.0,
+        }
     }
 
     /// Draw text with its baseline at y. `align`: 0 left, 1 centre.
     pub fn text(&mut self, s: &str, x: f32, y: f32, size: f32, align: u8, color: Rgba) {
         let (ox, oy) = (self.t.tx, self.t.ty); // text only follows translation
-        let Some(font) = self.font.as_mut() else { return };
+        let Some(font) = self.font.as_mut() else {
+            return;
+        };
         let width = if align == 1 { font.width(s, size) } else { 0.0 };
         let mut pen = x + ox - width / 2.0;
         let base = y + oy;
@@ -235,12 +328,18 @@ impl Canvas {
             let data = self.pix.data_mut();
             for row in 0..g.height as i32 {
                 let py = gy + row;
-                if py < 0 || py >= ph { continue; }
+                if py < 0 || py >= ph {
+                    continue;
+                }
                 for col in 0..g.width as i32 {
                     let px = gx + col;
-                    if px < 0 || px >= pw { continue; }
+                    if px < 0 || px >= pw {
+                        continue;
+                    }
                     let cov = g.bitmap[(row as usize) * g.width + col as usize] as f32 / 255.0 * ca;
-                    if cov <= 0.0 { continue; }
+                    if cov <= 0.0 {
+                        continue;
+                    }
                     let i = ((py * pw + px) * 4) as usize;
                     // premultiplied source-over
                     let inv = 1.0 - cov;
@@ -283,15 +382,24 @@ const FONT_CANDIDATES: &[&str] = &[
 impl Font {
     pub fn load() -> Option<Font> {
         let custom = std::env::var("MV_FONT").ok();
-        let paths: Vec<String> = custom.into_iter().chain(FONT_CANDIDATES.iter().map(|s| s.to_string())).collect();
+        let paths: Vec<String> = custom
+            .into_iter()
+            .chain(FONT_CANDIDATES.iter().map(|s| s.to_string()))
+            .collect();
         for p in paths {
             if let Ok(bytes) = std::fs::read(&p) {
-                if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
-                    return Some(Font { font, cache: HashMap::new() });
+                if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
+                {
+                    return Some(Font {
+                        font,
+                        cache: HashMap::new(),
+                    });
                 }
             }
         }
-        eprintln!("[Text] no monospace font found (apt install fonts-dejavu-core, or set MV_FONT); text is hidden");
+        eprintln!(
+            "[Text] no monospace font found (apt install fonts-dejavu-core, or set MV_FONT); text is hidden"
+        );
         None
     }
 
@@ -300,7 +408,14 @@ impl Font {
         let font = &self.font;
         self.cache.entry(key).or_insert_with(|| {
             let (m, bitmap) = font.rasterize(ch, size);
-            Glyph { width: m.width, height: m.height, xmin: m.xmin, ymin: m.ymin, advance: m.advance_width, bitmap }
+            Glyph {
+                width: m.width,
+                height: m.height,
+                xmin: m.xmin,
+                ymin: m.ymin,
+                advance: m.advance_width,
+                bitmap,
+            }
         })
     }
 
@@ -344,14 +459,18 @@ fn lerp_px(a: u32, b: u32, f: u32) -> u32 {
 /// pipeline for the plasma and tunnel backgrounds, which cover the picture.
 pub fn blit_bilinear(dst: &mut Pixmap, src: &Pixmap, x: f32, y: f32, w: f32, h: f32) {
     use rayon::prelude::*;
-    if w <= 0.0 || h <= 0.0 { return; }
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
     let (dw, dh) = (dst.width() as i32, dst.height() as i32);
     let (sw, sh) = (src.width() as i32, src.height() as i32);
     let x0 = x.round().max(0.0) as i32;
     let y0 = y.round().max(0.0) as i32;
     let x1 = ((x + w).round() as i32).min(dw);
     let y1 = ((y + h).round() as i32).min(dh);
-    if x0 >= x1 || y0 >= y1 { return; }
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
     let kx = sw as f32 / w;
     let ky = sh as f32 / h;
     let cols: Vec<(u32, u32, u32)> = (x0..x1)
@@ -363,7 +482,11 @@ pub fn blit_bilinear(dst: &mut Pixmap, src: &Pixmap, x: f32, y: f32, w: f32, h: 
             (l as u32, r as u32, f)
         })
         .collect();
-    let spx: Vec<u32> = src.data().chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let spx: Vec<u32> = src
+        .data()
+        .chunks_exact(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
     let row_bytes = (dw * 4) as usize;
     dst.data_mut()
         .par_chunks_mut(row_bytes)
@@ -405,11 +528,20 @@ mod bench {
         let src = tiny_skia::Pixmap::new(640, 360).unwrap();
         let mut dst = tiny_skia::Pixmap::new(1280, 720).unwrap();
         let t = std::time::Instant::now();
-        for _ in 0..50 { super::blit_bilinear(&mut dst, &src, 0.0, 0.0, 1280.0, 720.0); }
+        for _ in 0..50 {
+            super::blit_bilinear(&mut dst, &src, 0.0, 0.0, 1280.0, 720.0);
+        }
         eprintln!("blit {:.2} ms", t.elapsed().as_secs_f64() * 1000.0 / 50.0);
         let mut c = super::Canvas::new(1280, 720);
         let t = std::time::Instant::now();
-        for _ in 0..50 { c.background(super::Rgba::gray(0.0)); c.fill(super::Rgba::gray(200.0)); c.rect(280.0,0.0,720.0,720.0); }
-        eprintln!("bg+rect {:.2} ms", t.elapsed().as_secs_f64() * 1000.0 / 50.0);
+        for _ in 0..50 {
+            c.background(super::Rgba::gray(0.0));
+            c.fill(super::Rgba::gray(200.0));
+            c.rect(280.0, 0.0, 720.0, 720.0);
+        }
+        eprintln!(
+            "bg+rect {:.2} ms",
+            t.elapsed().as_secs_f64() * 1000.0 / 50.0
+        );
     }
 }

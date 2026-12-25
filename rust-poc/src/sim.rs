@@ -4,13 +4,13 @@
 //! the headless renderer.
 
 use crate::analysis::Analysis;
-use crate::audio_io::{song_title, FilePlayer, LiveInput, OfflinePlayer, Source};
+use crate::audio_io::{FilePlayer, LiveInput, OfflinePlayer, Source, song_title};
 use crate::canvas::{Canvas, Rgba};
 use crate::clock::{FrameClock, LOGIC_TICK_MS};
 use crate::config::HANDY_RENDERERS_COUNT;
 use crate::input::{Controller, Pad};
 use crate::rng::Rng;
-use crate::scene::{code_overlay, Frame, OriginalScene};
+use crate::scene::{Frame, OriginalScene, code_overlay};
 use anyhow::Result;
 use std::path::PathBuf;
 
@@ -63,7 +63,10 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(opts: Options, width: u32, height: u32) -> Result<Sim> {
-        let mut rng = match opts.seed { Some(s) => Rng::new(s), None => Rng::from_time() };
+        let mut rng = match opts.seed {
+            Some(s) => Rng::new(s),
+            None => Rng::from_time(),
+        };
         let mut songs = opts.songs.clone();
         let mut song_index = 0;
         if !songs.is_empty() && opts.mode == Mode::Window && songs.len() > 1 {
@@ -75,7 +78,9 @@ impl Sim {
             if songs.is_empty() {
                 songs = crate::library::find_songs();
                 if songs.is_empty() {
-                    anyhow::bail!("no song given and none found in ~/Music; pass a file or folder, or use --live");
+                    anyhow::bail!(
+                        "no song given and none found in ~/Music; pass a file or folder, or use --live"
+                    );
                 }
                 song_index = rng.below(songs.len());
             }
@@ -85,7 +90,11 @@ impl Sim {
         let scene_rng = Rng::new(rng.next_u64());
         let mut scene = OriginalScene::new(scene_rng, width as f32, height as f32);
         set_song_text(&mut scene, &source, opts.live);
-        let controller = if opts.mode == Mode::Window { Some(Controller::new()) } else { None };
+        let controller = if opts.mode == Mode::Window {
+            Some(Controller::new())
+        } else {
+            None
+        };
         Ok(Sim {
             canvas: Canvas::new(width, height),
             scene,
@@ -109,7 +118,9 @@ impl Sim {
         })
     }
 
-    pub fn analysis(&self) -> &Analysis { &self.analysis }
+    pub fn analysis(&self) -> &Analysis {
+        &self.analysis
+    }
 
     fn ui_scale(&self) -> f32 {
         (self.canvas.width().min(self.canvas.height()) / 1080.0).max(1.0)
@@ -120,28 +131,37 @@ impl Sim {
     }
 
     fn load_song(&mut self, index: usize) {
-        if self.songs.is_empty() { return; }
+        if self.songs.is_empty() {
+            return;
+        }
         self.song_index = index % self.songs.len();
         let path = self.songs[self.song_index].clone();
         match open_song(&path, self.mode, self.opts_device.as_deref()) {
             Ok(s) => {
                 // The old stream stops when it is dropped here.
                 self.source = s;
-                self.analysis = Analysis::new(self.source.sample_rate(), self.source.block_size(), false);
+                self.analysis =
+                    Analysis::new(self.source.sample_rate(), self.source.block_size(), false);
                 set_song_text(&mut self.scene, &self.source, false);
-                if !self.song_playing { self.song_playing = true; }
+                if !self.song_playing {
+                    self.song_playing = true;
+                }
                 println!("[Song] {}", path.display());
             }
             Err(e) => eprintln!("[Song] cannot play {}: {e:#}", path.display()),
         }
     }
 
-    fn next_song(&mut self) { self.load_song(self.song_index + 1); }
+    fn next_song(&mut self) {
+        self.load_song(self.song_index + 1);
+    }
     fn shuffle_song(&mut self) {
         let n = self.songs.len();
         if n > 1 {
             let mut i = self.rng.below(n);
-            if i == self.song_index { i = (i + 1) % n; }
+            if i == self.song_index {
+                i = (i + 1) % n;
+            }
             self.load_song(i);
         } else {
             self.load_song(self.song_index);
@@ -151,17 +171,35 @@ impl Sim {
     /// keyPressed(): the scene first, then the global shortcuts it uses.
     pub fn key(&mut self, k: Key) {
         match k {
-            Key::Escape => { self.kill_active = !self.kill_active; return; }
-            Key::Left => { self.source.skip_ms(-10_000.0); return; }
-            Key::Right => { self.source.skip_ms(10_000.0); return; }
-            Key::Up => { self.source.nudge_volume(5.0); return; }
-            Key::Down => { self.source.nudge_volume(-5.0); return; }
+            Key::Escape => {
+                self.kill_active = !self.kill_active;
+                return;
+            }
+            Key::Left => {
+                self.source.skip_ms(-10_000.0);
+                return;
+            }
+            Key::Right => {
+                self.source.skip_ms(10_000.0);
+                return;
+            }
+            Key::Up => {
+                self.source.nudge_volume(5.0);
+                return;
+            }
+            Key::Down => {
+                self.source.nudge_volume(-5.0);
+                return;
+            }
             Key::Char(c) => {
                 let w = self.canvas.width();
                 self.scene.handle_key(c, w);
                 let cfg = &mut self.scene.cfg;
                 match c {
-                    'h' => cfg.handy_renderer_position = (cfg.handy_renderer_position + 1) % HANDY_RENDERERS_COUNT,
+                    'h' => {
+                        cfg.handy_renderer_position =
+                            (cfg.handy_renderer_position + 1) % HANDY_RENDERERS_COUNT
+                    }
                     'H' => cfg.appear_hand_drawn = !cfg.appear_hand_drawn,
                     's' | 'S' => {
                         self.song_playing = !self.song_playing;
@@ -173,15 +211,21 @@ impl Sim {
                     'q' | 'Q' => self.quit = true,
                     't' | 'T' => {
                         cfg.draw_tunnel = !cfg.draw_tunnel;
-                        if cfg.draw_tunnel { cfg.only_background("tunnel"); }
+                        if cfg.draw_tunnel {
+                            cfg.only_background("tunnel");
+                        }
                     }
                     'p' => {
                         cfg.draw_plasma = !cfg.draw_plasma;
-                        if cfg.draw_plasma { cfg.only_background("plasma"); }
+                        if cfg.draw_plasma {
+                            cfg.only_background("plasma");
+                        }
                     }
                     'P' => {
                         cfg.draw_polar_plasma = !cfg.draw_polar_plasma;
-                        if cfg.draw_polar_plasma { cfg.only_background("polar_plasma"); }
+                        if cfg.draw_polar_plasma {
+                            cfg.only_background("polar_plasma");
+                        }
                     }
                     _ => {}
                 }
@@ -204,15 +248,21 @@ impl Sim {
         let cfg = &mut self.scene.cfg;
         if pad.dpad_up.released {
             cfg.draw_tunnel = !cfg.draw_tunnel;
-            if cfg.draw_tunnel { cfg.only_background("tunnel"); }
+            if cfg.draw_tunnel {
+                cfg.only_background("tunnel");
+            }
         }
         if pad.dpad_left.released {
             cfg.draw_plasma = !cfg.draw_plasma;
-            if cfg.draw_plasma { cfg.only_background("plasma"); }
+            if cfg.draw_plasma {
+                cfg.only_background("plasma");
+            }
         }
         if pad.dpad_right.released {
             cfg.draw_polar_plasma = !cfg.draw_polar_plasma;
-            if cfg.draw_polar_plasma { cfg.only_background("polar_plasma"); }
+            if cfg.draw_polar_plasma {
+                cfg.only_background("polar_plasma");
+            }
         }
         if pad.dpad_down.released {
             cfg.draw_tunnel = false;
@@ -226,18 +276,26 @@ impl Sim {
 
     /// One display frame. `now` = seconds on a steady clock (real or pretend).
     pub fn frame(&mut self, now: f64) {
-        if let Source::Offline(p) = &mut self.source { p.set_time(now); }
+        if let Source::Offline(p) = &mut self.source {
+            p.set_time(now);
+        }
 
         let dt_ms = match self.last_frame {
             None => 0.0,
             Some(prev) => {
                 let ms = (now - prev) * 1000.0;
-                if ms > 100.0 { LOGIC_TICK_MS } else { ms.min(2.0 * LOGIC_TICK_MS) }
+                if ms > 100.0 {
+                    LOGIC_TICK_MS
+                } else {
+                    ms.min(2.0 * LOGIC_TICK_MS)
+                }
             }
         };
         self.last_frame = Some(now);
         self.accumulator += dt_ms;
-        if self.ticks == 0 && self.accumulator < LOGIC_TICK_MS { self.accumulator = LOGIC_TICK_MS; }
+        if self.ticks == 0 && self.accumulator < LOGIC_TICK_MS {
+            self.accumulator = LOGIC_TICK_MS;
+        }
 
         let (w, h) = (self.canvas.width(), self.canvas.height());
         while self.accumulator >= LOGIC_TICK_MS {
@@ -246,13 +304,23 @@ impl Sim {
             self.ticks += 1;
 
             // Auto-advance to the next song at the end (file mode only).
-            if self.mode == Mode::Window && self.song_playing && !self.source.is_live() && self.source.finished() {
-                if self.songs.len() == 1 { self.load_song(self.song_index); } else { self.shuffle_song(); }
+            if self.mode == Mode::Window
+                && self.song_playing
+                && !self.source.is_live()
+                && self.source.finished()
+            {
+                if self.songs.len() == 1 {
+                    self.load_song(self.song_index);
+                } else {
+                    self.shuffle_song();
+                }
             }
 
             let block = self.source.block();
             self.analysis.tick(block, now);
-            if self.analysis.is_beat { self.beats += 1; }
+            if self.analysis.is_beat {
+                self.beats += 1;
+            }
 
             if let Some(c) = self.controller.as_mut() {
                 c.read(w, h);
@@ -265,7 +333,8 @@ impl Sim {
             }
         }
 
-        self.clock.begin_scene_frame(self.scene.cfg.logical_frame_count, now);
+        self.clock
+            .begin_scene_frame(self.scene.cfg.logical_frame_count, now);
         self.canvas.begin();
         let ui = self.ui_scale();
         let frame = Frame {
@@ -286,12 +355,17 @@ impl Sim {
         // Kill switch: time-based fade to black over 0.3 s.
         let rate = self.clock.frame_seconds.min(0.1) / 0.3;
         let target = if self.kill_active { 1.0 } else { 0.0 };
-        if self.kill_alpha < target { self.kill_alpha = (self.kill_alpha + rate).min(1.0); }
-        if self.kill_alpha > target { self.kill_alpha = (self.kill_alpha - rate).max(0.0); }
+        if self.kill_alpha < target {
+            self.kill_alpha = (self.kill_alpha + rate).min(1.0);
+        }
+        if self.kill_alpha > target {
+            self.kill_alpha = (self.kill_alpha - rate).max(0.0);
+        }
         if self.kill_alpha > 0.0 {
             self.canvas.push_style();
             self.canvas.no_stroke();
-            self.canvas.fill(Rgba::rgba(0.0, 0.0, 0.0, self.kill_alpha * 255.0));
+            self.canvas
+                .fill(Rgba::rgba(0.0, 0.0, 0.0, self.kill_alpha * 255.0));
             let (cw, ch) = (self.canvas.width(), self.canvas.height());
             self.canvas.rect(0.0, 0.0, cw, ch);
             self.canvas.pop_style();

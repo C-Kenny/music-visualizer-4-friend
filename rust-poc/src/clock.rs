@@ -15,12 +15,19 @@ pub struct FrameClock {
 
 impl FrameClock {
     pub fn new() -> Self {
-        FrameClock { frame_seconds: 1.0 / TUNED_AT_FPS, scene_seconds: 0.0, first_frame_of_tick: true, last_tick_seen: -1, last_frame: None }
+        FrameClock {
+            frame_seconds: 1.0 / TUNED_AT_FPS,
+            scene_seconds: 0.0,
+            first_frame_of_tick: true,
+            last_tick_seen: -1,
+            last_frame: None,
+        }
     }
 
     /// Called right before the scene draws. `now` = seconds on a steady clock.
     pub fn begin_scene_frame(&mut self, logical_frame_count: i32, now: f64) {
-        self.first_frame_of_tick = logical_frame_count != self.last_tick_seen && logical_frame_count > 0;
+        self.first_frame_of_tick =
+            logical_frame_count != self.last_tick_seen && logical_frame_count > 0;
         self.last_tick_seen = logical_frame_count;
         self.frame_seconds = match self.last_frame {
             None => 1.0 / TUNED_AT_FPS,
@@ -30,10 +37,18 @@ impl FrameClock {
         self.scene_seconds += self.frame_seconds;
     }
 
-    pub fn frames_at_60(&self) -> f32 { self.frame_seconds * TUNED_AT_FPS }
+    pub fn frames_at_60(&self) -> f32 {
+        self.frame_seconds * TUNED_AT_FPS
+    }
     /// x += step_at60(s): as far per second as x += s did per 60 fps frame.
-    pub fn step_at60(&self, per_frame: f32) -> f32 { per_frame * self.frames_at_60() }
+    pub fn step_at60(&self, per_frame: f32) -> f32 {
+        per_frame * self.frames_at_60()
+    }
     /// frameCount stand-in: 60 per second at any frame rate.
-    pub fn animation_frames(&self) -> f32 { self.scene_seconds * TUNED_AT_FPS }
-    pub fn new_tick(&self) -> bool { self.first_frame_of_tick }
+    pub fn animation_frames(&self) -> f32 {
+        self.scene_seconds * TUNED_AT_FPS
+    }
+    pub fn new_tick(&self) -> bool {
+        self.first_frame_of_tick
+    }
 }

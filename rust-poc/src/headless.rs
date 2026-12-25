@@ -16,13 +16,17 @@ pub struct HeadlessOptions {
 }
 
 pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
-    if let Some(dir) = &o.out { std::fs::create_dir_all(dir)?; }
+    if let Some(dir) = &o.out {
+        std::fs::create_dir_all(dir)?;
+    }
     let started = Instant::now();
     let mut render_secs = 0.0f64;
     let mut worst = 0.0f64;
     let (mut bass, mut mid, mut high, mut level) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     for frame in 0..o.frames {
-        for (_, k) in o.keys.iter().filter(|(f, _)| *f == frame) { sim.key(*k); }
+        for (_, k) in o.keys.iter().filter(|(f, _)| *f == frame) {
+            sim.key(*k);
+        }
         let t0 = Instant::now();
         sim.frame(frame as f64 / o.fps as f64);
         let dt = t0.elapsed().as_secs_f64();
@@ -45,12 +49,27 @@ pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
     println!("frames        {}", o.frames);
     println!("logic ticks   {}", sim.ticks);
     println!("beats         {}", sim.beats);
-    println!("tempo         {:.1} BPM{}", a.bpm, if a.tempo_locked { " (locked)" } else { "" });
-    println!("avg bands     bass {:.3}  mid {:.3}  high {:.3}  level {:.4}", bass / n, mid / n, high / n, level / n);
+    println!(
+        "tempo         {:.1} BPM{}",
+        a.bpm,
+        if a.tempo_locked { " (locked)" } else { "" }
+    );
+    println!(
+        "avg bands     bass {:.3}  mid {:.3}  high {:.3}  level {:.4}",
+        bass / n,
+        mid / n,
+        high / n,
+        level / n
+    );
     println!("fins now      {:.2}", sim.scene.cfg.fins);
     println!("tunnel zoom   {}", sim.scene.cfg.tunnel_zoom_increment);
-    println!("render        {:.2} ms/frame average, {:.2} ms worst ({}x{})",
-        render_secs / n * 1000.0, worst * 1000.0, sim.canvas.pix.width(), sim.canvas.pix.height());
+    println!(
+        "render        {:.2} ms/frame average, {:.2} ms worst ({}x{})",
+        render_secs / n * 1000.0,
+        worst * 1000.0,
+        sim.canvas.pix.width(),
+        sim.canvas.pix.height()
+    );
     println!("wall time     {:.2} s", started.elapsed().as_secs_f64());
     Ok(())
 }
@@ -68,7 +87,8 @@ mod tests {
         for i in 0..n {
             let t = i as f64 / sr as f64;
             let ib = t % beat;
-            let kick = (-ib * 18.0).exp() * (std::f64::consts::TAU * (50.0 + 80.0 * (-ib * 30.0).exp()) * ib).sin();
+            let kick = (-ib * 18.0).exp()
+                * (std::f64::consts::TAU * (50.0 + 80.0 * (-ib * 30.0).exp()) * ib).sin();
             let tone = 0.1 * (std::f64::consts::TAU * 440.0 * t).sin();
             let v = ((kick * 0.7 + tone) * 30000.0) as i16;
             data.extend_from_slice(&v.to_le_bytes());
@@ -99,7 +119,13 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let song = dir.join("click_120.wav");
         write_click_track(&song, 120.0, 12.0);
-        let opts = Options { songs: vec![song], live: false, device: None, mode: Mode::Headless, seed: Some(5) };
+        let opts = Options {
+            songs: vec![song],
+            live: false,
+            device: None,
+            mode: Mode::Headless,
+            seed: Some(5),
+        };
         let mut sim = Sim::new(opts, 640, 360).unwrap();
         let fps = 144.0;
         let zoom_at_start = sim.scene.cfg.tunnel_zoom_increment;
@@ -115,13 +141,23 @@ mod tests {
         }
         // 120 BPM for 12 s: about 24 beats, whatever the frame rate.
         assert!((20..=26).contains(&sim.beats), "beats {}", sim.beats);
-        assert!((sim.analysis().bpm - 120.0).abs() < 3.0, "bpm {}", sim.analysis().bpm);
+        assert!(
+            (sim.analysis().bpm - 120.0).abs() < 3.0,
+            "bpm {}",
+            sim.analysis().bpm
+        );
         // Beats push the tunnel zoom forward.
         assert_ne!(sim.scene.cfg.tunnel_zoom_increment, zoom_at_start);
         // Fins grow by elapsed time (8 + 0.02 per 60 fps frame).
         assert!(sim.scene.cfg.fins > 8.5, "fins {}", sim.scene.cfg.fins);
         // Something other than black and grey is on screen.
-        let colourful = sim.canvas.pix.pixels().iter().filter(|p| p.red() != p.green() || p.green() != p.blue()).count();
+        let colourful = sim
+            .canvas
+            .pix
+            .pixels()
+            .iter()
+            .filter(|p| p.red() != p.green() || p.green() != p.blue())
+            .count();
         assert!(colourful > 1000, "colourful pixels {colourful}");
         std::fs::remove_dir_all(&dir).ok();
     }

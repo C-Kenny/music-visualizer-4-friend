@@ -52,8 +52,16 @@ pub struct Config {
     pub using_controller: bool,
 }
 
-pub const BLEND_MODE_NAMES: [&str; 8] =
-    ["BLEND", "ADD", "SUBTRACT", "EXCLUSION", "DIFFERENCE", "MULTIPLY", "SCREEN", "REPLACE"];
+pub const BLEND_MODE_NAMES: [&str; 8] = [
+    "BLEND",
+    "ADD",
+    "SUBTRACT",
+    "EXCLUSION",
+    "DIFFERENCE",
+    "MULTIPLY",
+    "SCREEN",
+    "REPLACE",
+];
 
 pub const HANDY_RENDERERS_COUNT: usize = 3;
 
@@ -117,7 +125,8 @@ impl Config {
     /// it sets the main window's blend mode, and the scene picture is then
     /// copied onto the window with REPLACE, so the picture never changes.
     pub fn change_blend_mode(&mut self) {
-        self.current_blend_mode_index = (self.current_blend_mode_index + 1) % BLEND_MODE_NAMES.len();
+        self.current_blend_mode_index =
+            (self.current_blend_mode_index + 1) % BLEND_MODE_NAMES.len();
     }
 
     pub fn change_fin_rotation(&mut self) {

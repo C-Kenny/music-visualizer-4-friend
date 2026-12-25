@@ -63,7 +63,11 @@ impl Controller {
                 None
             }
         };
-        Controller { gilrs, pad: Pad::default(), announced: None }
+        Controller {
+            gilrs,
+            pad: Pad::default(),
+            announced: None,
+        }
     }
 
     /// controller.read(): once per logic tick.
@@ -75,12 +79,17 @@ impl Controller {
         pad.ry = height * 0.5;
         pad.lt = 0.0;
         pad.rt = 0.0;
-        let Some(g) = self.gilrs.as_mut() else { pad.connected = false; return; };
+        let Some(g) = self.gilrs.as_mut() else {
+            pad.connected = false;
+            return;
+        };
         while g.next_event().is_some() {}
         let first = g.gamepads().next().map(|(id, _)| id);
         let Some(id) = first else {
             pad.connected = false;
-            for b in pad_buttons(pad) { b.set(false); }
+            for b in pad_buttons(pad) {
+                b.set(false);
+            }
             return;
         };
         let gp = g.gamepad(id);
@@ -98,25 +107,53 @@ impl Controller {
         pad.rx = map(dz(gp.value(Axis::RightStickX)), width);
         pad.ry = map(dz(-gp.value(Axis::RightStickY)), height);
         let trig = |b: Button, axis: Axis| {
-            let v = gp.button_data(b).map(|d| d.value()).unwrap_or(0.0).max(gp.value(axis).max(0.0));
+            let v = gp
+                .button_data(b)
+                .map(|d| d.value())
+                .unwrap_or(0.0)
+                .max(gp.value(axis).max(0.0));
             dz(v).clamp(0.0, 1.0)
         };
         pad.lt = trig(Button::LeftTrigger2, Axis::LeftZ);
         pad.rt = trig(Button::RightTrigger2, Axis::RightZ);
         let held = |b: Button| gp.is_pressed(b);
         let states = [
-            held(Button::South), held(Button::East), held(Button::West), held(Button::North),
-            held(Button::LeftTrigger), held(Button::RightTrigger), held(Button::Select), held(Button::Start),
-            held(Button::LeftThumb), held(Button::RightThumb),
-            held(Button::DPadUp), held(Button::DPadDown), held(Button::DPadLeft), held(Button::DPadRight),
+            held(Button::South),
+            held(Button::East),
+            held(Button::West),
+            held(Button::North),
+            held(Button::LeftTrigger),
+            held(Button::RightTrigger),
+            held(Button::Select),
+            held(Button::Start),
+            held(Button::LeftThumb),
+            held(Button::RightThumb),
+            held(Button::DPadUp),
+            held(Button::DPadDown),
+            held(Button::DPadLeft),
+            held(Button::DPadRight),
         ];
-        for (b, s) in pad_buttons(pad).into_iter().zip(states) { b.set(s); }
+        for (b, s) in pad_buttons(pad).into_iter().zip(states) {
+            b.set(s);
+        }
     }
 }
 
 fn pad_buttons(p: &mut Pad) -> [&mut Btn; 14] {
     [
-        &mut p.a, &mut p.b, &mut p.x, &mut p.y, &mut p.lb, &mut p.rb, &mut p.back, &mut p.start,
-        &mut p.left_stick, &mut p.right_stick, &mut p.dpad_up, &mut p.dpad_down, &mut p.dpad_left, &mut p.dpad_right,
+        &mut p.a,
+        &mut p.b,
+        &mut p.x,
+        &mut p.y,
+        &mut p.lb,
+        &mut p.rb,
+        &mut p.back,
+        &mut p.start,
+        &mut p.left_stick,
+        &mut p.right_stick,
+        &mut p.dpad_up,
+        &mut p.dpad_down,
+        &mut p.dpad_left,
+        &mut p.dpad_right,
     ]
 }

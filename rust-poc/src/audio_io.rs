@@ -6,14 +6,14 @@
 //!
 //! Linux: cpal talks to ALSA, which PipeWire and PulseAudio both serve.
 
-use crate::decode::{decode_all, Decoder};
-use anyhow::{anyhow, Context, Result};
+use crate::decode::{Decoder, decode_all};
+use anyhow::{Context, Result, anyhow};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, StreamConfig};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -59,8 +59,16 @@ impl Tap {
             self.build_l.clear();
             self.build_r.clear();
             self.serial += 1;
-            if self.pending_mix.len() >= 16 { self.pending_mix.pop_front(); }
-            self.pending_mix.push_back(self.left.iter().zip(&self.right).map(|(l, r)| (l + r) * 0.5).collect());
+            if self.pending_mix.len() >= 16 {
+                self.pending_mix.pop_front();
+            }
+            self.pending_mix.push_back(
+                self.left
+                    .iter()
+                    .zip(&self.right)
+                    .map(|(l, r)| (l + r) * 0.5)
+                    .collect(),
+            );
         }
     }
 }
@@ -77,9 +85,19 @@ pub struct Block {
 
 impl Block {
     fn from_tap(tap: &mut Tap) -> Block {
-        let mix = tap.left.iter().zip(&tap.right).map(|(l, r)| (l + r) * 0.5).collect();
+        let mix = tap
+            .left
+            .iter()
+            .zip(&tap.right)
+            .map(|(l, r)| (l + r) * 0.5)
+            .collect();
         let new_blocks = tap.pending_mix.drain(..).collect();
-        Block { left: tap.left.clone(), right: tap.right.clone(), mix, new_blocks }
+        Block {
+            left: tap.left.clone(),
+            right: tap.right.clone(),
+            mix,
+            new_blocks,
+        }
     }
 }
 
@@ -162,7 +180,9 @@ impl Source {
 }
 
 pub fn song_title(path: &Path) -> String {
-    path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+    path.file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
 // ── File playback ──────────────────────────────────────────────────────────
@@ -200,7 +220,14 @@ impl FilePlayer {
         let volume_bits = Arc::new(AtomicU32::new(1.0f32.to_bits()));
         let (tx, rx) = channel();
 
-        spawn_decoder(decoder, rx, queue.clone(), decoder_done.clone(), frames_played.clone(), tap.clone());
+        spawn_decoder(
+            decoder,
+            rx,
+            queue.clone(),
+            decoder_done.clone(),
+            frames_played.clone(),
+            tap.clone(),
+        );
 
         let host = cpal::default_host();
         let device = pick_device(&host, device_hint, false)?;
@@ -261,7 +288,8 @@ impl FilePlayer {
     fn nudge_volume(&self, percent: f32) {
         let v = f32::from_bits(self.volume_bits.load(Ordering::Relaxed));
         let pct = (v * 100.0 + percent).round().clamp(0.0, 200.0);
-        self.volume_bits.store((pct / 100.0).to_bits(), Ordering::Relaxed);
+        self.volume_bits
+            .store((pct / 100.0).to_bits(), Ordering::Relaxed);
         println!("[Audio] volume -> {pct}%");
     }
 }
@@ -282,30 +310,32 @@ fn spawn_decoder(
 ) {
     // Keep about half a second decoded ahead of the speakers.
     let ahead = decoder.sample_rate as usize; // samples (stereo) = 0.5 s
-    thread::spawn(move || loop {
-        while let Ok(cmd) = rx.try_recv() {
-            match cmd {
-                Command::Stop => return,
-                Command::Seek(seconds) => {
-                    if let Some(frame) = decoder.seek(seconds) {
-                        let mut q = queue.lock().unwrap();
-                        q.clear();
-                        frames_played.store(frame, Ordering::Relaxed);
-                        done.store(false, Ordering::Relaxed);
-                        drop(q);
-                        let _ = &tap;
+    thread::spawn(move || {
+        loop {
+            while let Ok(cmd) = rx.try_recv() {
+                match cmd {
+                    Command::Stop => return,
+                    Command::Seek(seconds) => {
+                        if let Some(frame) = decoder.seek(seconds) {
+                            let mut q = queue.lock().unwrap();
+                            q.clear();
+                            frames_played.store(frame, Ordering::Relaxed);
+                            done.store(false, Ordering::Relaxed);
+                            drop(q);
+                            let _ = &tap;
+                        }
                     }
                 }
             }
-        }
-        let queued = queue.lock().unwrap().len();
-        if queued >= ahead || done.load(Ordering::Relaxed) {
-            thread::sleep(Duration::from_millis(5));
-            continue;
-        }
-        match decoder.next_chunk() {
-            Some(chunk) => queue.lock().unwrap().extend(chunk),
-            None => done.store(true, Ordering::Relaxed),
+            let queued = queue.lock().unwrap().len();
+            if queued >= ahead || done.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(5));
+                continue;
+            }
+            match decoder.next_chunk() {
+                Some(chunk) => queue.lock().unwrap().extend(chunk),
+                None => done.store(true, Ordering::Relaxed),
+            }
         }
     });
 }
@@ -319,7 +349,11 @@ struct OutputShared {
     src_rate: f64,
 }
 
-fn build_output<T>(device: &cpal::Device, config: StreamConfig, s: OutputShared) -> Result<cpal::Stream>
+fn build_output<T>(
+    device: &cpal::Device,
+    config: StreamConfig,
+    s: OutputShared,
+) -> Result<cpal::Stream>
 where
     T: SizedSample + FromSample<f32>,
 {
@@ -379,7 +413,8 @@ fn output_config(device: &cpal::Device, want_rate: u32) -> Result<(StreamConfig,
     if let Ok(configs) = device.supported_output_configs() {
         for range in configs {
             if let Some(c) = range.try_with_sample_rate(want_rate) {
-                let score = (c.channels() == 2) as i32 * 2 + (c.sample_format() == SampleFormat::F32) as i32;
+                let score = (c.channels() == 2) as i32 * 2
+                    + (c.sample_format() == SampleFormat::F32) as i32;
                 if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
                     best = Some((score, c));
                 }
@@ -399,7 +434,11 @@ fn output_config(device: &cpal::Device, want_rate: u32) -> Result<(StreamConfig,
 /// device so the PipeWire/PulseAudio monitor of the speakers is captured.
 fn pick_device(host: &cpal::Host, hint: Option<&str>, input: bool) -> Result<cpal::Device> {
     let wanted = hint.map(|h| h.to_string()).or_else(|| {
-        if input && std::env::var("PULSE_SOURCE").is_ok() { Some("pulse".to_string()) } else { None }
+        if input && std::env::var("PULSE_SOURCE").is_ok() {
+            Some("pulse".to_string())
+        } else {
+            None
+        }
     });
     if let Some(name) = wanted {
         let name_l = name.to_lowercase();
@@ -407,16 +446,32 @@ fn pick_device(host: &cpal::Host, hint: Option<&str>, input: bool) -> Result<cpa
             for d in devices {
                 let id = d.id().map(|i| i.to_string()).unwrap_or_default();
                 let desc = d.description().map(|x| x.to_string()).unwrap_or_default();
-                let usable = if input { d.default_input_config().is_ok() } else { d.default_output_config().is_ok() };
-                if usable && (id.to_lowercase().contains(&name_l) || desc.to_lowercase().contains(&name_l)) {
+                let usable = if input {
+                    d.default_input_config().is_ok()
+                } else {
+                    d.default_output_config().is_ok()
+                };
+                if usable
+                    && (id.to_lowercase().contains(&name_l)
+                        || desc.to_lowercase().contains(&name_l))
+                {
                     return Ok(d);
                 }
             }
         }
         eprintln!("[Audio] no device matching '{name}', using the default");
     }
-    let d = if input { host.default_input_device() } else { host.default_output_device() };
-    d.ok_or_else(|| anyhow!("no default {} audio device", if input { "input" } else { "output" }))
+    let d = if input {
+        host.default_input_device()
+    } else {
+        host.default_output_device()
+    };
+    d.ok_or_else(|| {
+        anyhow!(
+            "no default {} audio device",
+            if input { "input" } else { "output" }
+        )
+    })
 }
 
 pub fn list_devices() {
@@ -426,7 +481,10 @@ pub fn list_devices() {
             for d in devices {
                 let id = d.id().map(|i| i.to_string()).unwrap_or_default();
                 let desc = d.description().map(|x| x.to_string()).unwrap_or_default();
-                let dir = match (d.default_input_config().is_ok(), d.default_output_config().is_ok()) {
+                let dir = match (
+                    d.default_input_config().is_ok(),
+                    d.default_output_config().is_ok(),
+                ) {
                     (true, true) => "in+out",
                     (true, false) => "in",
                     (false, true) => "out",
@@ -452,7 +510,10 @@ impl LiveInput {
     pub fn open(device_hint: Option<&str>) -> Result<LiveInput> {
         let host = cpal::default_host();
         let device = pick_device(&host, device_hint, true)?;
-        let device_name = device.description().map(|d| d.to_string()).unwrap_or_else(|_| "input".into());
+        let device_name = device
+            .description()
+            .map(|d| d.to_string())
+            .unwrap_or_else(|_| "input".into());
         let supported = device.default_input_config().context("no input config")?;
         let format = supported.sample_format();
         let config: StreamConfig = supported.config();
@@ -467,11 +528,20 @@ impl LiveInput {
         };
         stream.play().context("starting audio capture")?;
         println!("[Audio] listening to {device_name} at {sample_rate} Hz");
-        Ok(LiveInput { sample_rate, device_name, tap, _stream: stream })
+        Ok(LiveInput {
+            sample_rate,
+            device_name,
+            tap,
+            _stream: stream,
+        })
     }
 }
 
-fn build_input<T>(device: &cpal::Device, config: StreamConfig, tap: Arc<Mutex<Tap>>) -> Result<cpal::Stream>
+fn build_input<T>(
+    device: &cpal::Device,
+    config: StreamConfig,
+    tap: Arc<Mutex<Tap>>,
+) -> Result<cpal::Stream>
 where
     T: SizedSample,
     f32: FromSample<T>,
@@ -483,7 +553,11 @@ where
             let mut tap = tap.lock().unwrap();
             for frame in data.chunks(channels) {
                 let l = f32::from_sample(frame[0]);
-                let r = if channels > 1 { f32::from_sample(frame[1]) } else { l };
+                let r = if channels > 1 {
+                    f32::from_sample(frame[1])
+                } else {
+                    l
+                };
                 tap.push(l, r);
             }
         },
@@ -511,7 +585,13 @@ impl OfflinePlayer {
         if samples.is_empty() {
             return Err(anyhow!("{} decoded to no samples", path.display()));
         }
-        Ok(OfflinePlayer { path: path.to_path_buf(), sample_rate, samples, now_seconds: 0.0, last_block: std::cell::Cell::new(0) })
+        Ok(OfflinePlayer {
+            path: path.to_path_buf(),
+            sample_rate,
+            samples,
+            now_seconds: 0.0,
+            last_block: std::cell::Cell::new(0),
+        })
     }
 
     pub fn set_time(&mut self, seconds: f64) {
@@ -538,7 +618,11 @@ impl OfflinePlayer {
                 }
             }
         }
-        let mix: Vec<f32> = left.iter().zip(&right).map(|(l, r)| (l + r) * 0.5).collect();
+        let mix: Vec<f32> = left
+            .iter()
+            .zip(&right)
+            .map(|(l, r)| (l + r) * 0.5)
+            .collect();
         let mut new_blocks = Vec::new();
         for b in self.last_block.get() + 1..=complete {
             let start = (b - 1) * FILE_BLOCK;
@@ -546,13 +630,22 @@ impl OfflinePlayer {
                 (0..FILE_BLOCK)
                     .map(|i| {
                         let f = start + i;
-                        if f < self.frames() { (self.samples[f * 2] + self.samples[f * 2 + 1]) * 0.5 } else { 0.0 }
+                        if f < self.frames() {
+                            (self.samples[f * 2] + self.samples[f * 2 + 1]) * 0.5
+                        } else {
+                            0.0
+                        }
                     })
                     .collect(),
             );
         }
         self.last_block.set(complete.max(self.last_block.get()));
-        Block { left, right, mix, new_blocks }
+        Block {
+            left,
+            right,
+            mix,
+            new_blocks,
+        }
     }
 
     fn position_ms(&self) -> (f64, f64) {

@@ -1,7 +1,7 @@
 //! Audio file decoding with symphonia (stands in for Minim's loadFile /
 //! JavaZoom MP3 decoding). Yields interleaved stereo f32 chunks.
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::fs::File;
 use std::path::Path;
 use symphonia::core::audio::sample::Sample;
@@ -31,7 +31,12 @@ impl Decoder {
             hint.with_extension(ext);
         }
         let format = symphonia::default::get_probe()
-            .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
+            .probe(
+                &hint,
+                mss,
+                FormatOptions::default(),
+                MetadataOptions::default(),
+            )
             .with_context(|| format!("unsupported audio file {}", path.display()))?;
         let track = format
             .default_track(TrackType::Audio)
@@ -48,7 +53,14 @@ impl Decoder {
         let sample_rate = params.sample_rate.unwrap_or(44100);
         let total_frames = track.num_frames;
         let track_id = track.id;
-        Ok(Decoder { format, decoder, track_id, sample_rate, total_frames, scratch: Vec::new() })
+        Ok(Decoder {
+            format,
+            decoder,
+            track_id,
+            sample_rate,
+            total_frames,
+            scratch: Vec::new(),
+        })
     }
 
     /// Next decoded chunk as interleaved stereo, or None at the end.
@@ -78,7 +90,11 @@ impl Decoder {
                     let mut out = Vec::with_capacity(frames * 2);
                     for f in 0..frames {
                         let l = self.scratch[f * channels];
-                        let r = if channels > 1 { self.scratch[f * channels + 1] } else { l };
+                        let r = if channels > 1 {
+                            self.scratch[f * channels + 1]
+                        } else {
+                            l
+                        };
                         out.push(l);
                         out.push(r);
                     }
@@ -94,7 +110,13 @@ impl Decoder {
     pub fn seek(&mut self, seconds: f64) -> Option<u64> {
         let seconds = seconds.max(0.0);
         let time = Time::from_millis((seconds * 1000.0) as i64);
-        match self.format.seek(SeekMode::Coarse, SeekTo::Time { time, track_id: Some(self.track_id) }) {
+        match self.format.seek(
+            SeekMode::Coarse,
+            SeekTo::Time {
+                time,
+                track_id: Some(self.track_id),
+            },
+        ) {
             Ok(_) => {
                 self.decoder.reset();
                 Some((seconds * self.sample_rate as f64) as u64)

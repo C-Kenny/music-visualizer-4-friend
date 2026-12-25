@@ -76,12 +76,19 @@ fn real_main() -> anyhow::Result<()> {
     let mut keys = Vec::new();
 
     let value = |args: &mut std::iter::Peekable<std::iter::Skip<std::env::Args>>, name: &str| {
-        args.next().ok_or_else(|| anyhow::anyhow!("{name} needs a value"))
+        args.next()
+            .ok_or_else(|| anyhow::anyhow!("{name} needs a value"))
     };
     while let Some(a) = args.next() {
         match a.as_str() {
-            "-h" | "--help" => { print!("{USAGE}"); return Ok(()); }
-            "--list-devices" => { audio_io::list_devices(); return Ok(()); }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Ok(());
+            }
+            "--list-devices" => {
+                audio_io::list_devices();
+                return Ok(());
+            }
             "--live" => live = true,
             "--device" => device = Some(value(&mut args, "--device")?),
             "--fullscreen" => fullscreen = true,
@@ -92,21 +99,30 @@ fn real_main() -> anyhow::Result<()> {
             "--frames" => frames = value(&mut args, "--frames")?.parse()?,
             "--size" => {
                 let v = value(&mut args, "--size")?;
-                let (w, h) = v.split_once('x').ok_or_else(|| anyhow::anyhow!("--size wants WxH"))?;
+                let (w, h) = v
+                    .split_once('x')
+                    .ok_or_else(|| anyhow::anyhow!("--size wants WxH"))?;
                 size = (w.parse()?, h.parse()?);
             }
             "--out" => out = Some(PathBuf::from(value(&mut args, "--out")?)),
             "--every" => every = value(&mut args, "--every")?.parse()?,
             "--keys" => {
                 for part in value(&mut args, "--keys")?.split(',') {
-                    let (f, k) = part.split_once(':').ok_or_else(|| anyhow::anyhow!("--keys wants FRAME:KEY"))?;
+                    let (f, k) = part
+                        .split_once(':')
+                        .ok_or_else(|| anyhow::anyhow!("--keys wants FRAME:KEY"))?;
                     let key = match k {
                         "esc" => Key::Escape,
                         "left" => Key::Left,
                         "right" => Key::Right,
                         "up" => Key::Up,
                         "down" => Key::Down,
-                        other => Key::Char(other.chars().next().ok_or_else(|| anyhow::anyhow!("empty key"))?),
+                        other => Key::Char(
+                            other
+                                .chars()
+                                .next()
+                                .ok_or_else(|| anyhow::anyhow!("empty key"))?,
+                        ),
                     };
                     keys.push((f.parse()?, key));
                 }
@@ -116,12 +132,33 @@ fn real_main() -> anyhow::Result<()> {
         }
     }
     let songs = library::expand(&songs);
-    let mode = if headless { Mode::Headless } else { Mode::Window };
-    if headless && live { anyhow::bail!("--headless needs a song file, not --live"); }
-    let opts = Options { songs, live, device, mode, seed };
+    let mode = if headless {
+        Mode::Headless
+    } else {
+        Mode::Window
+    };
+    if headless && live {
+        anyhow::bail!("--headless needs a song file, not --live");
+    }
+    let opts = Options {
+        songs,
+        live,
+        device,
+        mode,
+        seed,
+    };
     if headless {
         let sim = Sim::new(opts, size.0, size.1)?;
-        headless::run(sim, headless::HeadlessOptions { frames, fps, out, every, keys })
+        headless::run(
+            sim,
+            headless::HeadlessOptions {
+                frames,
+                fps,
+                out,
+                every,
+                keys,
+            },
+        )
     } else {
         let sim = Sim::new(opts, 1280, 720)?;
         window::run(sim, fps, fullscreen, show_fps)

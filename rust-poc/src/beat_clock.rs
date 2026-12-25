@@ -154,16 +154,32 @@ impl BeatClock {
         }
     }
 
-    pub fn is_beat(&self) -> bool { self.beat_this_call }
-    pub fn has_tempo(&self) -> bool { self.beat_period_seconds > 0.0 }
-    pub fn beats_per_minute(&self) -> f64 {
-        if self.beat_period_seconds > 0.0 { 60.0 / self.beat_period_seconds } else { 0.0 }
+    pub fn is_beat(&self) -> bool {
+        self.beat_this_call
     }
-    pub fn tempo_confidence(&self) -> f64 { self.confidence }
-    pub fn is_locked(&self) -> bool { self.locked }
-    pub fn tempo_changes(&self) -> i32 { self.tempo_change_count }
+    pub fn has_tempo(&self) -> bool {
+        self.beat_period_seconds > 0.0
+    }
+    pub fn beats_per_minute(&self) -> f64 {
+        if self.beat_period_seconds > 0.0 {
+            60.0 / self.beat_period_seconds
+        } else {
+            0.0
+        }
+    }
+    pub fn tempo_confidence(&self) -> f64 {
+        self.confidence
+    }
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+    pub fn tempo_changes(&self) -> i32 {
+        self.tempo_change_count
+    }
     pub fn beat_phase(&self, now: f64) -> f64 {
-        if self.beat_period_seconds <= 0.0 || self.next_beat_time <= 0.0 { return 0.0; }
+        if self.beat_period_seconds <= 0.0 || self.next_beat_time <= 0.0 {
+            return 0.0;
+        }
         let until = (self.next_beat_time - now).max(0.0);
         (1.0 - until / self.beat_period_seconds).clamp(0.0, 1.0)
     }
@@ -172,8 +188,12 @@ impl BeatClock {
     /// The same block may arrive twice.
     pub fn update(&mut self, block: &[f32], now: f64) {
         self.beat_this_call = false;
-        if block.len() < FINGERPRINT_SAMPLES { return; }
-        if block.len() != self.block_size { self.set_up_for(block.len()); }
+        if block.len() < FINGERPRINT_SAMPLES {
+            return;
+        }
+        if block.len() != self.block_size {
+            self.set_up_for(block.len());
+        }
 
         let silent = block.iter().all(|&s| s == 0.0);
         if silent {
@@ -187,7 +207,9 @@ impl BeatClock {
                 self.history_count = 0;
                 self.history_newest = -1;
                 self.previous_fingerprint = f64::NAN;
-                self.previous_log_magnitude.iter_mut().for_each(|v| *v = 0.0);
+                self.previous_log_magnitude
+                    .iter_mut()
+                    .for_each(|v| *v = 0.0);
                 self.kick_flux_average = 0.0;
                 self.broad_flux_average = 0.0;
                 self.blocks_averaged = 0;
@@ -201,7 +223,9 @@ impl BeatClock {
         }
         let fingerprint = fingerprint_of(block);
         // NaN never compares <=, so the first block always counts (as in Java).
-        if !((fingerprint - self.previous_fingerprint).abs() <= SAME_FINGERPRINT_SHARE * fingerprint.abs()) {
+        if !((fingerprint - self.previous_fingerprint).abs()
+            <= SAME_FINGERPRINT_SHARE * fingerprint.abs())
+        {
             self.previous_fingerprint = fingerprint;
             self.add_block(block, now);
         }
@@ -211,12 +235,16 @@ impl BeatClock {
             self.check_tempo_and_phase(now);
         }
 
-        if self.smoothed_level < SILENCE_LEVEL { return; }
+        if self.smoothed_level < SILENCE_LEVEL {
+            return;
+        }
         if self.beat_period_seconds > 0.0 {
             if self.next_beat_time > 0.0 && now >= self.next_beat_time {
                 self.beat_this_call = true;
                 self.last_beat_time = now;
-                while self.next_beat_time <= now { self.next_beat_time += self.beat_period_seconds; }
+                while self.next_beat_time <= now {
+                    self.next_beat_time += self.beat_period_seconds;
+                }
             }
         } else if self.start_up_onset_now(now) {
             self.beat_this_call = true;
@@ -232,7 +260,9 @@ impl BeatClock {
         self.spectrum = Some(fft);
         let bin_hz = self.sample_rate as f64 / size as f64;
         self.kick_first_bin = 1.max((KICK_LOWEST_HZ / bin_hz).round() as usize);
-        self.kick_last_bin = self.kick_first_bin.max((KICK_HIGHEST_HZ / bin_hz).round() as usize);
+        self.kick_last_bin = self
+            .kick_first_bin
+            .max((KICK_HIGHEST_HZ / bin_hz).round() as usize);
         self.broad_last_bin = (size / 2).min((BROAD_HIGHEST_HZ / bin_hz).round() as usize);
         self.previous_log_magnitude = vec![0.0; self.broad_last_bin + 1];
         self.onset_history = vec![0.0; (HISTORY_SECONDS / self.block_seconds).ceil() as usize];
@@ -243,9 +273,14 @@ impl BeatClock {
 
     fn add_block(&mut self, block: &[f32], now: f64) {
         if self.newest_block_time > 0.0 {
-            let mut missing = ((now - self.newest_block_time) / self.block_seconds).round() as i64 - 1;
-            if missing > self.onset_history.len() as i64 { missing = self.onset_history.len() as i64; }
-            for _ in 0..missing.max(0) { self.push_onset(0.0); }
+            let mut missing =
+                ((now - self.newest_block_time) / self.block_seconds).round() as i64 - 1;
+            if missing > self.onset_history.len() as i64 {
+                missing = self.onset_history.len() as i64;
+            }
+            for _ in 0..missing.max(0) {
+                self.push_onset(0.0);
+            }
         }
         self.newest_block_time = now;
 
@@ -261,9 +296,13 @@ impl BeatClock {
             let log_magnitude = (1.0 + LOG_COMPRESSION * spectrum.get_band(bin) as f64).ln();
             let rise = log_magnitude - self.previous_log_magnitude[bin];
             self.previous_log_magnitude[bin] = log_magnitude;
-            if rise <= 0.0 { continue; }
+            if rise <= 0.0 {
+                continue;
+            }
             broad_flux += rise;
-            if bin >= self.kick_first_bin && bin <= self.kick_last_bin { kick_flux += rise; }
+            if bin >= self.kick_first_bin && bin <= self.kick_last_bin {
+                kick_flux += rise;
+            }
         }
         kick_flux /= (self.kick_last_bin - self.kick_first_bin + 1) as f64;
         broad_flux /= self.broad_last_bin as f64;
@@ -281,22 +320,32 @@ impl BeatClock {
         let len = self.onset_history.len() as i64;
         self.history_newest = (self.history_newest + 1) % len;
         self.onset_history[self.history_newest as usize] = value;
-        if self.history_count < len { self.history_count += 1; }
+        if self.history_count < len {
+            self.history_count += 1;
+        }
     }
 
     fn onset_ago(&self, age: f64) -> f64 {
-        if age < 0.0 || age > (self.history_count - 1) as f64 { return 0.0; }
+        if age < 0.0 || age > (self.history_count - 1) as f64 {
+            return 0.0;
+        }
         let len = self.onset_history.len() as i64;
         let whole = age.floor() as i64;
         let part = age - whole as f64;
         let a = self.onset_history[((self.history_newest - whole + len) % len) as usize];
-        if part == 0.0 || whole + 1 > self.history_count - 1 { return a; }
+        if part == 0.0 || whole + 1 > self.history_count - 1 {
+            return a;
+        }
         let b = self.onset_history[((self.history_newest - whole - 1 + len) % len) as usize];
         a + (b - a) * part
     }
 
     fn check_tempo_and_phase(&mut self, now: f64) {
-        if self.block_seconds <= 0.0 || (self.history_count as f64) * self.block_seconds < MINIMUM_HISTORY_SECONDS { return; }
+        if self.block_seconds <= 0.0
+            || (self.history_count as f64) * self.block_seconds < MINIMUM_HISTORY_SECONDS
+        {
+            return;
+        }
         if self.smoothed_level < SILENCE_LEVEL {
             self.pending_period_wins = 0;
             self.score_lock(0.0, 0.0, now);
@@ -311,9 +360,12 @@ impl BeatClock {
         let changes_before = self.tempo_change_count;
         self.accept_tempo(measured);
         let agrees = (measured / self.beat_period_seconds - 1.0).abs() < SAME_TEMPO_FRACTION;
-        if self.tempo_change_count != changes_before { self.unlock(); }
+        if self.tempo_change_count != changes_before {
+            self.unlock();
+        }
         self.align_phase(now);
-        let steadiness = (1.0 - self.last_phase_error_share / self.phase_steady_limit_share).max(0.0);
+        let steadiness =
+            (1.0 - self.last_phase_error_share / self.phase_steady_limit_share).max(0.0);
         self.score_lock(if agrees { 1.0 } else { 0.0 }, steadiness, now);
     }
 
@@ -351,15 +403,25 @@ impl BeatClock {
         let shortest_lag = (blocks_per_second * 60.0 / FASTEST_BPM).ceil() as i64;
         let longest_lag = (blocks_per_second * 60.0 / SLOWEST_BPM).ceil() as i64;
         let mut widest_lag = COMB_TEETH * (longest_lag + 1) + COMB_TEETH;
-        if widest_lag + 2 >= count { widest_lag = count - 3; }
-        if longest_lag + 2 >= widest_lag { return 0.0; }
+        if widest_lag + 2 >= count {
+            widest_lag = count - 3;
+        }
+        if longest_lag + 2 >= widest_lag {
+            return 0.0;
+        }
 
         let mut mean = 0.0;
-        for age in 0..count { mean += self.onset_ago(age as f64); }
+        for age in 0..count {
+            mean += self.onset_ago(age as f64);
+        }
         mean /= count as f64;
-        let centred: Vec<f64> = (0..count).map(|age| self.onset_ago(age as f64) - mean).collect();
+        let centred: Vec<f64> = (0..count)
+            .map(|age| self.onset_ago(age as f64) - mean)
+            .collect();
         let zero_lag: f64 = centred.iter().map(|v| v * v).sum();
-        if zero_lag <= 0.0 { return 0.0; }
+        if zero_lag <= 0.0 {
+            return 0.0;
+        }
         let mut repeat = vec![0.0; (widest_lag + 1) as usize];
         for lag in 1..=widest_lag {
             let mut sum = 0.0;
@@ -374,7 +436,8 @@ impl BeatClock {
             self.averaged_repeat = repeat;
         } else {
             for lag in 1..=widest_lag as usize {
-                self.averaged_repeat[lag] += (repeat[lag] - self.averaged_repeat[lag]) * self.repeat_average_share;
+                self.averaged_repeat[lag] +=
+                    (repeat[lag] - self.averaged_repeat[lag]) * self.repeat_average_share;
             }
         }
         let avg = &self.averaged_repeat;
@@ -388,25 +451,44 @@ impl BeatClock {
                 let mut peak = -1e9;
                 for wobble in (1 - tooth)..=(tooth - 1) {
                     let at = tooth * lag + wobble;
-                    if at >= 1 && at <= widest_lag && avg[at as usize] > peak { peak = avg[at as usize]; }
+                    if at >= 1 && at <= widest_lag && avg[at as usize] > peak {
+                        peak = avg[at as usize];
+                    }
                 }
-                if peak > -1e9 { comb += peak; }
+                if peak > -1e9 {
+                    comb += peak;
+                }
             }
             let bpm = 60.0 / (lag as f64 * self.block_seconds);
             let octaves_away = (bpm / self.preferred_bpm).ln() / 2f64.ln();
-            let preference = (-0.5 * octaves_away * octaves_away / (PREFERENCE_WIDTH_OCTAVES * PREFERENCE_WIDTH_OCTAVES)).exp();
+            let preference = (-0.5 * octaves_away * octaves_away
+                / (PREFERENCE_WIDTH_OCTAVES * PREFERENCE_WIDTH_OCTAVES))
+                .exp();
             score[lag as usize] = preference * comb;
-            if lag >= shortest_lag && lag <= longest_lag && (best_lag < 0 || score[lag as usize] > score[best_lag as usize]) {
+            if lag >= shortest_lag
+                && lag <= longest_lag
+                && (best_lag < 0 || score[lag as usize] > score[best_lag as usize])
+            {
                 best_lag = lag;
             }
             lag += 1;
         }
-        if best_lag < 1 || score[best_lag as usize] <= 0.0 { return 0.0; }
-        let left = avg[if best_lag - 1 < 1 { 1 } else { (best_lag - 1) as usize }];
+        if best_lag < 1 || score[best_lag as usize] <= 0.0 {
+            return 0.0;
+        }
+        let left = avg[if best_lag - 1 < 1 {
+            1
+        } else {
+            (best_lag - 1) as usize
+        }];
         let middle = avg[best_lag as usize];
         let right = avg[(best_lag + 1) as usize];
         let curve = left - 2.0 * middle + right;
-        let shift = if curve < 0.0 { 0.5 * (left - right) / curve } else { 0.0 };
+        let shift = if curve < 0.0 {
+            0.5 * (left - right) / curve
+        } else {
+            0.0
+        };
         let shift = shift.clamp(-0.5, 0.5);
         (best_lag as f64 + shift) * self.block_seconds
     }
@@ -418,12 +500,18 @@ impl BeatClock {
             return;
         }
         if (measured / self.beat_period_seconds - 1.0).abs() < SAME_TEMPO_FRACTION {
-            let share = if self.locked { LOCKED_REFINE_SHARE } else { TEMPO_REFINE_SHARE };
+            let share = if self.locked {
+                LOCKED_REFINE_SHARE
+            } else {
+                TEMPO_REFINE_SHARE
+            };
             self.beat_period_seconds += (measured - self.beat_period_seconds) * share;
             self.pending_period_wins = 0;
             return;
         }
-        if self.pending_period_wins > 0 && (measured / self.pending_period_seconds - 1.0).abs() < SAME_TEMPO_FRACTION {
+        if self.pending_period_wins > 0
+            && (measured / self.pending_period_seconds - 1.0).abs() < SAME_TEMPO_FRACTION
+        {
             self.pending_period_wins += 1;
         } else {
             self.pending_period_seconds = measured;
@@ -448,7 +536,9 @@ impl BeatClock {
 
     fn align_phase(&mut self, now: f64) {
         let period_blocks = self.beat_period_seconds / self.block_seconds;
-        let beats_to_check = (PHASE_HISTORY_SECONDS / self.beat_period_seconds).floor().max(1.0) as i64;
+        let beats_to_check = (PHASE_HISTORY_SECONDS / self.beat_period_seconds)
+            .floor()
+            .max(1.0) as i64;
         let mut best_offset = 0.0;
         let mut best_fit = -1.0;
         let mut offset = 0.0;
@@ -456,7 +546,9 @@ impl BeatClock {
             let mut fit = 0.0;
             for beat in 0..beats_to_check {
                 let age = offset + beat as f64 * period_blocks;
-                if age > (self.history_count - 1) as f64 { break; }
+                if age > (self.history_count - 1) as f64 {
+                    break;
+                }
                 fit += self.onset_ago(age) * (-(beat as f64) / PHASE_RECENCY_BEATS).exp();
             }
             if fit > best_fit {
@@ -466,18 +558,24 @@ impl BeatClock {
             offset += 0.5;
         }
         self.last_phase_error_share = 1.0;
-        if best_fit <= 0.0 { return; }
+        if best_fit <= 0.0 {
+            return;
+        }
         let lead = self.block_seconds * 0.5 + self.analysis_lead_seconds;
         let measured_beat = self.newest_block_time - best_offset * self.block_seconds - lead;
         let mut measured_next = measured_beat;
-        while measured_next <= now { measured_next += self.beat_period_seconds; }
+        while measured_next <= now {
+            measured_next += self.beat_period_seconds;
+        }
 
         if self.next_beat_time <= 0.0 {
             self.next_beat_time = measured_next;
             return;
         }
         let due_allowance = self.beat_period_seconds * 0.5;
-        while self.next_beat_time <= now - due_allowance { self.next_beat_time += self.beat_period_seconds; }
+        while self.next_beat_time <= now - due_allowance {
+            self.next_beat_time += self.beat_period_seconds;
+        }
         let mut error = measured_next - self.next_beat_time;
         // Java Math.round(double) = floor(x + 0.5)
         error -= self.beat_period_seconds * (error / self.beat_period_seconds + 0.5).floor();
@@ -488,16 +586,27 @@ impl BeatClock {
         let nudge = error * self.period_correction;
         let nudge_limit = self.beat_period_seconds * PERIOD_NUDGE_LIMIT;
         self.beat_period_seconds += nudge.clamp(-nudge_limit, nudge_limit);
-        if self.last_beat_time > 0.0 && self.next_beat_time - self.last_beat_time < self.beat_period_seconds * 0.5 {
+        if self.last_beat_time > 0.0
+            && self.next_beat_time - self.last_beat_time < self.beat_period_seconds * 0.5
+        {
             self.next_beat_time += self.beat_period_seconds;
         }
     }
 
     fn start_up_onset_now(&self, now: f64) -> bool {
-        if self.history_count < 2 || now != self.newest_block_time { return false; }
-        if self.last_beat_time > 0.0 && now - self.last_beat_time < FALLBACK_SECONDS_BETWEEN_ONSETS { return false; }
-        let window = ((self.history_count - 1) as f64).min((FALLBACK_WINDOW_SECONDS / self.block_seconds).round()) as i64;
-        if window < 4 { return false; }
+        if self.history_count < 2 || now != self.newest_block_time {
+            return false;
+        }
+        if self.last_beat_time > 0.0 && now - self.last_beat_time < FALLBACK_SECONDS_BETWEEN_ONSETS
+        {
+            return false;
+        }
+        let window = ((self.history_count - 1) as f64)
+            .min((FALLBACK_WINDOW_SECONDS / self.block_seconds).round())
+            as i64;
+        if window < 4 {
+            return false;
+        }
         let mut mean = 0.0;
         let mut squares = 0.0;
         for age in 1..=window {
@@ -541,13 +650,16 @@ mod tests {
                 .map(|i| {
                     let t = (b * block + i) as f64 / sr as f64;
                     let into_beat = t % 0.5;
-                    let kick = (-into_beat * 30.0).exp() * (std::f64::consts::TAU * 60.0 * into_beat).sin();
+                    let kick = (-into_beat * 30.0).exp()
+                        * (std::f64::consts::TAU * 60.0 * into_beat).sin();
                     (kick * 0.8) as f32 + rng.range(-0.01, 0.01)
                 })
                 .collect();
             let now = ((b + 1) * block) as f64 / sr as f64;
             clock.update(&samples, now);
-            if clock.is_beat() && now > 6.0 { beats += 1; }
+            if clock.is_beat() && now > 6.0 {
+                beats += 1;
+            }
         }
         let bpm = clock.beats_per_minute();
         assert!((bpm - 120.0).abs() < 3.0, "bpm {bpm}");

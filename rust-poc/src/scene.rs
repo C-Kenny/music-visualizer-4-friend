@@ -3,9 +3,9 @@
 //! where the Rust differs and why.
 
 use crate::analysis::Analysis;
-use crate::canvas::{put_argb, Canvas, Rgba};
+use crate::canvas::{Canvas, Rgba, put_argb};
 use crate::clock::FrameClock;
-use crate::config::{Config, BLEND_MODE_NAMES};
+use crate::config::{BLEND_MODE_NAMES, Config};
 use crate::input::Pad;
 use crate::noise::Noise;
 use crate::rng::Rng;
@@ -34,14 +34,25 @@ pub struct TriggerEngine {
 
 impl TriggerEngine {
     pub fn new(threshold: f32, rise: f32, decay: f32) -> Self {
-        TriggerEngine { threshold, rise, decay, value: 0.0 }
+        TriggerEngine {
+            threshold,
+            rise,
+            decay,
+            value: 0.0,
+        }
     }
     pub fn update(&mut self, input: f32) {
         let target = if input >= self.threshold { 1.0 } else { 0.0 };
-        let rate = if target > self.value { self.rise } else { self.decay };
+        let rate = if target > self.value {
+            self.rise
+        } else {
+            self.decay
+        };
         self.value += (target - self.value) * rate;
     }
-    pub fn value(&self) -> f32 { self.value }
+    pub fn value(&self) -> f32 {
+        self.value
+    }
 }
 
 // ── Tunnel.pde ─────────────────────────────────────────────────────────────
@@ -65,7 +76,11 @@ impl Tunnel {
                 texture[size * y + x] = 0xff00_0000 | (green << 16) | (green << 8) | green;
             }
         }
-        Tunnel { texture, lookup: Vec::new(), buffer: None }
+        Tunnel {
+            texture,
+            lookup: Vec::new(),
+            buffer: None,
+        }
     }
 
     fn init(&mut self, w: u32, h: u32) {
@@ -103,7 +118,9 @@ impl Tunnel {
             Some(b) => b.width() != rw.max(1) || b.height() != rh.max(1),
             None => true,
         };
-        if needs_init { self.init(target.width(), target.height()); }
+        if needs_init {
+            self.init(target.width(), target.height());
+        }
         let buffer = self.buffer.as_mut().unwrap();
         let (rw, rh) = (buffer.width() as usize, buffer.height() as usize);
         let shift = (logical_frame_count.wrapping_add(zoom)) << 1;
@@ -119,7 +136,14 @@ impl Tunnel {
             }
         }
         let th = target.height() as f32;
-        crate::canvas::blit_bilinear(target, buffer, 0.0, 0.0, (rw as u32 * TUNNEL_RENDER_SCALE) as f32, th);
+        crate::canvas::blit_bilinear(
+            target,
+            buffer,
+            0.0,
+            0.0,
+            (rw as u32 * TUNNEL_RENDER_SCALE) as f32,
+            th,
+        );
     }
 }
 
@@ -154,12 +178,22 @@ impl Plasma {
                 Rgba::rgb(r, g, b).packed()
             })
             .collect();
-        Plasma { pal, bubble: rng.range(24.0, 128.0), t: 0.0, buffer: None }
+        Plasma {
+            pal,
+            bubble: rng.range(24.0, 128.0),
+            t: 0.0,
+            buffer: None,
+        }
     }
 
     fn draw(&mut self, pg: &mut Canvas, seed: i32, plasma_size: i32, clock: &FrameClock) {
         let (bw, bh) = capped_size(pg.width(), pg.height());
-        if self.buffer.as_ref().map(|b| b.width() != bw || b.height() != bh).unwrap_or(true) {
+        if self
+            .buffer
+            .as_ref()
+            .map(|b| b.width() != bw || b.height() != bh)
+            .unwrap_or(true)
+        {
             self.buffer = Pixmap::new(bw, bh);
         }
         self.t += clock.step_at60(0.5);
@@ -172,26 +206,36 @@ impl Plasma {
         let cy2 = fh * (0.5 + 0.38 * (t * 0.006 + 2.1).sin());
         // Same sums as Java; the x term is cached per column and the rows
         // run in parallel (Java got away with one thread at 640x360).
-        let col_sin: Vec<f32> = (0..bw).map(|x| 127.5 + 127.5 * (x as f32 / bs).sin()).collect();
+        let col_sin: Vec<f32> = (0..bw)
+            .map(|x| 127.5 + 127.5 * (x as f32 / bs).sin())
+            .collect();
         let pal = &self.pal;
         let mask = plasma_size - 1;
         let buffer = self.buffer.as_mut().unwrap();
         let row_bytes = bw as usize * 4;
         use rayon::prelude::*;
-        buffer.data_mut().par_chunks_mut(row_bytes).enumerate().for_each(|(y, row)| {
-            let yf = y as f32;
-            let cy = 127.5 + 127.5 * (yf / bs).cos();
-            for x in 0..bw as usize {
-                let xf = x as f32;
-                let (dx1, dy1) = (xf - cx1, yf - cy1);
-                let (dx2, dy2) = (xf - cx2, yf - cy2);
-                let d1 = (dx1 * dx1 + dy1 * dy1).sqrt();
-                let d2 = (dx2 * dx2 + dy2 * dy2).sqrt();
-                let v = (col_sin[x] + cy + (127.5 + 127.5 * (d1 / bs).sin()) + (127.5 + 127.5 * (d2 / bs).cos())) as i32 >> 2;
-                let c = pal[((v + seed) & mask) as usize];
-                put_argb(row, x, 0xff00_0000 | (c & 0xff_ffff));
-            }
-        });
+        buffer
+            .data_mut()
+            .par_chunks_mut(row_bytes)
+            .enumerate()
+            .for_each(|(y, row)| {
+                let yf = y as f32;
+                let cy = 127.5 + 127.5 * (yf / bs).cos();
+                for x in 0..bw as usize {
+                    let xf = x as f32;
+                    let (dx1, dy1) = (xf - cx1, yf - cy1);
+                    let (dx2, dy2) = (xf - cx2, yf - cy2);
+                    let d1 = (dx1 * dx1 + dy1 * dy1).sqrt();
+                    let d2 = (dx2 * dx2 + dy2 * dy2).sqrt();
+                    let v = (col_sin[x]
+                        + cy
+                        + (127.5 + 127.5 * (d1 / bs).sin())
+                        + (127.5 + 127.5 * (d2 / bs).cos())) as i32
+                        >> 2;
+                    let c = pal[((v + seed) & mask) as usize];
+                    put_argb(row, x, 0xff00_0000 | (c & 0xff_ffff));
+                }
+            });
         let (w, h) = (pg.width(), pg.height());
         pg.image(self.buffer.as_ref().unwrap(), 0.0, 0.0, w, h);
     }
@@ -217,12 +261,21 @@ impl PolarPlasma {
             .map(|i| {
                 let fi = i as f32;
                 let r = (((fi * 2.0 * PI / 256.0).cos() + 1.0) * 32.0) as i32;
-                let g = ((fi * 2.0 * PI / 512.0).sin() * 255.0 * (fi * 2.0 * PI / 1024.0).cos()) as i32;
+                let g =
+                    ((fi * 2.0 * PI / 512.0).sin() * 255.0 * (fi * 2.0 * PI / 1024.0).cos()) as i32;
                 let b = ((fi * 2.0 * PI / 512.0).sin() * 255.0) as i32;
                 Rgba::rgb(r as f32, g as f32, b as f32).packed()
             })
             .collect();
-        PolarPlasma { radius: Vec::new(), angle: Vec::new(), palette, fsin1: Vec::new(), fsin2: Vec::new(), d2b, buffer: None }
+        PolarPlasma {
+            radius: Vec::new(),
+            angle: Vec::new(),
+            palette,
+            fsin1: Vec::new(),
+            fsin2: Vec::new(),
+            d2b,
+            buffer: None,
+        }
     }
 
     fn init(&mut self, w: u32, h: u32) {
@@ -238,14 +291,23 @@ impl PolarPlasma {
         }
         let l = 0.25;
         let n = (w * 4) as usize;
-        self.fsin1 = (0..n).map(|x| ((x as f32 / (l * self.d2b)).cos() * 48.0 + 64.0) as i32).collect();
-        self.fsin2 = (0..n).map(|x| ((x as f32 / (l * self.d2b / 2.0)).sin() * 40.0 + 48.0) as i32).collect();
+        self.fsin1 = (0..n)
+            .map(|x| ((x as f32 / (l * self.d2b)).cos() * 48.0 + 64.0) as i32)
+            .collect();
+        self.fsin2 = (0..n)
+            .map(|x| ((x as f32 / (l * self.d2b / 2.0)).sin() * 40.0 + 48.0) as i32)
+            .collect();
         self.buffer = Pixmap::new(w, h);
     }
 
     fn draw(&mut self, pg: &mut Canvas, logical_frame_count: i32) {
         let (bw, bh) = capped_size(pg.width(), pg.height());
-        if self.buffer.as_ref().map(|b| b.width() != bw || b.height() != bh).unwrap_or(true) {
+        if self
+            .buffer
+            .as_ref()
+            .map(|b| b.width() != bw || b.height() != bh)
+            .unwrap_or(true)
+        {
             self.init(bw, bh);
         }
         let k = logical_frame_count & 0xff;
@@ -254,7 +316,8 @@ impl PolarPlasma {
         for i in 0..self.radius.len() {
             let r = self.radius[i] as usize;
             let inner = (r as i32 + self.fsin2[r] + k) as usize;
-            let c = self.palette[((self.angle[i] + self.fsin1[inner.min(self.fsin1.len() - 1)]) & 0xff) as usize];
+            let c = self.palette
+                [((self.angle[i] + self.fsin1[inner.min(self.fsin1.len() - 1)]) & 0xff) as usize];
             put_argb(data, i, 0xff00_0000 | (c & 0xff_ffff));
         }
         let (w, h) = (pg.width(), pg.height());
@@ -310,20 +373,40 @@ impl OriginalScene {
     pub fn apply_controller(&mut self, c: &Pad, width: f32, height: f32) {
         let map = |v: f32, a: f32, b: f32, c2: f32, d: f32| c2 + (d - c2) * ((v - a) / (b - a));
         let cfg = &mut self.cfg;
-        cfg.bezier_y_offset = map(c.ly, 0.0, height, cfg.min_bezier_y_offset, cfg.max_bezier_y_offset);
+        cfg.bezier_y_offset = map(
+            c.ly,
+            0.0,
+            height,
+            cfg.min_bezier_y_offset,
+            cfg.max_bezier_y_offset,
+        );
         cfg.wave_multiplier = map(c.ry, 0.0, height, 10.0, 300.0);
         cfg.diamond_width_offset = map(c.rx, 0.0, width, -120.0, 120.0);
         cfg.diamond_height_offset = map(c.ry, 0.0, height, -120.0, 120.0);
         // LT = zoom in. Baseline -2 keeps the tunnel drifting.
         cfg.tunnel_zoom_increment += (-2.0 - c.lt * 8.0) as i32;
 
-        if c.a.pressed { cfg.rainbow_fins = !cfg.rainbow_fins; }
-        if c.b.pressed { cfg.change_blend_mode(); }
-        if c.x.pressed || c.left_stick.pressed { cfg.background_enabled = !cfg.background_enabled; }
-        if c.y.pressed { cfg.fin_rotation_clockwise = !cfg.fin_rotation_clockwise; }
-        if c.right_stick.pressed { cfg.draw_inner_diamonds = !cfg.draw_inner_diamonds; }
-        if c.dpad_right.pressed { self.cycle_background_mode(1); }
-        if c.dpad_left.pressed { self.cycle_background_mode(-1); }
+        if c.a.pressed {
+            cfg.rainbow_fins = !cfg.rainbow_fins;
+        }
+        if c.b.pressed {
+            cfg.change_blend_mode();
+        }
+        if c.x.pressed || c.left_stick.pressed {
+            cfg.background_enabled = !cfg.background_enabled;
+        }
+        if c.y.pressed {
+            cfg.fin_rotation_clockwise = !cfg.fin_rotation_clockwise;
+        }
+        if c.right_stick.pressed {
+            cfg.draw_inner_diamonds = !cfg.draw_inner_diamonds;
+        }
+        if c.dpad_right.pressed {
+            self.cycle_background_mode(1);
+        }
+        if c.dpad_left.pressed {
+            self.cycle_background_mode(-1);
+        }
     }
 
     fn cycle_background_mode(&mut self, dir: i32) {
@@ -340,8 +423,14 @@ impl OriginalScene {
         match k {
             'd' => Self::modify_diamond_center(cfg, false, width),
             'D' => Self::modify_diamond_center(cfg, true, width),
-            'r' => { cfg.diamond_right_edge_x += 20.0; cfg.diamond_left_edge_x -= 20.0; }
-            'R' => { cfg.diamond_right_edge_x -= 20.0; cfg.diamond_left_edge_x += 20.0; }
+            'r' => {
+                cfg.diamond_right_edge_x += 20.0;
+                cfg.diamond_left_edge_x -= 20.0;
+            }
+            'R' => {
+                cfg.diamond_right_edge_x -= 20.0;
+                cfg.diamond_left_edge_x += 20.0;
+            }
             'f' => cfg.draw_fins = !cfg.draw_fins,
             'F' => cfg.rainbow_fins = !cfg.rainbow_fins,
             'w' | 'W' => cfg.draw_waveform = !cfg.draw_waveform,
@@ -354,8 +443,11 @@ impl OriginalScene {
     }
 
     fn modify_diamond_center(cfg: &mut Config, closer: bool, width: f32) {
-        if closer { cfg.diamond_distance_from_center += width * 0.02; }
-        else { cfg.diamond_distance_from_center -= width * 0.02; }
+        if closer {
+            cfg.diamond_distance_from_center += width * 0.02;
+        } else {
+            cfg.diamond_distance_from_center -= width * 0.02;
+        }
     }
 
     pub fn code_lines(&self) -> Vec<String> {
@@ -374,10 +466,14 @@ impl OriginalScene {
         pg.stroke_weight(5.0);
         pg.stroke_cap_square();
         pg.quad(
-            inner, inner,
-            cfg.diamond_right_edge_x + cfg.diamond_width_offset, cfg.diamond_right_edge_y + cfg.diamond_height_offset,
-            s, s,
-            cfg.diamond_left_edge_x - cfg.diamond_width_offset, cfg.diamond_left_edge_y - cfg.diamond_height_offset,
+            inner,
+            inner,
+            cfg.diamond_right_edge_x + cfg.diamond_width_offset,
+            cfg.diamond_right_edge_y + cfg.diamond_height_offset,
+            s,
+            s,
+            cfg.diamond_left_edge_x - cfg.diamond_width_offset,
+            cfg.diamond_left_edge_y - cfg.diamond_height_offset,
         );
     }
 
@@ -417,7 +513,14 @@ impl OriginalScene {
         }
     }
 
-    fn draw_bezier_fins(&self, pg: &mut Canvas, fins: f32, clockwise: bool, clock: &FrameClock, ui_scale: f32) {
+    fn draw_bezier_fins(
+        &self,
+        pg: &mut Canvas,
+        fins: f32,
+        clockwise: bool,
+        clock: &FrameClock,
+        ui_scale: f32,
+    ) {
         let cfg = &self.cfg;
         let s = self.s1_size;
         pg.stroke_weight(5.0);
@@ -427,36 +530,79 @@ impl OriginalScene {
         let count = fins.ceil().max(0.0) as i32; // for (int i = 0; i < fins; i++)
         for i in 0..count {
             if cfg.rainbow_fins {
-                let hue = (((i as f32 / fins) * 360.0 + af * 0.4 + cfg.global_redness * 60.0)) % 360.0;
+                let hue =
+                    ((i as f32 / fins) * 360.0 + af * 0.4 + cfg.global_redness * 60.0) % 360.0;
                 pg.stroke(Rgba::hsb(hue, 220.0, 255.0, 255.0));
-                if cfg.appear_hand_drawn { pg.fill(Rgba::hsb(hue, 200.0, 200.0, 100.0)); }
-                else { pg.fill(Rgba::rgba(0.0, 0.0, 0.0, 0.0)); }
+                if cfg.appear_hand_drawn {
+                    pg.fill(Rgba::hsb(hue, 200.0, 200.0, 100.0));
+                } else {
+                    pg.fill(Rgba::rgba(0.0, 0.0, 0.0, 0.0));
+                }
             } else {
                 pg.stroke(Rgba::gray(7.0));
-                if cfg.appear_hand_drawn { pg.fill(Rgba::rgba(247.0, 9.0, 143.0, 100.0)); }
-                else { pg.no_fill(); }
+                if cfg.appear_hand_drawn {
+                    pg.fill(Rgba::rgba(247.0, 9.0, 143.0, 100.0));
+                } else {
+                    pg.no_fill();
+                }
             }
             pg.push_matrix();
             let mut rotation = 2.0 * (i as f32 / fins) * PI;
-            if clockwise { rotation = -rotation; }
+            if clockwise {
+                rotation = -rotation;
+            }
             pg.translate(s / 2.0, s / 2.0);
             let sc = 1.75 * ui_scale;
             pg.scale(sc, sc);
             let spin = self.noise.noise2(i as f32 * 0.3, af * 0.01);
             pg.rotate((af + spin).to_radians() / 2.0);
             pg.rotate(rotation);
-            pg.bezier(-36.0 + xo, -126.0 + yo, -36.0 + xo, -126.0 + yo, 32.0 + xo, -118.0 + yo, 68.0 + xo, -52.0 + yo);
-            pg.bezier(-36.0 + xo, -126.0 + yo, -36.0 + xo, -126.0 + yo, -10.0 + xo, -88.0 + yo, -22.0 + xo, -52.0 + yo);
-            pg.bezier(-22.0 + xo, -52.0 + yo, -22.0 + xo, -52.0 + yo, 20.0 + xo, -74.0 + yo, 68.0 + xo, -52.0 + yo);
+            pg.bezier(
+                -36.0 + xo,
+                -126.0 + yo,
+                -36.0 + xo,
+                -126.0 + yo,
+                32.0 + xo,
+                -118.0 + yo,
+                68.0 + xo,
+                -52.0 + yo,
+            );
+            pg.bezier(
+                -36.0 + xo,
+                -126.0 + yo,
+                -36.0 + xo,
+                -126.0 + yo,
+                -10.0 + xo,
+                -88.0 + yo,
+                -22.0 + xo,
+                -52.0 + yo,
+            );
+            pg.bezier(
+                -22.0 + xo,
+                -52.0 + yo,
+                -22.0 + xo,
+                -52.0 + yo,
+                20.0 + xo,
+                -74.0 + yo,
+                68.0 + xo,
+                -52.0 + yo,
+            );
             pg.pop_matrix();
         }
     }
 
     fn change_dashed_line_speed(&mut self, amount: f32) {
         let cfg = &mut self.cfg;
-        if cfg.dash_line_speed > cfg.dash_line_speed_limit { cfg.dash_line_speed_increasing = false; }
-        else if cfg.dash_line_speed < -cfg.dash_line_speed_limit { cfg.dash_line_speed_increasing = true; }
-        cfg.dash_line_speed = if cfg.dash_line_speed_increasing { cfg.dash_line_speed + amount } else { cfg.dash_line_speed - amount };
+        if cfg.dash_line_speed > cfg.dash_line_speed_limit {
+            cfg.dash_line_speed_increasing = false;
+        } else if cfg.dash_line_speed < -cfg.dash_line_speed_limit {
+            cfg.dash_line_speed_increasing = true;
+        }
+        cfg.dash_line_speed = if cfg.dash_line_speed_increasing {
+            cfg.dash_line_speed + amount
+        } else {
+            cfg.dash_line_speed - amount
+        };
     }
 
     fn change_plasma_flow(&mut self, amount: i32) {
@@ -475,7 +621,9 @@ impl OriginalScene {
         if a.bass > 0.9 {
             // applyBlendModeOnDrop(3)
             self.cfg.fin_redness_angry = true;
-            if 3.0 > self.rng.range(1.0, 10.0) { self.cfg.change_blend_mode(); }
+            if 3.0 > self.rng.range(1.0, 10.0) {
+                self.cfg.change_blend_mode();
+            }
             self.change_dashed_line_speed(0.2);
         }
         if a.mid > 0.8 {
@@ -488,7 +636,9 @@ impl OriginalScene {
         if a.master > 0.05 {
             self.change_plasma_flow(1);
             self.change_dashed_line_speed(0.1);
-            if self.rng.random(1.0) < 0.05 { self.cfg.plasma_incrementing = !self.cfg.plasma_incrementing; }
+            if self.rng.random(1.0) < 0.05 {
+                self.cfg.plasma_incrementing = !self.cfg.plasma_incrementing;
+            }
         }
         if self.cfg.draw_tunnel {
             self.bass_trigger.update(a.bass);
@@ -528,11 +678,21 @@ impl OriginalScene {
 
         if self.cfg.draw_tunnel {
             let sq = s as u32;
-            if self.tunnel_buf.as_ref().map(|b| b.width() != sq).unwrap_or(true) {
+            if self
+                .tunnel_buf
+                .as_ref()
+                .map(|b| b.width() != sq)
+                .unwrap_or(true)
+            {
                 self.tunnel_buf = Pixmap::new(sq.max(1), sq.max(1));
             }
             let buf = self.tunnel_buf.as_mut().unwrap();
-            self.tunnel.draw(buf, self.cfg.tunnel_zoom_increment, self.tunnel_twist, self.cfg.logical_frame_count);
+            self.tunnel.draw(
+                buf,
+                self.cfg.tunnel_zoom_increment,
+                self.tunnel_twist,
+                self.cfg.logical_frame_count,
+            );
             let tb = self.tunnel_buf.take().unwrap();
             pg.image(&tb, ox, oy, sq as f32, sq as f32);
             self.tunnel_buf = Some(tb);
@@ -556,7 +716,9 @@ impl OriginalScene {
         }
 
         // Threshold reactions run once per 60 Hz logic tick, as tuned.
-        if f.clock.new_tick() { self.split_frequency_into_log_bands(f.audio, width); }
+        if f.clock.new_tick() {
+            self.split_frequency_into_log_bands(f.audio, width);
+        }
 
         pg.stroke_weight(2.0);
         pg.stroke(Rgba::gray(255.0));
@@ -572,7 +734,11 @@ impl OriginalScene {
             self.cfg.increment_diamond_distance = true;
         }
 
-        if self.cfg.appear_hand_drawn { pg.fill(Rgba::rgb(255.0, 76.0, 52.0)); } else { pg.fill(Rgba::gray(255.0)); }
+        if self.cfg.appear_hand_drawn {
+            pg.fill(Rgba::rgb(255.0, 76.0, 52.0));
+        } else {
+            pg.fill(Rgba::gray(255.0));
+        }
 
         if self.cfg.draw_plasma {
             pg.push_matrix();
@@ -602,7 +768,12 @@ impl OriginalScene {
                 // Java: LINES pairs (i, i+1) for every i, which chain into
                 // one line through all samples; drawn here as that line.
                 let pts: Vec<(f32, f32)> = (0..n)
-                    .map(|i| (i as f32 / n as f32 * s, s / 2.0 + f.audio.right_sample(i) * self.cfg.wave_multiplier))
+                    .map(|i| {
+                        (
+                            i as f32 / n as f32 * s,
+                            s / 2.0 + f.audio.right_sample(i) * self.cfg.wave_multiplier,
+                        )
+                    })
                     .collect();
                 pg.polyline(&pts);
             }
@@ -613,7 +784,12 @@ impl OriginalScene {
             pg.push_matrix();
             self.draw_diamonds(pg);
             if self.cfg.draw_inner_diamonds {
-                for (tx, ty) in [(0.0, 0.0), (0.0, s / 2.0), (s / 2.0, 0.0), (s / 2.0, s / 2.0)] {
+                for (tx, ty) in [
+                    (0.0, 0.0),
+                    (0.0, s / 2.0),
+                    (s / 2.0, 0.0),
+                    (s / 2.0, s / 2.0),
+                ] {
                     pg.push_matrix();
                     pg.translate(tx, ty);
                     self.draw_inner_diamonds(pg);
@@ -623,15 +799,22 @@ impl OriginalScene {
             pg.pop_matrix();
         }
 
-        if self.cfg.fin_redness >= 255 { self.cfg.fin_redness_angry = false; }
-        else if self.cfg.fin_redness <= 0 { self.cfg.fin_redness_angry = true; }
+        if self.cfg.fin_redness >= 255 {
+            self.cfg.fin_redness_angry = false;
+        } else if self.cfg.fin_redness <= 0 {
+            self.cfg.fin_redness_angry = true;
+        }
 
         if self.cfg.animated {
             if self.cfg.fin_redness_angry {
-                if f.clock.new_tick() { self.cfg.fin_redness += 1; }
+                if f.clock.new_tick() {
+                    self.cfg.fin_redness += 1;
+                }
                 self.cfg.fins += f.clock.step_at60(0.02);
             } else {
-                if f.clock.new_tick() { self.cfg.fin_redness -= 1; }
+                if f.clock.new_tick() {
+                    self.cfg.fin_redness -= 1;
+                }
                 self.cfg.fins -= f.clock.step_at60(0.02);
             }
         }
@@ -644,10 +827,19 @@ impl OriginalScene {
         // DashedLines: the Java scene moves the dash offset but never draws a
         // dashed line, so only the number is kept.
         self.dash_distance += f.clock.step_at60(0.2 * self.cfg.dash_line_speed);
-        if self.dash_distance.abs() >= 10000.0 { self.dash_distance = 0.0; }
+        if self.dash_distance.abs() >= 10000.0 {
+            self.dash_distance = 0.0;
+        }
 
         if f.show_hud {
-            draw_song_name(pg, &self.cfg.song_name, &self.cfg.song_path, s / 2.0, s - 5.0, f.ui_scale);
+            draw_song_name(
+                pg,
+                &self.cfg.song_name,
+                &self.cfg.song_path,
+                s / 2.0,
+                s - 5.0,
+                f.ui_scale,
+            );
         }
 
         if let Some((pos, len)) = f.position {
@@ -678,7 +870,10 @@ impl OriginalScene {
 
         if f.show_hud {
             let lines = vec![
-                format!("fins: {:.1}  blend: {}", self.cfg.fins, BLEND_MODE_NAMES[self.cfg.current_blend_mode_index]),
+                format!(
+                    "fins: {:.1}  blend: {}",
+                    self.cfg.fins, BLEND_MODE_NAMES[self.cfg.current_blend_mode_index]
+                ),
                 "w waveform  x stacking  f fins  b blend  A rainbow  Y flip".to_string(),
             ];
             scene_hud(pg, "Mandala", &lines, f.ui_scale);
@@ -692,7 +887,14 @@ fn draw_song_name(pg: &mut Canvas, name: &str, sub: &str, x: f32, y: f32, ui: f3
     pg.text(name, x, y, size, 1, Rgba::gray(255.0));
     let small = 11.0 * ui;
     pg.text(sub, x + 1.0, y + 18.0 * ui + 1.0, small, 1, Rgba::gray(0.0));
-    pg.text(sub, x, y + 18.0 * ui, small, 1, Rgba::rgba(180.0, 180.0, 180.0, 180.0));
+    pg.text(
+        sub,
+        x,
+        y + 18.0 * ui,
+        small,
+        1,
+        Rgba::rgba(180.0, 180.0, 180.0, 180.0),
+    );
 }
 
 const HUD_TEXT_W: f32 = 460.0;
@@ -702,21 +904,44 @@ const HUD_SCENE_MIN_ROWS: usize = 6;
 pub fn wrap_lines(pg: &mut Canvas, lines: &[String], max_w: f32, size: f32) -> Vec<String> {
     let mut out = Vec::new();
     for raw in lines {
-        if pg.text_width(raw, size) <= max_w { out.push(raw.clone()); continue; }
+        if pg.text_width(raw, size) <= max_w {
+            out.push(raw.clone());
+            continue;
+        }
         let mut cur = String::new();
         for w in raw.split(' ') {
-            let candidate = if cur.is_empty() { w.to_string() } else { format!("{cur} {w}") };
-            if pg.text_width(&candidate, size) <= max_w { cur = candidate; }
-            else if cur.is_empty() { out.push(w.to_string()); }
-            else { out.push(cur); cur = w.to_string(); }
+            let candidate = if cur.is_empty() {
+                w.to_string()
+            } else {
+                format!("{cur} {w}")
+            };
+            if pg.text_width(&candidate, size) <= max_w {
+                cur = candidate;
+            } else if cur.is_empty() {
+                out.push(w.to_string());
+            } else {
+                out.push(cur);
+                cur = w.to_string();
+            }
         }
-        if !cur.is_empty() { out.push(cur); }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
     }
     out
 }
 
 /// Draws a rounded panel: fill + stroke.
-pub fn panel(pg: &mut Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Rgba, stroke: Option<Rgba>) {
+pub fn panel(
+    pg: &mut Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r: f32,
+    fill: Rgba,
+    stroke: Option<Rgba>,
+) {
     use tiny_skia::PathBuilder;
     let k = 0.5523 * r;
     let mut pb = PathBuilder::new();
@@ -734,12 +959,24 @@ pub fn panel(pg: &mut Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Rgba
         let mut paint = tiny_skia::Paint::default();
         paint.anti_alias = true;
         let c = |v: f32| v.clamp(0.0, 255.0) / 255.0;
-        paint.set_color(tiny_skia::Color::from_rgba(c(fill.0), c(fill.1), c(fill.2), c(fill.3)).unwrap());
-        pg.pix.fill_path(&path, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
+        paint.set_color(
+            tiny_skia::Color::from_rgba(c(fill.0), c(fill.1), c(fill.2), c(fill.3)).unwrap(),
+        );
+        pg.pix.fill_path(
+            &path,
+            &paint,
+            tiny_skia::FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
         if let Some(s) = stroke {
             paint.set_color(tiny_skia::Color::from_rgba(c(s.0), c(s.1), c(s.2), c(s.3)).unwrap());
-            let st = tiny_skia::Stroke { width: 2.0, ..Default::default() };
-            pg.pix.stroke_path(&path, &paint, &st, Transform::identity(), None);
+            let st = tiny_skia::Stroke {
+                width: 2.0,
+                ..Default::default()
+            };
+            pg.pix
+                .stroke_path(&path, &paint, &st, Transform::identity(), None);
         }
     }
 }
@@ -756,7 +993,16 @@ pub fn scene_hud(pg: &mut Canvas, title: &str, lines: &[String], ui: f32) {
     let box_w = text_w + pad * 2.0;
     let box_h = pad * 2.0 + wrapped.len().max(HUD_SCENE_MIN_ROWS) as f32 * line_h;
     let (bx, by) = (12.0 * ui, 12.0 * ui);
-    panel(pg, bx, by, box_w, box_h, 8.0, Rgba::rgba(0.0, 0.0, 0.0, 200.0), Some(Rgba::rgb(0.0, 255.0, 0.0)));
+    panel(
+        pg,
+        bx,
+        by,
+        box_w,
+        box_h,
+        8.0,
+        Rgba::rgba(0.0, 0.0, 0.0, 200.0),
+        Some(Rgba::rgb(0.0, 255.0, 0.0)),
+    );
     let mut ty = by + pad + line_h * 0.8;
     for l in &wrapped {
         pg.text(l, bx + pad, ty, size, 0, Rgba::rgb(0.0, 255.0, 0.0));
@@ -775,7 +1021,16 @@ pub fn code_overlay(pg: &mut Canvas, lines: &[String], ui: f32) {
     let box_h = pad * 2.0 + wrapped.len() as f32 * line_h;
     let bx = 12.0 * ui;
     let by = (pg.height() - box_h) / 2.0;
-    panel(pg, bx, by, box_w, box_h, 8.0, Rgba::rgba(0.0, 0.0, 0.0, 200.0), Some(Rgba::rgb(0.0, 255.0, 0.0)));
+    panel(
+        pg,
+        bx,
+        by,
+        box_w,
+        box_h,
+        8.0,
+        Rgba::rgba(0.0, 0.0, 0.0, 200.0),
+        Some(Rgba::rgb(0.0, 255.0, 0.0)),
+    );
     let mut ty = by + pad + line_h * 0.8;
     for l in &wrapped {
         pg.text(l, bx + pad, ty, size, 0, Rgba::rgb(0.0, 255.0, 0.0));

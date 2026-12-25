@@ -4,7 +4,7 @@
 //! Live input keeps the Java automatic gain, so a quiet monitor stream
 //! still drives the visuals.
 
-use crate::audio_io::{rms, Block};
+use crate::audio_io::{Block, rms};
 use crate::beat_clock::BeatClock;
 use crate::fft::MinimFft;
 
@@ -61,7 +61,12 @@ impl Analysis {
             bpm: 0.0,
             tempo_locked: false,
             spectrum: vec![0.0; 48],
-            block: Block { left: vec![0.0; block_size], right: vec![0.0; block_size], mix: vec![0.0; block_size], new_blocks: Vec::new() },
+            block: Block {
+                left: vec![0.0; block_size],
+                right: vec![0.0; block_size],
+                mix: vec![0.0; block_size],
+                new_blocks: Vec::new(),
+            },
             beat_fired: false,
         }
     }
@@ -76,13 +81,19 @@ impl Analysis {
         self.block = block;
         if self.live {
             let n = self.block.mix.len();
-            if self.scaled.len() != n { self.scaled = vec![0.0; n]; }
+            if self.scaled.len() != n {
+                self.scaled = vec![0.0; n];
+            }
             let mut peak = 0.0f32;
             for (i, &v) in self.block.mix.iter().enumerate() {
                 self.scaled[i] = v;
                 peak = peak.max(v.abs());
             }
-            if peak < SILENCE_PEAK_THRESHOLD { self.silent_ticks += 1; } else { self.silent_ticks = 0; }
+            if peak < SILENCE_PEAK_THRESHOLD {
+                self.silent_ticks += 1;
+            } else {
+                self.silent_ticks = 0;
+            }
             if self.live_quiet() {
                 self.scaled.iter_mut().for_each(|v| *v = 0.0);
                 self.fft.forward(&self.scaled);
@@ -94,7 +105,9 @@ impl Analysis {
                     self.device_gain += (target - self.device_gain) * 0.2;
                 }
                 self.device_gain = self.device_gain.clamp(1.0, 200.0);
-                for v in self.scaled.iter_mut() { *v *= self.device_gain; }
+                for v in self.scaled.iter_mut() {
+                    *v *= self.device_gain;
+                }
                 self.fft.forward(&self.scaled);
             }
         } else {
@@ -116,11 +129,22 @@ impl Analysis {
         let (mut bc, mut mc, mut hc) = (0, 0, 0);
         for i in 0..self.fft.avg_size() {
             let v = self.normalised_avg(i);
-            if i < self.spectrum.len() { self.spectrum[i] = v; }
+            if i < self.spectrum.len() {
+                self.spectrum[i] = v;
+            }
             match i {
-                0..=5 => { b += v; bc += 1; }
-                6..=15 => { m += v; mc += 1; }
-                16..=41 => { h += v; hc += 1; }
+                0..=5 => {
+                    b += v;
+                    bc += 1;
+                }
+                6..=15 => {
+                    m += v;
+                    mc += 1;
+                }
+                16..=41 => {
+                    h += v;
+                    hc += 1;
+                }
                 _ => {}
             }
         }
@@ -129,8 +153,14 @@ impl Analysis {
         self.high = if hc > 0 { h / hc as f32 } else { 0.0 };
 
         let level = (rms(&self.block.left) + rms(&self.block.right)) / 2.0;
-        self.master = if self.live { level * self.device_gain } else { level };
-        if self.live_quiet() { self.master = 0.0; }
+        self.master = if self.live {
+            level * self.device_gain
+        } else {
+            level
+        };
+        if self.live_quiet() {
+            self.master = 0.0;
+        }
     }
 
     /// Java hands the beat clock the newest block once per tick. Here every
@@ -148,12 +178,20 @@ impl Analysis {
         let n = blocks.len();
         for (k, b) in blocks.into_iter().enumerate() {
             let at = now - (n - 1 - k) as f64 * block_seconds;
-            let samples: Vec<f32> = if quiet { vec![0.0; b.len()] } else { b.iter().map(|v| v * gain).collect() };
+            let samples: Vec<f32> = if quiet {
+                vec![0.0; b.len()]
+            } else {
+                b.iter().map(|v| v * gain).collect()
+            };
             self.beat.update(&samples, at);
             beat |= self.beat.is_beat();
         }
         if n == 0 {
-            let samples: Vec<f32> = if self.live { self.scaled.clone() } else { self.block.mix.clone() };
+            let samples: Vec<f32> = if self.live {
+                self.scaled.clone()
+            } else {
+                self.block.mix.clone()
+            };
             self.beat.update(&samples, now);
             beat = self.beat.is_beat();
         }
@@ -162,7 +200,9 @@ impl Analysis {
 
     fn normalised_avg(&self, band: usize) -> f32 {
         let raw = self.fft.get_avg(band);
-        if self.band_max[band] < 0.0001 { return 0.0; }
+        if self.band_max[band] < 0.0001 {
+            return 0.0;
+        }
         (raw / self.band_max[band]).clamp(0.0, 1.0)
     }
 
@@ -172,5 +212,7 @@ impl Analysis {
         if self.live { v * self.device_gain } else { v }
     }
 
-    pub fn buffer_size(&self) -> usize { self.block.right.len() }
+    pub fn buffer_size(&self) -> usize {
+        self.block.right.len()
+    }
 }
