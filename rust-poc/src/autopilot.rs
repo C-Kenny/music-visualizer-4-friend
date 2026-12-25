@@ -22,7 +22,7 @@ const TRIGGER_MOVE: f32 = 0.05;
 
 pub struct AutoPilot {
     pub enabled: bool,
-    last_activity: i32,
+    pub last_activity: i32,
     strength: f32,
     noise_time: f32,
     centre: Vec<f32>,

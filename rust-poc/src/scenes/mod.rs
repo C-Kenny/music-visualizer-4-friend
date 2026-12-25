@@ -1,17 +1,21 @@
 //! IScene.pde and SceneRegistry.pde: every scene behind one trait, and the
 //! order LB/RB, `<` `>` and the number keys step through.
 
+pub mod afterglow;
 pub mod cosmic_lattice;
 pub mod fable_murmuration;
 pub mod fractal;
+pub mod glass_choir;
 pub mod gravity_strings;
 pub mod hyperspace_bloom;
 pub mod lissajous_knot;
 pub mod merkaba_star;
+pub mod mirror_tide;
 pub mod neural_weave;
 pub mod original;
 pub mod paralyzed;
 pub mod pentagonal_vortex;
+pub mod perf_shader;
 pub mod prism_codex;
 pub mod psychedelic_eye;
 pub mod recursive_mandala;
@@ -50,6 +54,8 @@ pub struct Frame<'a> {
     pub using_controller: bool,
     /// a headless run at a fixed frame rate (Java's frameClock.isFixed())
     pub headless: bool,
+    /// the idle autopilot's last stick or key activity, None while it is off
+    pub autopilot_last_activity: Option<i32>,
 }
 
 impl Frame<'_> {
@@ -175,6 +181,9 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(pentagonal_vortex::PentagonalVortexScene::new()),
         Box::new(recursive_mandala::RecursiveMandalaScene::new(rng)),
         Box::new(prism_codex::PrismCodexScene::new(rng)),
+        Box::new(glass_choir::GlassChoirScene::new()),
+        Box::new(mirror_tide::MirrorTideScene::new()),
+        Box::new(afterglow::AfterglowScene::new()),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(

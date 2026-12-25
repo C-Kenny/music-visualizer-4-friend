@@ -471,6 +471,10 @@ impl Sim {
             logical_frame_count: self.logical_frame_count,
             using_controller: self.using_controller,
             headless: self.mode == Mode::Headless,
+            autopilot_last_activity: self
+                .autopilot
+                .enabled
+                .then_some(self.autopilot.last_activity),
         };
         self.scenes[self.current].draw(pg, &frame);
 
