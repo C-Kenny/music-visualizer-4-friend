@@ -7,6 +7,8 @@ export class PImage {
   height: number;
   format: number;
   pixelDensity = 1;
+  /** Drawn small, use ready-made smaller copies (mipmaps), as the desktop does. */
+  hasSmallCopies = true;
   /** Goes up when the pixels change, so the renderer knows to upload them again. */
   version = 1;
   protected list: Int32Array | null = null;

@@ -45,6 +45,9 @@ export function toModernGlsl(source: string, isVertex: boolean): string {
     .replace(/^\s*precision\s+\w+\s+\w+\s*;/gm, '')
     .replace(/\btexture\b(?!2D|\s*\()/g, 'mainTexture')
     .replace(/\btexture2D(Lod)?\s*\(/g, (_, lod) => (lod ? 'textureLod(' : 'texture('))
+    // three.js writes its own values into uniforms with these names.
+    .replace(/\bprojectionMatrix\b/g, 'sketchProjection')
+    .replace(/\bnormalMatrix\b/g, 'sketchNormals')
     .replace(/\battribute\b/g, 'in')
     .replace(/\bvarying\b/g, isVertex ? 'out' : 'in');
   if (!isVertex) text = 'out vec4 finalColor;\n' + text.replace(/\bgl_FragColor\b/g, 'finalColor');
