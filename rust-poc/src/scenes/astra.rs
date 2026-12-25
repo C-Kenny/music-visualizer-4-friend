@@ -15,18 +15,6 @@ use crate::shader::Shader;
 const HALO_SAMPLES: usize = 192;
 const KEYS: &str = "jkyudferJKER";
 
-/// java.util.Random, so each facet keeps the seed it has in Java.
-struct JavaRandom(u64);
-impl JavaRandom {
-    fn new(seed: u64) -> Self {
-        JavaRandom((seed ^ 0x5DEECE66D) & ((1 << 48) - 1))
-    }
-    fn next_float(&mut self) -> f32 {
-        self.0 = (self.0.wrapping_mul(0x5DEECE66D).wrapping_add(0xB)) & ((1 << 48) - 1);
-        (self.0 >> 24) as f32 / (1u64 << 24) as f32
-    }
-}
-
 /// The generated OBJ is a closed v/f triangle list. A pivot, seed and edge
 /// coordinates are baked into its corners once, not per frame.
 fn load_crown() -> Mesh {

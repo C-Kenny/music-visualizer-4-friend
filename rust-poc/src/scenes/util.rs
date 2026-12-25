@@ -225,3 +225,105 @@ pub fn ramp(a: f32, b: f32, t: f32) -> f32 {
     let q = ((t - a) / (b - a)).clamp(0.0, 1.0);
     q * q * (3.0 - 2.0 * q)
 }
+
+/// java.util.Random, for scenes whose look depends on Java's exact seeds.
+pub struct JavaRandom {
+    seed: u64,
+    next_gaussian: Option<f64>,
+}
+
+impl JavaRandom {
+    const MASK: u64 = (1 << 48) - 1;
+    pub fn new(seed: u64) -> Self {
+        let mut r = JavaRandom {
+            seed: 0,
+            next_gaussian: None,
+        };
+        r.set_seed(seed);
+        r
+    }
+    pub fn set_seed(&mut self, seed: u64) {
+        self.seed = (seed ^ 0x5DEECE66D) & Self::MASK;
+        self.next_gaussian = None;
+    }
+    fn next(&mut self, bits: u32) -> u32 {
+        self.seed = self.seed.wrapping_mul(0x5DEECE66D).wrapping_add(0xB) & Self::MASK;
+        (self.seed >> (48 - bits)) as u32
+    }
+    pub fn next_float(&mut self) -> f32 {
+        self.next(24) as f32 / (1u32 << 24) as f32
+    }
+    pub fn next_double(&mut self) -> f64 {
+        (((self.next(26) as u64) << 27) + self.next(27) as u64) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+    pub fn next_gaussian(&mut self) -> f64 {
+        if let Some(g) = self.next_gaussian.take() {
+            return g;
+        }
+        loop {
+            let v1 = 2.0 * self.next_double() - 1.0;
+            let v2 = 2.0 * self.next_double() - 1.0;
+            let s = v1 * v1 + v2 * v2;
+            if s < 1.0 && s != 0.0 {
+                let m = (-2.0 * s.ln() / s).sqrt();
+                self.next_gaussian = Some(v2 * m);
+                return v1 * m;
+            }
+        }
+    }
+}
+
+/// loadShape() of a Blender OBJ (v, vn, f; faces fanned into triangles)
+/// as a mesh with "position" (vec4) and "normal" (vec3) attributes. A face
+/// without normals gets its own flat one.
+pub fn load_obj_mesh(src: &str) -> crate::gfx::Mesh {
+    let mut mesh = crate::gfx::Mesh::new(&[("position", 4), ("normal", 3)]);
+    let mut vs: Vec<[f32; 3]> = Vec::new();
+    let mut ns: Vec<[f32; 3]> = Vec::new();
+    let num = |t: Option<&str>| t.and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+    for line in src.lines() {
+        let mut it = line.split_whitespace();
+        match it.next() {
+            Some("v") => vs.push([num(it.next()), num(it.next()), num(it.next())]),
+            Some("vn") => ns.push([num(it.next()), num(it.next()), num(it.next())]),
+            Some("f") => {
+                let corners: Vec<(usize, Option<usize>)> = it
+                    .filter_map(|c| {
+                        let mut p = c.split('/');
+                        let v = p.next()?.parse::<usize>().ok()?;
+                        let n = p.nth(1).and_then(|n| n.parse::<usize>().ok());
+                        Some((v, n))
+                    })
+                    .collect();
+                for k in 2..corners.len() {
+                    let tri = [corners[0], corners[k - 1], corners[k]];
+                    let p: Vec<[f32; 3]> = tri
+                        .iter()
+                        .map(|(v, _)| vs.get(v.wrapping_sub(1)).copied().unwrap_or([0.0; 3]))
+                        .collect();
+                    let flat = {
+                        let (a, b) = (
+                            [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]],
+                            [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]],
+                        );
+                        let n = [
+                            a[1] * b[2] - a[2] * b[1],
+                            a[2] * b[0] - a[0] * b[2],
+                            a[0] * b[1] - a[1] * b[0],
+                        ];
+                        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
+                        [n[0] / l, n[1] / l, n[2] / l]
+                    };
+                    for (i, (_, n)) in tri.iter().enumerate() {
+                        let nn = n
+                            .and_then(|n| ns.get(n.wrapping_sub(1)).copied())
+                            .unwrap_or(flat);
+                        mesh.push(&[p[i][0], p[i][1], p[i][2], 1.0, nn[0], nn[1], nn[2]]);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    mesh
+}
