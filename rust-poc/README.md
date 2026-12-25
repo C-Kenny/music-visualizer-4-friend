@@ -42,7 +42,10 @@ starts on one):
 | They Don't Know | the party diorama from Blender meshes |
 | Afterglow | the ringed planet's horizon, with the eye, visitors and meteors |
 | Astra | the faceted ruby heart (its own vertex shader) between waveform wings |
+| Claude Loom | the song woven into cloth, with the friend's emblem and the song title |
+| Ghost Band | the neon stage where ghost hands play along on the beat grid, skinned on the GPU |
 | Glass Choir | a braided glass ribbon shader |
+| Halo Emblem | the friend's emblem as a spinning rotor over the Original backgrounds |
 | Meridian | the hourglass from Blender meshes; sand pours with the bass |
 | Mirror Tide | a boat on a mirror sea at sunset, the crew dancing |
 | Octave Earth | eight octaves of sines that bend into a ring |
@@ -50,8 +53,9 @@ starts on one):
 | Museum | five optical illusions (outside the rotation, as in Java) |
 
 Still to come: Maze Puzzle, Table Tennis 3D, Sim Cube, Kart Race, the two
-reefs, Claude Loom, Ghost Band, Halo Emblem, MilkDrop and Preset Lab (they
-need the projectM helper) and the scenes outside the rotation.
+reefs, MilkDrop and Preset Lab (they need the projectM helper) and the
+scenes outside the rotation. Claude Loom takes your own PNG pictures from
+the user data folder's `loom` directory (Java also took JPG and GIF).
 
 ### Shaders
 
