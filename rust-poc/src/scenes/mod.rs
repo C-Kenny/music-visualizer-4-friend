@@ -11,6 +11,7 @@ pub mod hyperspace_bloom;
 pub mod lissajous_knot;
 pub mod merkaba_star;
 pub mod mirror_tide;
+pub mod museum;
 pub mod neural_weave;
 pub mod octave_earth;
 pub mod original;
@@ -188,6 +189,7 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(afterglow::AfterglowScene::new()),
         Box::new(seedlight::SeedlightScene::new()),
         Box::new(octave_earth::OctaveEarthScene::new()),
+        Box::new(museum::MuseumScene::new()),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(
