@@ -12,6 +12,7 @@ pub mod lissajous_knot;
 pub mod merkaba_star;
 pub mod mirror_tide;
 pub mod neural_weave;
+pub mod octave_earth;
 pub mod original;
 pub mod paralyzed;
 pub mod pentagonal_vortex;
@@ -22,6 +23,7 @@ pub mod recursive_mandala;
 pub mod rose_curve;
 pub mod sacred_fractals;
 pub mod sacred_geometry;
+pub mod seedlight;
 pub mod shader_canvas;
 pub mod shader_scene;
 pub mod shader_tunnel;
@@ -184,6 +186,8 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(glass_choir::GlassChoirScene::new()),
         Box::new(mirror_tide::MirrorTideScene::new()),
         Box::new(afterglow::AfterglowScene::new()),
+        Box::new(seedlight::SeedlightScene::new()),
+        Box::new(octave_earth::OctaveEarthScene::new()),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(

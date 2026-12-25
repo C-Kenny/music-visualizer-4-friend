@@ -193,3 +193,35 @@ pub fn audio_bars(
     }
     pg.pop_style();
 }
+
+/// A Processing colour literal (#RRGGBB), opaque.
+pub fn hex(rgb: u32) -> crate::gfx::Rgba {
+    crate::gfx::Rgba::rgb(
+        ((rgb >> 16) & 255) as f32,
+        ((rgb >> 8) & 255) as f32,
+        (rgb & 255) as f32,
+    )
+}
+
+/// lerpColor() in RGB mode: each channel, alpha included, in a straight line.
+pub fn lerp_color(a: crate::gfx::Rgba, b: crate::gfx::Rgba, t: f32) -> crate::gfx::Rgba {
+    let t = t.clamp(0.0, 1.0);
+    crate::gfx::Rgba(
+        lerp(a.0, b.0, t),
+        lerp(a.1, b.1, t),
+        lerp(a.2, b.2, t),
+        lerp(a.3, b.3, t),
+    )
+}
+
+/// bezierPoint(): one coordinate of a cubic Bezier at t.
+pub fn bezier_point(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    let u = 1.0 - t;
+    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+}
+
+/// The smooth 0..1 ramp the newer scenes share (smoothstep).
+pub fn ramp(a: f32, b: f32, t: f32) -> f32 {
+    let q = ((t - a) / (b - a)).clamp(0.0, 1.0);
+    q * q * (3.0 - 2.0 * q)
+}

@@ -111,7 +111,7 @@ impl PerfShader {
 
     pub fn apply_controller(&mut self, c: &Pad, w: f32, h: f32) {
         let mut ps = self.params();
-        route_params_to_sticks(c, &mut ps, w, h, false);
+        route_sticks(c, w, h, &mut ps, false);
         if c.a.pressed {
             self.pulse_age = 0.0;
         }
@@ -186,45 +186,6 @@ impl PerfShader {
             ),
             "Y/U Hue   E/R Glow   x Reset".to_string(),
         ]
-    }
-}
-
-/// ParamRouter.routeParamsToSticks(): the sticks and triggers nudge the
-/// first five knobs.
-pub fn route_params_to_sticks(c: &Pad, p: &mut [&mut Param], w: f32, h: f32, reset_on_a: bool) {
-    if p.is_empty() {
-        return;
-    }
-    let lx = (c.lx - w * 0.5) / (w * 0.5);
-    let ly = (c.ly - h * 0.5) / (h * 0.5);
-    let rx = (c.rx - w * 0.5) / (w * 0.5);
-    let ry = (c.ry - h * 0.5) / (h * 0.5);
-    let dz = 0.12;
-    let n = p.len();
-    if n > 0 && lx.abs() > dz {
-        p[0].nudge_norm(lx * 0.02);
-    }
-    if n > 1 && ly.abs() > dz {
-        p[1].nudge_norm(-ly * 0.02);
-    }
-    if n > 2 && rx.abs() > dz {
-        p[2].nudge_norm(rx * 0.02);
-    }
-    if n > 3 && ry.abs() > dz {
-        p[3].nudge_norm(-ry * 0.02);
-    }
-    if n > 4 {
-        if c.lt > 0.15 {
-            p[4].nudge_norm(-0.02 * c.lt);
-        }
-        if c.rt > 0.15 {
-            p[4].nudge_norm(0.02 * c.rt);
-        }
-    }
-    if reset_on_a && c.a.pressed {
-        for q in p.iter_mut() {
-            q.reset();
-        }
     }
 }
 
