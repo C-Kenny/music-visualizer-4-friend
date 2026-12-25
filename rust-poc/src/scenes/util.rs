@@ -327,3 +327,25 @@ pub fn load_obj_mesh(src: &str) -> crate::gfx::Mesh {
     }
     mesh
 }
+
+/// loadImage() of a PNG (RGB or RGBA, 8 bits): its size and opaque or
+/// straight-alpha 0xAARRGGBB pixels, row 0 at the top.
+pub fn decode_png(bytes: &[u8]) -> anyhow::Result<(u32, u32, Vec<u32>)> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = dec.read_info()?;
+    let mut buf = vec![0; reader.output_buffer_size().unwrap_or(0)];
+    let info = reader.next_frame(&mut buf)?;
+    let (w, h) = (info.width, info.height);
+    let ch = info.color_type.samples();
+    let px = buf[..info.buffer_size()]
+        .chunks_exact(ch)
+        .map(|p| match ch {
+            1 => 0xFF00_0000 | (p[0] as u32) << 16 | (p[0] as u32) << 8 | p[0] as u32,
+            2 => (p[1] as u32) << 24 | (p[0] as u32) << 16 | (p[0] as u32) << 8 | p[0] as u32,
+            3 => 0xFF00_0000 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32,
+            _ => (p[3] as u32) << 24 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32,
+        })
+        .collect();
+    Ok((w, h, px))
+}
