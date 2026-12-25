@@ -20,6 +20,7 @@ class CircuitMazeScene implements IScene {
   static final float PULSE_CELLS_PER_SECOND = 38f;
   static final float BATTERY_SCALE = 0.13f, LAMP_SCALE = 0.85f;
 
+  Every silentBeat = new Every(SILENT_BEAT_SECONDS);
   SwitchLattice lattice;
   int step = 0, beatsLeft = BEATS_TEXT;
   boolean holdText = false;
@@ -38,7 +39,7 @@ class CircuitMazeScene implements IScene {
 
   float sceneTime = 0f, flowCells = 0f, pulseCells = 1000f;
   float bass = 0f, mid = 0f, high = 0f, beatFlash = 0f;
-  float sinceBeat = 0f, silentClock = 0f, lastSnareHit = 0f;
+  float sinceBeat = 0f;
 
   final int RAIL_TINT = color(255, 160, 60);
   final int MAZE_TINT = color(170, 90, 255);
@@ -89,19 +90,12 @@ class CircuitMazeScene implements IScene {
     sinceBeat += dt;
     if (beatOnce()) {
       sinceBeat = 0f;
-      silentClock = 0f;
       countBeat();
       lattice.flickIdle(round(10 * pChaos.value));
     } else if (sinceBeat > SILENCE_AFTER_SECONDS) {
-      silentClock += dt;
-      if (silentClock >= SILENT_BEAT_SECONDS) {
-        silentClock -= SILENT_BEAT_SECONDS;
-        countBeat();
-      }
+      if (silentBeat.ready()) countBeat();
     }
-    // sinceHit falls back to 0 on a new hit.
-    if (analyzer.snare.sinceHit < lastSnareHit) lattice.flickIdle(round(16 * pChaos.value));
-    lastSnareHit = analyzer.snare.sinceHit;
+    if (analyzer.snare.hit && newTick()) lattice.flickIdle(round(16 * pChaos.value));
   }
 
   // ── Building ────────────────────────────────────────────────────────────
