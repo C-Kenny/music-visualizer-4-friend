@@ -24,6 +24,7 @@ pub mod pentagonal_vortex;
 pub mod perf_shader;
 pub mod prism_codex;
 pub mod psychedelic_eye;
+pub mod raster;
 pub mod recursive_mandala;
 pub mod rose_curve;
 pub mod sacred_fractals;

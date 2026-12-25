@@ -1960,6 +1960,22 @@ impl Painter {
         self.push_tri_verts(id, [v[0], v[1], v[2], v[0], v[2], v[3]].into_iter());
     }
 
+    /// beginShape(TRIANGLES) with texture(img): (position, uv 0..1, tint)
+    /// per corner, three corners a triangle, in the current 3D transform.
+    pub fn image_tris3(&mut self, img: &mut Image, corners: &[([f32; 3], [f32; 2], Rgba)]) {
+        let id = self.image_tex(img);
+        let t = self.mvp;
+        let v: Vec<Vertex> = corners
+            .iter()
+            .map(|(p, uv, tint)| Vertex {
+                pos: t.apply3(p[0], p[1], p[2]),
+                uv: *uv,
+                color: tint.premul(),
+            })
+            .collect();
+        self.push_tri_verts(id, v.into_iter());
+    }
+
     // ── text ───────────────────────────────────────────────────────────────
 
     fn glyph(&mut self, ch: char, size: f32) -> Option<&Glyph> {
