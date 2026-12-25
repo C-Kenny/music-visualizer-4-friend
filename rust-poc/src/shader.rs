@@ -111,6 +111,44 @@ pub struct Translated {
     pub block_size: usize,
     /// sampler names, in binding order (texture at 1 + 2i, sampler at 2 + 2i)
     pub samplers: Vec<String>,
+    /// lines added before the shader's own first line
+    pub header_lines: usize,
+}
+
+impl Translated {
+    /// A compiler message in the shader's own terms: its line numbers and
+    /// names (gl_FragColor, main) rather than the translation's.
+    pub fn explain(&self, msg: &str) -> String {
+        let msg = msg
+            .replace("_vm_frag", "gl_FragColor")
+            .replace("_vm_main", "main")
+            .replace("_vm_fc", "gl_FragCoord");
+        let mut out = String::new();
+        for line in msg.lines() {
+            let mut l = line.to_string();
+            if let Some(p) = l.find("glsl:") {
+                let rest = &l[p + 5..];
+                let n: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if let Ok(v) = n.parse::<usize>() {
+                    let fixed = v.saturating_sub(self.header_lines);
+                    l = format!("{}line {}{}", &l[..p], fixed, &rest[n.len()..]);
+                }
+            } else {
+                // the "11 │ code" gutter
+                let t = l.trim_start();
+                let n: String = t.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if !n.is_empty() && t[n.len()..].trim_start().starts_with('\u{2502}') {
+                    if let Ok(v) = n.parse::<usize>() {
+                        let fixed = v.saturating_sub(self.header_lines).to_string();
+                        l = l.replacen(&n, &format!("{fixed:>w$}", w = n.len()), 1);
+                    }
+                }
+            }
+            out.push_str(&l);
+            out.push('\n');
+        }
+        out.trim_end().to_string()
+    }
 }
 
 /// The block's name for the target height, used to flip y.
@@ -435,7 +473,7 @@ pub fn translate(src: &str) -> Result<Translated> {
     out.push_str(
         "vec2 _vm_flip(vec2 uv) { return vec2(uv.x, 1.0 - uv.y); }\nvec4 _vm_unpremul(vec4 c) { return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }\n",
     );
-    out.push_str("#line 1\n");
+    let header_lines = out.lines().count();
     out.push_str(&body);
     out.push_str(&format!(
         "\nvoid main() {{\n    _vm_fc = vec4(gl_FragCoord.x, {FLIP_UNIFORM} - gl_FragCoord.y, gl_FragCoord.z, gl_FragCoord.w);\n    _vm_main();\n    vec4 c = clamp(_vm_frag, 0.0, 1.0);\n    _vm_out = vec4(c.rgb * c.a, c.a);\n}}\n"
@@ -445,6 +483,7 @@ pub fn translate(src: &str) -> Result<Translated> {
         uniforms,
         block_size,
         samplers,
+        header_lines,
     })
 }
 

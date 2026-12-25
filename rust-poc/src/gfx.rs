@@ -601,6 +601,8 @@ struct Pass {
     target: Target,
     clear: Option<[f32; 4]>,
     batches: Vec<Batch>,
+    /// a GPU copy (source, destination) run instead of drawing: filter()
+    copy: Option<(TexId, TexId)>,
 }
 
 #[derive(Clone)]
@@ -702,6 +704,8 @@ pub struct Painter {
     shaders: Vec<shaders::ShaderGpu>,
     custom_draws: Vec<shaders::CustomDraw>,
     custom_vs: Option<wgpu::ShaderModule>,
+    /// filter()'s copies of a target, by size
+    filter_tmp: HashMap<(u32, u32), TexId>,
     // text
     font: Option<fontdue::Font>,
     glyphs: HashMap<(char, u32), Glyph>,
@@ -808,6 +812,7 @@ impl Painter {
             shaders: Vec::new(),
             custom_draws: Vec::new(),
             custom_vs: None,
+            filter_tmp: HashMap::new(),
             font: load_font(),
             glyphs: HashMap::new(),
             atlas_cursor: (1, 1, 0),
@@ -1048,12 +1053,14 @@ impl Painter {
                 target: Target::Scene,
                 clear: Some([0.0, 0.0, 0.0, 1.0]),
                 batches: Vec::new(),
+                copy: None,
             });
         } else {
             self.passes.push(Pass {
                 target: Target::Scene,
                 clear: None,
                 batches: Vec::new(),
+                copy: None,
             });
         }
         if self.output.is_none() || self.logical != (logical_w, logical_h) {
@@ -1101,6 +1108,7 @@ impl Painter {
             target: Target::Output(out),
             clear: Some([0.0, 0.0, 0.0, 1.0]),
             batches: Vec::new(),
+            copy: None,
         });
         self.target_size = (self.logical.0 as f32, self.logical.1 as f32);
         self.pixel_scale = 1.0;
@@ -1187,6 +1195,19 @@ impl Painter {
             .as_ref()
             .map(|t| t.create_view(&Default::default()));
         for pass in &self.passes {
+            if let Some((src, dst)) = pass.copy {
+                let t = &self.texes[src.0];
+                encoder.copy_texture_to_texture(
+                    t.texture.as_image_copy(),
+                    self.texes[dst.0].texture.as_image_copy(),
+                    wgpu::Extent3d {
+                        width: t.width,
+                        height: t.height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                continue;
+            }
             if pass.batches.is_empty() && pass.clear.is_none() {
                 continue;
             }
@@ -1313,6 +1334,7 @@ impl Painter {
             target: Target::Layer(id),
             clear,
             batches: Vec::new(),
+            copy: None,
         });
         self.target_size = (w as f32, h as f32);
         self.pixel_scale = 1.0;
@@ -1327,6 +1349,7 @@ impl Painter {
                 target: r.target,
                 clear: None,
                 batches: Vec::new(),
+                copy: None,
             });
             self.target_size = r.size;
             self.pixel_scale = r.pixel_scale;

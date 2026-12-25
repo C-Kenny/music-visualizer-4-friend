@@ -44,6 +44,12 @@ fn vs(@location(0) pos: vec4<f32>, @location(1) uv: vec2<f32>, @location(2) colo
 impl Painter {
     /// Compile a shader (once). On failure the error is kept on the shader
     /// and printed, and drawing with it does nothing.
+    /// Compile a shader now (it compiles on first draw otherwise). False
+    /// when it fails; the error is on `sh.error`.
+    pub fn prepare_shader(&mut self, sh: &mut Shader) -> bool {
+        self.ensure_shader(sh).is_some()
+    }
+
     fn ensure_shader(&mut self, sh: &mut Shader) -> Option<usize> {
         if let Some(i) = sh.gpu {
             return Some(i);
@@ -66,7 +72,7 @@ impl Painter {
         let module = match parsed {
             Ok(m) => m,
             Err(e) => {
-                let msg = e.emit_to_string(&t.source);
+                let msg = t.explain(&e.emit_to_string(&t.source));
                 eprintln!("[Shader] {} doesn't compile:\n{msg}", sh.name);
                 sh.error = Some(msg);
                 return None;
@@ -78,7 +84,7 @@ impl Painter {
         )
         .validate(&module)
         {
-            let msg = e.emit_to_string(&t.source);
+            let msg = t.explain(&e.emit_to_string(&t.source));
             eprintln!("[Shader] {} doesn't validate:\n{msg}", sh.name);
             sh.error = Some(msg);
             return None;
@@ -223,11 +229,13 @@ impl Painter {
     }
 
     /// A layer's texture, for a shader's sampler2D (None until it was drawn into).
+    #[allow(dead_code)] // for the scenes still to port
     pub fn layer_ref(&self, layer: &Layer) -> Option<TexRef> {
         layer.tex.map(TexRef)
     }
 
     /// An image's texture (uploaded if it changed), for a sampler2D.
+    #[allow(dead_code)] // for the scenes still to port
     pub fn image_ref(&mut self, img: &mut Image) -> TexRef {
         TexRef(self.image_tex(img))
     }
@@ -318,5 +326,74 @@ impl Painter {
             end,
             custom: Some(ci),
         });
+    }
+}
+
+impl Painter {
+    /// shader(sh); image(layer, x, y, w, h): a texture shader over a picture.
+    /// Its sampler2D "texture" reads the layer, texOffset is one texel.
+    pub fn shader_layer(&mut self, sh: &mut Shader, layer: &Layer, x: f32, y: f32, w: f32, h: f32) {
+        let Some(id) = layer.tex else { return };
+        sh.set_texture("texture", TexRef(id));
+        sh.set(
+            "texOffset",
+            &[1.0 / layer.width as f32, 1.0 / layer.height as f32],
+        );
+        self.shader_rect(sh, x, y, w, h);
+    }
+
+    /// filter(sh): run the picture drawn so far (scene or layer) through a
+    /// texture shader. The picture is copied on the GPU, and the shader
+    /// paints the whole target from the copy.
+    pub fn filter(&mut self, sh: &mut Shader) {
+        let target = self.passes.last().unwrap().target;
+        let src = match target {
+            Target::Scene => self.scene.as_ref().unwrap().0,
+            Target::Layer(id) | Target::Output(id) => id,
+        };
+        let (tw, th) = (self.texes[src.0].width, self.texes[src.0].height);
+        let tmp = match self.filter_tmp.get(&(tw, th)) {
+            Some(&t) => t,
+            None => {
+                let t = self.create_tex(tw, th, true);
+                self.filter_tmp.insert((tw, th), t);
+                t
+            }
+        };
+        self.passes.push(Pass {
+            target,
+            clear: None,
+            batches: Vec::new(),
+            copy: Some((src, tmp)),
+        });
+        self.passes.push(Pass {
+            target,
+            clear: None,
+            batches: Vec::new(),
+            copy: None,
+        });
+        sh.set_texture("texture", TexRef(tmp));
+        sh.set("texOffset", &[1.0 / tw as f32, 1.0 / th as f32]);
+        // the whole target, in pixels, whatever the matrix and mode
+        let saved = (
+            self.t,
+            self.proj,
+            self.mvp,
+            self.depth_test,
+            self.style.clone(),
+        );
+        self.proj = M4::ortho_pixels(self.target_size.0, self.target_size.1);
+        self.t = M4::IDENTITY;
+        self.mvp = self.proj;
+        self.depth_test = false;
+        self.style.blend = Blend::Replace;
+        self.style.fill = Some(Rgba::gray(255.0));
+        let (w, h) = self.target_size;
+        self.shader_rect(sh, 0.0, 0.0, w, h);
+        self.t = saved.0;
+        self.proj = saved.1;
+        self.mvp = saved.2;
+        self.depth_test = saved.3;
+        self.style = saved.4;
     }
 }

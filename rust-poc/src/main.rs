@@ -24,6 +24,7 @@ mod rng;
 mod scenes;
 mod shader;
 mod sim;
+mod user_paths;
 mod window;
 
 use sim::{Key, Mode, Options, Sim};
