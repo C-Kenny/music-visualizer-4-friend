@@ -322,6 +322,26 @@ fn typed_names(rest: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// "10", "PARTS" or "MOST_BONES * 3": products and sums of plain numbers
+/// and #define constants.
+fn array_size(expr: &str, defines: &HashMap<String, String>) -> Option<usize> {
+    let term = |t: &str| -> Option<usize> {
+        let t = t.trim();
+        t.parse()
+            .ok()
+            .or_else(|| defines.get(t).and_then(|v| v.trim().parse().ok()))
+    };
+    let mut total = 0;
+    for sum in expr.split('+') {
+        let mut product = 1;
+        for f in sum.split('*') {
+            product *= term(f)?;
+        }
+        total += product;
+    }
+    Some(total)
+}
+
 fn scan(src: &str) -> Result<Scan> {
     let src = strip_comments(src);
     // one declaration per line: "uniform float a; uniform float b;"
@@ -349,8 +369,16 @@ fn scan(src: &str) -> Result<Scan> {
     let mut attributes: Vec<(String, String)> = Vec::new();
     let mut body = String::new();
     let mut skip_es = false;
+    // "#define PARTS 10": array sizes may name such a constant
+    let mut defines: HashMap<String, String> = HashMap::new();
     for line in src.lines() {
         let t = line.trim();
+        if let Some(rest) = t.strip_prefix("#define ") {
+            let mut w = rest.split_whitespace();
+            if let (Some(n), Some(v)) = (w.next(), w.next()) {
+                defines.insert(n.to_string(), v.to_string());
+            }
+        }
         // #ifdef GL_ES ... #endif only holds precision lines
         if t.starts_with("#ifdef GL_ES") {
             skip_es = true;
@@ -404,10 +432,8 @@ fn scan(src: &str) -> Result<Scan> {
                     UType::parse(ty).ok_or_else(|| anyhow!("unsupported uniform type {ty}"))?;
                 let (name, count) = match decl.find('[') {
                     Some(b) => {
-                        let n: usize = decl[b + 1..decl.len() - 1]
-                            .trim()
-                            .parse()
-                            .map_err(|_| anyhow!("array size of {decl} isn't a plain number"))?;
+                        let n: usize = array_size(decl[b + 1..decl.len() - 1].trim(), &defines)
+                            .ok_or_else(|| anyhow!("array size of {decl} isn't a number"))?;
                         (decl[..b].trim().to_string(), n)
                     }
                     None => (decl.to_string(), 0),
@@ -845,6 +871,18 @@ mod tests {
             ("circuitmaze/trace.frag", "circuitmaze/trace.vert"),
             ("circuitmaze/led.frag", "circuitmaze/led.vert"),
             ("circuitmaze/lamp.frag", "circuitmaze/mesh.vert"),
+            (
+                "ghostband/shaders/stage.frag",
+                "ghostband/shaders/stage.vert",
+            ),
+            (
+                "ghostband/shaders/beams.frag",
+                "ghostband/shaders/beams.vert",
+            ),
+            (
+                "ghostband/shaders/ghost.frag",
+                "ghostband/shaders/ghost.vert",
+            ),
         ];
         let mut failed = Vec::new();
         for (f, v) in pairs {
