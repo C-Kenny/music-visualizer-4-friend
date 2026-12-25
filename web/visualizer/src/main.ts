@@ -174,7 +174,6 @@ async function runLive(): Promise<void> {
     app.sceneBuffer = sceneBuffer(width, height);
   };
 
-  app.resize(window.innerWidth, window.innerHeight);
   frameClock.seedRandomness();
   app.config.STATE = entry.id;
   fit();
