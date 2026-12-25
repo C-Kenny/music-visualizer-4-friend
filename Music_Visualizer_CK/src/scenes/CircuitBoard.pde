@@ -1,6 +1,6 @@
-// CircuitBoard - the wiring behind Circuit Maze: which parts are on the
+// CircuitBoard - the wiring behind the Circuit Board scene: which parts are on the
 // board, which pins are connected, where the copper runs, and what has power.
-// No drawing here; CircuitMazeScene turns the result into meshes.
+// No drawing here; CircuitBoardScene turns the result into meshes.
 //
 // Everything lit traces back to one battery:
 //
@@ -15,7 +15,7 @@
 //
 // Units are routing cells: one cell is the spacing of two neighbouring
 // traces. The origin is the board centre, x right, y down the screen. Pin
-// offsets must match the parts in tools/circuit_maze_assets.py.
+// offsets must match the parts in tools/circuit_assets.py.
 //
 // Router: each connection is a cheapest-path search over the cell grid in
 // eight directions, like the autorouter of a board design program. Bends

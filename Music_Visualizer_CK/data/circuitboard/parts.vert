@@ -1,4 +1,4 @@
-// Circuit Maze parts: every component on the board in one mesh. a_state says
+// Circuit Board parts: every component on the board in one mesh. a_state says
 // which entry of the state texture powers the part. Switch knobs (material 3)
 // slide to the closed end with that power.
 #define PROCESSING_LIGHT_SHADER

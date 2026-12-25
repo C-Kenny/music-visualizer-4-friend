@@ -1,4 +1,4 @@
-// Circuit Maze parts: matte plastic, plated metal, LED lenses and switch knobs.
+// Circuit Board parts: matte plastic, plated metal, LED lenses and switch knobs.
 #ifdef GL_ES
 precision highp float;
 #endif

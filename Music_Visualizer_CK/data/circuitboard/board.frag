@@ -1,4 +1,4 @@
-// Circuit Maze bare board: green solder mask over a faint ground pour, a
+// Circuit Board bare board: green solder mask over a faint ground pour, a
 // plated edge, and light falling on it from the lamp and the display.
 #ifdef GL_ES
 precision highp float;

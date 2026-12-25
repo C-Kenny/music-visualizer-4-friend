@@ -1,4 +1,4 @@
-# Circuit Maze asset, built by tools/circuit_maze_assets.py (Blender 5.3.1)
+# Circuit scenes asset, built by tools/circuit_assets.py (Blender 5.3.1)
 # Y-up triangles, no UVs. Vertex: v x y z r g b material
 o board
 v 0.9920 0.0000 -0.5600 0.050 0.200 0.160 0

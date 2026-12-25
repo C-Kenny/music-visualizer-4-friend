@@ -1,4 +1,4 @@
-// Circuit Maze copper, drawn twice: u_glow 0 paints the board surface
+// Circuit Board copper, drawn twice: u_glow 0 paints the board surface
 // (copper under solder mask, bare pads, lettering, shadows), u_glow 1 adds
 // the light of powered copper. Signals travel away from the source because
 // every piece knows its distance along the wire.

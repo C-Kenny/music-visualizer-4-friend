@@ -1,4 +1,4 @@
-// Circuit Maze display: a dot matrix of round LEDs. The circuit text burns
+// Circuit Board display: a dot matrix of round LEDs. The circuit text burns
 // bright; behind it the five instrument levels rise as dim bars, low sounds
 // on the left.
 #ifdef GL_ES

@@ -1,15 +1,16 @@
-"""Build the Circuit Maze board, component library and lamp.
+"""Build the meshes of the Circuit Board and Circuit Maze scenes.
 
 Run from the project root with
 
-  blender --background --factory-startup --python-exit-code 1 --python tools/circuit_maze_assets.py
+  blender --background --factory-startup --python-exit-code 1 --python tools/circuit_assets.py
 
 Blender 5.3.1. Rebuilds everything from nothing, so never hand-edit the outputs
-in Music_Visualizer_CK/data/circuitmaze/:
+in Music_Visualizer_CK/data/:
 
-  board.obj        bare board, X in [-1, 1], Y in [-0.65, 0.65], top at z = 0
-  components.obj   one object per kind of part, in routing cells
-  lamp.obj         goal lamp, radius 0.68, height 1.46
+  circuitboard/board.obj        bare board, X in [-1, 1], Y in [-0.65, 0.65], top at z = 0
+  circuitboard/components.obj   one object per kind of part, in routing cells
+  circuitboard/lamp.obj         goal lamp, radius 0.68, height 1.46
+  circuitmaze/lattice.obj       knife switch pieces, 1 unit = one lattice step
 
 Y-up triangles with no UVs, like the other tools/ assets, plus one extra
 field so the scene's own loader (Processing's loadShape drops colours) can
@@ -25,7 +26,7 @@ import bmesh
 from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "Music_Visualizer_CK/data/circuitmaze"
+DATA_DIR = ROOT / "Music_Visualizer_CK/data"
 
 BOARD_HALF_X = 1.0
 BOARD_HALF_Y = 0.65
@@ -410,6 +411,45 @@ COMPONENTS = {
 }
 
 
+# --- Circuit Maze: one knife switch per lattice link ------------------------
+# The scene stretches these along x to the length of the link they sit on.
+
+COPPER = (0.72, 0.38, 0.20)
+
+
+def lattice_post():
+    """Brass terminal where links meet."""
+    s = Sink()
+    s.add(revolve([(0, 0), (0.095, 0), (0.095, 0.05), (0.06, 0.07), (0.06, 0.12), (0, 0.14)], 8),
+          GOLD, METAL)
+    return s
+
+
+def lattice_wire():
+    s = Sink()
+    s.add(box((1.0, 0.07, 0.05), (0.5, 0, 0.06)), COPPER, METAL)
+    return s
+
+
+def lattice_blade():
+    """Moving blade: hinge at the origin, contact at x = 1."""
+    s = Sink()
+    s.add(box((1.0, 0.075, 0.045), (0.5, 0, 0.085)), COPPER, METAL)
+    s.add(box((0.24, 0.13, 0.10), (0.80, 0, 0.125)), (0.10, 0.10, 0.12), MATTE)
+    return s
+
+
+def lattice_clip():
+    """Fixed jaws that grip the blade."""
+    s = Sink()
+    for side in (-1, 1):
+        s.add(box((0.09, 0.035, 0.14), (0, side * 0.075, 0.07)), GOLD, METAL)
+    return s
+
+
+LATTICE = {"post": lattice_post, "wire": lattice_wire, "blade": lattice_blade, "clip": lattice_clip}
+
+
 def build_lamp():
     sink = Sink()
     base = revolve([
@@ -433,12 +473,12 @@ def build_lamp():
 
 def write_obj(parts, name):
     """parts: [(object name, Sink)]. Vertex numbers run through the file."""
-    path = OUT_DIR / name
+    path = DATA_DIR / name
     path.parent.mkdir(parents=True, exist_ok=True)
     base = 0
     total = 0
     with path.open("w", encoding="ascii", newline="\n") as obj:
-        obj.write("# Circuit Maze asset, built by tools/circuit_maze_assets.py (Blender 5.3.1)\n")
+        obj.write("# Circuit scenes asset, built by tools/circuit_assets.py (Blender 5.3.1)\n")
         obj.write("# Y-up triangles, no UVs. Vertex: v x y z r g b material\n")
         for part_name, sink in parts:
             obj.write("o %s\n" % part_name)
@@ -457,9 +497,10 @@ def write_obj(parts, name):
 def main():
     board = Sink()
     board.add(build_board(), BOARD_COL, MATTE)
-    write_obj([("board", board)], "board.obj")
-    write_obj([(n, make()) for n, make in COMPONENTS.items()], "components.obj")
-    write_obj([("lamp", build_lamp())], "lamp.obj")
+    write_obj([("board", board)], "circuitboard/board.obj")
+    write_obj([(n, make()) for n, make in COMPONENTS.items()], "circuitboard/components.obj")
+    write_obj([("lamp", build_lamp())], "circuitboard/lamp.obj")
+    write_obj([(n, make()) for n, make in LATTICE.items()], "circuitmaze/lattice.obj")
 
 
 if __name__ == "__main__":

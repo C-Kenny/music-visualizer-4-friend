@@ -1,4 +1,4 @@
-// Circuit Maze copper: each quad is one straight trace, pad, via, silkscreen
+// Circuit Board copper: each quad is one straight trace, pad, via, silkscreen
 // stroke or part shadow. The fragment shader cuts the shape out of it.
 #define PROCESSING_LIGHT_SHADER
 uniform mat4 transformMatrix;

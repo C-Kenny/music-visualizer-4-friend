@@ -1,4 +1,4 @@
-// Circuit Maze goal lamp: a metal pedestal and collar carrying a glass bulb.
+// Circuit Board goal lamp: a metal pedestal and collar carrying a glass bulb.
 // The bulb is a dim teal ember while the path is broken and burns warm gold
 // with a swirling filament when the flood fill reaches the goal node.
 #ifdef GL_ES
