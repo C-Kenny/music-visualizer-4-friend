@@ -115,10 +115,30 @@ default look, about 11 ms with plasma on.
 
 ## Checks
 
+On the host, `rust-toolchain.toml` pins the Rust version (like a
+virtualenv): rustup installs and uses exactly that version inside
+`rust-poc/`, whatever your system default is.
+
 ```sh
 cargo test --release     # FFT, beat clock (finds 120 BPM), and a 12 s
                          # end-to-end run at 144 fps through all backgrounds
 cargo clippy --release
+cargo fmt --check
+```
+
+The same in Docker (Debian 13 + the pinned Rust, nothing installed on the
+host but Docker), the way `scripts/docker.sh` works for the Java app: the
+source is mounted read-only, build output and the crate cache stay in
+`.docker-out/rust-poc/`, and files there belong to you, not root.
+
+```sh
+rust-poc/docker.sh build    # once, or when rust-toolchain.toml or docker/Dockerfile change
+rust-poc/docker.sh test     # cargo test
+rust-poc/docker.sh clippy
+rust-poc/docker.sh fmt
+rust-poc/docker.sh smoke [SONG]   # headless run, pictures in .docker-out/rust-poc/frames
+rust-poc/docker.sh check    # test + clippy + smoke
+rust-poc/docker.sh shell
 ```
 
 Not checked in the cloud: a real sound card (tested through PulseAudio's

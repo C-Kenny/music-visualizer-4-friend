@@ -1,0 +1,3 @@
+# The build context is this folder, and the image needs nothing from it but
+# the Dockerfile.
+*

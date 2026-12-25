@@ -1,0 +1,7 @@
+# Pins the Rust version, like a virtualenv pins Python: rustup installs and
+# uses exactly this toolchain inside rust-poc/, on the host and in Docker
+# (docker.sh reads the version from here).
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
