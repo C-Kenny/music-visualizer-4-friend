@@ -11,11 +11,14 @@ pub mod merkaba_star;
 pub mod neural_weave;
 pub mod original;
 pub mod paralyzed;
+pub mod pentagonal_vortex;
 pub mod psychedelic_eye;
+pub mod recursive_mandala;
 pub mod rose_curve;
 pub mod sacred_fractals;
 pub mod sacred_geometry;
 pub mod shader_canvas;
+pub mod shader_scene;
 pub mod shader_tunnel;
 pub mod skybox;
 pub mod strange_attractor;
@@ -159,6 +162,9 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(fable_murmuration::FableMurmurationScene::new(rng)),
         Box::new(shader_tunnel::ShaderTunnelScene::new()),
         Box::new(psychedelic_eye::PsychedelicEyeScene::new()),
+        Box::new(shader_scene::ShaderScene::new()),
+        Box::new(pentagonal_vortex::PentagonalVortexScene::new()),
+        Box::new(recursive_mandala::RecursiveMandalaScene::new(rng)),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(
