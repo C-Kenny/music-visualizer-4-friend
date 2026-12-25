@@ -580,6 +580,42 @@ pub struct OfflinePlayer {
 }
 
 impl OfflinePlayer {
+    /// Audio.pde's idle pulse as a song: a soft kick at 120 BPM plus three
+    /// tones that swell at unrelated speeds, so bass, mid and high all move.
+    /// What the Java smoke test plays; needs no audio file.
+    pub fn test_signal(seconds: f64) -> OfflinePlayer {
+        const SR: u32 = 44100;
+        const BEAT: f64 = 0.5;
+        const KICK_HZ: f64 = 55.0;
+        const KICK_LEVEL: f64 = 0.6;
+        const KICK_DECAY: f64 = 9.0;
+        const TONE_LEVEL: f64 = 0.12;
+        const TONES: [f64; 3] = [220.0, 880.0, 3520.0];
+        const SWELLS: [f64; 3] = [7.0, 11.0, 5.0];
+        let n = (seconds * SR as f64) as usize;
+        let mut samples = Vec::with_capacity(n * 2);
+        for i in 0..n {
+            let t = i as f64 / SR as f64;
+            let into = t % BEAT;
+            let mut v = KICK_LEVEL
+                * (-into * KICK_DECAY).exp()
+                * (std::f64::consts::TAU * KICK_HZ * into).sin();
+            for k in 0..3 {
+                let swell = 0.5 + 0.5 * (std::f64::consts::TAU * t / SWELLS[k]).sin();
+                v += TONE_LEVEL * swell * (std::f64::consts::TAU * TONES[k] * t).sin();
+            }
+            samples.push(v as f32);
+            samples.push(v as f32);
+        }
+        OfflinePlayer {
+            path: PathBuf::from("test signal"),
+            sample_rate: SR,
+            samples,
+            now_seconds: 0.0,
+            last_block: std::cell::Cell::new(0),
+        }
+    }
+
     pub fn open(path: &Path) -> Result<OfflinePlayer> {
         let (samples, sample_rate) = decode_all(path)?;
         if samples.is_empty() {

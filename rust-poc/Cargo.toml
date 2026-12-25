@@ -5,12 +5,15 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.105"
+bytemuck = { version = "1.25.2", features = ["derive"] }
 cpal = "0.18.2"
 fontdue = "0.9.5"
 gilrs = "0.11.2"
+lyon = "1.0.19"
+png = "0.18.1"
+pollster = "1.0.3"
 rayon = "1.12.0"
 rustfft = "6.4.1"
-softbuffer = "0.4.8"
 symphonia = { version = "0.6.1", features = ["mp3", "flac", "vorbis", "ogg", "wav", "pcm", "isomp4", "aac"] }
-tiny-skia = "0.12.0"
+wgpu = "31.0.1"
 winit = "0.30.13"

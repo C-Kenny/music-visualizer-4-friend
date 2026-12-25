@@ -21,9 +21,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # build-essential + pkg-config: the C side of cpal (ALSA) and gilrs (udev).
 # fonts-dejavu-core: the HUD's monospace font (what Processing's
 # "Monospaced" is on Debian), so headless pictures have their text.
+# mesa-vulkan-drivers + libegl1: Mesa's software GPU (llvmpipe / lavapipe),
+# so the headless renders and tests draw with wgpu without a graphics card.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl build-essential pkg-config \
       libasound2-dev libudev-dev fonts-dejavu-core \
+      mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
     && rm -rf /var/lib/apt/lists/*
 
 # Toolchain readable by any user: docker.sh runs as the host user, so files

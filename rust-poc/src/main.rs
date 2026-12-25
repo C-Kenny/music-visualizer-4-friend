@@ -7,15 +7,16 @@
 mod analysis;
 mod audio_io;
 mod beat_clock;
-mod canvas;
 mod clock;
 mod config;
 mod decode;
 mod fft;
+mod gfx;
 mod headless;
 mod input;
 mod library;
 mod noise;
+mod present;
 mod rng;
 mod scene;
 mod sim;
@@ -42,14 +43,21 @@ OPTIONS
   --fps N              frame rate cap (default 60)
   --show-fps           print frame rate and audio levels every 2 s
   --seed N             fixed random seed
+  --quality Q          low | medium | high (default: high on a graphics card,
+                       medium on integrated graphics, low on a software GPU)
+  --render-scale S     draw at S x the window size (0.25 to 1), then scale up
+  --no-vsync           don't wait for the display between frames
 
 HEADLESS (no window, no sound card)
-  --headless           render frames to PNG instead of a window
+  --headless           render frames to PNG instead of a window (uses the GPU,
+                       or a software one such as Mesa's llvmpipe)
   --frames N           frames to render (default 600)
   --size WxH           picture size (default 1280x720)
   --out DIR            where PNGs go (default: none saved)
   --every N            save every Nth frame (default 60)
   --keys F:K,F:K       press key K before frame F (e.g. 120:t,240:p)
+  Song 'test-signal': the Java smoke test's synthetic pulse (120 BPM kick
+  and three swelling tones), no audio file needed.
 ";
 
 fn main() {
@@ -68,6 +76,9 @@ fn real_main() -> anyhow::Result<()> {
     let mut fps = 60.0f32;
     let mut show_fps = false;
     let mut seed = None;
+    let mut quality = None;
+    let mut render_scale = None;
+    let mut vsync = true;
     let mut headless = false;
     let mut frames = 600u32;
     let mut size = (1280u32, 720u32);
@@ -95,6 +106,21 @@ fn real_main() -> anyhow::Result<()> {
             "--fps" => fps = value(&mut args, "--fps")?.parse()?,
             "--show-fps" => show_fps = true,
             "--seed" => seed = Some(value(&mut args, "--seed")?.parse()?),
+            "--quality" => {
+                let v = value(&mut args, "--quality")?;
+                quality = Some(
+                    gfx::Quality::parse(&v)
+                        .ok_or_else(|| anyhow::anyhow!("--quality is low, medium or high"))?,
+                );
+            }
+            "--render-scale" => {
+                render_scale = Some(
+                    value(&mut args, "--render-scale")?
+                        .parse::<f32>()?
+                        .clamp(0.25, 1.0),
+                )
+            }
+            "--no-vsync" => vsync = false,
             "--headless" => headless = true,
             "--frames" => frames = value(&mut args, "--frames")?.parse()?,
             "--size" => {
@@ -131,7 +157,11 @@ fn real_main() -> anyhow::Result<()> {
             s => songs.push(PathBuf::from(s)),
         }
     }
-    let songs = library::expand(&songs);
+    let songs = if headless && songs.len() == 1 && songs[0].as_os_str() == sim::TEST_SIGNAL {
+        songs
+    } else {
+        library::expand(&songs)
+    };
     let mode = if headless {
         Mode::Headless
     } else {
@@ -154,13 +184,26 @@ fn real_main() -> anyhow::Result<()> {
             headless::HeadlessOptions {
                 frames,
                 fps,
+                size,
                 out,
                 every,
+                quality,
+                render_scale,
                 keys,
             },
         )
     } else {
         let sim = Sim::new(opts, 1280, 720)?;
-        window::run(sim, fps, fullscreen, show_fps)
+        window::run(
+            sim,
+            window::WindowOptions {
+                fps,
+                fullscreen,
+                show_fps,
+                quality,
+                render_scale,
+                vsync,
+            },
+        )
     }
 }

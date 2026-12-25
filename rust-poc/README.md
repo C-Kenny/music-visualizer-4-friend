@@ -10,7 +10,7 @@ the Java app is untouched.
 
 ```sh
 sudo apt install build-essential pkg-config libasound2-dev libudev-dev \
-                 libxkbcommon-x11-0 fonts-dejavu-core
+                 libxkbcommon-x11-0 fonts-dejavu-core mesa-vulkan-drivers
 curl https://sh.rustup.rs -sSf | sh        # if Rust is not installed yet
 cd rust-poc
 ./run.sh                 # random song from ~/Music
@@ -24,9 +24,29 @@ serve on Debian. `./run.sh live` sets `PULSE_SOURCE` to the default
 speaker's monitor, like the Java `run.sh live`. To pick another device:
 `--list-devices`, then `--device <part of its name>`.
 
-Tested under X11; Wayland should work too (winit and softbuffer support it)
-but is untested. The picture is drawn on the CPU with tiny-skia, so no GPU
-driver is involved.
+Tested under X11; Wayland should work too (winit and wgpu support it) but
+is untested.
+
+## Graphics
+
+Drawing runs on the GPU through wgpu, over Vulkan or, where Vulkan is
+missing, OpenGL (ES) 3. It asks for no more than WebGL2-level limits, so
+integrated graphics (Intel, AMD APUs) work. Shapes are tessellated on the
+CPU with lyon, as Processing does, and drawn in a handful of draw calls.
+
+Quality picks itself from the GPU, or set it:
+
+| `--quality` | Anti-aliasing | Render size | Default on |
+|---|---|---|---|
+| `high` | 4x | full | graphics cards |
+| `medium` | 4x | 3/4 | integrated graphics |
+| `low` | none | 2/3 | software GPUs (llvmpipe) |
+
+`--render-scale 0.5` overrides the render size (the picture is scaled up
+for free when shown), `--no-vsync` stops waiting for the display. Text is
+drawn at full resolution at any render size. With no GPU at all, Mesa's
+software one (`mesa-vulkan-drivers`) still runs it, at 60 fps at 1280x720
+on 4 CPU cores at `low`.
 
 ## Controls
 
@@ -61,8 +81,8 @@ Same keys and buttons as the Java scene, plus the global ones it uses.
 
 | Java (Processing 4) | Used for | Rust |
 |---|---|---|
-| Processing core (P3D `PGraphics`) | shapes, beziers, transforms, images, text | `tiny-skia` (CPU vector drawing) behind a small Processing-like layer (`src/canvas.rs`), `fontdue` for text |
-| Processing window (NEWT/JOGL) | window, keys, mouse, fullscreen | `winit` + `softbuffer` |
+| Processing core (P3D `PGraphics`) | shapes, beziers, transforms, images, text | `wgpu` (GPU) with `lyon` tessellation behind a small Processing-like layer (`src/gfx.rs`), `fontdue` glyphs in a GPU atlas |
+| Processing window (NEWT/JOGL) | window, keys, mouse, fullscreen | `winit` + `wgpu` surface |
 | `noise()`, `random()` | fin wobble, plasma palette | ported: `src/noise.rs` is Processing's noise, `src/rng.rs` a small seeded RNG |
 | Minim `AudioPlayer` (+ JavaZoom MP3) | decoding and playing songs | `symphonia` (MP3, FLAC, OGG, WAV, AAC/M4A) + `cpal` (ALSA) |
 | Minim `AudioInput` | live capture | `cpal` input stream |
@@ -73,7 +93,8 @@ Same keys and buttons as the Java scene, plus the global ones it uses.
 | DashedLines | dashed lines | not needed: the scene moves the dash offset but never draws a dashed line (the number is kept) |
 | PeasyCam, dbus-java, Java-WebSocket, Janino | other scenes, media keys, phone control, live coding | not used by this scene, not ported |
 
-Everything here is pure Rust apart from ALSA (and udev for controllers).
+Everything here is pure Rust apart from ALSA, udev (controllers) and the
+system's Vulkan or OpenGL driver.
 No Java library was left without an equivalent for this scene.
 
 ## What works
@@ -91,12 +112,11 @@ No Java library was left without an equivalent for this scene.
 - Frame-rate independence (`FrameClock`): the same motion at 60 or 144 fps.
 - Song files, auto-advance through ~/Music, pause, seek, volume; live input
   with the Java automatic gain.
-- Headless rendering to PNG with no window and no sound card:
+- Headless rendering to PNG with no window and no sound card, on the GPU
+  or a software one:
   `music-visualizer-rs --headless --frames 600 --out /tmp/frames song.wav`
-  (`--keys 120:t,240:p` presses keys on given frames).
-
-Speed, on a 4-core cloud machine: about 6 ms a frame at 1920x1080 with the
-default look, about 11 ms with plasma on.
+  (`--keys 120:t,240:p` presses keys on given frames; the song
+  `test-signal` plays the Java smoke test's synthetic pulse).
 
 ## Differences from Java
 
@@ -108,6 +128,9 @@ default look, about 11 ms with plasma on.
   own time, so bursty audio servers don't drop blocks. Same algorithm.
 - **Waveform**: drawn as one connected line instead of a thousand capped
   segments; it looks the same and is several times faster.
+- **Plasma, polar plasma, tunnel**: still computed per pixel on the CPU at
+  640x360 (tunnel: a third of the square), as in Java, then uploaded and
+  scaled by the GPU. Moving them into shaders is a later step.
 - **Not ported (app-wide features, not the scene)**: other scenes and LB/RB
   scene switching, crossfades, post effects, the startup menu and song
   picker, web/phone control, MIDI, recording and streaming, setlists, the
@@ -136,11 +159,16 @@ rust-poc/docker.sh build    # once, or when rust-toolchain.toml or docker/Docker
 rust-poc/docker.sh test     # cargo test
 rust-poc/docker.sh clippy
 rust-poc/docker.sh fmt
-rust-poc/docker.sh smoke [SONG]   # headless run, pictures in .docker-out/rust-poc/frames
+rust-poc/docker.sh smoke [SONG]   # headless run (default: the test pulse); fails if no
+                                  # beats were found; pictures in .docker-out/rust-poc/frames
 rust-poc/docker.sh check    # test + clippy + smoke
 rust-poc/docker.sh shell
 ```
 
-Not checked in the cloud: a real sound card (tested through PulseAudio's
-null sink, including live capture of its monitor), a physical controller,
-and a real monitor (tested on a virtual X display).
+The image includes Mesa's software GPU, so tests and pictures need no
+graphics card.
+
+Not checked in the cloud: a real GPU (everything ran on Mesa's software
+one), a real sound card (tested through PulseAudio's null sink, including
+live capture of its monitor), a physical controller, and a real monitor
+(tested on a virtual X display).

@@ -6,8 +6,8 @@
 #   rust-poc/docker.sh test           cargo test (unit tests + a 12 s end-to-end run)
 #   rust-poc/docker.sh clippy         cargo clippy, warnings allowed, errors fail
 #   rust-poc/docker.sh fmt            cargo fmt --check
-#   rust-poc/docker.sh smoke [SONG]   headless run on a song (default: the repo's
-#                                     smoke-test.wav), pictures in .docker-out/rust-poc/frames
+#   rust-poc/docker.sh smoke [SONG]   headless run on a song (default: the built-in
+#                                     test pulse), pictures in .docker-out/rust-poc/frames
 #   rust-poc/docker.sh check          test + clippy + smoke, the full headless check
 #   rust-poc/docker.sh shell          bash inside the toolchain, source at /src (read-only)
 #
@@ -21,7 +21,6 @@ REPO_ROOT="$(cd "$POC_DIR/.." && pwd)"
 RUST_VERSION="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$POC_DIR/rust-toolchain.toml")"
 IMAGE_NAME="${MV_RUST_IMAGE:-music-visualizer-rust:${RUST_VERSION}}"
 OUT_DIR="$REPO_ROOT/.docker-out/rust-poc"
-SMOKE_SONG_DEFAULT="$REPO_ROOT/Music_Visualizer_CK/data/smoke-test.wav"
 TIMEOUT_SECONDS=1800
 EXIT_USAGE=64
 
@@ -61,13 +60,22 @@ CLIPPY_CMD="cargo clippy --release --locked"
 # in this shell, not in $(...)), then prints the command that renders it.
 SMOKE_CMD=""
 prepare_smoke() {
-  local song="$1" name
-  name="$(basename "$song")"
-  EXTRA_MOUNTS=(-v "$(cd "$(dirname "$song")" && pwd)/$name:/song/$name:ro")
+  local song="${1:-}" arg name
+  EXTRA_MOUNTS=()
+  if [[ -z "$song" ]]; then
+    arg="test-signal"
+  else
+    [[ -f "$song" ]] || { echo "[docker.sh] no such song: $song" >&2; exit 1; }
+    name="$(basename "$song")"
+    EXTRA_MOUNTS=(-v "$(cd "$(dirname "$song")" && pwd)/$name:/song/$name:ro")
+    arg="/song/$name"
+  fi
+  # The run fails (and so does the smoke) unless the beat clock found beats.
   SMOKE_CMD="cargo build --release --locked && rm -rf /out/frames && \
-    /out/target/release/music-visualizer-rs --headless --seed 1 --frames 360 --fps 60 \
-      --size 1280x720 --every 60 --keys 120:t,180:p,240:P,300:F --out /out/frames \
-      '/song/$name'"
+    /out/target/release/music-visualizer-rs --headless --seed 1 --frames 600 --fps 60 \
+      --size 1280x720 --every 60 --keys 120:t,240:p,360:P,480:F --out /out/frames \
+      '$arg' | tee /out/smoke.txt && \
+    ! grep -q '^beats  *0$' /out/smoke.txt"
 }
 
 cmd="${1:-}"
@@ -80,15 +88,13 @@ case "$cmd" in
   clippy) in_container "$CLIPPY_CMD" ;;
   fmt)    in_container "cargo fmt --check" ;;
   smoke)
-    song="${1:-$SMOKE_SONG_DEFAULT}"
-    [[ -f "$song" ]] || { echo "[docker.sh] no such song: $song" >&2; exit 1; }
-    prepare_smoke "$song"
+    prepare_smoke "${1:-}"
     in_container "$SMOKE_CMD"
     echo "[docker.sh] pictures: $OUT_DIR/frames"
     ;;
   check)
     in_container "$TEST_CMD && $CLIPPY_CMD"
-    prepare_smoke "$SMOKE_SONG_DEFAULT"
+    prepare_smoke ""
     in_container "$SMOKE_CMD"
     echo "[docker.sh] PASS: tests, clippy and smoke (pictures: $OUT_DIR/frames)"
     ;;

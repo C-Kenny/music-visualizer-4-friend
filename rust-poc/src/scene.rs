@@ -3,14 +3,13 @@
 //! where the Rust differs and why.
 
 use crate::analysis::Analysis;
-use crate::canvas::{Canvas, Rgba, put_argb};
 use crate::clock::FrameClock;
 use crate::config::{BLEND_MODE_NAMES, Config};
+use crate::gfx::{Image, Layer, Painter as Canvas, Rgba, put_argb};
 use crate::input::Pad;
 use crate::noise::Noise;
 use crate::rng::Rng;
 use std::f32::consts::PI;
-use tiny_skia::{Pixmap, Transform};
 
 /// Everything the scene reads from the frame loop.
 pub struct Frame<'a> {
@@ -59,7 +58,7 @@ impl TriggerEngine {
 struct Tunnel {
     texture: Vec<u32>,
     lookup: Vec<u32>,
-    buffer: Option<Pixmap>,
+    buffer: Option<Image>,
 }
 
 const TUNNEL_RENDER_SCALE: u32 = 3;
@@ -87,7 +86,7 @@ impl Tunnel {
         let rw = (w / TUNNEL_RENDER_SCALE).max(1);
         let rh = (h / TUNNEL_RENDER_SCALE).max(1);
         self.lookup = vec![0; (rw * rh) as usize];
-        self.buffer = Pixmap::new(rw, rh);
+        self.buffer = Some(Image::new(rw, rh));
         // Java walks rows/cols from the far end down to 1 (row and column 0
         // keep 0 in the table); kept as is.
         for row in (1..rh).rev() {
@@ -109,41 +108,40 @@ impl Tunnel {
         }
     }
 
-    /// Draws onto `target` (a square buffer) without clearing it, as Java
+    /// Draws into `target` (a square layer) without clearing it, as Java
     /// does: each frame lands over the last one, alpha blended.
-    fn draw(&mut self, target: &mut Pixmap, zoom: i32, twist: i32, logical_frame_count: i32) {
-        let rw = target.width() / TUNNEL_RENDER_SCALE;
-        let rh = target.height() / TUNNEL_RENDER_SCALE;
-        let needs_init = match &self.buffer {
-            Some(b) => b.width() != rw.max(1) || b.height() != rh.max(1),
-            None => true,
-        };
-        if needs_init {
-            self.init(target.width(), target.height());
+    fn draw(
+        &mut self,
+        pg: &mut Canvas,
+        target: &mut Layer,
+        zoom: i32,
+        twist: i32,
+        logical_frame_count: i32,
+    ) {
+        let rw = (target.width / TUNNEL_RENDER_SCALE).max(1);
+        let rh = (target.height / TUNNEL_RENDER_SCALE).max(1);
+        if self
+            .buffer
+            .as_ref()
+            .map(|b| b.width != rw || b.height != rh)
+            .unwrap_or(true)
+        {
+            self.init(target.width, target.height);
         }
         let buffer = self.buffer.as_mut().unwrap();
-        let (rw, rh) = (buffer.width() as usize, buffer.height() as usize);
         let shift = (logical_frame_count.wrapping_add(zoom)) << 1;
-        let data = buffer.data_mut();
-        for row in 0..rh {
-            for col in 0..rw {
-                let i = row * rw + col;
-                let lv = self.lookup[i] as i32;
-                let idx = ((lv & 0xffff) - shift + (twist << 8)) & (128 * 128 - 1);
-                let texel = self.texture[idx as usize];
-                let alpha = ((lv >> 16) & 0xff) as u32;
-                put_argb(data, i, (alpha << 24) | (texel & 0x00ff_ffff));
-            }
+        for i in 0..(rw * rh) as usize {
+            let lv = self.lookup[i] as i32;
+            let idx = ((lv & 0xffff) - shift + (twist << 8)) & (128 * 128 - 1);
+            let texel = self.texture[idx as usize];
+            let alpha = ((lv >> 16) & 0xff) as u32;
+            put_argb(&mut buffer.data, i, (alpha << 24) | (texel & 0x00ff_ffff));
         }
-        let th = target.height() as f32;
-        crate::canvas::blit_bilinear(
-            target,
-            buffer,
-            0.0,
-            0.0,
-            (rw as u32 * TUNNEL_RENDER_SCALE) as f32,
-            th,
-        );
+        buffer.touch();
+        let th = target.height as f32;
+        pg.begin_layer(target);
+        pg.image(buffer, 0.0, 0.0, (rw * TUNNEL_RENDER_SCALE) as f32, th);
+        pg.end_layer();
     }
 }
 
@@ -164,7 +162,7 @@ struct Plasma {
     pal: Vec<u32>,
     bubble: f32,
     t: f32,
-    buffer: Option<Pixmap>,
+    buffer: Option<Image>,
 }
 
 impl Plasma {
@@ -191,10 +189,10 @@ impl Plasma {
         if self
             .buffer
             .as_ref()
-            .map(|b| b.width() != bw || b.height() != bh)
+            .map(|b| b.width != bw || b.height != bh)
             .unwrap_or(true)
         {
-            self.buffer = Pixmap::new(bw, bh);
+            self.buffer = Some(Image::new(bw, bh));
         }
         self.t += clock.step_at60(0.5);
         let bs = self.bubble / 2.0;
@@ -215,7 +213,7 @@ impl Plasma {
         let row_bytes = bw as usize * 4;
         use rayon::prelude::*;
         buffer
-            .data_mut()
+            .data
             .par_chunks_mut(row_bytes)
             .enumerate()
             .for_each(|(y, row)| {
@@ -236,8 +234,9 @@ impl Plasma {
                     put_argb(row, x, 0xff00_0000 | (c & 0xff_ffff));
                 }
             });
+        buffer.touch();
         let (w, h) = (pg.width(), pg.height());
-        pg.image(self.buffer.as_ref().unwrap(), 0.0, 0.0, w, h);
+        pg.image(self.buffer.as_mut().unwrap(), 0.0, 0.0, w, h);
     }
 }
 
@@ -249,7 +248,7 @@ struct PolarPlasma {
     fsin1: Vec<i32>,
     fsin2: Vec<i32>,
     d2b: f32,
-    buffer: Option<Pixmap>,
+    buffer: Option<Image>,
 }
 
 impl PolarPlasma {
@@ -297,7 +296,7 @@ impl PolarPlasma {
         self.fsin2 = (0..n)
             .map(|x| ((x as f32 / (l * self.d2b / 2.0)).sin() * 40.0 + 48.0) as i32)
             .collect();
-        self.buffer = Pixmap::new(w, h);
+        self.buffer = Some(Image::new(w, h));
     }
 
     fn draw(&mut self, pg: &mut Canvas, logical_frame_count: i32) {
@@ -305,14 +304,14 @@ impl PolarPlasma {
         if self
             .buffer
             .as_ref()
-            .map(|b| b.width() != bw || b.height() != bh)
+            .map(|b| b.width != bw || b.height != bh)
             .unwrap_or(true)
         {
             self.init(bw, bh);
         }
         let k = logical_frame_count & 0xff;
         let buffer = self.buffer.as_mut().unwrap();
-        let data = buffer.data_mut();
+        let data = &mut buffer.data;
         for i in 0..self.radius.len() {
             let r = self.radius[i] as usize;
             let inner = (r as i32 + self.fsin2[r] + k) as usize;
@@ -320,8 +319,9 @@ impl PolarPlasma {
                 [((self.angle[i] + self.fsin1[inner.min(self.fsin1.len() - 1)]) & 0xff) as usize];
             put_argb(data, i, 0xff00_0000 | (c & 0xff_ffff));
         }
+        buffer.touch();
         let (w, h) = (pg.width(), pg.height());
-        pg.image(self.buffer.as_ref().unwrap(), 0.0, 0.0, w, h);
+        pg.image(self.buffer.as_mut().unwrap(), 0.0, 0.0, w, h);
     }
 }
 
@@ -338,7 +338,7 @@ pub struct OriginalScene {
     bass_trigger: TriggerEngine,
     tunnel_twist: i32,
     background_mode: i32,
-    tunnel_buf: Option<Pixmap>,
+    tunnel_buf: Option<Layer>,
 }
 
 impl OriginalScene {
@@ -677,25 +677,30 @@ impl OriginalScene {
         }
 
         if self.cfg.draw_tunnel {
-            let sq = s as u32;
+            let sq = (s as u32).max(1);
             if self
                 .tunnel_buf
                 .as_ref()
-                .map(|b| b.width() != sq)
+                .map(|b| b.width != sq)
                 .unwrap_or(true)
             {
-                self.tunnel_buf = Pixmap::new(sq.max(1), sq.max(1));
+                self.tunnel_buf = Some(Layer::new(sq, sq));
             }
-            let buf = self.tunnel_buf.as_mut().unwrap();
+            let layer = self.tunnel_buf.as_mut().unwrap();
             self.tunnel.draw(
-                buf,
+                pg,
+                layer,
                 self.cfg.tunnel_zoom_increment,
                 self.tunnel_twist,
                 self.cfg.logical_frame_count,
             );
-            let tb = self.tunnel_buf.take().unwrap();
-            pg.image(&tb, ox, oy, sq as f32, sq as f32);
-            self.tunnel_buf = Some(tb);
+            pg.draw_layer(
+                self.tunnel_buf.as_ref().unwrap(),
+                ox,
+                oy,
+                sq as f32,
+                sq as f32,
+            );
         }
 
         pg.push_matrix();
@@ -931,7 +936,7 @@ pub fn wrap_lines(pg: &mut Canvas, lines: &[String], max_w: f32, size: f32) -> V
     out
 }
 
-/// Draws a rounded panel: fill + stroke.
+/// Draws a rounded panel: fill + 2 px stroke.
 pub fn panel(
     pg: &mut Canvas,
     x: f32,
@@ -942,43 +947,17 @@ pub fn panel(
     fill: Rgba,
     stroke: Option<Rgba>,
 ) {
-    use tiny_skia::PathBuilder;
-    let k = 0.5523 * r;
-    let mut pb = PathBuilder::new();
-    pb.move_to(x + r, y);
-    pb.line_to(x + w - r, y);
-    pb.cubic_to(x + w - r + k, y, x + w, y + r - k, x + w, y + r);
-    pb.line_to(x + w, y + h - r);
-    pb.cubic_to(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);
-    pb.line_to(x + r, y + h);
-    pb.cubic_to(x + r - k, y + h, x, y + h - r + k, x, y + h - r);
-    pb.line_to(x, y + r);
-    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
-    pb.close();
-    if let Some(path) = pb.finish() {
-        let mut paint = tiny_skia::Paint::default();
-        paint.anti_alias = true;
-        let c = |v: f32| v.clamp(0.0, 255.0) / 255.0;
-        paint.set_color(
-            tiny_skia::Color::from_rgba(c(fill.0), c(fill.1), c(fill.2), c(fill.3)).unwrap(),
-        );
-        pg.pix.fill_path(
-            &path,
-            &paint,
-            tiny_skia::FillRule::Winding,
-            Transform::identity(),
-            None,
-        );
-        if let Some(s) = stroke {
-            paint.set_color(tiny_skia::Color::from_rgba(c(s.0), c(s.1), c(s.2), c(s.3)).unwrap());
-            let st = tiny_skia::Stroke {
-                width: 2.0,
-                ..Default::default()
-            };
-            pg.pix
-                .stroke_path(&path, &paint, &st, Transform::identity(), None);
+    pg.push_style();
+    pg.fill(fill);
+    match stroke {
+        Some(s) => {
+            pg.stroke(s);
+            pg.stroke_weight(2.0);
         }
+        None => pg.no_stroke(),
     }
+    pg.round_rect(x, y, w, h, r);
+    pg.pop_style();
 }
 
 /// sceneHUD(): the top-left matrix-green panel every scene shows.

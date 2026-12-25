@@ -5,9 +5,9 @@
 
 use crate::analysis::Analysis;
 use crate::audio_io::{FilePlayer, LiveInput, OfflinePlayer, Source, song_title};
-use crate::canvas::{Canvas, Rgba};
 use crate::clock::{FrameClock, LOGIC_TICK_MS};
 use crate::config::HANDY_RENDERERS_COUNT;
+use crate::gfx::{Painter, Rgba};
 use crate::input::{Controller, Pad};
 use crate::rng::Rng;
 use crate::scene::{Frame, OriginalScene, code_overlay};
@@ -40,7 +40,6 @@ pub enum Key {
 }
 
 pub struct Sim {
-    pub canvas: Canvas,
     pub scene: OriginalScene,
     analysis: Analysis,
     source: Source,
@@ -96,7 +95,6 @@ impl Sim {
             None
         };
         Ok(Sim {
-            canvas: Canvas::new(width, height),
             scene,
             analysis,
             source,
@@ -120,14 +118,6 @@ impl Sim {
 
     pub fn analysis(&self) -> &Analysis {
         &self.analysis
-    }
-
-    fn ui_scale(&self) -> f32 {
-        (self.canvas.width().min(self.canvas.height()) / 1080.0).max(1.0)
-    }
-
-    pub fn resize(&mut self, w: u32, h: u32) {
-        self.canvas.resize(w, h);
     }
 
     fn load_song(&mut self, index: usize) {
@@ -169,7 +159,7 @@ impl Sim {
     }
 
     /// keyPressed(): the scene first, then the global shortcuts it uses.
-    pub fn key(&mut self, k: Key) {
+    pub fn key(&mut self, k: Key, width: f32) {
         match k {
             Key::Escape => {
                 self.kill_active = !self.kill_active;
@@ -192,8 +182,7 @@ impl Sim {
                 return;
             }
             Key::Char(c) => {
-                let w = self.canvas.width();
-                self.scene.handle_key(c, w);
+                self.scene.handle_key(c, width);
                 let cfg = &mut self.scene.cfg;
                 match c {
                     'h' => {
@@ -275,7 +264,7 @@ impl Sim {
     }
 
     /// One display frame. `now` = seconds on a steady clock (real or pretend).
-    pub fn frame(&mut self, now: f64) {
+    pub fn frame(&mut self, now: f64, pg: &mut Painter) {
         if let Source::Offline(p) = &mut self.source {
             p.set_time(now);
         }
@@ -297,7 +286,7 @@ impl Sim {
             self.accumulator = LOGIC_TICK_MS;
         }
 
-        let (w, h) = (self.canvas.width(), self.canvas.height());
+        let (w, h) = (pg.width(), pg.height());
         while self.accumulator >= LOGIC_TICK_MS {
             self.accumulator -= LOGIC_TICK_MS;
             self.scene.cfg.logical_frame_count += 1;
@@ -335,8 +324,7 @@ impl Sim {
 
         self.clock
             .begin_scene_frame(self.scene.cfg.logical_frame_count, now);
-        self.canvas.begin();
-        let ui = self.ui_scale();
+        let ui = (w.min(h) / 1080.0).max(1.0);
         let frame = Frame {
             audio: &self.analysis,
             clock: &self.clock,
@@ -345,11 +333,11 @@ impl Sim {
             position: self.source.position_ms(),
             show_hud: true,
         };
-        self.scene.draw(&mut self.canvas, &frame);
+        self.scene.draw(pg, &frame);
 
         if self.scene.cfg.show_code {
             let lines = self.scene.code_lines();
-            code_overlay(&mut self.canvas, &lines, ui);
+            code_overlay(pg, &lines, ui);
         }
 
         // Kill switch: time-based fade to black over 0.3 s.
@@ -362,18 +350,22 @@ impl Sim {
             self.kill_alpha = (self.kill_alpha - rate).max(0.0);
         }
         if self.kill_alpha > 0.0 {
-            self.canvas.push_style();
-            self.canvas.no_stroke();
-            self.canvas
-                .fill(Rgba::rgba(0.0, 0.0, 0.0, self.kill_alpha * 255.0));
-            let (cw, ch) = (self.canvas.width(), self.canvas.height());
-            self.canvas.rect(0.0, 0.0, cw, ch);
-            self.canvas.pop_style();
+            pg.push_style();
+            pg.no_stroke();
+            pg.fill(Rgba::rgba(0.0, 0.0, 0.0, self.kill_alpha * 255.0));
+            pg.rect(0.0, 0.0, w, h);
+            pg.pop_style();
         }
     }
 }
 
-fn open_song(path: &PathBuf, mode: Mode, device: Option<&str>) -> Result<Source> {
+/// The song name that plays the built-in test signal (headless only).
+pub const TEST_SIGNAL: &str = "test-signal";
+
+fn open_song(path: &std::path::Path, mode: Mode, device: Option<&str>) -> Result<Source> {
+    if mode == Mode::Headless && path.as_os_str() == TEST_SIGNAL {
+        return Ok(Source::Offline(OfflinePlayer::test_signal(60.0)));
+    }
     Ok(match mode {
         Mode::Window => Source::File(FilePlayer::open(path, device)?),
         Mode::Headless => Source::Offline(OfflinePlayer::open(path)?),

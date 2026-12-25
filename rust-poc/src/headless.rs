@@ -1,7 +1,9 @@
 //! Headless run: no window, no sound card. Plays a song at a pretend clock,
-//! renders every frame on the CPU and saves PNGs, then prints what the
-//! audio analysis saw. For CI and for checking a change without a screen.
+//! renders every frame on the GPU (or a software GPU such as llvmpipe) and
+//! saves PNGs, then prints what the audio analysis saw. For CI and for
+//! checking a change without a screen.
 
+use crate::gfx::{Gpu, Painter, Quality, save_png};
 use crate::sim::{Key, Sim};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -9,26 +11,43 @@ use std::time::Instant;
 pub struct HeadlessOptions {
     pub frames: u32,
     pub fps: f32,
+    pub size: (u32, u32),
     pub out: Option<PathBuf>,
     pub every: u32,
+    pub quality: Option<Quality>,
+    pub render_scale: Option<f32>,
     /// (frame, key) pairs pressed before that frame draws.
     pub keys: Vec<(u32, Key)>,
+}
+
+pub fn painter(quality: Option<Quality>) -> anyhow::Result<(Painter, Quality)> {
+    let gpu = Gpu::new(Gpu::new_instance(), None, true)?;
+    let q = quality.unwrap_or(Quality::High);
+    println!("[GPU] {} - quality {:?}", gpu.describe(), q);
+    Ok((Painter::new(gpu, q), q))
 }
 
 pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
     if let Some(dir) = &o.out {
         std::fs::create_dir_all(dir)?;
     }
+    let (mut pg, q) = painter(o.quality)?;
+    let scale = o.render_scale.unwrap_or(q.render_scale());
     let started = Instant::now();
     let mut render_secs = 0.0f64;
     let mut worst = 0.0f64;
     let (mut bass, mut mid, mut high, mut level) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     for frame in 0..o.frames {
         for (_, k) in o.keys.iter().filter(|(f, _)| *f == frame) {
-            sim.key(*k);
+            sim.key(*k, o.size.0 as f32);
         }
         let t0 = Instant::now();
-        sim.frame(frame as f64 / o.fps as f64);
+        pg.begin(o.size.0, o.size.1, scale);
+        sim.frame(frame as f64 / o.fps as f64, &mut pg);
+        let mut enc = pg.gpu.device.create_command_encoder(&Default::default());
+        pg.finish(&mut enc);
+        pg.gpu.queue.submit([enc.finish()]);
+        let _ = pg.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         let dt = t0.elapsed().as_secs_f64();
         render_secs += dt;
         worst = worst.max(dt);
@@ -39,13 +58,19 @@ pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
         level += a.master as f64;
         if let Some(dir) = &o.out {
             if o.every > 0 && (frame + 1) % o.every == 0 {
-                let path = dir.join(format!("frame_{:05}.png", frame + 1));
-                sim.canvas.pix.save_png(&path)?;
+                let (w, h) = pg.scene_size();
+                save_png(
+                    &dir.join(format!("frame_{:05}.png", frame + 1)),
+                    w,
+                    h,
+                    &pg.read_scene(),
+                )?;
             }
         }
     }
     let n = o.frames.max(1) as f64;
     let a = sim.analysis();
+    let (w, h) = pg.scene_size();
     println!("frames        {}", o.frames);
     println!("logic ticks   {}", sim.ticks);
     println!("beats         {}", sim.beats);
@@ -64,11 +89,9 @@ pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
     println!("fins now      {:.2}", sim.scene.cfg.fins);
     println!("tunnel zoom   {}", sim.scene.cfg.tunnel_zoom_increment);
     println!(
-        "render        {:.2} ms/frame average, {:.2} ms worst ({}x{})",
+        "render        {:.2} ms/frame average, {:.2} ms worst ({w}x{h}, CPU + GPU, waits for each frame)",
         render_secs / n * 1000.0,
-        worst * 1000.0,
-        sim.canvas.pix.width(),
-        sim.canvas.pix.height()
+        worst * 1000.0
     );
     println!("wall time     {:.2} s", started.elapsed().as_secs_f64());
     Ok(())
@@ -127,17 +150,22 @@ mod tests {
             seed: Some(5),
         };
         let mut sim = Sim::new(opts, 640, 360).unwrap();
+        let (mut pg, _) = super::painter(Some(crate::gfx::Quality::Medium)).unwrap();
         let fps = 144.0;
         let zoom_at_start = sim.scene.cfg.tunnel_zoom_increment;
         for frame in 0..(12.0 * fps) as u32 {
             match frame {
-                300 => sim.key(Key::Char('t')),
-                600 => sim.key(Key::Char('p')),
-                900 => sim.key(Key::Char('P')),
-                1200 => sim.key(Key::Char('F')),
+                300 => sim.key(Key::Char('t'), 640.0),
+                600 => sim.key(Key::Char('p'), 640.0),
+                900 => sim.key(Key::Char('P'), 640.0),
+                1200 => sim.key(Key::Char('F'), 640.0),
                 _ => {}
             }
-            sim.frame(frame as f64 / fps);
+            pg.begin(640, 360, 1.0);
+            sim.frame(frame as f64 / fps, &mut pg);
+            let mut enc = pg.gpu.device.create_command_encoder(&Default::default());
+            pg.finish(&mut enc);
+            pg.gpu.queue.submit([enc.finish()]);
         }
         // 120 BPM for 12 s: about 24 beats, whatever the frame rate.
         assert!((20..=26).contains(&sim.beats), "beats {}", sim.beats);
@@ -151,12 +179,10 @@ mod tests {
         // Fins grow by elapsed time (8 + 0.02 per 60 fps frame).
         assert!(sim.scene.cfg.fins > 8.5, "fins {}", sim.scene.cfg.fins);
         // Something other than black and grey is on screen.
-        let colourful = sim
-            .canvas
-            .pix
-            .pixels()
-            .iter()
-            .filter(|p| p.red() != p.green() || p.green() != p.blue())
+        let picture = pg.read_scene();
+        let colourful = picture
+            .chunks_exact(4)
+            .filter(|p| p[0] != p[1] || p[1] != p[2])
             .count();
         assert!(colourful > 1000, "colourful pixels {colourful}");
         std::fs::remove_dir_all(&dir).ok();
