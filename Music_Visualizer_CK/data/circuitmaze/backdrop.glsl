@@ -4,7 +4,7 @@
 precision highp float;
 #endif
 uniform vec2 u_res;
-uniform float u_time, u_flow, u_bass, u_mid, u_high, u_beat, u_lamp;
+uniform float u_time, u_bass, u_mid, u_high, u_beat, u_lamp;
 
 float hash2(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);

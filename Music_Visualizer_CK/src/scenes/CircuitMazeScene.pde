@@ -637,7 +637,6 @@ class CircuitMazeScene implements IScene {
   // warnings reach the console.
   void setBackdropUniforms() {
     backdropShader.set("u_time", sceneTime);
-    backdropShader.set("u_flow", flowClock);
     backdropShader.set("u_bass", bass);
     backdropShader.set("u_mid", mid);
     backdropShader.set("u_high", high);
@@ -703,8 +702,11 @@ class CircuitMazeScene implements IScene {
     pg.pushStyle();
     pg.pushMatrix();
     try {
-      // Backdrop behind the board.
+      // Backdrop behind the board. With the depth test off the rect would
+      // still write to the depth buffer, clipping the tilted board behind
+      // its plane; keep depth writes off for this pass too.
       pg.hint(DISABLE_DEPTH_TEST);
+      pg.hint(DISABLE_DEPTH_MASK);
       pg.noStroke();
       pg.fill(255);
       pg.rectMode(CORNER);
@@ -715,6 +717,7 @@ class CircuitMazeScene implements IScene {
       pg.shader(backdropShader);
       pg.rect(0, 0, pg.width, pg.height);
       pg.resetShader();
+      pg.hint(ENABLE_DEPTH_MASK);
       pg.hint(ENABLE_DEPTH_TEST);
 
       // Board frame: X right, Y down, Z out of the board toward the viewer.
@@ -726,7 +729,10 @@ class CircuitMazeScene implements IScene {
       pg.rotateX(tiltX);
       pg.rotateY(swayY);
       pg.scale(unit);
-      pg.noLights();
+      // Our shaders declare PROCESSING_LIGHT_SHADER, so Processing only
+      // chooses them for the meshes while lights are on. noLights() makes it
+      // fall back to the white default shader for every shape.
+      pg.lights();
 
       // Board and static parts are authored in the normalised mesh frame
       // (X -1..1, Y -0.65..0.65, Z out); one uniform scale maps them to cells.
