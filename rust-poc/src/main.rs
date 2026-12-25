@@ -1,0 +1,129 @@
+//! Music Visualizer for a Friend: Rust proof of concept of the first scene
+//! (Original / "Mandala"). See README.md in this folder.
+
+// Processing-style calls (quad, bezier) take many coordinates by design.
+#![allow(clippy::too_many_arguments)]
+
+mod analysis;
+mod audio_io;
+mod beat_clock;
+mod canvas;
+mod clock;
+mod config;
+mod decode;
+mod fft;
+mod headless;
+mod input;
+mod library;
+mod noise;
+mod rng;
+mod scene;
+mod sim;
+mod window;
+
+use sim::{Key, Mode, Options, Sim};
+use std::path::PathBuf;
+
+const USAGE: &str = "\
+music-visualizer-rs: the Original scene of Music Visualizer for a Friend, in Rust
+
+USAGE
+  music-visualizer-rs [OPTIONS] [SONG_OR_FOLDER ...]
+
+With no song, plays a random song from ~/Music (or $MV_MUSIC_DIR).
+
+OPTIONS
+  --live               react to an audio input instead of a song file
+                       (run with PULSE_SOURCE=<sink>.monitor to hear what
+                       the computer plays; see README)
+  --device NAME        audio device to use (part of its name; see --list-devices)
+  --list-devices       print audio devices and exit
+  --fullscreen         start fullscreen (F11 or Alt+Enter toggles)
+  --fps N              frame rate cap (default 60)
+  --show-fps           print frame rate and audio levels every 2 s
+  --seed N             fixed random seed
+
+HEADLESS (no window, no sound card)
+  --headless           render frames to PNG instead of a window
+  --frames N           frames to render (default 600)
+  --size WxH           picture size (default 1280x720)
+  --out DIR            where PNGs go (default: none saved)
+  --every N            save every Nth frame (default 60)
+  --keys F:K,F:K       press key K before frame F (e.g. 120:t,240:p)
+";
+
+fn main() {
+    if let Err(e) = real_main() {
+        eprintln!("error: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+fn real_main() -> anyhow::Result<()> {
+    let mut args = std::env::args().skip(1).peekable();
+    let mut songs = Vec::new();
+    let mut live = false;
+    let mut device = None;
+    let mut fullscreen = false;
+    let mut fps = 60.0f32;
+    let mut show_fps = false;
+    let mut seed = None;
+    let mut headless = false;
+    let mut frames = 600u32;
+    let mut size = (1280u32, 720u32);
+    let mut out = None;
+    let mut every = 60u32;
+    let mut keys = Vec::new();
+
+    let value = |args: &mut std::iter::Peekable<std::iter::Skip<std::env::Args>>, name: &str| {
+        args.next().ok_or_else(|| anyhow::anyhow!("{name} needs a value"))
+    };
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "-h" | "--help" => { print!("{USAGE}"); return Ok(()); }
+            "--list-devices" => { audio_io::list_devices(); return Ok(()); }
+            "--live" => live = true,
+            "--device" => device = Some(value(&mut args, "--device")?),
+            "--fullscreen" => fullscreen = true,
+            "--fps" => fps = value(&mut args, "--fps")?.parse()?,
+            "--show-fps" => show_fps = true,
+            "--seed" => seed = Some(value(&mut args, "--seed")?.parse()?),
+            "--headless" => headless = true,
+            "--frames" => frames = value(&mut args, "--frames")?.parse()?,
+            "--size" => {
+                let v = value(&mut args, "--size")?;
+                let (w, h) = v.split_once('x').ok_or_else(|| anyhow::anyhow!("--size wants WxH"))?;
+                size = (w.parse()?, h.parse()?);
+            }
+            "--out" => out = Some(PathBuf::from(value(&mut args, "--out")?)),
+            "--every" => every = value(&mut args, "--every")?.parse()?,
+            "--keys" => {
+                for part in value(&mut args, "--keys")?.split(',') {
+                    let (f, k) = part.split_once(':').ok_or_else(|| anyhow::anyhow!("--keys wants FRAME:KEY"))?;
+                    let key = match k {
+                        "esc" => Key::Escape,
+                        "left" => Key::Left,
+                        "right" => Key::Right,
+                        "up" => Key::Up,
+                        "down" => Key::Down,
+                        other => Key::Char(other.chars().next().ok_or_else(|| anyhow::anyhow!("empty key"))?),
+                    };
+                    keys.push((f.parse()?, key));
+                }
+            }
+            s if s.starts_with("--") => anyhow::bail!("unknown option {s} (see --help)"),
+            s => songs.push(PathBuf::from(s)),
+        }
+    }
+    let songs = library::expand(&songs);
+    let mode = if headless { Mode::Headless } else { Mode::Window };
+    if headless && live { anyhow::bail!("--headless needs a song file, not --live"); }
+    let opts = Options { songs, live, device, mode, seed };
+    if headless {
+        let sim = Sim::new(opts, size.0, size.1)?;
+        headless::run(sim, headless::HeadlessOptions { frames, fps, out, every, keys })
+    } else {
+        let sim = Sim::new(opts, 1280, 720)?;
+        window::run(sim, fps, fullscreen, show_fps)
+    }
+}

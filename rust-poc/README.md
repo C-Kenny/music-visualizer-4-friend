@@ -1,0 +1,126 @@
+# Rust proof of concept: the Original scene
+
+A Rust port of the first scene in the rotation, **Original** (the "Mandala",
+the Halo 3 emblem tribute), with the parts of the app it needs: song
+playback, live input, the FFT and band analysis, the beat clock, controller
+and keyboard input, the HUD and the frame loop. It is a separate program;
+the Java app is untouched.
+
+## Run it (Debian 13)
+
+```sh
+sudo apt install build-essential pkg-config libasound2-dev libudev-dev \
+                 libxkbcommon-x11-0 fonts-dejavu-core
+curl https://sh.rustup.rs -sSf | sh        # if Rust is not installed yet
+cd rust-poc
+./run.sh                 # random song from ~/Music
+./run.sh ~/Music/x.mp3   # one song, or a folder
+./run.sh live            # react to what the computer plays (Spotify, YouTube...)
+./run.sh -- --help       # all options
+```
+
+Sound goes through ALSA, which PipeWire (`pipewire-alsa`) and PulseAudio both
+serve on Debian. `./run.sh live` sets `PULSE_SOURCE` to the default
+speaker's monitor, like the Java `run.sh live`. To pick another device:
+`--list-devices`, then `--device <part of its name>`.
+
+Tested under X11; Wayland should work too (winit and softbuffer support it)
+but is untested. The picture is drawn on the CPU with tiny-skia, so no GPU
+driver is involved.
+
+## Controls
+
+Same keys and buttons as the Java scene, plus the global ones it uses.
+
+| Keyboard | Controller | What it does |
+|---|---|---|
+| `w` | | waveform on/off |
+| `x` | X, left stick click | stacking (trails) on/off |
+| `f` / `F` | A (rainbow) | fins on/off / rainbow fins |
+| `y` | Y | flip fin rotation |
+| `z` | right stick click | inner diamonds |
+| `b` | B | next blend mode name (see "Differences") |
+| `d` / `D`, `r` / `R` | | diamond depth / width |
+| | left stick up/down | fin offset |
+| | right stick | waveform height, diamond shape |
+| | LT | tunnel zooms in |
+| `t` / `p` / `P` | D-pad up / left / right (on release) | tunnel / plasma / polar plasma |
+| | D-pad down | backgrounds off |
+| | D-pad left/right (on press) | the scene's own background cycle |
+| `H` | | hand-drawn colours on/off |
+| `s` | | pause / play |
+| `n` / `N` | | next / random song |
+| arrows | | seek ±10 s, volume ±5 % |
+| `` ` `` | | code overlay |
+| Esc | Back + Start | kill switch (fade to black) |
+| F11, Alt+Enter | | fullscreen |
+| mouse click | | freeze / resume the animation |
+| `q` | | quit |
+
+## Java libraries and their Rust stand-ins
+
+| Java (Processing 4) | Used for | Rust |
+|---|---|---|
+| Processing core (P3D `PGraphics`) | shapes, beziers, transforms, images, text | `tiny-skia` (CPU vector drawing) behind a small Processing-like layer (`src/canvas.rs`), `fontdue` for text |
+| Processing window (NEWT/JOGL) | window, keys, mouse, fullscreen | `winit` + `softbuffer` |
+| `noise()`, `random()` | fin wobble, plasma palette | ported: `src/noise.rs` is Processing's noise, `src/rng.rs` a small seeded RNG |
+| Minim `AudioPlayer` (+ JavaZoom MP3) | decoding and playing songs | `symphonia` (MP3, FLAC, OGG, WAV, AAC/M4A) + `cpal` (ALSA) |
+| Minim `AudioInput` | live capture | `cpal` input stream |
+| Minim `FFT` (`logAverages`, `getAvg`, `getBand`) | band analysis | `rustfft`, wrapped so band edges and magnitudes match Minim (`src/fft.rs`) |
+| Minim `BeatDetect` / `BeatClock.pde` | the beat | `BeatClock` ported line by line (`src/beat_clock.rs`) |
+| Game Control Plus (JInput) | Xbox controller | `gilrs` |
+| Handy | hand-drawn lines | not needed: in this scene Handy only gets seeds, nothing is drawn with it |
+| DashedLines | dashed lines | not needed: the scene moves the dash offset but never draws a dashed line (the number is kept) |
+| PeasyCam, dbus-java, Java-WebSocket, Janino | other scenes, media keys, phone control, live coding | not used by this scene, not ported |
+
+Everything here is pure Rust apart from ALSA (and udev for controllers).
+No Java library was left without an equivalent for this scene.
+
+## What works
+
+- The whole scene as in `OriginalScene.pde`: square pillarbox, grey
+  background, waveform, the four diamonds (and inner diamonds), the fins
+  that grow and shrink, wobble with noise and rotate, stacking/trails,
+  rainbow and hand-drawn colours, song name, progress line and the HUD.
+- All three backgrounds: tunnel (with its frame-on-frame blending), plasma
+  and polar plasma, through keys and the D-pad.
+- Music reactivity: the same 60 Hz logic tick and thresholds. Bass > 0.9
+  flips the blend name and dash speed, mid > 0.8 moves the diamonds, highs
+  flip the fins (10 s cooldown), level drives the plasma seed, bass sustain
+  speeds the tunnel, and every beat pushes the tunnel zoom.
+- Frame-rate independence (`FrameClock`): the same motion at 60 or 144 fps.
+- Song files, auto-advance through ~/Music, pause, seek, volume; live input
+  with the Java automatic gain.
+- Headless rendering to PNG with no window and no sound card:
+  `music-visualizer-rs --headless --frames 600 --out /tmp/frames song.wav`
+  (`--keys 120:t,240:p` presses keys on given frames).
+
+Speed, on a 4-core cloud machine: about 6 ms a frame at 1920x1080 with the
+default look, about 11 ms with plasma on.
+
+## Differences from Java
+
+- **Blend modes**: in Java, `b` cycles the window's blend mode, but the scene
+  picture is then copied onto the window with REPLACE, so only the name in
+  the HUD changes. The port does the same (only the name changes).
+- **Beat clock input**: Java hands it the newest audio block once per tick.
+  The port hands it every block completed since the last tick, each at its
+  own time, so bursty audio servers don't drop blocks. Same algorithm.
+- **Waveform**: drawn as one connected line instead of a thousand capped
+  segments; it looks the same and is several times faster.
+- **Not ported (app-wide features, not the scene)**: other scenes and LB/RB
+  scene switching, crossfades, post effects, the startup menu and song
+  picker, web/phone control, MIDI, recording and streaming, setlists, the
+  drop predictor, strobe safety, saved settings.
+
+## Checks
+
+```sh
+cargo test --release     # FFT, beat clock (finds 120 BPM), and a 12 s
+                         # end-to-end run at 144 fps through all backgrounds
+cargo clippy --release
+```
+
+Not checked in the cloud: a real sound card (tested through PulseAudio's
+null sink, including live capture of its monitor), a physical controller,
+and a real monitor (tested on a virtual X display).
