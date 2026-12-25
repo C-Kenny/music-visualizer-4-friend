@@ -9,6 +9,7 @@ pub mod paralyzed;
 pub mod rose_curve;
 pub mod sacred_fractals;
 pub mod sacred_geometry;
+pub mod torus_knot;
 pub mod util;
 pub mod void_bloom;
 pub mod worm;
@@ -135,6 +136,7 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         ))),
         Box::new(sacred_geometry::SacredGeometryScene::new()),
         Box::new(rose_curve::RoseCurveScene::new()),
+        Box::new(torus_knot::TorusKnotScene::new()),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(

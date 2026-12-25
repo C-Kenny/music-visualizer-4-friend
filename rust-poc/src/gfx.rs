@@ -72,46 +72,186 @@ impl Rgba {
     }
 }
 
-/// 2D affine transform: x' = a*x + c*y + e, y' = b*x + d*y + f.
-#[derive(Clone, Copy, Debug)]
-pub struct Xf {
-    pub a: f32,
-    pub b: f32,
-    pub c: f32,
-    pub d: f32,
-    pub e: f32,
-    pub f: f32,
-}
+/// A 4x4 transform (row-major, column vectors: p' = M p). The 2D calls
+/// (translate, rotate, scale) and Processing's P3D ones share it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct M4(pub [f32; 16]);
 
-impl Xf {
-    pub const IDENTITY: Xf = Xf {
-        a: 1.0,
-        b: 0.0,
-        c: 0.0,
-        d: 1.0,
-        e: 0.0,
-        f: 0.0,
-    };
-    fn then_local(self, o: Xf) -> Xf {
-        // self * o: apply o first (local space), like Processing.
-        Xf {
-            a: self.a * o.a + self.c * o.b,
-            b: self.b * o.a + self.d * o.b,
-            c: self.a * o.c + self.c * o.d,
-            d: self.b * o.c + self.d * o.d,
-            e: self.a * o.e + self.c * o.f + self.e,
-            f: self.b * o.e + self.d * o.f + self.f,
+#[allow(dead_code)] // the full P3D matrix toolbox; scenes use parts of it
+impl M4 {
+    pub const IDENTITY: M4 = M4([
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ]);
+    pub fn mul(&self, o: &M4) -> M4 {
+        let (a, b) = (&self.0, &o.0);
+        let mut r = [0.0f32; 16];
+        for row in 0..4 {
+            for col in 0..4 {
+                r[row * 4 + col] = a[row * 4] * b[col]
+                    + a[row * 4 + 1] * b[4 + col]
+                    + a[row * 4 + 2] * b[8 + col]
+                    + a[row * 4 + 3] * b[12 + col];
+            }
         }
+        M4(r)
     }
     #[inline]
-    pub fn apply(&self, x: f32, y: f32) -> (f32, f32) {
-        (
-            self.a * x + self.c * y + self.e,
-            self.b * x + self.d * y + self.f,
-        )
+    pub fn apply3(&self, x: f32, y: f32, z: f32) -> [f32; 4] {
+        let m = &self.0;
+        [
+            m[0] * x + m[1] * y + m[2] * z + m[3],
+            m[4] * x + m[5] * y + m[6] * z + m[7],
+            m[8] * x + m[9] * y + m[10] * z + m[11],
+            m[12] * x + m[13] * y + m[14] * z + m[15],
+        ]
+    }
+    #[inline]
+    pub fn apply(&self, x: f32, y: f32) -> [f32; 4] {
+        self.apply3(x, y, 0.0)
+    }
+    /// A direction (no translation).
+    pub fn apply_dir(&self, x: f32, y: f32, z: f32) -> [f32; 3] {
+        let m = &self.0;
+        [
+            m[0] * x + m[1] * y + m[2] * z,
+            m[4] * x + m[5] * y + m[6] * z,
+            m[8] * x + m[9] * y + m[10] * z,
+        ]
+    }
+    pub fn translate(x: f32, y: f32, z: f32) -> M4 {
+        M4([
+            1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, y, 0.0, 0.0, 1.0, z, 0.0, 0.0, 0.0, 1.0,
+        ])
+    }
+    pub fn scale(x: f32, y: f32, z: f32) -> M4 {
+        M4([
+            x, 0.0, 0.0, 0.0, 0.0, y, 0.0, 0.0, 0.0, 0.0, z, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ])
+    }
+    pub fn rotate_z(a: f32) -> M4 {
+        let (s, c) = a.sin_cos();
+        M4([
+            c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ])
+    }
+    pub fn rotate_x(a: f32) -> M4 {
+        let (s, c) = a.sin_cos();
+        M4([
+            1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ])
+    }
+    pub fn rotate_y(a: f32) -> M4 {
+        let (s, c) = a.sin_cos();
+        M4([
+            c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ])
+    }
+    /// Pixels (y down) to clip space, for 2D drawing.
+    pub fn ortho_pixels(w: f32, h: f32) -> M4 {
+        M4([
+            2.0 / w,
+            0.0,
+            0.0,
+            -1.0,
+            0.0,
+            -2.0 / h,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.5,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+        ])
+    }
+    /// Processing's perspective(), for wgpu's 0..1 depth, with y flipped
+    /// so world y points down the screen as in Processing.
+    pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> M4 {
+        let f = 1.0 / (fov_y / 2.0).tan();
+        let nf = far / (near - far);
+        M4([
+            f / aspect,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            -f,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            nf,
+            near * nf,
+            0.0,
+            0.0,
+            -1.0,
+            0.0,
+        ])
+    }
+    /// Processing's ortho(left, right, bottom, top, near, far) in eye space.
+    pub fn ortho(l: f32, r: f32, b: f32, t: f32, near: f32, far: f32) -> M4 {
+        M4([
+            2.0 / (r - l),
+            0.0,
+            0.0,
+            -(r + l) / (r - l),
+            0.0,
+            -2.0 / (t - b),
+            0.0,
+            (t + b) / (t - b),
+            0.0,
+            0.0,
+            -1.0 / (far - near),
+            -near / (far - near),
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+        ])
+    }
+    /// camera(eye, centre, up): the view matrix.
+    pub fn look_at(eye: [f32; 3], centre: [f32; 3], up: [f32; 3]) -> M4 {
+        let sub = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let norm = |v: [f32; 3]| {
+            let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-9);
+            [v[0] / l, v[1] / l, v[2] / l]
+        };
+        let cross = |a: [f32; 3], b: [f32; 3]| {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let z = norm(sub(eye, centre));
+        let x = norm(cross(up, z));
+        let y = cross(z, x);
+        M4([
+            x[0],
+            x[1],
+            x[2],
+            -dot(x, eye),
+            y[0],
+            y[1],
+            y[2],
+            -dot(y, eye),
+            z[0],
+            z[1],
+            z[2],
+            -dot(z, eye),
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+        ])
     }
     fn scale_factor(&self) -> f32 {
-        ((self.a * self.d - self.b * self.c).abs()).sqrt().max(1e-6)
+        let m = &self.0;
+        ((m[0] * m[5] - m[1] * m[4]).abs()).sqrt().max(1e-6)
     }
 }
 
@@ -286,9 +426,20 @@ impl Gpu {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Vertex {
-    pos: [f32; 2],
+    /// clip space
+    pos: [f32; 4],
     uv: [f32; 2],
     color: [f32; 4],
+}
+
+/// An untextured vertex from clip-space coordinates.
+#[inline]
+fn vert(pos: [f32; 4], color: [f32; 4]) -> Vertex {
+    Vertex {
+        pos,
+        uv: [0.5, 0.5],
+        color,
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -355,6 +506,7 @@ enum Target {
 struct Batch {
     tex: TexId,
     blend: Blend,
+    depth: DepthKind,
     start: u32,
     end: u32,
 }
@@ -387,13 +539,36 @@ struct Glyph {
 }
 
 const ATLAS_SIZE: u32 = 1024;
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// Which depth setup a pipeline is for: none (layers, the output), or the
+/// scene's depth buffer with the test off (2D) or on (P3D).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum DepthKind {
+    NoTarget,
+    Off,
+    On,
+    /// tested but not written: P3D strokes, so overlapping lines (a glow
+    /// under a core) don't hide each other but solid shapes still hide them
+    TestOnly,
+}
+
+struct LayerReturn {
+    target: Target,
+    size: (f32, f32),
+    t: M4,
+    proj: M4,
+    pixel_scale: f32,
+    mode3d: bool,
+    depth_test: bool,
+}
 pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub struct Painter {
     pub gpu: Gpu,
     shader: wgpu::ShaderModule,
     pipeline_layout: wgpu::PipelineLayout,
-    pipelines: HashMap<(Blend, u32), wgpu::RenderPipeline>,
+    pipelines: HashMap<(Blend, u32, DepthKind), wgpu::RenderPipeline>,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     texes: Vec<Tex>,
@@ -401,6 +576,8 @@ pub struct Painter {
     // the scene picture (persistent: "stacking" draws over the last frame):
     // the resolved texture (also in `texes`, to draw it) and the MSAA one
     scene: Option<(TexId, Option<wgpu::Texture>)>,
+    /// P3D's depth buffer for the scene (same sample count as the scene).
+    scene_depth: Option<wgpu::Texture>,
     width: u32,
     height: u32,
     // what goes on screen: the scene scaled to the window, then overlays
@@ -415,11 +592,26 @@ pub struct Painter {
     target_size: (f32, f32),
     /// Physical pixels per logical pixel of the current target (render scale).
     pixel_scale: f32,
-    t: Xf,
-    matrix_stack: Vec<Xf>,
+    /// The modelview (Processing's matrix stack) and the projection of the
+    /// current target; `mvp` is their product, kept up to date.
+    t: M4,
+    proj: M4,
+    mvp: M4,
+    matrix_stack: Vec<M4>,
+    /// After begin_3d(): strokes and points are sized on screen, as in P3D.
+    mode3d: bool,
+    depth_test: bool,
+    /// emitting screen-space strokes (depth tested, not written)
+    stroking: bool,
+    /// hint(DISABLE_DEPTH_MASK) turns this off
+    depth_write: bool,
+    lights: Option<Lights>,
+    shape: Option<ShapeBuild>,
+    #[allow(dead_code)]
+    sphere_detail: (usize, usize),
     style: Style,
     style_stack: Vec<Style>,
-    layer_return: Option<(Target, (f32, f32), Xf, f32)>,
+    layer_return: Option<LayerReturn>,
     // text
     font: Option<fontdue::Font>,
     glyphs: HashMap<(char, u32), Glyph>,
@@ -432,8 +624,8 @@ pub struct Painter {
 
 const SHADER: &str = r#"
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) color: vec4<f32> };
-@vertex fn vs(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) color: vec4<f32>) -> VOut {
-  var o: VOut; o.pos = vec4<f32>(pos, 0.0, 1.0); o.uv = uv; o.color = color; return o;
+@vertex fn vs(@location(0) pos: vec4<f32>, @location(1) uv: vec2<f32>, @location(2) color: vec4<f32>) -> VOut {
+  var o: VOut; o.pos = pos; o.uv = uv; o.color = color; return o;
 }
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -492,6 +684,7 @@ impl Painter {
             texes: Vec::new(),
             msaa,
             scene: None,
+            scene_depth: None,
             width: 1,
             height: 1,
             output: None,
@@ -502,8 +695,17 @@ impl Painter {
             passes: Vec::new(),
             target_size: (1.0, 1.0),
             pixel_scale: 1.0,
-            t: Xf::IDENTITY,
+            t: M4::IDENTITY,
+            proj: M4::IDENTITY,
+            mvp: M4::IDENTITY,
             matrix_stack: Vec::new(),
+            mode3d: false,
+            depth_test: false,
+            stroking: false,
+            depth_write: true,
+            lights: None,
+            shape: None,
+            sphere_detail: (30, 30),
             style: Style {
                 fill: Some(Rgba::gray(255.0)),
                 stroke: Some(Rgba::gray(0.0)),
@@ -540,10 +742,30 @@ impl Painter {
     /// Pipelines are made on first use of a blend mode, for 1x targets
     /// (layers, the output) and the scene's sample count.
     fn ensure_pipeline(&mut self, blend: Blend) {
-        for samples in [1, self.msaa] {
-            if self.pipelines.contains_key(&(blend, samples)) {
+        let kinds = [
+            (1, DepthKind::NoTarget),
+            (self.msaa, DepthKind::Off),
+            (self.msaa, DepthKind::On),
+            (self.msaa, DepthKind::TestOnly),
+        ];
+        for (samples, kind) in kinds {
+            if self.pipelines.contains_key(&(blend, samples, kind)) {
                 continue;
             }
+            let depth_stencil = match kind {
+                DepthKind::NoTarget => None,
+                _ => Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(kind == DepthKind::On),
+                    depth_compare: Some(if kind == DepthKind::Off {
+                        wgpu::CompareFunction::Always
+                    } else {
+                        wgpu::CompareFunction::LessEqual
+                    }),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+            };
             let device = &self.gpu.device;
             let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("painter"),
@@ -555,11 +777,11 @@ impl Painter {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<Vertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4],
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x4],
                     })],
                 },
                 primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
+                depth_stencil,
                 multisample: wgpu::MultisampleState {
                     count: samples,
                     ..Default::default()
@@ -577,7 +799,7 @@ impl Painter {
                 multiview_mask: None,
                 cache: None,
             });
-            self.pipelines.insert((blend, samples), pipe);
+            self.pipelines.insert((blend, samples, kind), pipe);
         }
     }
 
@@ -708,6 +930,21 @@ impl Painter {
                 })
             });
             self.scene = Some((resolved, ms));
+            self.scene_depth = Some(self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("scene depth"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: self.msaa,
+                dimension: wgpu::TextureDimension::D2,
+                format: DEPTH_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            }));
             let old_snap = self.snapshot;
             self.snapshot = Some(self.make_tex(old_snap, width, height, false));
             self.snapshot_pending = false;
@@ -733,10 +970,26 @@ impl Painter {
         }
         self.target_size = (logical_w as f32, logical_h as f32);
         self.pixel_scale = width as f32 / logical_w as f32;
-        self.t = Xf::IDENTITY;
         self.matrix_stack.clear();
         self.style_stack.clear();
         self.style.blend = Blend::Blend;
+        self.mode3d = false;
+        self.depth_test = false;
+        self.lights = None;
+        self.shape = None;
+        self.depth_write = true;
+        self.reset_2d();
+    }
+
+    /// Pixel coordinates on the current target, no transform.
+    fn reset_2d(&mut self) {
+        self.proj = M4::ortho_pixels(self.target_size.0, self.target_size.1);
+        self.set_t(M4::IDENTITY);
+    }
+
+    fn set_t(&mut self, t: M4) {
+        self.t = t;
+        self.mvp = self.proj.mul(&t);
     }
 
     /// Keep the scene picture as it was at the end of the last frame, for a
@@ -757,8 +1010,11 @@ impl Painter {
         });
         self.target_size = (self.logical.0 as f32, self.logical.1 as f32);
         self.pixel_scale = 1.0;
-        self.t = Xf::IDENTITY;
         self.matrix_stack.clear();
+        self.mode3d = false;
+        self.depth_test = false;
+        self.lights = None;
+        self.reset_2d();
         self.style.blend = Blend::Replace;
         let scene = self.scene.as_ref().unwrap().0;
         let (w, h) = self.target_size;
@@ -860,6 +1116,15 @@ impl Painter {
                     (&layer_view, None, 1)
                 }
             };
+            let is_scene = pass.target == Target::Scene;
+            let depth_view = if is_scene {
+                self.scene_depth
+                    .as_ref()
+                    .map(|d| d.create_view(&Default::default()))
+            } else {
+                None
+            };
+            let kind_of = |depth: DepthKind| if is_scene { depth } else { DepthKind::NoTarget };
             let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("draw"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -871,7 +1136,20 @@ impl Painter {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth_stencil_attachment: None,
+                depth_stencil_attachment: depth_view.as_ref().map(|v| {
+                    wgpu::RenderPassDepthStencilAttachment {
+                        view: v,
+                        depth_ops: Some(wgpu::Operations {
+                            load: if pass.clear.is_some() {
+                                wgpu::LoadOp::Clear(1.0)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }
+                }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
@@ -882,7 +1160,7 @@ impl Painter {
                 for b in &pass.batches {
                     if b.end > b.start {
                         if bound != Some(b.blend) {
-                            rp.set_pipeline(&self.pipelines[&(b.blend, samples)]);
+                            rp.set_pipeline(&self.pipelines[&(b.blend, samples, kind_of(b.depth))]);
                             bound = Some(b.blend);
                         }
                         rp.set_bind_group(0, &self.texes[b.tex.0].bind, &[]);
@@ -907,50 +1185,48 @@ impl Painter {
             _ => {
                 let id = self.create_tex(layer.width, layer.height, true);
                 layer.tex = Some(id);
-                self.layer_return = Some((
-                    self.passes.last().unwrap().target,
-                    self.target_size,
-                    self.t,
-                    self.pixel_scale,
-                ));
-                // new layers start transparent
-                self.passes.push(Pass {
-                    target: Target::Layer(id),
-                    clear: Some([0.0; 4]),
-                    batches: Vec::new(),
-                });
-                self.target_size = (layer.width as f32, layer.height as f32);
-                self.pixel_scale = 1.0;
-                self.t = Xf::IDENTITY;
+                self.enter_layer(id, layer.width, layer.height, Some([0.0; 4]));
                 return;
             }
         };
-        self.layer_return = Some((
-            self.passes.last().unwrap().target,
-            self.target_size,
-            self.t,
-            self.pixel_scale,
-        ));
+        self.enter_layer(id, layer.width, layer.height, None);
+    }
+
+    fn enter_layer(&mut self, id: TexId, w: u32, h: u32, clear: Option<[f32; 4]>) {
+        self.layer_return = Some(LayerReturn {
+            target: self.passes.last().unwrap().target,
+            size: self.target_size,
+            t: self.t,
+            proj: self.proj,
+            pixel_scale: self.pixel_scale,
+            mode3d: self.mode3d,
+            depth_test: self.depth_test,
+        });
         self.passes.push(Pass {
             target: Target::Layer(id),
-            clear: None,
+            clear,
             batches: Vec::new(),
         });
-        self.target_size = (layer.width as f32, layer.height as f32);
+        self.target_size = (w as f32, h as f32);
         self.pixel_scale = 1.0;
-        self.t = Xf::IDENTITY;
+        self.mode3d = false;
+        self.depth_test = false;
+        self.reset_2d();
     }
 
     pub fn end_layer(&mut self) {
-        if let Some((target, size, t, ps)) = self.layer_return.take() {
+        if let Some(r) = self.layer_return.take() {
             self.passes.push(Pass {
-                target,
+                target: r.target,
                 clear: None,
                 batches: Vec::new(),
             });
-            self.target_size = size;
-            self.pixel_scale = ps;
-            self.t = t;
+            self.target_size = r.size;
+            self.pixel_scale = r.pixel_scale;
+            self.proj = r.proj;
+            self.mode3d = r.mode3d;
+            self.depth_test = r.depth_test;
+            self.set_t(r.t);
         }
     }
 
@@ -1000,34 +1276,32 @@ impl Painter {
     }
     pub fn pop_matrix(&mut self) {
         if let Some(t) = self.matrix_stack.pop() {
-            self.t = t;
+            self.set_t(t);
         }
     }
+    fn then(&mut self, m: M4) {
+        let t = self.t.mul(&m);
+        self.set_t(t);
+    }
     pub fn translate(&mut self, x: f32, y: f32) {
-        self.t = self.t.then_local(Xf {
-            e: x,
-            f: y,
-            ..Xf::IDENTITY
-        });
+        self.then(M4::translate(x, y, 0.0));
     }
     pub fn scale(&mut self, sx: f32, sy: f32) {
-        self.t = self.t.then_local(Xf {
-            a: sx,
-            d: sy,
-            ..Xf::IDENTITY
-        });
+        self.then(M4::scale(sx, sy, 1.0));
     }
     /// Radians, like Processing's rotate().
     pub fn rotate(&mut self, angle: f32) {
-        let (s, c) = angle.sin_cos();
-        self.t = self.t.then_local(Xf {
-            a: c,
-            b: s,
-            c: -s,
-            d: c,
-            e: 0.0,
-            f: 0.0,
-        });
+        self.then(M4::rotate_z(angle));
+    }
+    /// resetMatrix(): back to the camera (3D) or to plain pixels (2D).
+    #[allow(dead_code)]
+    pub fn reset_matrix(&mut self) {
+        if self.mode3d {
+            let cam = self.default_camera();
+            self.set_t(cam);
+        } else {
+            self.set_t(M4::IDENTITY);
+        }
     }
 
     // ── drawing ────────────────────────────────────────────────────────────
@@ -1040,24 +1314,25 @@ impl Painter {
         pass.clear = Some(c.premul());
     }
 
-    fn ndc(&self, x: f32, y: f32) -> [f32; 2] {
-        [
-            x / self.target_size.0 * 2.0 - 1.0,
-            1.0 - y / self.target_size.1 * 2.0,
-        ]
-    }
-
     fn push_tri_verts(&mut self, tex: TexId, verts: impl Iterator<Item = Vertex>) {
         let start = self.verts.len() as u32;
         self.verts.extend(verts);
         let end = self.verts.len() as u32;
         let blend = self.style.blend;
+        let depth = match (self.depth_test, self.stroking || !self.depth_write) {
+            (false, _) => DepthKind::Off,
+            (true, false) => DepthKind::On,
+            (true, true) => DepthKind::TestOnly,
+        };
         let pass = self.passes.last_mut().unwrap();
         match pass.batches.last_mut() {
-            Some(b) if b.tex == tex && b.blend == blend && b.end == start => b.end = end,
+            Some(b) if b.tex == tex && b.blend == blend && b.depth == depth && b.end == start => {
+                b.end = end
+            }
             _ => pass.batches.push(Batch {
                 tex,
                 blend,
+                depth,
                 start,
                 end,
             }),
@@ -1066,16 +1341,11 @@ impl Painter {
 
     fn emit_geom(&mut self, color: Rgba) {
         let c = color.premul();
-        let t = self.t;
+        let t = self.mvp;
         let mut out = Vec::with_capacity(self.geom.indices.len());
         for &i in &self.geom.indices {
             let p = self.geom.vertices[i as usize];
-            let (x, y) = t.apply(p[0], p[1]);
-            out.push(Vertex {
-                pos: self.ndc(x, y),
-                uv: [0.5, 0.5],
-                color: c,
-            });
+            out.push(vert(t.apply(p[0], p[1]), c));
         }
         self.push_tri_verts(WHITE, out.into_iter());
     }
@@ -1135,10 +1405,9 @@ impl Painter {
         {
             if let Some(f) = self.style.fill {
                 let c = f.premul();
-                let t = self.t;
-                let p =
-                    [(x, y), (x + w, y), (x + w, y + h), (x, y + h)].map(|(a, b)| t.apply(a, b));
-                let v = p.map(|(a, b)| self.vert(a, b, c));
+                let t = self.mvp;
+                let v = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+                    .map(|(a, b)| vert(t.apply(a, b), c));
                 self.push_tri_verts(WHITE, [v[0], v[1], v[2], v[0], v[2], v[3]].into_iter());
             }
             if let Some(st) = self.style.stroke {
@@ -1265,31 +1534,43 @@ impl Painter {
         }
         let px = rx.max(ry) * self.t.scale_factor() * self.pixel_scale;
         let n = (px * 0.9).clamp(6.0, 160.0) as usize;
-        let t = self.t;
-        let ring = |r_add: f32| -> Vec<[f32; 2]> {
+        let t = self.mvp;
+        let local = |r_add: f32| -> Vec<(f32, f32)> {
             (0..n)
                 .map(|i| {
                     let a = i as f32 / n as f32 * std::f32::consts::TAU;
-                    let (x, y) = t.apply(cx + a.cos() * (rx + r_add), cy + a.sin() * (ry + r_add));
-                    [x, y]
+                    (cx + a.cos() * (rx + r_add), cy + a.sin() * (ry + r_add))
                 })
+                .collect()
+        };
+        let ring = |r_add: f32| -> Vec<[f32; 4]> {
+            local(r_add)
+                .into_iter()
+                .map(|(x, y)| t.apply(x, y))
                 .collect()
         };
         if let Some(f) = self.style.fill {
             let c = f.premul();
-            let (ccx, ccy) = t.apply(cx, cy);
-            let centre = self.vert(ccx, ccy, c);
+            let centre = vert(t.apply(cx, cy), c);
             let pts = ring(0.0);
             let mut out = Vec::with_capacity(n * 3);
             for i in 0..n {
                 let (a, b) = (pts[i], pts[(i + 1) % n]);
-                out.extend_from_slice(&[
-                    centre,
-                    self.vert(a[0], a[1], c),
-                    self.vert(b[0], b[1], c),
-                ]);
+                out.extend_from_slice(&[centre, vert(a, c), vert(b, c)]);
             }
             self.push_tri_verts(WHITE, out.into_iter());
+        }
+        if self.mode3d {
+            // P3D: the outline is a screen-space line, however it is turned.
+            if let Some(st) = self.style.stroke {
+                let mut pts = local(0.0);
+                pts.push(pts[0]);
+                let w = self.style.weight;
+                for p in pts.windows(2) {
+                    self.quad_line(p[0].0, p[0].1, p[1].0, p[1].1, w, st);
+                }
+            }
+            return;
         }
         if let Some(st) = self.style.stroke {
             let half = self.style.weight * 0.5;
@@ -1299,30 +1580,21 @@ impl Painter {
             for i in 0..n {
                 let j = (i + 1) % n;
                 let (o0, o1, i0, i1) = (outer[i], outer[j], inner[i], inner[j]);
-                let v = [
-                    self.vert(o0[0], o0[1], c),
-                    self.vert(o1[0], o1[1], c),
-                    self.vert(i1[0], i1[1], c),
-                    self.vert(i0[0], i0[1], c),
-                ];
+                let v = [vert(o0, c), vert(o1, c), vert(i1, c), vert(i0, c)];
                 out.extend_from_slice(&[v[0], v[1], v[2], v[0], v[2], v[3]]);
             }
             self.push_tri_verts(WHITE, out.into_iter());
         }
     }
 
-    /// A vertex from already-transformed coordinates.
-    fn vert(&self, x: f32, y: f32, color: [f32; 4]) -> Vertex {
-        Vertex {
-            pos: self.ndc(x, y),
-            uv: [0.5, 0.5],
-            color,
-        }
-    }
-
     /// A line as one quad, extended by half the weight at both ends (like a
     /// square cap), so lines that meet leave no gap.
     fn quad_line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, weight: f32, color: Rgba) {
+        if self.mode3d {
+            let (a, b) = (self.mvp.apply(x1, y1), self.mvp.apply(x2, y2));
+            self.screen_line(a, b, weight, color.premul(), color.premul());
+            return;
+        }
         let (dx, dy) = (x2 - x1, y2 - y1);
         let len = (dx * dx + dy * dy).sqrt();
         if len < 1e-6 {
@@ -1332,15 +1604,14 @@ impl Painter {
         let (ux, uy) = (dx / len * half, dy / len * half);
         let (nx, ny) = (-uy, ux);
         let c = color.premul();
-        let t = self.t;
-        let corner = |x: f32, y: f32| t.apply(x, y);
-        let p = [
-            corner(x1 - ux + nx, y1 - uy + ny),
-            corner(x2 + ux + nx, y2 + uy + ny),
-            corner(x2 + ux - nx, y2 + uy - ny),
-            corner(x1 - ux - nx, y1 - uy - ny),
-        ];
-        let v = p.map(|(x, y)| self.vert(x, y, c));
+        let t = self.mvp;
+        let v = [
+            (x1 - ux + nx, y1 - uy + ny),
+            (x2 + ux + nx, y2 + uy + ny),
+            (x2 + ux - nx, y2 + uy - ny),
+            (x1 - ux - nx, y1 - uy - ny),
+        ]
+        .map(|(x, y)| vert(t.apply(x, y), c));
         self.push_tri_verts(WHITE, [v[0], v[1], v[2], v[0], v[2], v[3]].into_iter());
     }
 
@@ -1455,7 +1726,7 @@ impl Painter {
         tint: Rgba,
     ) {
         let c = tint.premul();
-        let t = self.t;
+        let t = self.mvp;
         let corners = [
             (x, y, uv[0], uv[1]),
             (x + w, y, uv[2], uv[1]),
@@ -1464,13 +1735,10 @@ impl Painter {
         ];
         let v: Vec<Vertex> = corners
             .iter()
-            .map(|&(px, py, u, vv)| {
-                let (tx, ty) = t.apply(px, py);
-                Vertex {
-                    pos: self.ndc(tx, ty),
-                    uv: [u, vv],
-                    color: c,
-                }
+            .map(|&(px, py, u, vv)| Vertex {
+                pos: t.apply(px, py),
+                uv: [u, vv],
+                color: c,
             })
             .collect();
         let tri = [v[0], v[1], v[2], v[0], v[2], v[3]];
@@ -1618,8 +1886,9 @@ impl Painter {
     }
 
     /// Text with its baseline at y. `align`: 0 left, 1 centre, 2 right.
-    /// Follows the current translation only (Processing scales text too;
-    /// the scenes ported so far don't draw scaled text).
+    /// The anchor follows the transform (in 3D, it is projected); the
+    /// glyphs themselves stay upright and unscaled (Processing turns and
+    /// scales them too; the scenes ported so far don't need that).
     pub fn text(&mut self, s: &str, x: f32, y: f32, size: f32, align: u8, color: Rgba) {
         if self.font.is_none() {
             return;
@@ -1629,11 +1898,19 @@ impl Painter {
         } else {
             0.0
         };
-        let (ox, oy) = (self.t.e, self.t.f);
-        let mut pen = x + ox - if align == 2 { width } else { width / 2.0 };
-        let base = y + oy;
-        let saved = self.t;
-        self.t = Xf::IDENTITY;
+        let clip = self.mvp.apply(x, y);
+        if clip[3] <= 0.0 {
+            return;
+        }
+        let (tw, th) = self.target_size;
+        let ox = (clip[0] / clip[3] + 1.0) * 0.5 * tw;
+        let oy = (1.0 - clip[1] / clip[3]) * 0.5 * th;
+        let mut pen = ox - if align == 2 { width } else { width / 2.0 };
+        let base = oy;
+        let (saved_t, saved_proj, saved_depth) = (self.t, self.proj, self.depth_test);
+        self.proj = M4::ortho_pixels(tw, th);
+        self.depth_test = false;
+        self.set_t(M4::IDENTITY);
         // Glyphs are rasterised at the physical size so text stays sharp at
         // any render scale, then placed in logical pixels.
         let ps = self.pixel_scale;
@@ -1654,7 +1931,9 @@ impl Painter {
             }
             pen += adv;
         }
-        self.t = saved;
+        self.proj = saved_proj;
+        self.depth_test = saved_depth;
+        self.set_t(saved_t);
     }
 
     // ── read back (headless) ───────────────────────────────────────────────
@@ -1753,4 +2032,586 @@ pub fn save_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> Result<(
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header()?.write_image_data(rgba)?;
     Ok(())
+}
+
+// ── P3D: camera, depth, lights and 3D shapes ───────────────────────────────
+
+/// lights() and friends. Colours 0..1; directions and positions in eye
+/// space, fixed when the light is set (as in Processing).
+#[allow(dead_code)]
+#[derive(Clone, Default)]
+pub struct Lights {
+    ambient: [f32; 3],
+    /// (colour, direction the light travels)
+    directional: Vec<([f32; 3], [f32; 3])>,
+    /// (colour, position)
+    point: Vec<([f32; 3], [f32; 3])>,
+}
+
+/// beginShape(kind)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Polygon,
+    Points,
+    Lines,
+    LineStrip,
+    Triangles,
+    TriangleStrip,
+    TriangleFan,
+    Quads,
+    QuadStrip,
+}
+
+#[derive(Clone, Copy)]
+struct ShapeVert {
+    p: [f32; 3],
+    fill: Option<Rgba>,
+    stroke: Option<Rgba>,
+    n: Option<[f32; 3]>,
+}
+
+pub struct ShapeBuild {
+    kind: Kind,
+    verts: Vec<ShapeVert>,
+    normal: Option<[f32; 3]>,
+}
+
+fn sub3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn norm3(v: [f32; 3]) -> [f32; 3] {
+    let l = dot3(v, v).sqrt();
+    if l < 1e-12 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [v[0] / l, v[1] / l, v[2] / l]
+    }
+}
+
+#[allow(dead_code)] // the P3D toolbox; scenes use parts of it
+impl Painter {
+    /// The P3D defaults: Processing's camera and perspective, so z = 0 lies
+    /// exactly on the screen's pixels, and the depth test on. 2D drawing
+    /// still works and lands where it would in 2D.
+    pub fn begin_3d(&mut self) {
+        self.mode3d = true;
+        self.depth_test = true;
+        self.depth_write = true;
+        self.perspective_default();
+        let cam = self.default_camera();
+        self.set_t(cam);
+    }
+
+    /// Back to flat 2D drawing in pixels (for a HUD after the 3D part):
+    /// what drawing into a fresh 2D buffer over the 3D picture gives.
+    pub fn end_3d(&mut self) {
+        self.mode3d = false;
+        self.depth_test = false;
+        self.lights = None;
+        self.reset_2d();
+    }
+
+    /// Processing's default eye distance: (height / 2) / tan(30°).
+    pub fn camera_z(&self) -> f32 {
+        (self.target_size.1 / 2.0) / (std::f32::consts::PI / 6.0).tan()
+    }
+
+    fn default_camera(&self) -> M4 {
+        let (w, h) = self.target_size;
+        M4::look_at(
+            [w / 2.0, h / 2.0, self.camera_z()],
+            [w / 2.0, h / 2.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+    }
+
+    /// camera(eye, centre, up): replaces the matrix with the view.
+    #[allow(clippy::too_many_arguments)]
+    pub fn camera(
+        &mut self,
+        ex: f32,
+        ey: f32,
+        ez: f32,
+        cx: f32,
+        cy: f32,
+        cz: f32,
+        ux: f32,
+        uy: f32,
+        uz: f32,
+    ) {
+        self.set_t(M4::look_at([ex, ey, ez], [cx, cy, cz], [ux, uy, uz]));
+    }
+    pub fn camera_default(&mut self) {
+        let cam = self.default_camera();
+        self.set_t(cam);
+    }
+    pub fn perspective(&mut self, fov_y: f32, aspect: f32, near: f32, far: f32) {
+        self.proj = M4::perspective(fov_y, aspect, near, far);
+        let t = self.t;
+        self.set_t(t);
+    }
+    pub fn perspective_default(&mut self) {
+        let (w, h) = self.target_size;
+        let cz = self.camera_z();
+        self.perspective(std::f32::consts::PI / 3.0, w / h, cz / 10.0, cz * 10.0);
+    }
+    /// ortho(): parallel projection, the screen centre at the origin.
+    pub fn ortho_default(&mut self) {
+        let (w, h) = self.target_size;
+        let cz = self.camera_z();
+        self.proj = M4::ortho(-w / 2.0, w / 2.0, -h / 2.0, h / 2.0, 0.0, cz * 10.0);
+        let t = self.t;
+        self.set_t(t);
+    }
+    /// hint(ENABLE_DEPTH_TEST) / hint(DISABLE_DEPTH_TEST)
+    pub fn depth_test(&mut self, on: bool) {
+        self.depth_test = on;
+    }
+    /// hint(ENABLE_DEPTH_MASK) / hint(DISABLE_DEPTH_MASK)
+    pub fn depth_mask(&mut self, on: bool) {
+        self.depth_write = on;
+    }
+    pub fn translate3(&mut self, x: f32, y: f32, z: f32) {
+        self.then(M4::translate(x, y, z));
+    }
+    pub fn rotate_x(&mut self, a: f32) {
+        self.then(M4::rotate_x(a));
+    }
+    pub fn rotate_y(&mut self, a: f32) {
+        self.then(M4::rotate_y(a));
+    }
+    pub fn rotate_z(&mut self, a: f32) {
+        self.then(M4::rotate_z(a));
+    }
+    pub fn scale3(&mut self, x: f32, y: f32, z: f32) {
+        self.then(M4::scale(x, y, z));
+    }
+    pub fn apply_matrix(&mut self, m: M4) {
+        self.then(m);
+    }
+    /// Where a local point lands on the target, in pixels (screenX/Y).
+    pub fn screen_xy(&self, x: f32, y: f32, z: f32) -> (f32, f32) {
+        let c = self.mvp.apply3(x, y, z);
+        let w = if c[3].abs() < 1e-9 { 1e-9 } else { c[3] };
+        let (tw, th) = self.target_size;
+        ((c[0] / w + 1.0) * 0.5 * tw, (1.0 - c[1] / w) * 0.5 * th)
+    }
+
+    // lights
+
+    /// lights(): Processing's default ambient + one directional light.
+    pub fn lights(&mut self) {
+        self.lights = Some(Lights::default());
+        self.ambient_light(128.0, 128.0, 128.0);
+        self.directional_light(128.0, 128.0, 128.0, 0.0, 0.0, -1.0);
+    }
+    pub fn no_lights(&mut self) {
+        self.lights = None;
+    }
+    pub fn ambient_light(&mut self, r: f32, g: f32, b: f32) {
+        let l = self.lights.get_or_insert_with(Lights::default);
+        l.ambient = [
+            (l.ambient[0] + r / 255.0).min(1.0),
+            (l.ambient[1] + g / 255.0).min(1.0),
+            (l.ambient[2] + b / 255.0).min(1.0),
+        ];
+    }
+    pub fn directional_light(&mut self, r: f32, g: f32, b: f32, nx: f32, ny: f32, nz: f32) {
+        let d = norm3(self.t.apply_dir(nx, ny, nz));
+        let l = self.lights.get_or_insert_with(Lights::default);
+        l.directional.push(([r / 255.0, g / 255.0, b / 255.0], d));
+    }
+    pub fn point_light(&mut self, r: f32, g: f32, b: f32, x: f32, y: f32, z: f32) {
+        let p = self.t.apply3(x, y, z);
+        let l = self.lights.get_or_insert_with(Lights::default);
+        l.point
+            .push(([r / 255.0, g / 255.0, b / 255.0], [p[0], p[1], p[2]]));
+    }
+
+    /// The fill colour after lighting, for a local point and normal
+    /// (Processing's per-vertex lighting, without specular). Without a
+    /// normal the face is lit from either side.
+    fn lit(&self, c: Rgba, p: [f32; 3], n: [f32; 3], two_sided: bool) -> [f32; 4] {
+        let Some(l) = &self.lights else {
+            return c.premul();
+        };
+        let n = norm3(self.t.apply_dir(n[0], n[1], n[2]));
+        let e = self.t.apply3(p[0], p[1], p[2]);
+        let e = [e[0], e[1], e[2]];
+        let mut k = l.ambient;
+        let mut add = |col: [f32; 3], to_light: [f32; 3]| {
+            let d = dot3(n, to_light);
+            let d = if two_sided { d.abs() } else { d.max(0.0) };
+            for i in 0..3 {
+                k[i] += col[i] * d;
+            }
+        };
+        for (col, dir) in &l.directional {
+            add(*col, [-dir[0], -dir[1], -dir[2]]);
+        }
+        for (col, pos) in &l.point {
+            add(*col, norm3(sub3(*pos, e)));
+        }
+        let lc = Rgba(
+            c.0 * k[0].min(1.0),
+            c.1 * k[1].min(1.0),
+            c.2 * k[2].min(1.0),
+            c.3,
+        );
+        lc.premul()
+    }
+
+    // shapes
+
+    pub fn begin_shape(&mut self, kind: Kind) {
+        self.shape = Some(ShapeBuild {
+            kind,
+            verts: Vec::new(),
+            normal: None,
+        });
+    }
+    pub fn normal(&mut self, x: f32, y: f32, z: f32) {
+        if let Some(s) = self.shape.as_mut() {
+            s.normal = Some([x, y, z]);
+        }
+    }
+    pub fn vertex(&mut self, x: f32, y: f32) {
+        self.vertex3(x, y, 0.0);
+    }
+    pub fn vertex3(&mut self, x: f32, y: f32, z: f32) {
+        let (fill, stroke) = (self.style.fill, self.style.stroke);
+        if let Some(s) = self.shape.as_mut() {
+            let n = s.normal;
+            s.verts.push(ShapeVert {
+                p: [x, y, z],
+                fill,
+                stroke,
+                n,
+            });
+        }
+    }
+
+    pub fn end_shape(&mut self, close: bool) {
+        let Some(sb) = self.shape.take() else { return };
+        let v = &sb.verts;
+        let n = v.len();
+        let mut tris: Vec<[usize; 3]> = Vec::new();
+        let mut edges: Vec<[usize; 2]> = Vec::new();
+        match sb.kind {
+            Kind::Points => {
+                let wt = self.style.weight;
+                for sv in v {
+                    if let Some(c) = sv.stroke {
+                        self.screen_point(sv.p, wt, c);
+                    }
+                }
+                return;
+            }
+            Kind::Lines => {
+                for i in (0..n.saturating_sub(1)).step_by(2) {
+                    edges.push([i, i + 1]);
+                }
+            }
+            Kind::LineStrip => {
+                for i in 1..n {
+                    edges.push([i - 1, i]);
+                }
+            }
+            Kind::Triangles => {
+                for i in (0..n.saturating_sub(2)).step_by(3) {
+                    tris.push([i, i + 1, i + 2]);
+                    edges.extend_from_slice(&[[i, i + 1], [i + 1, i + 2], [i + 2, i]]);
+                }
+            }
+            Kind::TriangleStrip => {
+                for i in 2..n {
+                    tris.push([i - 2, i - 1, i]);
+                    edges.extend_from_slice(&[[i - 2, i - 1], [i - 1, i], [i, i - 2]]);
+                }
+            }
+            Kind::TriangleFan => {
+                for i in 2..n {
+                    tris.push([0, i - 1, i]);
+                    edges.extend_from_slice(&[[0, i - 1], [i - 1, i], [i, 0]]);
+                }
+            }
+            Kind::Quads => {
+                for i in (0..n.saturating_sub(3)).step_by(4) {
+                    tris.push([i, i + 1, i + 2]);
+                    tris.push([i, i + 2, i + 3]);
+                    edges.extend_from_slice(&[
+                        [i, i + 1],
+                        [i + 1, i + 2],
+                        [i + 2, i + 3],
+                        [i + 3, i],
+                    ]);
+                }
+            }
+            Kind::QuadStrip => {
+                let mut i = 0;
+                while i + 3 < n {
+                    tris.push([i, i + 1, i + 3]);
+                    tris.push([i, i + 3, i + 2]);
+                    edges.extend_from_slice(&[
+                        [i, i + 1],
+                        [i + 1, i + 3],
+                        [i + 3, i + 2],
+                        [i + 2, i],
+                    ]);
+                    i += 2;
+                }
+            }
+            Kind::Polygon => {
+                // A flat 2D polygon goes through the tessellator (concave
+                // shapes, even-odd), like shape(); in 3D, a fan.
+                let flat = !self.mode3d && v.iter().all(|sv| sv.p[2] == 0.0);
+                let one_fill = v
+                    .windows(2)
+                    .all(|w| w[0].fill.map(|c| c.packed()) == w[1].fill.map(|c| c.packed()));
+                if flat && one_fill && sb.normal.is_none() {
+                    let pts: Vec<(f32, f32)> = v.iter().map(|sv| (sv.p[0], sv.p[1])).collect();
+                    let saved = self.style.clone();
+                    self.style.fill = v.first().and_then(|sv| sv.fill);
+                    self.style.stroke = v.first().and_then(|sv| sv.stroke);
+                    self.shape(&pts, close);
+                    self.style = saved;
+                    return;
+                }
+                for i in 2..n {
+                    tris.push([0, i - 1, i]);
+                }
+                for i in 1..n {
+                    edges.push([i - 1, i]);
+                }
+                if close && n > 2 {
+                    edges.push([n - 1, 0]);
+                }
+            }
+        }
+        self.emit_tris(v, &tris);
+        let wt = self.style.weight;
+        for e in edges {
+            let (a, b) = (v[e[0]], v[e[1]]);
+            if let (Some(ca), Some(cb)) = (a.stroke, b.stroke) {
+                self.line_between(a.p, b.p, wt, ca, cb);
+            }
+        }
+    }
+
+    fn emit_tris(&mut self, v: &[ShapeVert], tris: &[[usize; 3]]) {
+        if tris.is_empty() {
+            return;
+        }
+        let t = self.mvp;
+        let mut out = Vec::with_capacity(tris.len() * 3);
+        for tri in tris {
+            let (a, b, c) = (v[tri[0]], v[tri[1]], v[tri[2]]);
+            if a.fill.is_none() {
+                continue;
+            }
+            let face = norm3(cross3(sub3(b.p, a.p), sub3(c.p, a.p)));
+            for sv in [a, b, c] {
+                let col = sv.fill.unwrap_or(Rgba::gray(255.0));
+                let color = match sv.n {
+                    Some(n) => self.lit(col, sv.p, n, false),
+                    None => self.lit(col, sv.p, face, true),
+                };
+                out.push(vert(t.apply3(sv.p[0], sv.p[1], sv.p[2]), color));
+            }
+        }
+        self.push_tri_verts(WHITE, out.into_iter());
+    }
+
+    /// A line between two local points: on screen in 3D, a plain quad in 2D.
+    fn line_between(&mut self, a: [f32; 3], b: [f32; 3], weight: f32, ca: Rgba, cb: Rgba) {
+        if self.mode3d {
+            let (pa, pb) = (
+                self.mvp.apply3(a[0], a[1], a[2]),
+                self.mvp.apply3(b[0], b[1], b[2]),
+            );
+            self.screen_line(pa, pb, weight, ca.premul(), cb.premul());
+        } else {
+            self.quad_line(a[0], a[1], b[0], b[1], weight, ca);
+        }
+    }
+
+    /// line(x1, y1, z1, x2, y2, z2)
+    pub fn line3(&mut self, x1: f32, y1: f32, z1: f32, x2: f32, y2: f32, z2: f32) {
+        if let Some(s) = self.style.stroke {
+            let w = self.style.weight;
+            self.line_between([x1, y1, z1], [x2, y2, z2], w, s, s);
+        }
+    }
+
+    /// point(x, y, z)
+    pub fn point3(&mut self, x: f32, y: f32, z: f32) {
+        if let Some(s) = self.style.stroke {
+            let w = self.style.weight;
+            self.screen_point([x, y, z], w, s);
+        }
+    }
+
+    /// A line `weight` pixels wide on screen between two clip-space points,
+    /// as P3D draws strokes. Lines reaching behind the camera are dropped.
+    fn screen_line(&mut self, a: [f32; 4], b: [f32; 4], weight: f32, ca: [f32; 4], cb: [f32; 4]) {
+        if a[3] <= 1e-5 || b[3] <= 1e-5 {
+            return;
+        }
+        let (tw, th) = self.target_size;
+        let na = [a[0] / a[3], a[1] / a[3], a[2] / a[3]];
+        let nb = [b[0] / b[3], b[1] / b[3], b[2] / b[3]];
+        // direction in pixels
+        let (dx, dy) = ((nb[0] - na[0]) * tw * 0.5, (nb[1] - na[1]) * th * 0.5);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-4 {
+            return;
+        }
+        let half = weight.max(0.5) * 0.5;
+        let (ux, uy) = (dx / len * half, dy / len * half);
+        // offsets back in NDC: along (cap) and across
+        let along = (ux * 2.0 / tw, uy * 2.0 / th);
+        let across = (-uy * 2.0 / tw, ux * 2.0 / th);
+        let corner = |n: [f32; 3], s_along: f32, s_across: f32, c: [f32; 4]| {
+            vert(
+                [
+                    n[0] + along.0 * s_along + across.0 * s_across,
+                    n[1] + along.1 * s_along + across.1 * s_across,
+                    n[2].clamp(0.0, 1.0),
+                    1.0,
+                ],
+                c,
+            )
+        };
+        // No caps: P3D lines are plain quads, and caps would double up
+        // (bright dots) where segments of an additive curve meet.
+        let v = [
+            corner(na, 0.0, 1.0, ca),
+            corner(nb, 0.0, 1.0, cb),
+            corner(nb, 0.0, -1.0, cb),
+            corner(na, 0.0, -1.0, ca),
+        ];
+        self.stroking = true;
+        self.push_tri_verts(WHITE, [v[0], v[1], v[2], v[0], v[2], v[3]].into_iter());
+        self.stroking = false;
+    }
+
+    /// A dot `weight` pixels across at a local point.
+    fn screen_point(&mut self, p: [f32; 3], weight: f32, color: Rgba) {
+        let c = self.mvp.apply3(p[0], p[1], p[2]);
+        if c[3] <= 1e-5 {
+            return;
+        }
+        let (tw, th) = self.target_size;
+        let n = [c[0] / c[3], c[1] / c[3], (c[2] / c[3]).clamp(0.0, 1.0)];
+        let r = weight.max(1.0) * 0.5;
+        let (rx, ry) = (r * 2.0 / tw, r * 2.0 / th);
+        let col = color.premul();
+        let sides = if weight <= 3.0 { 4 } else { 10 };
+        let centre = vert([n[0], n[1], n[2], 1.0], col);
+        let ring: Vec<Vertex> = (0..sides)
+            .map(|i| {
+                let a = (i as f32 + 0.5) / sides as f32 * std::f32::consts::TAU;
+                vert([n[0] + a.cos() * rx, n[1] + a.sin() * ry, n[2], 1.0], col)
+            })
+            .collect();
+        let mut out = Vec::with_capacity(sides * 3);
+        for i in 0..sides {
+            out.extend_from_slice(&[centre, ring[i], ring[(i + 1) % sides]]);
+        }
+        self.stroking = true;
+        self.push_tri_verts(WHITE, out.into_iter());
+        self.stroking = false;
+    }
+
+    /// box(w, h, d) around the origin, with outward normals.
+    pub fn box3(&mut self, w: f32, h: f32, d: f32) {
+        let (x, y, z) = (w / 2.0, h / 2.0, d / 2.0);
+        let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
+            (
+                [0.0, 0.0, 1.0],
+                [[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]],
+            ),
+            (
+                [0.0, 0.0, -1.0],
+                [[x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z]],
+            ),
+            (
+                [1.0, 0.0, 0.0],
+                [[x, -y, z], [x, -y, -z], [x, y, -z], [x, y, z]],
+            ),
+            (
+                [-1.0, 0.0, 0.0],
+                [[-x, -y, -z], [-x, -y, z], [-x, y, z], [-x, y, -z]],
+            ),
+            (
+                [0.0, -1.0, 0.0],
+                [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]],
+            ),
+            (
+                [0.0, 1.0, 0.0],
+                [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z]],
+            ),
+        ];
+        self.begin_shape(Kind::Quads);
+        for (n, q) in faces {
+            self.normal(n[0], n[1], n[2]);
+            for p in q {
+                self.vertex3(p[0], p[1], p[2]);
+            }
+        }
+        self.end_shape(false);
+    }
+
+    /// sphereDetail(u, v)
+    pub fn sphere_detail(&mut self, u: usize, v: usize) {
+        self.sphere_detail = (u.max(3), v.max(2));
+    }
+
+    /// sphere(r): a UV sphere with smooth normals (sphereDetail).
+    pub fn sphere(&mut self, r: f32) {
+        let (us, vs) = self.sphere_detail;
+        let at = |i: usize, j: usize| {
+            let th = i as f32 / us as f32 * std::f32::consts::TAU;
+            let ph = j as f32 / vs as f32 * std::f32::consts::PI;
+            [ph.sin() * th.cos(), -ph.cos(), ph.sin() * th.sin()]
+        };
+        let (fill, stroke) = (self.style.fill, self.style.stroke);
+        let mut verts = Vec::with_capacity(us * vs * 6);
+        for j in 0..vs {
+            for i in 0..us {
+                let q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+                for k in [0, 1, 2, 0, 2, 3] {
+                    let n = q[k];
+                    verts.push(ShapeVert {
+                        p: [n[0] * r, n[1] * r, n[2] * r],
+                        fill,
+                        stroke,
+                        n: Some(n),
+                    });
+                }
+            }
+        }
+        let tris: Vec<[usize; 3]> = (0..verts.len() / 3)
+            .map(|i| [i * 3, i * 3 + 1, i * 3 + 2])
+            .collect();
+        self.emit_tris(&verts, &tris);
+        if let Some(s) = stroke {
+            let w = self.style.weight;
+            for tri in &tris {
+                for (a, b) in [(0, 1), (1, 2)] {
+                    self.line_between(verts[tri[a]].p, verts[tri[b]].p, w, s, s);
+                }
+            }
+        }
+    }
 }
