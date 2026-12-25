@@ -1,74 +1,78 @@
-# Browser version (proof of concept)
+# Browser version
 
-The first scene (`OriginalScene`, the Mandala emblem) running in a phone or desktop
-browser with three.js. Code: `web/visualizer/`. No build step: plain JavaScript modules
-and one bundled library. The older p5.js port in `web/` is untouched.
+TypeScript port of the desktop visualizer: the scenes and analysis live under
+`web/visualizer/src/`, and `src/processing/` implements Processing's drawing
+calls, with three.js drawing them through `src/processing/renderer.ts`. The
+current Vite app is the TypeScript code; the older JavaScript proof of concept
+is still reachable in git at 7b2d0dc.
 
 ## Run it
 
 ```bash
-scripts/dev/serve-web.py            # http://localhost:8090, this computer only
-scripts/dev/serve-web.py --phone    # https on the Wi-Fi; prints the address for the phone
-cd web/visualizer && npm test       # 16 checks, about 4 s (needs a JDK for two of them)
+cd web/visualizer
+npx vite --port 5190          # development, http://127.0.0.1:5190
+npx vite build                # dist/, with Music_Visualizer_CK/data copied as data/
+npx tsc --noEmit
+npx vitest run                # all tests (parity tests need a JDK and unzip)
+npx vitest run scenes         # scene drawing-call checks, 132 checks
 ```
 
-The phone warns once about the self-made certificate. Over plain http the microphone and
-the screen wake lock do not exist; songs still work.
+Vite serves the sketch's `Music_Visualizer_CK/data/` at `/data/` and provides
+`/data-files.json`; `src/browser/data-files.ts` fetches it before the first
+scene starts so scenes can keep reading files synchronously.
+
+## Still mode and scene selection
+
+- `?still=4.25` draws the synthetic 120 BPM test pulse at 4.25 s and stops,
+  matching the desktop's fixed-rate capture. Add `&w=640&h=360` or
+  `&w=1280&h=720` for the picture size, and `&hud=1` to show the shared HUD and
+  song name (hidden by default, like `scripts/docker.sh screenshot`).
+- `?scene=Astra` (or the class name ending in `Scene`) chooses any scene.
+- Without `?still`, the page runs the silent test pulse continuously; `[` and
+  `]` (or Left/Right arrows) switch scenes in the show order.
 
 ## Java library to browser
 
 | Desktop | Browser | Notes |
 |---|---|---|
-| Processing P3D | three.js 0.188 | `src/render/`. All strokes are drawn above all fills, as P3D does |
-| Minim, playback | `<audio>` + Web Audio | Volume sits after the analysis tap, so it never changes the picture |
-| Minim, line in | `getUserMedia`, `getDisplayMedia` | Voice processing off, same automatic gain as DEVICE mode |
-| Minim, FFT | `src/audio/fft.js` | Not `AnalyserNode`'s own FFT: other window, decibels, smoothing |
-| BeatClock.pde | `src/audio/beat-clock.js` | Line-for-line port |
-| StrobeSafety.pde | `src/core/flash-limiter.js` | Line-for-line port, on by default here |
-| Game Control Plus | Gamepad API, touch | Left / right half of the screen = left / right stick |
-| Handy | `src/render/sketch-lines.js` | Own small version of the look, not a port |
-| dbus-java (media keys) | Media Session API | Lock screen and headset buttons |
+| Processing P3D | three.js 0.188 | `src/processing/renderer.ts`. All strokes are drawn above all fills, as P3D does |
+| Minim, playback | `<audio>` + Web Audio | Pending in `main.ts`; `BlockFeeder` and `Audio` are ported |
+| Minim, line in | `getUserMedia`, `getDisplayMedia` | Pending in `main.ts` |
+| Minim, FFT | `src/audio/fft.ts` | Not `AnalyserNode`'s own FFT: other window, decibels, smoothing |
+| BeatClock.pde | `src/core/beat-clock.ts` | Line-for-line port, checked against Java |
+| StrobeSafety.pde | `src/core/flash-limiter.ts` | Line-for-line port, checked against Java; not wired into the frame loop yet |
+| Game Control Plus | Gamepad API, touch | Pending |
+| Handy | none | Desktop scenes now draw with PGraphics only |
+| dbus-java (media keys) | Media Session API | Pending |
 | DashedLines | none | The desktop scene moves a dash offset but never draws a dashed line |
-| PeasyCam | none yet | Only Shapes3DScene uses it; three.js has OrbitControls |
-
-No Blender assets: this scene is flat shapes and formulas.
-
-## Two different "epilepsy" settings
-
-- **Flash guard** is the protection (`StrobeSafety`): at most three flashes a second. On by
-  default, asks before turning off.
-- **Epilepsy mode** is `EPILEPSY_MODE_ON`, the *intense* look: sketch lines get a new random
-  shape on every tick. Off at every start, asks before turning on, does not touch the guard.
-  On the desktop it currently has no visible effect in this scene, because nothing is drawn
-  with Handy any more; here it shows the sketch lines so that it does something again.
-
-## Where it differs from the desktop on purpose
-
-- **Blend modes are visible.** On the desktop `changeBlendMode()` sets the window, which is
-  reset before the picture is drawn, so only the label changes. Here the button works.
-  Changing by itself on bass drops is a separate option, off, so the default look matches.
-- **Tempo at 48 kHz.** See "Known desktop bug" below.
-- D-pad left / right only steps through the backgrounds (the desktop also toggles plasma or
-  polar plasma when the button is released).
-- The scene is always drawn on a 1080-unit square and scaled, so proportions stay the same
-  on every screen. The buffer drops from 1080 to 900, 720 and 540 pixels when frames are slow.
-
-## Known desktop bug found here
-
-`BeatClock.addBlock()` guesses lost blocks from the time gap: `round(gap / blockSeconds) - 1`.
-For 48 kHz songs a block lasts 21.3 ms, so a normal gap of two ticks (33.3 ms) counts as one
-lost block, silence is added to the history and tempo reads about 0.78x (126 bpm reads 100)
-and never locks. 44.1 kHz is fine. Reproduced with the unchanged Java class. The browser
-passes the exact number of skipped blocks instead of guessing.
+| PeasyCam | none yet | Three.js controls pending |
 
 ## Checking the picture
 
-`?still=4.25` draws the moment 4.25 s into the desktop's test pulse and stops. Compare with
-`scripts/docker.sh screenshot OriginalScene --at 4.25`. Scene options can be added:
-`?still=4.25&background=tunnel&innerDiamonds=true`.
+`?still=4.25&scene=Original` was compared with the desktop screenshot
+`.docker-out/screenshots/OriginalScene-4.25s.png` from the `web-port` worktree:
+94.2% of pixels are identical and 0.5% differ by more than 16/255. The visible
+difference is the waveform colour at the exact 255-frame modulo boundary: the
+shared frame clock stays 64-bit in TypeScript while the desktop's is Java
+32-bit `float`. At frame 256 (`?still=4.2666667&w=640&h=360&hud=1&scene=Original`)
+the result matches the Java trace `OriginalScene-256.png` to 93.7% identical
+pixels; remaining differences are browser text antialiasing and line edges.
+
+## Known desktop bug found earlier
+
+`BeatClock.addBlock()` guesses lost blocks from the time gap: `round(gap / blockSeconds) - 1`.
+For 48 kHz songs a block lasts 21.3 ms, so a normal gap of two ticks (33.3 ms)
+counts as one lost block, silence is added to the history and tempo reads about
+0.78x (126 bpm reads 100) and never locks. 44.1 kHz is fine. Reproduced with the
+unchanged Java class. The browser passes the exact number of skipped blocks
+instead of guessing.
 
 ## Not there yet
 
-- Other scenes and scene switching, post effects, tap tempo, setlist, crossfade.
-- Per-instrument lanes and pitch tracking (this scene does not use them).
-- Working offline. A phone cannot capture another app's sound (Spotify); use the microphone.
+- Live audio input (`AudioInput`: songs, microphone, shared tab, demo) and the
+  start screen / player UI in `ui.ts`.
+- Shared HUD/readout overlays, post effects, transition engine, gamepad/touch
+  input and flash guard in the frame loop.
+- Per-instrument lanes and pitch tracking are ported and checked in
+  `AudioAnalyser`, but not wired into the lighter still/live loop yet.
+- A dedicated `serve-web.py` dev server (use Vite for now) and a Tauri shell.
