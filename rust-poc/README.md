@@ -16,18 +16,43 @@ starts on one):
 | Scene | Notes |
 |---|---|
 | Original | the Mandala, with tunnel, plasma and polar plasma backgrounds |
+| Lissajous Knot | a 3D Lissajous curve and torus knot inside a generated skybox |
+| Gravity Strings | strings that sag with loudness, plucked by kick, snare and hats |
 | Neural Weave | the woven mesh, synapse bridges, lab overlay (LT / RT) |
 | Fractal | recursive branches with an endless zoom |
+| Shader | the live GLSL console: edit `live_shader.glsl`, it reloads |
 | Worm | the worm colony |
+| Recursive Mandala | branching arms through a glow shader |
 | Void Bloom | petals follow the spectrum, rings, particles, stars |
 | Sacred Geometry | Flower of Life, Metatron's Cube, Seed of Life, tube torus |
+| Torus Knot | a (p, q) torus knot in 3D |
 | Rose Curve | spirograph layers with a rainbow along the path |
+| Psychedelic Eye | the Alex Grey eye, a shader |
 | Cosmic Lattice | figures holding hands across the web, three figure styles |
+| Merkaba Star | the star tetrahedron, octahedron and great circles |
+| Pentagonal Vortex | the n-gon tunnel (3D) and phi spiral (2D), prism shader |
+| Strange Attractor | 25,000 particles through six attractors, morphing on beats |
+| Hyperspace Bloom | a superformula bloom with pollen |
+| Fable Murmuration | a 2,400-point flock flying between four shapes |
 | Paralyzed | the cracking pane and the spark you fly |
 | Sacred Fractals | the ten-fractal gallery with the Flower of Life halo |
+| Shader Tunnel | the neon tunnel shader |
 
-The rest of the rotation (3D scenes, shader scenes, the newer scenes) and
-the scenes outside it are next, in batches.
+Still to come: Maze Puzzle, Table Tennis 3D, Sim Cube, Prism Codex, Kart
+Race, Coast Globe, the two reefs, They Don't Know, the newer scenes
+(Afterglow, Astra, Claude Loom, Ghost Band, Glass Choir, Halo Emblem,
+Meridian, MilkDrop, Mirror Tide, Museum, Octave Earth, Preset Lab,
+Seedlight) and the scenes outside the rotation.
+
+### Shaders
+
+The shader scenes run the sketch's own GLSL files from
+`Music_Visualizer_CK/data` on the GPU, unchanged: `src/shader.rs`
+translates their OpenGL 2 style GLSL to the Vulkan style wgpu compiles
+(uniforms set by name, samplers, y flipped where GL and wgpu disagree).
+A test runs every shipped shader through the compiler and validator. Like
+Java's ShaderCanvas, full-screen shaders drop to a smaller picture (75 /
+50 / 35 %) when frames get slow, so built-in laptop graphics keep up.
 
 ## Run it (Debian 13)
 
@@ -173,6 +198,15 @@ No Java library was left without an equivalent for this scene.
   drops found by the drop predictor, which is not ported yet.
 - **Transition styles**: only the plain fade; Java's Ripple, Portal and the
   other transition shaders come later.
+- **Shortcuts in the 3D scenes**: the glass orbs that Merkaba Star (in
+  rainbow mode) and Hyperspace Bloom draw with a 3D shader are plain
+  spheres for now; mouse-wheel zoom and the 8D spatial-audio orbit are not
+  ported. Strokes in 3D are tested against the depth buffer but don't
+  write it, so a glow line drawn under a core line doesn't hide it.
+- **Skyboxes**: only the three generated skies; venue skybox packs in the
+  user data folder aren't read yet.
+- **Idle autopilot**: as in Java, after 30 s without input the scene's
+  knobs drift with the music (`:` toggles it). Headless runs leave it off.
 - **Not ported yet (app-wide)**: post effects, the startup menu and song
   picker, the Tab scene switcher, web/phone control, MIDI, recording and
   streaming, setlists, the drop predictor, strobe safety, saved settings.
