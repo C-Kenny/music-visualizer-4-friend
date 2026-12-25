@@ -72,6 +72,11 @@ minute), otherwise it starts straight away. Working in a git worktree? Run
 `./show.sh` from that folder instead; the menu entry stays on the main folder.
 Remove it with `--uninstall`.
 
+While it builds and starts, `./show.sh` shows a small "Music Visualizer"
+progress window (kdialog, zenity or a notification, whichever your desktop
+has) that closes once the visualizer is on screen. If the build fails, it says
+so in a window and names the log file. `MV_PROGRESS=off ./show.sh` hides it.
+
 ## Controls
 
 ![Controller basics](media/readme/controller-basics.svg)

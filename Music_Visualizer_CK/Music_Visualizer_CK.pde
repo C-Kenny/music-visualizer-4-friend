@@ -456,6 +456,7 @@ void setSongToVisualize() {
   if (startupScreenPlanned && pickRandomStartupSong()) return;
 
   // Show a startup dialog: Random Song vs Browse vs Live Audio
+  signalLaunchReady("startup dialog");   // LaunchSignal.pde: show.sh closes its window
   int choice = javax.swing.JOptionPane.showOptionDialog(
     null,
     "How would you like to source audio?",
@@ -492,6 +493,7 @@ void setSongToVisualize() {
   }
 
   // Browse (choice == 1, or random had no songs)
+  signalLaunchReady("file picker");
   selectInput("Select song to visualize", "fileSelected");
   while (config.SONG_TO_VISUALIZE == "") {
     delay(1);
@@ -1866,6 +1868,7 @@ void draw() {
     renderGuard.frameFailed(t);
   } finally {
     if (frameBudget != null) frameBudget.drawReturnedNs = System.nanoTime();
+    signalLaunchReady("first frame");   // once; free on every later frame
   }
 }
 

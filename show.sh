@@ -7,6 +7,10 @@
 #   ./show.sh --no-build   reuse the last build, never build (fast relaunch at the venue)
 #   ./show.sh --rebuild    always build, even when nothing changed
 #
+# With a display it shows a small "starting" window (kdialog, zenity or a
+# toast; MV_PROGRESS=off hides it) until the visualizer is on screen, so a
+# launch from the app menu never looks like nothing happened.
+#
 # "Changed" means anything the build reads (the sketch, data, libraries, the
 # build scripts, BYO skyboxes, which Processing) differs from the last good
 # build, committed or not: see scripts/lib/build-fingerprint.sh. When it
@@ -63,7 +67,7 @@ for arg in "$@"; do
     --rebuild)  FORCE_BUILD=1 ;;
     device)     AUDIO_MODE="DEVICE" ;;
     live)       AUDIO_MODE="DEVICE"; LISTEN_TO="speakers" ;;
-    -h|--help)  sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)          SKETCH_ARGS+=("$arg") ;;
   esac
 done
@@ -72,6 +76,20 @@ say() { echo "[show.sh] $*"; }
 
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/dev/processing.sh"   # run_processing: picks Processing (documentation/architecture/06_local_toolchain.md)
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/build-fingerprint.sh"   # build_fingerprint: skip unchanged rebuilds
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/launch-progress.sh"     # progress_*: the "starting" window
+# shellcheck disable=SC2034  # read by launch-progress.sh
+PROGRESS_ICON="$REPO_DIR/media/icon.png"
+# The sketch creates this file once it shows anything (LaunchSignal.pde).
+LAUNCH_READY_FILE="$SHOW_ROOT/launch-ready"
+progress_watcher_pid=""
+# fd 9 holds the one-show lock (below). Dialog processes must not inherit it,
+# or a dialog left open would keep the next launch locked out: hence 9>&-.
+stop_progress_window() {
+  [[ -n "$progress_watcher_pid" ]] && kill "$progress_watcher_pid" 2>/dev/null
+  progress_watcher_pid=""
+  progress_close
+}
+trap stop_progress_window EXIT
 
 # Written into the app folder after a good build: the inputs it was built from.
 FINGERPRINT_FILE="$APP_DIR/build-fingerprint"
@@ -121,6 +139,7 @@ if command -v flock >/dev/null 2>&1; then
   exec 9>"$SHOW_ROOT/lock"
   if ! flock -n 9; then
     say "another show.sh is already running - not starting a second one."
+    progress_error "Music Visualizer is already running or starting." 9>&-
     exit 1
   fi
 fi
@@ -131,6 +150,8 @@ export MV_AGENT="${MV_AGENT:-user}"
 if command -v python3 >/dev/null 2>&1 && [[ -f "$REPO_DIR/scripts/dev/procs.py" ]]; then
   python3 "$REPO_DIR/scripts/dev/procs.py" register --pid $$ --kind show --purpose "live show" || true
 fi
+
+progress_open "Preparing..." 9>&-
 
 # Skip the build only when sure nothing changed: a fingerprint was computed,
 # matches the last good build, and that build's launcher is still there.
@@ -145,15 +166,20 @@ if [[ "$DO_BUILD" == 1 ]]; then
 fi
 
 if [[ "$DO_BUILD" == 1 ]]; then
+  progress_step "Building (about half a minute)..." 1
   if ! build_app; then
     if [[ -x "$LAUNCHER" ]]; then
       say "falling back to the previous build."
     else
+      stop_progress_window
+      progress_error "The build failed, so the visualizer cannot start. Details: $LOG_DIR/build.log" 9>&-
       exit 1
     fi
   fi
 elif [[ ! -x "$LAUNCHER" ]]; then
   say "no previous build found at $LAUNCHER - run without --no-build first."
+  stop_progress_window
+  progress_error "No build found to start. Run ./show.sh without --no-build first." 9>&-
   exit 1
 fi
 
@@ -169,6 +195,8 @@ fi
 # setting and feature flags you rehearsed with are the ones the show uses.
 export MV_USER_DATA_DIR="$ORIGIN_DIR"
 export MV_SUPERVISED=1
+rm -f "$LAUNCH_READY_FILE"
+export MV_LAUNCH_READY_FILE="$LAUNCH_READY_FILE"
 [[ -n "$AUDIO_MODE" ]] && export MV_AUDIO_MODE="$AUDIO_MODE"
 # `live`: listen to what this computer plays (the default output's monitor).
 # PULSE_SOURCE is per process: the system's default input is not changed.
@@ -212,6 +240,14 @@ say "log: $SHOW_LOG"
 stop_requested=0
 trap 'stop_requested=1' INT TERM
 
+# Keep the window up through the Java start until the sketch is on screen
+# (or the timeout, or the first exit, below).
+progress_step "Starting..." 2
+if [[ -n "$progress_tool" ]]; then
+  progress_close_when_ready "$LAUNCH_READY_FILE" 9>&- &
+  progress_watcher_pid=$!
+fi
+
 rapid_crashes=0
 restarts=0
 resume=0
@@ -222,6 +258,7 @@ while true; do
   exit_code=${PIPESTATUS[0]}
   ran_seconds=$(( $(date +%s) - started_at ))
   echo "=== $(date '+%F %T') exited code=$exit_code after ${ran_seconds}s ===" >>"$SHOW_LOG"
+  stop_progress_window   # exited or crashed before it was ever on screen
 
   if [[ "$stop_requested" == 1 ]]; then
     say "stopped by operator."
