@@ -1,6 +1,6 @@
 # Scene List
 
-The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 41 of the 69 total scenes as "the rotation."
+The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 42 of the 69 total scenes as "the rotation."
 
 - **LB / RB** (controller) and **`<` / `>`** (keyboard) step through `SCENE_ORDER` - previous/next in that list, not by state number.
 - **Number keys `1`-`9`, `0`** jump straight to `SCENE_ORDER[0..9]` - i.e. only the *first 10 entries* of the rotation get a direct number-key slot. The remaining rotation scenes (and anything outside the rotation entirely) are reached via **`Tab`** (visual scene picker), LB/RB cycling, or `.devscene` (accepts a state number or a scene class name - see the [development guide](development.md#dev-overrides)).
@@ -43,17 +43,18 @@ The original 66 scene numbers are fixed. New numbers can change. Use class names
 | - | 27 | 60 | Coast Globe | `CoastGlobeScene.pde` |
 | - | 28 | 62 | Nz Reef | `NZReefScene.pde` (not found) |
 | - | 29 | 63 | Canada Reef | `CanadaReefScene.pde` (not found) |
-| - | 30 | 66 | Afterglow | `AfterglowScene.pde` |
-| - | 31 | 67 | Astra | `AstraScene.pde` |
-| - | 32 | 68 | Claude Loom - see [claude_loom.md](claude_loom.md) | `ClaudeLoomScene.pde` |
-| - | 33 | 69 | Ghost Band | `GhostBandScene.pde` |
-| - | 34 | 70 | Glass Choir | `GlassChoirScene.pde` |
-| - | 35 | 71 | Halo Emblem | `HaloEmblemScene.pde` |
-| - | 36 | 72 | Meridian | `MeridianScene.pde` |
-| - | 37 | 73 | Milk Drop - see [milkdrop_approved_presets.md](milkdrop_approved_presets.md) | `MilkDropScene.pde` |
-| - | 38 | 74 | Mirror Tide | `MirrorTideScene.pde` |
-| - | 39 | 76 | Octave Earth | `OctaveEarthScene.pde` |
-| - | 40 | 78 | Seedlight | `SeedlightScene.pde` |
+| - | 30 | 49 | They Dont Know - see [blender_pipeline.md](blender_pipeline.md) | `TheyDontKnowScene.pde` |
+| - | 31 | 66 | Afterglow | `AfterglowScene.pde` |
+| - | 32 | 67 | Astra | `AstraScene.pde` |
+| - | 33 | 68 | Claude Loom - see [claude_loom.md](claude_loom.md) | `ClaudeLoomScene.pde` |
+| - | 34 | 69 | Ghost Band | `GhostBandScene.pde` |
+| - | 35 | 70 | Glass Choir | `GlassChoirScene.pde` |
+| - | 36 | 71 | Halo Emblem | `HaloEmblemScene.pde` |
+| - | 37 | 72 | Meridian | `MeridianScene.pde` |
+| - | 38 | 73 | Milk Drop - see [milkdrop_approved_presets.md](milkdrop_approved_presets.md) | `MilkDropScene.pde` |
+| - | 39 | 74 | Mirror Tide | `MirrorTideScene.pde` |
+| - | 40 | 76 | Octave Earth | `OctaveEarthScene.pde` |
+| - | 41 | 78 | Seedlight | `SeedlightScene.pde` |
 
 (Position 9 in the table above is where the row for keyboard `0` sits - `SCENE_ORDER[9]`, not `SCENE_ORDER[0]`. Keys `1`-`9` map to positions `0`-`8`, and `0` maps to position `9`.)
 
@@ -87,7 +88,6 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 | 40 | Original 3D | `Original3DScene.pde` |  |
 | 41 | Dot Mandala | `DotMandalaScene.pde` | disabled, revisit later |
 | 46 | Chladni Plate | `ChladniPlateScene.pde` | disabled - chladni skybox, revisit later |
-| 49 | They Dont Know | `TheyDontKnowScene.pde` | disabled, revisit later |
 | 50 | Live Code | `LiveCodeScene.pde` | disabled - live code console, revisit later |
 | 51 | Silhouette Painting | `SilhouettePaintingScene.pde` | disabled, revisit later |
 | 53 | TT Sim Lab | `src/scenes/games/TableTennisSimScene.pde` | hidden from cycling: a tuning tool, not a show scene; reach it via the web picker or .devscene |
@@ -99,4 +99,4 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 
 ## Scene count
 
-69 registered scenes (excluding retired slots), 41 in the active rotation, 2 hotkey-only, 26 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.
+69 registered scenes (excluding retired slots), 42 in the active rotation, 2 hotkey-only, 25 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.
