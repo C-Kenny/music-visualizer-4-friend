@@ -245,9 +245,10 @@ def add_chip(sink, x, y, pins, body_len, body_w, body_col=BLACK_PLASTIC):
 
 
 def add_capacitor(sink, x, y, radius, height, body_col):
-    sink.add(cylinder(radius, PART_BASE_Z, PART_BASE_Z + height, 16, 0.004), body_col, MATTE)
+    sink.add(cylinder(radius, PART_BASE_Z, PART_BASE_Z + height, 16, 0.004), body_col, MATTE,
+             Matrix.Translation((x, y, 0.0)))
     sink.add(cylinder(radius * 0.82, PART_BASE_Z + height, PART_BASE_Z + height + 0.005, 16),
-             SILVER, METAL)
+             SILVER, METAL, Matrix.Translation((x, y, 0.0)))
     # Polarity band on the side, facing the board edge.
     band_y = y + radius * 0.92
     sink.add(box((radius * 1.1, 0.006, height * 0.55), (x, band_y, PART_BASE_Z + height * 0.48)),
