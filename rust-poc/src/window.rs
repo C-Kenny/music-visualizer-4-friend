@@ -259,6 +259,10 @@ impl ApplicationHandler for App {
                         self.toggle_fullscreen()
                     }
                     WKey::Named(NamedKey::Escape) => self.sim.key(Key::Escape, w),
+                    WKey::Named(NamedKey::Enter) => self.sim.key(Key::Char('\n'), w),
+                    WKey::Named(NamedKey::Backspace) => self.sim.key(Key::Char('\u{8}'), w),
+                    WKey::Named(NamedKey::Tab) => self.sim.key(Key::Char('\t'), w),
+                    WKey::Named(NamedKey::Space) => self.sim.key(Key::Char(' '), w),
                     WKey::Named(NamedKey::ArrowLeft) => self.sim.key(Key::Left, w),
                     WKey::Named(NamedKey::ArrowRight) => self.sim.key(Key::Right, w),
                     WKey::Named(NamedKey::ArrowUp) => self.sim.key(Key::Up, w),

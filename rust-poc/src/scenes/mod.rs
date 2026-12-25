@@ -12,6 +12,7 @@ pub mod neural_weave;
 pub mod original;
 pub mod paralyzed;
 pub mod pentagonal_vortex;
+pub mod prism_codex;
 pub mod psychedelic_eye;
 pub mod recursive_mandala;
 pub mod rose_curve;
@@ -47,6 +48,8 @@ pub struct Frame<'a> {
     pub song_path: &'a str,
     pub logical_frame_count: i32,
     pub using_controller: bool,
+    /// a headless run at a fixed frame rate (Java's frameClock.isFixed())
+    pub headless: bool,
 }
 
 impl Frame<'_> {
@@ -65,6 +68,12 @@ pub trait Scene {
     /// mapped to 0..width / 0..height, as in Controller.pde.
     fn apply_controller(&mut self, _c: &Pad, _width: f32, _height: f32) {}
     fn handle_key(&mut self, _k: char, _width: f32) {}
+    /// Typing mode (Prism Codex): sees every key, Enter ('\n'), Backspace
+    /// ('\u{8}'), Tab ('\t') and Esc ('\u{1b}') included, before anything
+    /// else does. True swallows the key.
+    fn compose_key(&mut self, _k: char) -> bool {
+        false
+    }
     /// True keeps the key from the global shortcuts.
     fn claims_key(&self, _k: char) -> bool {
         false
@@ -165,6 +174,7 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(shader_scene::ShaderScene::new()),
         Box::new(pentagonal_vortex::PentagonalVortexScene::new()),
         Box::new(recursive_mandala::RecursiveMandalaScene::new(rng)),
+        Box::new(prism_codex::PrismCodexScene::new(rng)),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(

@@ -1888,6 +1888,12 @@ impl Painter {
         self.textured_quad(id, x, y, w, h, [0.0, 0.0, 1.0, 1.0], Rgba::gray(255.0));
     }
 
+    /// tint(c); image(img, x, y, w, h); noTint()
+    pub fn image_tinted(&mut self, img: &mut Image, x: f32, y: f32, w: f32, h: f32, tint: Rgba) {
+        let id = self.image_tex(img);
+        self.textured_quad(id, x, y, w, h, [0.0, 0.0, 1.0, 1.0], tint);
+    }
+
     /// The GPU copy of a CPU image, uploaded if it changed.
     fn image_tex(&mut self, img: &mut Image) -> TexId {
         let id = match img.tex {

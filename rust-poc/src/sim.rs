@@ -268,6 +268,16 @@ impl Sim {
     pub fn key(&mut self, k: Key, width: f32) {
         // Any keystroke means a person is at the desk.
         self.autopilot.note_activity(self.logical_frame_count);
+        let as_char = match k {
+            Key::Char(c) => Some(c),
+            Key::Escape => Some('\u{1b}'),
+            _ => None,
+        };
+        if let Some(c) = as_char {
+            if self.scenes[self.current].compose_key(c) {
+                return;
+            }
+        }
         match k {
             Key::Escape => {
                 self.kill_active = !self.kill_active;
@@ -460,6 +470,7 @@ impl Sim {
             song_path: &self.song_path,
             logical_frame_count: self.logical_frame_count,
             using_controller: self.using_controller,
+            headless: self.mode == Mode::Headless,
         };
         self.scenes[self.current].draw(pg, &frame);
 
