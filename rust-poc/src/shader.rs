@@ -486,6 +486,16 @@ pub fn translate_stages(frag: &str, vert: Option<&str>) -> Result<Translated> {
     }
     let varyings = f.varyings;
     let mut body = f.body;
+    // per sampler: 1 when its picture's rows run bottom up (see TexRef)
+    for sm in &samplers {
+        uniforms.push(Uniform {
+            name: format!("_vm_fy_{sm}"),
+            ty: UType::Float,
+            count: 0,
+            offset: 0,
+            default: vec![1.0],
+        });
+    }
     uniforms.push(Uniform {
         name: FLIP_UNIFORM.into(),
         ty: UType::Float,
@@ -516,7 +526,9 @@ pub fn translate_stages(frag: &str, vert: Option<&str>) -> Result<Translated> {
         let s = args.first().cloned().unwrap_or_default();
         let uv = args.get(1).cloned().unwrap_or_else(|| "vec2(0.0)".into());
         if sampler_names.contains(&s) {
-            format!("_vm_unpremul(texture(sampler2D(_vm_t_{s}, _vm_s_{s}), _vm_flip({uv})))")
+            format!(
+                "_vm_unpremul(texture(sampler2D(_vm_t_{s}, _vm_s_{s}), _vm_flip({uv}, _vm_fy_{s})))"
+            )
         } else {
             format!("texture({})", args.join(", "))
         }
@@ -571,7 +583,7 @@ pub fn translate_stages(frag: &str, vert: Option<&str>) -> Result<Translated> {
     out.push_str("layout(location = 0) out vec4 _vm_out;\n");
     out.push_str("vec4 _vm_frag = vec4(0.0);\nvec4 _vm_fc;\n");
     out.push_str(
-        "vec2 _vm_flip(vec2 uv) { return vec2(uv.x, 1.0 - uv.y); }\nvec4 _vm_unpremul(vec4 c) { return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }\n",
+        "vec2 _vm_flip(vec2 uv, float f) { return vec2(uv.x, mix(uv.y, 1.0 - uv.y, f)); }\nvec4 _vm_unpremul(vec4 c) { return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }\n",
     );
     let header_lines = out.lines().count();
     out.push_str(&body);

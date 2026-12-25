@@ -60,9 +60,12 @@ impl Mesh {
     }
 }
 
-/// Where a shader's sampler2D reads from.
+/// Where a shader's sampler2D reads from, and whether its rows run bottom
+/// up: a picture drawn on the GPU (layer, filter copy) does, as an OpenGL
+/// framebuffer does; an image (PImage) has row 0 at t = 0, as Processing
+/// uploads it.
 #[derive(Clone, Copy)]
-pub struct TexRef(pub(super) TexId);
+pub struct TexRef(pub(super) TexId, pub(super) bool);
 
 const CUSTOM_VS: &str = r#"
 struct VOut {
@@ -368,7 +371,15 @@ impl Painter {
         self.ensure_custom_pipeline(i, blend);
         let t = self.shaders[i].translated.clone();
         let target_h = self.pixel_size().1;
-        let bytes = pack(&t, &sh.values, target_h);
+        let mut values = sh.values.clone();
+        for name in &t.samplers {
+            let bottom_up = sh.textures.get(name).map(|r| r.1).unwrap_or(true);
+            values.set(
+                &format!("_vm_fy_{name}"),
+                &[if bottom_up { 1.0 } else { 0.0 }],
+            );
+        }
+        let bytes = pack(&t, &values, target_h);
         use wgpu::util::DeviceExt;
         let buf = self
             .gpu
@@ -428,13 +439,13 @@ impl Painter {
     /// A layer's texture, for a shader's sampler2D (None until it was drawn into).
     #[allow(dead_code)] // for the scenes still to port
     pub fn layer_ref(&self, layer: &Layer) -> Option<TexRef> {
-        layer.tex.map(TexRef)
+        layer.tex.map(|t| TexRef(t, true))
     }
 
     /// An image's texture (uploaded if it changed), for a sampler2D.
     #[allow(dead_code)] // for the scenes still to port
     pub fn image_ref(&mut self, img: &mut Image) -> TexRef {
-        TexRef(self.image_tex(img))
+        TexRef(self.image_tex(img), false)
     }
 
     /// shader(sh); rect(x, y, w, h); resetShader(): the shader paints the
@@ -487,7 +498,7 @@ impl Painter {
     /// Its sampler2D "texture" reads the layer, texOffset is one texel.
     pub fn shader_layer(&mut self, sh: &mut Shader, layer: &Layer, x: f32, y: f32, w: f32, h: f32) {
         let Some(id) = layer.tex else { return };
-        sh.set_texture("texture", TexRef(id));
+        sh.set_texture("texture", TexRef(id, true));
         sh.set(
             "texOffset",
             &[1.0 / layer.width as f32, 1.0 / layer.height as f32],
@@ -525,7 +536,7 @@ impl Painter {
             batches: Vec::new(),
             copy: None,
         });
-        sh.set_texture("texture", TexRef(tmp));
+        sh.set_texture("texture", TexRef(tmp, true));
         sh.set("texOffset", &[1.0 / tw as f32, 1.0 / th as f32]);
         // the whole target, in pixels, whatever the matrix and mode
         let saved = (
