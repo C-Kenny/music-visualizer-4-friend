@@ -1,10 +1,29 @@
-# Rust proof of concept: the Original scene
+# Rust port of Music Visualizer for a Friend
 
-A Rust port of the first scene in the rotation, **Original** (the "Mandala",
-the Halo 3 emblem tribute), with the parts of the app it needs: song
-playback, live input, the FFT and band analysis, the beat clock, controller
-and keyboard input, the HUD and the frame loop. It is a separate program;
-the Java app is untouched.
+A Rust port of the visualizer, growing scene by scene. It started with the
+first scene in the rotation, **Original** (the "Mandala", the Halo 3 emblem
+tribute), and the parts of the app every scene needs: song playback, live
+input, the FFT and band analysis, the beat clock, controller and keyboard
+input, the HUD, the frame loop, scene switching on the beat and the
+crossfade between scenes. It is a separate program; the Java app is
+untouched.
+
+## Scenes ported so far
+
+In the Java rotation order (`--list-scenes` prints them, `--scene NAME`
+starts on one):
+
+| Scene | Notes |
+|---|---|
+| Original | the Mandala, with tunnel, plasma and polar plasma backgrounds |
+| Fractal | recursive branches with an endless zoom |
+| Worm | the worm colony |
+| Void Bloom | petals follow the spectrum, rings, particles, stars |
+| Sacred Geometry | Flower of Life, Metatron's Cube, Seed of Life, tube torus |
+| Sacred Fractals | the ten-fractal gallery with the Flower of Life halo |
+
+The rest of the rotation (3D scenes, shader scenes, the newer scenes) and
+the scenes outside it are next, in batches.
 
 ## Run it (Debian 13)
 
@@ -50,7 +69,24 @@ on 4 CPU cores at `low`.
 
 ## Controls
 
-Same keys and buttons as the Java scene, plus the global ones it uses.
+Same keys and buttons as the Java app. App-wide:
+
+| Keyboard | Controller | What it does |
+|---|---|---|
+| `1`-`9`, `0` | | jump to the 1st-10th ported scene (on the next beat) |
+| `<` / `>` | LB / RB (on release) | previous / next scene (on the next beat) |
+| `s` | | pause / play |
+| `n` / `N` | | next / random song |
+| arrows | | seek ±10 s, volume ±5 % |
+| `` ` `` | | code overlay |
+| Esc | Back + Start | kill switch (fade to black) |
+| F11, Alt+Enter | | fullscreen |
+| `q` | | quit |
+
+A switch waits for the next beat (at most a second), then the old scene
+fades out over the new one in 0.75 s, as in Java. Each scene keeps its own
+keys and buttons from the Java version; the HUD lists them. The Original
+scene's:
 
 | Keyboard | Controller | What it does |
 |---|---|---|
@@ -68,14 +104,7 @@ Same keys and buttons as the Java scene, plus the global ones it uses.
 | | D-pad down | backgrounds off |
 | | D-pad left/right (on press) | the scene's own background cycle |
 | `H` | | hand-drawn colours on/off |
-| `s` | | pause / play |
-| `n` / `N` | | next / random song |
-| arrows | | seek ±10 s, volume ±5 % |
-| `` ` `` | | code overlay |
-| Esc | Back + Start | kill switch (fade to black) |
-| F11, Alt+Enter | | fullscreen |
 | mouse click | | freeze / resume the animation |
-| `q` | | quit |
 
 ## Java libraries and their Rust stand-ins
 
@@ -131,10 +160,18 @@ No Java library was left without an equivalent for this scene.
 - **Plasma, polar plasma, tunnel**: still computed per pixel on the CPU at
   640x360 (tunnel: a third of the square), as in Java, then uploaded and
   scaled by the GPU. Moving them into shaders is a later step.
-- **Not ported (app-wide features, not the scene)**: other scenes and LB/RB
-  scene switching, crossfades, post effects, the startup menu and song
-  picker, web/phone control, MIDI, recording and streaming, setlists, the
-  drop predictor, strobe safety, saved settings.
+- **Number keys**: they pick the n-th *ported* scene, so until every scene
+  is ported, `2` is not Java's scene 2.
+- **Overlays**: the HUD-free overlays (code panel, crossfade, kill switch)
+  are drawn on top of the scene picture, not into it, so a scene that
+  draws over its last frame (stacking) never smears them.
+- **Rotation direction**: `analyzer.rotDir` stays +1; Java flips it on
+  drops found by the drop predictor, which is not ported yet.
+- **Transition styles**: only the plain fade; Java's Ripple, Portal and the
+  other transition shaders come later.
+- **Not ported yet (app-wide)**: post effects, the startup menu and song
+  picker, the Tab scene switcher, web/phone control, MIDI, recording and
+  streaming, setlists, the drop predictor, strobe safety, saved settings.
 
 ## Checks
 
@@ -143,8 +180,9 @@ virtualenv): rustup installs and uses exactly that version inside
 `rust-poc/`, whatever your system default is.
 
 ```sh
-cargo test --release     # FFT, beat clock (finds 120 BPM), and a 12 s
-                         # end-to-end run at 144 fps through all backgrounds
+cargo test --release     # FFT, beat clock (finds 120 BPM), a 12 s end-to-end
+                         # run at 144 fps through all backgrounds, and every
+                         # scene drawing and switching to the next
 cargo clippy --release
 cargo fmt --check
 ```

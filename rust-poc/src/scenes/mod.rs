@@ -1,8 +1,13 @@
 //! IScene.pde and SceneRegistry.pde: every scene behind one trait, and the
 //! order LB/RB, `<` `>` and the number keys step through.
 
+pub mod fractal;
 pub mod original;
+pub mod sacred_fractals;
+pub mod sacred_geometry;
 pub mod util;
+pub mod void_bloom;
+pub mod worm;
 
 use crate::analysis::Analysis;
 use crate::clock::FrameClock;
@@ -114,11 +119,20 @@ pub const ROTATION: &[&str] = &[
 
 /// All ported scenes: the rotation first, in order, then the rest.
 pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
-    let mut all: Vec<Box<dyn Scene>> = vec![Box::new(original::OriginalScene::new(
-        Rng::new(rng.next_u64()),
-        width,
-        height,
-    ))];
+    let mut all: Vec<Box<dyn Scene>> = vec![
+        Box::new(original::OriginalScene::new(
+            Rng::new(rng.next_u64()),
+            width,
+            height,
+        )),
+        Box::new(fractal::FractalScene::new()),
+        Box::new(sacred_geometry::SacredGeometryScene::new()),
+        Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(
+            rng.next_u64(),
+        ))),
+        Box::new(void_bloom::VoidBloomScene::new(Rng::new(rng.next_u64()))),
+        Box::new(worm::WormScene::new(Rng::new(rng.next_u64()))),
+    ];
     all.sort_by_key(|s| {
         ROTATION
             .iter()
