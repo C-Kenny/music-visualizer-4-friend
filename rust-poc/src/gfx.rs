@@ -118,6 +118,85 @@ impl M4 {
             m[8] * x + m[9] * y + m[10] * z,
         ]
     }
+    /// The inverse, or None if the matrix flattens space.
+    pub fn invert(&self) -> Option<M4> {
+        let m = &self.0;
+        let mut inv = [0.0f64; 16];
+        let a: Vec<f64> = m.iter().map(|&v| v as f64).collect();
+        inv[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15]
+            + a[9] * a[7] * a[14]
+            + a[13] * a[6] * a[11]
+            - a[13] * a[7] * a[10];
+        inv[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15]
+            - a[8] * a[7] * a[14]
+            - a[12] * a[6] * a[11]
+            + a[12] * a[7] * a[10];
+        inv[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15]
+            + a[8] * a[7] * a[13]
+            + a[12] * a[5] * a[11]
+            - a[12] * a[7] * a[9];
+        inv[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14]
+            - a[8] * a[6] * a[13]
+            - a[12] * a[5] * a[10]
+            + a[12] * a[6] * a[9];
+        inv[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15]
+            - a[9] * a[3] * a[14]
+            - a[13] * a[2] * a[11]
+            + a[13] * a[3] * a[10];
+        inv[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15]
+            + a[8] * a[3] * a[14]
+            + a[12] * a[2] * a[11]
+            - a[12] * a[3] * a[10];
+        inv[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15]
+            - a[8] * a[3] * a[13]
+            - a[12] * a[1] * a[11]
+            + a[12] * a[3] * a[9];
+        inv[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14]
+            + a[8] * a[2] * a[13]
+            + a[12] * a[1] * a[10]
+            - a[12] * a[2] * a[9];
+        inv[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15]
+            + a[5] * a[3] * a[14]
+            + a[13] * a[2] * a[7]
+            - a[13] * a[3] * a[6];
+        inv[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15]
+            - a[4] * a[3] * a[14]
+            - a[12] * a[2] * a[7]
+            + a[12] * a[3] * a[6];
+        inv[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15]
+            + a[4] * a[3] * a[13]
+            + a[12] * a[1] * a[7]
+            - a[12] * a[3] * a[5];
+        inv[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14]
+            - a[4] * a[2] * a[13]
+            - a[12] * a[1] * a[6]
+            + a[12] * a[2] * a[5];
+        inv[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11]
+            - a[5] * a[3] * a[10]
+            - a[9] * a[2] * a[7]
+            + a[9] * a[3] * a[6];
+        inv[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11]
+            + a[4] * a[3] * a[10]
+            + a[8] * a[2] * a[7]
+            - a[8] * a[3] * a[6];
+        inv[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11]
+            - a[4] * a[3] * a[9]
+            - a[8] * a[1] * a[7]
+            + a[8] * a[3] * a[5];
+        inv[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10]
+            + a[4] * a[2] * a[9]
+            + a[8] * a[1] * a[6]
+            - a[8] * a[2] * a[5];
+        let det = a[0] * inv[0] + a[1] * inv[4] + a[2] * inv[8] + a[3] * inv[12];
+        if det.abs() < 1e-12 {
+            return None;
+        }
+        let mut r = [0.0f32; 16];
+        for i in 0..16 {
+            r[i] = (inv[i] / det) as f32;
+        }
+        Some(M4(r))
+    }
     pub fn translate(x: f32, y: f32, z: f32) -> M4 {
         M4([
             1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, y, 0.0, 0.0, 1.0, z, 0.0, 0.0, 0.0, 1.0,
@@ -1747,6 +1826,12 @@ impl Painter {
 
     /// image(img, x, y, w, h): bilinear, alpha blended. Uploads if changed.
     pub fn image(&mut self, img: &mut Image, x: f32, y: f32, w: f32, h: f32) {
+        let id = self.image_tex(img);
+        self.textured_quad(id, x, y, w, h, [0.0, 0.0, 1.0, 1.0], Rgba::gray(255.0));
+    }
+
+    /// The GPU copy of a CPU image, uploaded if it changed.
+    fn image_tex(&mut self, img: &mut Image) -> TexId {
         let id = match img.tex {
             Some(id)
                 if self.texes[id.0].width == img.width && self.texes[id.0].height == img.height =>
@@ -1784,7 +1869,24 @@ impl Painter {
             );
             img.dirty = false;
         }
-        self.textured_quad(id, x, y, w, h, [0.0, 0.0, 1.0, 1.0], Rgba::gray(255.0));
+        id
+    }
+
+    /// beginShape(QUADS); texture(img); four vertex(x, y, z, u, v) with the
+    /// image's corners in order: a textured quad in model space (skyboxes).
+    pub fn image_quad3(&mut self, img: &mut Image, c: [[f32; 3]; 4], tint: Rgba) {
+        let id = self.image_tex(img);
+        let col = tint.premul();
+        let uv = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        let t = self.mvp;
+        let v: Vec<Vertex> = (0..4)
+            .map(|i| Vertex {
+                pos: t.apply3(c[i][0], c[i][1], c[i][2]),
+                uv: uv[i],
+                color: col,
+            })
+            .collect();
+        self.push_tri_verts(id, [v[0], v[1], v[2], v[0], v[2], v[3]].into_iter());
     }
 
     // ── text ───────────────────────────────────────────────────────────────
@@ -2050,6 +2152,7 @@ pub struct Lights {
 
 /// beginShape(kind)
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(dead_code)] // every Processing kind, for the scenes still to port
 pub enum Kind {
     Polygon,
     Points,
@@ -2200,6 +2303,20 @@ impl Painter {
         self.then(m);
     }
     /// Where a local point lands on the target, in pixels (screenX/Y).
+    /// Where the eye is in the current model space (getMatrix().invert()
+    /// applied to the origin).
+    pub fn eye_in_model(&self) -> [f32; 3] {
+        match self.t.invert() {
+            Some(inv) => {
+                let e = inv.apply3(0.0, 0.0, 0.0);
+                [e[0] / e[3], e[1] / e[3], e[2] / e[3]]
+            }
+            None => [0.0, 0.0, 0.0],
+        }
+    }
+    pub fn is_depth_test(&self) -> bool {
+        self.depth_test
+    }
     pub fn screen_xy(&self, x: f32, y: f32, z: f32) -> (f32, f32) {
         let c = self.mvp.apply3(x, y, z);
         let w = if c[3].abs() < 1e-9 { 1e-9 } else { c[3] };
