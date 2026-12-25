@@ -15,6 +15,7 @@ mod gfx;
 mod headless;
 mod hud;
 mod input;
+mod lanes;
 mod library;
 mod noise;
 mod present;

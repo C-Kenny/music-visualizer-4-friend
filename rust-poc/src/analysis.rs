@@ -39,6 +39,8 @@ pub struct Analysis {
     /// (DropPredictor, not ported yet), so here it stays +1.
     pub rot_dir: f32,
     pub spectrum: Vec<f32>,
+    /// analyzer.kick / .bassLine / .vocals / .snare / .hats
+    pub lanes: crate::lanes::Lanes,
     pub block: Block,
     beat_fired: bool,
 }
@@ -70,6 +72,7 @@ impl Analysis {
             beat_phase: 0.0,
             rot_dir: 1.0,
             spectrum: vec![0.0; 48],
+            lanes: crate::lanes::Lanes::new(),
             block: Block {
                 left: vec![0.0; block_size],
                 right: vec![0.0; block_size],
@@ -121,6 +124,11 @@ impl Analysis {
             }
         } else {
             self.fft.forward(&self.block.mix);
+        }
+        if self.live {
+            self.lanes.update(&self.scaled, self.sample_rate);
+        } else {
+            self.lanes.update(&self.block.mix, self.sample_rate);
         }
         self.feed_beat_clock(now_seconds);
         // updateBandMax: faster decay for quiet live sources.
