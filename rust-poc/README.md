@@ -17,6 +17,7 @@ starts on one):
 |---|---|
 | Original | the Mandala, with tunnel, plasma and polar plasma backgrounds |
 | Lissajous Knot | a 3D Lissajous curve and torus knot inside a generated skybox |
+| Prism Codex | light rings that fly into letters, shapes and constellations; Enter to type a word |
 | Gravity Strings | strings that sag with loudness, plucked by kick, snare and hats |
 | Neural Weave | the woven mesh, synapse bridges, lab overlay (LT / RT) |
 | Fractal | recursive branches with an endless zoom |
@@ -37,12 +38,20 @@ starts on one):
 | Paralyzed | the cracking pane and the spark you fly |
 | Sacred Fractals | the ten-fractal gallery with the Flower of Life halo |
 | Shader Tunnel | the neon tunnel shader |
+| Coast Globe | the planet with New Zealand and Canada's Pacific coast |
+| They Don't Know | the party diorama from Blender meshes |
+| Afterglow | the ringed planet's horizon, with the eye, visitors and meteors |
+| Astra | the faceted ruby heart (its own vertex shader) between waveform wings |
+| Glass Choir | a braided glass ribbon shader |
+| Meridian | the hourglass from Blender meshes; sand pours with the bass |
+| Mirror Tide | a boat on a mirror sea at sunset, the crew dancing |
+| Octave Earth | eight octaves of sines that bend into a ring |
+| Seedlight | the sunflower that unfolds to the golden angle |
+| Museum | five optical illusions (outside the rotation, as in Java) |
 
-Still to come: Maze Puzzle, Table Tennis 3D, Sim Cube, Prism Codex, Kart
-Race, Coast Globe, the two reefs, They Don't Know, the newer scenes
-(Afterglow, Astra, Claude Loom, Ghost Band, Glass Choir, Halo Emblem,
-Meridian, MilkDrop, Mirror Tide, Museum, Octave Earth, Preset Lab,
-Seedlight) and the scenes outside the rotation.
+Still to come: Maze Puzzle, Table Tennis 3D, Sim Cube, Kart Race, the two
+reefs, Claude Loom, Ghost Band, Halo Emblem, MilkDrop and Preset Lab (they
+need the projectM helper) and the scenes outside the rotation.
 
 ### Shaders
 
@@ -53,6 +62,9 @@ translates their OpenGL 2 style GLSL to the Vulkan style wgpu compiles
 A test runs every shipped shader through the compiler and validator. Like
 Java's ShaderCanvas, full-screen shaders drop to a smaller picture (75 /
 50 / 35 %) when frames get slow, so built-in laptop graphics keep up.
+Shaders with their own vertex stage (`loadShader(frag, vert)`) draw the
+Blender meshes, with Processing's matrices; a second test compiles all ten
+of those pairs.
 
 ## Run it (Debian 13)
 
