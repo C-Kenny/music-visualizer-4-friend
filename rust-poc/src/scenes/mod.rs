@@ -8,6 +8,8 @@ pub mod coast_globe;
 pub mod cosmic_lattice;
 pub mod fable_murmuration;
 pub mod fractal;
+pub mod ghost_band;
+pub mod ghost_band_groove;
 pub mod glass_choir;
 pub mod gravity_strings;
 pub mod halo_emblem;
@@ -203,6 +205,7 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(they_dont_know::TheyDontKnowScene::new(rng)),
         Box::new(halo_emblem::HaloEmblemScene::new(Rng::new(rng.next_u64()))),
         Box::new(claude_loom::ClaudeLoomScene::new(rng)),
+        Box::new(ghost_band::GhostBandScene::new()),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(
