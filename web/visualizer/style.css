@@ -1,0 +1,109 @@
+/* The desktop HUD (green terminal on black) with the emblem's red as the one accent. */
+:root {
+  --ink: #00ff00;
+  --ink-dim: #00b400;
+  --line: #0a5c0a;
+  --accent: #ff4c34;
+  --gap: 12px;
+  --touch: 44px;
+  color-scheme: dark;
+  font-family: ui-monospace, "SF Mono", Menlo, "Roboto Mono", "DejaVu Sans Mono", monospace;
+  font-size: 14px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--ink); }
+body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#picture { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--touch); padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 6px;
+  background: #000; color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation;
+}
+button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #000; }
+.primary { background: var(--accent); border-color: var(--accent); color: #000; }
+button:disabled { opacity: 0.35; cursor: default; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#songs { position: absolute; opacity: 0; pointer-events: none; }
+#songs:focus-visible + button { outline: none; }
+label.button:has(+ #songs:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+input[type="range"] { flex: 1; min-width: 0; height: 32px; accent-color: var(--accent); }
+h1, h2, h3, p, pre { margin: 0; font: inherit; }
+h1 { font-size: 22px; outline: none; }
+h2 { font-size: 16px; }
+h3 { margin-top: 18px; margin-bottom: 8px; color: var(--ink-dim); }
+.hint { color: var(--ink-dim); line-height: 1.5; }
+
+/* Portrait: readout above the square, player below it. */
+.chrome { position: fixed; transition: opacity 0.2s; }
+body.bare .chrome { opacity: 0; pointer-events: none; visibility: hidden; }
+#readout {
+  top: calc(env(safe-area-inset-top) + var(--gap)); left: var(--gap); right: var(--gap);
+  pointer-events: none; font-size: 12px; line-height: 1.5;
+}
+#readout pre { white-space: pre-wrap; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#code { margin-top: 8px; color: var(--ink-dim); }
+#dock {
+  left: var(--gap); right: var(--gap); bottom: calc(env(safe-area-inset-bottom) + var(--gap));
+  display: grid; gap: 8px; max-width: 480px; margin-inline: auto;
+}
+#song { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; min-height: 1.3em; }
+#seek-row { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+#transport { display: flex; justify-content: center; gap: 16px; }
+#transport button { width: 56px; padding: 0; border-radius: 28px; }
+#transport svg { width: 22px; height: 22px; fill: currentColor; }
+#dock-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+#controls {
+  position: fixed; left: 0; right: 0; bottom: 0; max-height: 58dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 16px calc(env(safe-area-inset-bottom) + 16px);
+  background: #000; border-top: 1px solid var(--line);
+}
+#controls header {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 0; background: #000;
+}
+#controls header + h3 { margin-top: 4px; }
+.choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.choices button { padding: 0 4px; }
+.toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.toggles button { justify-content: flex-start; text-align: left; line-height: 1.2; }
+.slider { display: flex; align-items: center; gap: 12px; }
+.slider output { min-width: 4ch; text-align: right; }
+#controls .hint { margin-top: 18px; }
+
+dialog {
+  width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow-y: auto;
+  padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: #000; color: var(--ink);
+}
+dialog[open] { display: grid; gap: 10px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+dialog h1 { margin-bottom: 6px; }
+.warning { color: #ffb0a4; line-height: 1.5; }
+#start-problem { color: #fff; border-left: 3px solid var(--accent); padding-left: 10px; line-height: 1.5; }
+#confirm p { line-height: 1.5; }
+.dialog-actions { display: grid; gap: 8px; margin-top: 8px; }
+
+#toast {
+  position: fixed; top: calc(env(safe-area-inset-top) + 16px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 32px); padding: 10px 14px;
+  background: #000; border: 1px solid var(--accent); border-radius: 6px; color: #fff;
+}
+
+/* Landscape and desktop: the square leaves room on both sides. */
+@media (orientation: landscape) {
+  #readout { right: auto; width: calc((100vw - 100dvh) / 2 - 2 * var(--gap)); min-width: 150px; left: calc(env(safe-area-inset-left) + var(--gap)); }
+  #dock {
+    left: auto; right: calc(env(safe-area-inset-right) + var(--gap)); margin: 0;
+    width: calc((100vw - 100dvh) / 2 - 2 * var(--gap)); min-width: 190px; max-width: 340px;
+  }
+  #dock-actions { grid-template-columns: 1fr; }
+  #transport { gap: 8px; }
+  #controls {
+    top: 0; right: auto; width: min(360px, 60vw); max-height: none;
+    border-top: 0; border-right: 1px solid var(--line); padding-left: calc(env(safe-area-inset-left) + 16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) { .chrome { transition: none; } }

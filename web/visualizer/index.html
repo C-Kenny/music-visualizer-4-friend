@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Music Visualizer CK</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="picture" aria-label="Music visualizer"></canvas>
+
+<section id="readout" class="chrome" aria-label="Readout">
+  <pre id="readout-text"></pre>
+  <pre id="code" hidden></pre>
+</section>
+
+<section id="dock" class="chrome" aria-label="Player">
+  <p id="song"></p>
+  <div id="seek-row">
+    <span id="time-now">0:00</span>
+    <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Position in song">
+    <span id="time-total">0:00</span>
+  </div>
+  <div id="transport">
+    <button id="previous" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+    <button id="play" class="primary" aria-label="Play"><svg viewBox="0 0 24 24"><path id="play-icon" d="M7 4v16l13-8z"/></svg></button>
+    <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+  </div>
+  <div id="dock-actions">
+    <button id="open-source">Music source</button>
+    <button id="open-controls" aria-expanded="false" aria-controls="controls">Controls</button>
+  </div>
+</section>
+
+<section id="controls" aria-label="Controls" hidden>
+  <header><h2>Controls</h2><button id="close-controls">Done</button></header>
+  <h3>Background</h3>
+  <div class="choices" id="backgrounds" role="group" aria-label="Background"></div>
+  <h3>Picture</h3>
+  <div class="toggles" id="picture-toggles"></div>
+  <h3>Sound</h3>
+  <label class="slider">Volume <input id="volume" type="range" min="0" max="2" step="0.05"><output id="volume-value"></output></label>
+  <h3>Comfort and safety</h3>
+  <div class="toggles" id="safety-toggles"></div>
+  <p class="hint">Drag on the left half of the screen to move the fins, on the right half for waveform height and diamond shape. Tap to hide everything.</p>
+</section>
+
+<dialog id="start">
+  <h1 tabindex="-1" autofocus>Music Visualizer CK</h1>
+  <p id="start-problem" role="alert" hidden></p>
+  <label class="button primary" for="songs">Choose songs</label>
+  <input id="songs" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav">
+  <button id="use-microphone">Listen with the microphone</button>
+  <button id="use-tab">Share a tab's sound</button>
+  <button id="use-demo">Silent demo</button>
+  <p class="hint">Songs and microphone sound stay on this device.</p>
+  <p class="warning">Contains fast motion and changing light. The flash guard is on and limits flashing, but it cannot catch everything. If you have photosensitive epilepsy, please do not rely on it.</p>
+</dialog>
+
+<dialog id="confirm">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <div class="dialog-actions">
+    <button id="confirm-no" class="primary">Keep it safe</button>
+    <button id="confirm-yes"></button>
+  </div>
+</dialog>
+
+<p id="toast" role="status" hidden></p>
+<noscript>This visualizer needs JavaScript and WebGL 2.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
