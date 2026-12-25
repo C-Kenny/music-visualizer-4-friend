@@ -113,6 +113,17 @@ pub struct Translated {
     pub samplers: Vec<String>,
     /// lines added before the shader's own first line
     pub header_lines: usize,
+    /// the shader's own vertex stage, when it has one
+    pub vertex: Option<VertexStage>,
+}
+
+/// A vertex shader translated to GLSL 450.
+#[derive(Debug)]
+pub struct VertexStage {
+    pub source: String,
+    /// attribute names and component counts, in location order
+    pub attributes: Vec<(String, usize)>,
+    pub header_lines: usize,
 }
 
 impl Translated {
@@ -285,14 +296,42 @@ fn find_word_call(s: &str, name: &str) -> Option<usize> {
 }
 
 /// Translate one Processing fragment shader.
-pub fn translate(src: &str) -> Result<Translated> {
+/// What one stage declares: its uniforms, samplers, varyings and (vertex
+/// shaders) attributes, and its body with those lines blanked out.
+struct Scan {
+    uniforms: Vec<Uniform>,
+    samplers: Vec<String>,
+    varyings: Vec<(String, String)>,
+    attributes: Vec<(String, String)>,
+    body: String,
+}
+
+/// "vec3 a, b" -> [("vec3","a"), ("vec3","b")]
+fn typed_names(rest: &str) -> Vec<(String, String)> {
+    let rest = rest.trim_end_matches(';').trim();
+    let mut parts = rest
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "lowp" | "mediump" | "highp"));
+    let ty = parts.next().unwrap_or("").to_string();
+    let names: String = parts.collect::<Vec<_>>().join(" ");
+    names
+        .split(',')
+        .map(|n| n.trim())
+        .filter(|n| !n.is_empty())
+        .map(|n| (ty.clone(), n.to_string()))
+        .collect()
+}
+
+fn scan(src: &str) -> Result<Scan> {
     let src = strip_comments(src);
     // one declaration per line: "uniform float a; uniform float b;"
     let src: String = src
         .lines()
         .flat_map(|l| {
             let t = l.trim_start();
-            if (t.starts_with("uniform ") || t.starts_with("varying "))
+            if (t.starts_with("uniform ")
+                || t.starts_with("varying ")
+                || t.starts_with("attribute "))
                 && t.matches(';').count() > 1
             {
                 t.split_inclusive(';')
@@ -307,6 +346,7 @@ pub fn translate(src: &str) -> Result<Translated> {
     let mut uniforms: Vec<Uniform> = Vec::new();
     let mut samplers: Vec<String> = Vec::new();
     let mut varyings: Vec<(String, String)> = Vec::new();
+    let mut attributes: Vec<(String, String)> = Vec::new();
     let mut body = String::new();
     let mut skip_es = false;
     for line in src.lines() {
@@ -326,6 +366,7 @@ pub fn translate(src: &str) -> Result<Translated> {
         }
         if t.starts_with("precision ")
             || t.starts_with("#version")
+            || t.starts_with("#extension")
             || t.starts_with("#define PROCESSING_")
         {
             body.push('\n');
@@ -383,17 +424,68 @@ pub fn translate(src: &str) -> Result<Translated> {
             continue;
         }
         if let Some(rest) = t.strip_prefix("varying ") {
-            let rest = rest.trim_end_matches(';').trim();
-            let mut parts = rest.split_whitespace();
-            let ty = parts.next().unwrap_or("").to_string();
-            let name = parts.next().unwrap_or("").to_string();
-            varyings.push((ty, name));
+            varyings.extend(typed_names(rest));
+            body.push('\n');
+            continue;
+        }
+        if let Some(rest) = t.strip_prefix("attribute ") {
+            attributes.extend(typed_names(rest));
             body.push('\n');
             continue;
         }
         body.push_str(line);
         body.push('\n');
     }
+    Ok(Scan {
+        uniforms,
+        samplers,
+        varyings,
+        attributes,
+        body,
+    })
+}
+
+/// A fragment shader alone: drawn on the painter's own quads, with the
+/// varyings Processing's texture shaders get (vertTexCoord, vertColor).
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn translate(src: &str) -> Result<Translated> {
+    translate_stages(src, None)
+}
+
+/// A fragment shader, and optionally the vertex shader that feeds it
+/// (loadShader(frag, vert)). Both stages share one uniform block.
+pub fn translate_stages(frag: &str, vert: Option<&str>) -> Result<Translated> {
+    let f = scan(frag)?;
+    let v = match vert {
+        Some(src) => Some(scan(src)?),
+        None => None,
+    };
+    let mut uniforms: Vec<Uniform> = Vec::new();
+    let mut samplers: Vec<String> = Vec::new();
+    for u in v
+        .iter()
+        .flat_map(|v| v.uniforms.iter())
+        .chain(f.uniforms.iter())
+    {
+        match uniforms.iter().find(|x| x.name == u.name) {
+            Some(x) if x.ty != u.ty || x.count != u.count => {
+                bail!("uniform {} has two types", u.name)
+            }
+            Some(_) => {}
+            None => uniforms.push(u.clone()),
+        }
+    }
+    for sm in v
+        .iter()
+        .flat_map(|v| v.samplers.iter())
+        .chain(f.samplers.iter())
+    {
+        if !samplers.contains(sm) {
+            samplers.push(sm.clone());
+        }
+    }
+    let varyings = f.varyings;
+    let mut body = f.body;
     uniforms.push(Uniform {
         name: FLIP_UNIFORM.into(),
         ty: UType::Float,
@@ -429,7 +521,7 @@ pub fn translate(src: &str) -> Result<Translated> {
             format!("texture({})", args.join(", "))
         }
     };
-    let mut body = rewrite_calls(&body, "texture2D", &tex_call)?;
+    body = rewrite_calls(&body, "texture2D", &tex_call)?;
     body = rewrite_calls(&body, "texture", &tex_call)?;
     body = replace_word(&body, "gl_FragColor", "_vm_frag");
     body = replace_word(&body, "gl_FragCoord", "_vm_fc");
@@ -438,33 +530,41 @@ pub fn translate(src: &str) -> Result<Translated> {
     }
     body = replace_word(&body, "main", "_vm_main");
 
-    let mut out = String::from("#version 450\n");
-    out.push_str("layout(set = 0, binding = 0, std140) uniform _VmUniforms {\n");
+    let mut block = String::from("layout(set = 0, binding = 0, std140) uniform _VmUniforms {\n");
     for u in &uniforms {
         if u.count > 0 {
-            out.push_str(&format!(
+            block.push_str(&format!(
                 "    {} {}[{}];\n",
                 u.ty.block_name(),
                 u.name,
                 u.count
             ));
         } else {
-            out.push_str(&format!("    {} {};\n", u.ty.block_name(), u.name));
+            block.push_str(&format!("    {} {};\n", u.ty.block_name(), u.name));
         }
     }
-    out.push_str("};\n");
+    block.push_str("};\n");
     for (i, s) in samplers.iter().enumerate() {
-        out.push_str(&format!(
+        block.push_str(&format!(
             "layout(set = 0, binding = {}) uniform texture2D _vm_t_{s};\nlayout(set = 0, binding = {}) uniform sampler _vm_s_{s};\n",
             1 + 2 * i,
             2 + 2 * i
         ));
     }
+    let mut out = String::from("#version 450\n");
+    out.push_str(&block);
     for (ty, name) in &varyings {
-        let loc = match name.as_str() {
-            "vertTexCoord" => 0,
-            "vertColor" => 1,
-            other => bail!("unknown varying {other}"),
+        let loc = match &v {
+            Some(v) => v
+                .varyings
+                .iter()
+                .position(|(_, n)| n == name)
+                .ok_or_else(|| anyhow!("varying {name} isn't written by the vertex shader"))?,
+            None => match name.as_str() {
+                "vertTexCoord" => 0,
+                "vertColor" => 1,
+                other => bail!("unknown varying {other}"),
+            },
         };
         out.push_str(&format!("layout(location = {loc}) in {ty} {name};\n"));
     }
@@ -478,12 +578,42 @@ pub fn translate(src: &str) -> Result<Translated> {
     out.push_str(&format!(
         "\nvoid main() {{\n    _vm_fc = vec4(gl_FragCoord.x, {FLIP_UNIFORM} - gl_FragCoord.y, gl_FragCoord.z, gl_FragCoord.w);\n    _vm_main();\n    vec4 c = clamp(_vm_frag, 0.0, 1.0);\n    _vm_out = vec4(c.rgb * c.a, c.a);\n}}\n"
     ));
+    let vertex = match v {
+        None => None,
+        Some(v) => {
+            let mut vs = String::from("#version 450\n");
+            vs.push_str(&block);
+            let mut attributes = Vec::new();
+            for (i, (ty, name)) in v.attributes.iter().enumerate() {
+                let comps = match ty.as_str() {
+                    "float" => 1,
+                    "vec2" => 2,
+                    "vec3" => 3,
+                    "vec4" => 4,
+                    other => bail!("unsupported attribute type {other}"),
+                };
+                vs.push_str(&format!("layout(location = {i}) in {ty} {name};\n"));
+                attributes.push((name.clone(), comps));
+            }
+            for (i, (ty, name)) in v.varyings.iter().enumerate() {
+                vs.push_str(&format!("layout(location = {i}) out {ty} {name};\n"));
+            }
+            let header_lines = vs.lines().count();
+            vs.push_str(&v.body);
+            Some(VertexStage {
+                source: vs,
+                attributes,
+                header_lines,
+            })
+        }
+    };
     Ok(Translated {
         source: out,
         uniforms,
         block_size,
         samplers,
         header_lines,
+        vertex,
     })
 }
 
@@ -492,6 +622,7 @@ pub fn translate(src: &str) -> Result<Translated> {
 pub struct Shader {
     pub name: String,
     source: String,
+    vertex_source: Option<String>,
     translated: Option<std::sync::Arc<Translated>>,
     pub values: Values,
     pub(crate) textures: HashMap<String, crate::gfx::TexRef>,
@@ -504,6 +635,7 @@ impl Shader {
         Shader {
             name: name.to_string(),
             source: source.to_string(),
+            vertex_source: None,
             translated: None,
             values: Values::default(),
             textures: HashMap::new(),
@@ -511,11 +643,21 @@ impl Shader {
             error: None,
         }
     }
+    /// loadShader(frag, vert): a shader with its own vertex stage, drawn
+    /// on a Mesh with `Painter::shader_mesh`.
+    pub fn with_vertex(name: &str, frag: &str, vert: &str) -> Self {
+        let mut s = Shader::new(name, frag);
+        s.vertex_source = Some(vert.to_string());
+        s
+    }
     pub(crate) fn translated(&mut self) -> Result<std::sync::Arc<Translated>> {
         if let Some(t) = &self.translated {
             return Ok(t.clone());
         }
-        let t = std::sync::Arc::new(translate(&self.source)?);
+        let t = std::sync::Arc::new(translate_stages(
+            &self.source,
+            self.vertex_source.as_deref(),
+        )?);
         self.translated = Some(t.clone());
         Ok(t)
     }
@@ -667,5 +809,67 @@ mod tests {
         let t = translate("uniform float a; uniform float b[3]; uniform vec2 c;\nvoid main(){gl_FragColor=vec4(a);}").unwrap();
         let off: Vec<usize> = t.uniforms.iter().map(|u| u.offset).collect();
         assert_eq!(&off[..3], &[0, 16, 64]);
+    }
+
+    /// The sketch's vertex + fragment pairs (loadShader(frag, vert)), both
+    /// stages through the GLSL parser and naga's validator.
+    #[test]
+    fn vertex_shader_pairs_compile() {
+        let d = concat!(env!("CARGO_MANIFEST_DIR"), "/../Music_Visualizer_CK/data/");
+        let pairs = [
+            ("shaders/astra_gem.frag", "shaders/astra_gem.vert"),
+            ("meridian/metal.frag", "meridian/metal.vert"),
+            ("maze_prism.glsl", "maze_prism.vert"),
+            (
+                "shaders/reef_world_frag.glsl",
+                "shaders/reef_world_vert.glsl",
+            ),
+            (
+                "shaders/reef_surface_frag.glsl",
+                "shaders/reef_surface_vert.glsl",
+            ),
+            ("circuitmaze/board.frag", "circuitmaze/mesh.vert"),
+            ("circuitmaze/parts.frag", "circuitmaze/mesh.vert"),
+            ("circuitmaze/trace.frag", "circuitmaze/trace.vert"),
+            ("circuitmaze/led.frag", "circuitmaze/led.vert"),
+            ("circuitmaze/lamp.frag", "circuitmaze/mesh.vert"),
+        ];
+        let mut failed = Vec::new();
+        for (f, v) in pairs {
+            let fs = std::fs::read_to_string(format!("{d}{f}")).unwrap();
+            let vs = std::fs::read_to_string(format!("{d}{v}")).unwrap();
+            let t = match translate_stages(&fs, Some(&vs)) {
+                Ok(t) => t,
+                Err(e) => {
+                    failed.push(format!("{f}: {e}"));
+                    continue;
+                }
+            };
+            let vt = t.vertex.as_ref().unwrap();
+            for (stage, src, what) in [
+                (naga::ShaderStage::Fragment, &t.source, f),
+                (naga::ShaderStage::Vertex, &vt.source, v),
+            ] {
+                let m = naga::front::glsl::Frontend::default()
+                    .parse(&naga::front::glsl::Options::from(stage), src);
+                match m {
+                    Err(e) => failed.push(format!("{what}: {}", e.emit_to_string(src))),
+                    Ok(m) => {
+                        if let Err(e) = naga::valid::Validator::new(
+                            naga::valid::ValidationFlags::all(),
+                            naga::valid::Capabilities::empty(),
+                        )
+                        .validate(&m)
+                        {
+                            failed.push(format!("{what}: {}", e.emit_to_string(src)));
+                        }
+                    }
+                }
+            }
+        }
+        for f in &failed {
+            eprintln!("{f}");
+        }
+        assert!(failed.is_empty(), "{} stages failed", failed.len());
     }
 }

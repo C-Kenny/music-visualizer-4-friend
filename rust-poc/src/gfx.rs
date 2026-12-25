@@ -74,7 +74,7 @@ impl Rgba {
 
 #[path = "gfx_shader.rs"]
 mod shaders;
-pub use shaders::TexRef;
+pub use shaders::{Mesh, TexRef};
 
 /// A 4x4 transform (row-major, column vectors: p' = M p). The 2D calls
 /// (translate, rotate, scale) and Processing's P3D ones share it.
@@ -1283,7 +1283,14 @@ impl Painter {
                         if let Some(pipe) = sg.pipelines.get(&(b.blend, samples, kind)) {
                             rp.set_pipeline(pipe);
                             rp.set_bind_group(0, &cd.bind, &[]);
-                            rp.draw(b.start..b.end, 0..1);
+                            match &cd.mesh {
+                                Some((mb, n)) => {
+                                    rp.set_vertex_buffer(0, mb.slice(..));
+                                    rp.draw(0..*n, 0..1);
+                                    rp.set_vertex_buffer(0, vb.slice(..));
+                                }
+                                None => rp.draw(b.start..b.end, 0..1),
+                            }
                         }
                         bound = None;
                         continue;

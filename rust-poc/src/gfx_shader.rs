@@ -9,6 +9,8 @@ use std::sync::Arc;
 pub(super) struct ShaderGpu {
     translated: Arc<Translated>,
     module: wgpu::ShaderModule,
+    /// the shader's own vertex stage (loadShader(frag, vert))
+    vs: Option<wgpu::ShaderModule>,
     layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
     pub(super) pipelines: HashMap<(Blend, u32, DepthKind), wgpu::RenderPipeline>,
@@ -17,6 +19,45 @@ pub(super) struct ShaderGpu {
 pub(super) struct CustomDraw {
     pub(super) shader: usize,
     pub(super) bind: wgpu::BindGroup,
+    /// a mesh's own vertices (shader_mesh), instead of the painter's
+    pub(super) mesh: Option<(wgpu::Buffer, u32)>,
+}
+
+/// A triangle list with the attributes a vertex shader reads (PShape with
+/// attrib()), kept on the GPU until it changes.
+pub struct Mesh {
+    attrs: Vec<(String, usize)>,
+    data: Vec<f32>,
+    stride: usize,
+    buf: Option<wgpu::Buffer>,
+    dirty: bool,
+}
+
+impl Mesh {
+    /// `attrs` are (name, components) in the vertex shader's order.
+    pub fn new(attrs: &[(&str, usize)]) -> Self {
+        Mesh {
+            attrs: attrs.iter().map(|(n, c)| (n.to_string(), *c)).collect(),
+            stride: attrs.iter().map(|(_, c)| c).sum(),
+            data: Vec::new(),
+            buf: None,
+            dirty: true,
+        }
+    }
+    /// One vertex: every attribute's components, in order.
+    pub fn push(&mut self, v: &[f32]) {
+        debug_assert_eq!(v.len(), self.stride);
+        self.data.extend_from_slice(v);
+        self.dirty = true;
+    }
+    #[allow(dead_code)] // for meshes that change
+    pub fn clear(&mut self) {
+        self.data.clear();
+        self.dirty = true;
+    }
+    pub fn vertex_count(&self) -> u32 {
+        (self.data.len() / self.stride.max(1)) as u32
+    }
 }
 
 /// Where a shader's sampler2D reads from.
@@ -89,10 +130,68 @@ impl Painter {
             sh.error = Some(msg);
             return None;
         }
+        let vs_naga = match &t.vertex {
+            None => None,
+            Some(v) => {
+                let parsed = wgpu::naga::front::glsl::Frontend::default().parse(
+                    &wgpu::naga::front::glsl::Options::from(wgpu::naga::ShaderStage::Vertex),
+                    &v.source,
+                );
+                let explain = |m: String| {
+                    m.lines()
+                        .map(|l| match l.find("glsl:") {
+                            Some(p) => {
+                                let rest = &l[p + 5..];
+                                let n: String =
+                                    rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                                match n.parse::<usize>() {
+                                    Ok(k) => format!(
+                                        "{}line {}{}",
+                                        &l[..p],
+                                        k.saturating_sub(v.header_lines),
+                                        &rest[n.len()..]
+                                    ),
+                                    Err(_) => l.to_string(),
+                                }
+                            }
+                            None => l.to_string(),
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                };
+                let m = match parsed {
+                    Ok(m) => m,
+                    Err(e) => {
+                        let msg = explain(e.emit_to_string(&v.source));
+                        eprintln!("[Shader] {} (vertex) doesn't compile:\n{msg}", sh.name);
+                        sh.error = Some(msg);
+                        return None;
+                    }
+                };
+                if let Err(e) = wgpu::naga::valid::Validator::new(
+                    wgpu::naga::valid::ValidationFlags::all(),
+                    wgpu::naga::valid::Capabilities::empty(),
+                )
+                .validate(&m)
+                {
+                    let msg = explain(e.emit_to_string(&v.source));
+                    eprintln!("[Shader] {} (vertex) doesn't validate:\n{msg}", sh.name);
+                    sh.error = Some(msg);
+                    return None;
+                }
+                Some(m)
+            }
+        };
         let device = &self.gpu.device;
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(&sh.name),
             source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(module)),
+        });
+        let vs = vs_naga.map(|m| {
+            device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(&sh.name),
+                source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(m)),
+            })
         });
         if self.custom_vs.is_none() {
             self.custom_vs = Some(device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -102,7 +201,7 @@ impl Painter {
         }
         let mut entries = vec![wgpu::BindGroupLayoutEntry {
             binding: 0,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: false,
@@ -140,6 +239,7 @@ impl Painter {
         self.shaders.push(ShaderGpu {
             translated: t,
             module,
+            vs,
             layout,
             pipeline_layout,
             pipelines: HashMap::new(),
@@ -178,6 +278,53 @@ impl Painter {
                 }),
             };
             let sg = &self.shaders[i];
+            let mesh_attrs: Vec<wgpu::VertexAttribute> = match &sg.translated.vertex {
+                Some(v) => {
+                    let mut off = 0u64;
+                    v.attributes
+                        .iter()
+                        .enumerate()
+                        .map(|(loc, (_, comps))| {
+                            let a = wgpu::VertexAttribute {
+                                format: match comps {
+                                    1 => wgpu::VertexFormat::Float32,
+                                    2 => wgpu::VertexFormat::Float32x2,
+                                    3 => wgpu::VertexFormat::Float32x3,
+                                    _ => wgpu::VertexFormat::Float32x4,
+                                },
+                                offset: off,
+                                shader_location: loc as u32,
+                            };
+                            off += 4 * *comps as u64;
+                            a
+                        })
+                        .collect()
+                }
+                None => Vec::new(),
+            };
+            let mesh_stride: u64 = mesh_attrs.iter().map(|a| a.format.size()).sum();
+            let quad_attrs =
+                wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x4];
+            let (vs_module, vs_entry, buffer) = match &sg.vs {
+                Some(m) => (
+                    m,
+                    "main",
+                    wgpu::VertexBufferLayout {
+                        array_stride: mesh_stride,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &mesh_attrs,
+                    },
+                ),
+                None => (
+                    self.custom_vs.as_ref().unwrap(),
+                    "vs",
+                    wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &quad_attrs,
+                    },
+                ),
+            };
             let pipe = self
                 .gpu
                 .device
@@ -185,14 +332,10 @@ impl Painter {
                     label: Some("sketch shader"),
                     layout: Some(&sg.pipeline_layout),
                     vertex: wgpu::VertexState {
-                        module: self.custom_vs.as_ref().unwrap(),
-                        entry_point: Some("vs"),
+                        module: vs_module,
+                        entry_point: Some(vs_entry),
                         compilation_options: Default::default(),
-                        buffers: &[Some(wgpu::VertexBufferLayout {
-                            array_stride: std::mem::size_of::<Vertex>() as u64,
-                            step_mode: wgpu::VertexStepMode::Vertex,
-                            attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x4],
-                        })],
+                        buffers: &[Some(buffer)],
                     },
                     primitive: wgpu::PrimitiveState::default(),
                     depth_stencil,
@@ -219,33 +362,8 @@ impl Painter {
         }
     }
 
-    /// The current target's size in physical pixels: what gl_FragCoord
-    /// counts in (ShaderCanvas sets u_resolution to this).
-    pub fn pixel_size(&self) -> (f32, f32) {
-        (
-            (self.target_size.0 * self.pixel_scale).round(),
-            (self.target_size.1 * self.pixel_scale).round(),
-        )
-    }
-
-    /// A layer's texture, for a shader's sampler2D (None until it was drawn into).
-    #[allow(dead_code)] // for the scenes still to port
-    pub fn layer_ref(&self, layer: &Layer) -> Option<TexRef> {
-        layer.tex.map(TexRef)
-    }
-
-    /// An image's texture (uploaded if it changed), for a sampler2D.
-    #[allow(dead_code)] // for the scenes still to port
-    pub fn image_ref(&mut self, img: &mut Image) -> TexRef {
-        TexRef(self.image_tex(img))
-    }
-
-    /// shader(sh); rect(x, y, w, h); resetShader(): the shader paints the
-    /// rectangle, blended like any other drawing.
-    pub fn shader_rect(&mut self, sh: &mut Shader, x: f32, y: f32, w: f32, h: f32) {
-        let Some(i) = self.ensure_shader(sh) else {
-            return;
-        };
+    /// The uniform buffer and textures for one draw with shader `i`.
+    fn custom_bind(&mut self, i: usize, sh: &Shader, mesh: Option<(wgpu::Buffer, u32)>) -> u32 {
         let blend = self.style.blend;
         self.ensure_custom_pipeline(i, blend);
         let t = self.shaders[i].translated.clone();
@@ -290,8 +408,43 @@ impl Painter {
                 layout: &self.shaders[i].layout,
                 entries: &entries,
             });
-        self.custom_draws.push(CustomDraw { shader: i, bind });
-        let ci = (self.custom_draws.len() - 1) as u32;
+        self.custom_draws.push(CustomDraw {
+            shader: i,
+            bind,
+            mesh,
+        });
+        (self.custom_draws.len() - 1) as u32
+    }
+
+    /// The current target's size in physical pixels: what gl_FragCoord
+    /// counts in (ShaderCanvas sets u_resolution to this).
+    pub fn pixel_size(&self) -> (f32, f32) {
+        (
+            (self.target_size.0 * self.pixel_scale).round(),
+            (self.target_size.1 * self.pixel_scale).round(),
+        )
+    }
+
+    /// A layer's texture, for a shader's sampler2D (None until it was drawn into).
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn layer_ref(&self, layer: &Layer) -> Option<TexRef> {
+        layer.tex.map(TexRef)
+    }
+
+    /// An image's texture (uploaded if it changed), for a sampler2D.
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn image_ref(&mut self, img: &mut Image) -> TexRef {
+        TexRef(self.image_tex(img))
+    }
+
+    /// shader(sh); rect(x, y, w, h); resetShader(): the shader paints the
+    /// rectangle, blended like any other drawing.
+    pub fn shader_rect(&mut self, sh: &mut Shader, x: f32, y: f32, w: f32, h: f32) {
+        let Some(i) = self.ensure_shader(sh) else {
+            return;
+        };
+        let blend = self.style.blend;
+        let ci = self.custom_bind(i, sh, None);
 
         let c = self.style.fill.unwrap_or(Rgba::gray(255.0)).premul();
         let m = self.mvp;
@@ -395,5 +548,120 @@ impl Painter {
         self.mvp = saved.2;
         self.depth_test = saved.3;
         self.style = saved.4;
+    }
+}
+
+impl Painter {
+    /// shader(sh); shape(mesh): a vertex shader of the sketch's own over a
+    /// triangle list. It gets Processing's matrices (transform /
+    /// transformMatrix, modelview, projection, normalMatrix) for the
+    /// current camera and model transform, and is depth tested when the
+    /// depth test is on.
+    pub fn shader_mesh(&mut self, sh: &mut Shader, mesh: &mut Mesh) {
+        let Some(i) = self.ensure_shader(sh) else {
+            return;
+        };
+        let Some(v) = &self.shaders[i].translated.vertex else {
+            eprintln!(
+                "[Shader] {} has no vertex shader to draw a mesh with",
+                sh.name
+            );
+            return;
+        };
+        if v.attributes != mesh.attrs {
+            if sh.error.is_none() {
+                let msg = format!(
+                    "the mesh has attributes {:?}, the vertex shader reads {:?}",
+                    mesh.attrs, v.attributes
+                );
+                eprintln!("[Shader] {}: {msg}", sh.name);
+                sh.error = Some(msg);
+            }
+            return;
+        }
+        let count = mesh.vertex_count();
+        if count == 0 {
+            return;
+        }
+        if mesh.dirty || mesh.buf.is_none() {
+            use wgpu::util::DeviceExt;
+            mesh.buf = Some(self.gpu.device.create_buffer_init(
+                &wgpu::util::BufferInitDescriptor {
+                    label: Some("mesh"),
+                    contents: bytemuck::cast_slice(&mesh.data),
+                    usage: wgpu::BufferUsages::VERTEX,
+                },
+            ));
+            mesh.dirty = false;
+        }
+        // GLSL wants matrices column by column; M4 is row by row
+        let cols = |m: &M4| -> Vec<f32> {
+            let mut out = Vec::with_capacity(16);
+            for c in 0..4 {
+                for r in 0..4 {
+                    out.push(m.0[r * 4 + c]);
+                }
+            }
+            out
+        };
+        let (mvp, mv, proj) = (cols(&self.mvp), cols(&self.t), cols(&self.proj));
+        for name in ["transform", "transformMatrix"] {
+            sh.set(name, &mvp);
+        }
+        for name in ["modelview", "modelviewMatrix"] {
+            sh.set(name, &mv);
+        }
+        for name in ["projection", "projectionMatrix"] {
+            sh.set(name, &proj);
+        }
+        // normalMatrix: the inverse transpose of the modelview's 3x3
+        let m = &self.t.0;
+        let a = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]];
+        let det = a[0] * (a[4] * a[8] - a[5] * a[7]) - a[1] * (a[3] * a[8] - a[5] * a[6])
+            + a[2] * (a[3] * a[7] - a[4] * a[6]);
+        if det.abs() > 1e-20 {
+            let d = 1.0 / det;
+            // inverse (row major), transposed, then written column by column:
+            // the inverse's rows become columns of the transpose, so the
+            // column-major transpose is the inverse in row-major order.
+            let inv = [
+                (a[4] * a[8] - a[5] * a[7]) * d,
+                (a[2] * a[7] - a[1] * a[8]) * d,
+                (a[1] * a[5] - a[2] * a[4]) * d,
+                (a[5] * a[6] - a[3] * a[8]) * d,
+                (a[0] * a[8] - a[2] * a[6]) * d,
+                (a[2] * a[3] - a[0] * a[5]) * d,
+                (a[3] * a[7] - a[4] * a[6]) * d,
+                (a[1] * a[6] - a[0] * a[7]) * d,
+                (a[0] * a[4] - a[1] * a[3]) * d,
+            ];
+            sh.set("normalMatrix", &inv);
+        }
+        let buf = mesh.buf.clone().unwrap();
+        let blend = self.style.blend;
+        let ci = self.custom_bind(i, sh, Some((buf, count)));
+        if self.verts.is_empty() {
+            // the frame needs a vertex buffer of its own to bind at all
+            self.verts.push(Vertex {
+                pos: [0.0; 4],
+                uv: [0.0; 2],
+                color: [0.0; 4],
+            });
+        }
+        let depth = if !self.depth_test {
+            DepthKind::Off
+        } else if self.depth_write {
+            DepthKind::On
+        } else {
+            DepthKind::TestOnly
+        };
+        self.passes.last_mut().unwrap().batches.push(Batch {
+            tex: WHITE,
+            blend,
+            depth,
+            start: 0,
+            end: count,
+            custom: Some(ci),
+        });
     }
 }
