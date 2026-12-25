@@ -15,6 +15,7 @@ npx vite build                # dist/, with Music_Visualizer_CK/data copied as d
 npx tsc --noEmit
 npx vitest run                # all tests (parity tests need a JDK and unzip)
 npx vitest run scenes         # scene drawing-call checks, 132 checks
+scripts/dev/serve-web.py --phone   # serves dist/ over https for a phone
 ```
 
 Vite serves the sketch's `Music_Visualizer_CK/data/` at `/data/` and provides
@@ -75,4 +76,6 @@ instead of guessing.
   input and flash guard in the frame loop.
 - Per-instrument lanes and pitch tracking are ported and checked in
   `AudioAnalyser`, but not wired into the lighter still/live loop yet.
-- A dedicated `serve-web.py` dev server (use Vite for now) and a Tauri shell.
+- A dedicated development server for live TS without Vite, and a Tauri shell.
+- The phone path (`scripts/dev/serve-web.py --phone`) serves the Vite build and
+  has not been tried on a real phone yet.

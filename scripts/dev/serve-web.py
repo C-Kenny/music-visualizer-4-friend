@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Serve the browser version of the visualizer (web/visualizer).
 
-  scripts/dev/serve-web.py            http://localhost:8090, this computer only
-  scripts/dev/serve-web.py --phone    https on the local network, for a phone
+  npx vite build                    # in web/visualizer first
+  scripts/dev/serve-web.py          http://localhost:8090, this computer only
+  scripts/dev/serve-web.py --phone  https on the local network, for a phone
 
 Why https for the phone: browsers hide the microphone and the screen wake lock
 on plain http pages, except on localhost. The certificate is made here with
 openssl and signed by nobody, so the phone shows a warning once. It lives in
-.web-cert/ (gitignored). Only web/visualizer is served.
+.web-cert/ (gitignored). Serves the built web/visualizer/dist folder.
 """
 import argparse
 import functools
@@ -18,7 +19,7 @@ import ssl
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SITE = ROOT / "web" / "visualizer"
+SITE = ROOT / "web" / "visualizer" / "dist"
 CERTIFICATE_FOLDER = ROOT / ".web-cert"
 CERTIFICATE_DAYS = 365
 DEFAULT_PORT = 8090
@@ -69,6 +70,8 @@ def main():
     options.add_argument("--phone", action="store_true", help="https on the local network")
     options.add_argument("--port", type=int, default=DEFAULT_PORT)
     chosen = options.parse_args()
+    if not SITE.is_dir():
+        raise SystemExit("No web/visualizer/dist yet: run 'npx vite build' in web/visualizer first.")
 
     address = local_network_address() if chosen.phone else "localhost"
     handler = functools.partial(Handler, directory=str(SITE))
