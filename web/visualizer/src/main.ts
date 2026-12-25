@@ -1,0 +1,245 @@
+// Starts the browser visualizer: loads the sketch's data files, opens the
+// graphics card through the three.js renderer, fills in the shared app object
+// and runs the scene's frames the way the desktop sketch does.
+//
+//   ?scene=Name          which scene to show (default Original)
+//   ?still=4.25          draw that moment of the synthetic test pulse and stop
+//                        (also ?w=1280&h=720 and ?hud=1 to show the readout)
+//
+// Without ?still the page runs the silent test pulse continuously, waiting for
+// the sound and interface modules to be ported.
+import * as THREE from 'three';
+import { app } from './core/app';
+import { Audio } from './core/audio';
+import { AudioAnalyser } from './core/audio-analyser';
+import { Config } from './core/config';
+import { Controller } from './core/controller';
+import { DropPredictor } from './core/drop-predictor';
+import { frameClock, LOGIC_TICK_MS, TUNED_AT_FPS } from './core/frame-clock';
+import { ParamAutoPilot } from './core/param-auto-pilot';
+import { SCENES, SHOW_ORDER, sceneIdFromKey, sceneNamed, sceneWithId } from './scenes/index';
+import { SpatialAudio } from './core/spatial-audio';
+import { TempoLock } from './core/tempo-lock';
+import { fillIdlePulse } from './audio/idle-pulse';
+import { loadBrowserAssets } from './browser/data-files';
+import { PGraphics, P3D, ENABLE_DEPTH_TEST, CENTER, CORNER, RGB } from './processing/index';
+import { ThreeRenderer } from './processing/renderer';
+
+const SAMPLE_RATE = 44100;
+const BLOCK_SAMPLES = 1024;
+const SMOOTHING = 2;
+const SHARPEST_SCREEN_RATIO = 2;
+
+const canvas = document.getElementById('picture') as HTMLCanvasElement;
+
+await loadBrowserAssets();
+
+THREE.ColorManagement.enabled = false;
+const three = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+three.outputColorSpace = THREE.LinearSRGBColorSpace;
+const renderer = new ThreeRenderer(three);
+PGraphics.renderer = renderer;
+
+app.config = new Config();
+app.audio = new Audio({ sampleRate: SAMPLE_RATE, blockSize: BLOCK_SAMPLES, live: false });
+app.analyzer = new AudioAnalyser();
+app.spatial = new SpatialAudio();
+app.controller = new Controller();
+app.tempoLock = new TempoLock();
+app.dropPredictor = new DropPredictor();
+app.paramAutoPilot = new ParamAutoPilot();
+app.paramAutoPilot.enabled = false;
+app.sceneSwitcher.activeOrder = [...SHOW_ORDER];
+
+const query = new URLSearchParams(location.search);
+const requested = sceneIdFromKey(query.get('scene'));
+const entry = requested >= 0 ? sceneWithId(requested) : sceneNamed('Original');
+
+function sceneBuffer(width: number, height: number): PGraphics {
+  const buffer = app.createGraphics(width, height, P3D);
+  buffer.smooth(SMOOTHING);
+  buffer.beginDraw();
+  buffer.background(0);
+  buffer.endDraw();
+  return buffer;
+}
+
+async function loadScene(id: number): Promise<void> {
+  const wanted = sceneWithId(id);
+  const Scene = await wanted.load();
+  const scene = new Scene();
+  app.scenes[id] = scene;
+  for (const embedded of scene.embeddedScenes()) {
+    const other = SCENES.find((each) => each.id === embedded);
+    if (other && app.scenes[embedded] == null) app.scenes[embedded] = new (await other.load())();
+  }
+  if (scene.needsWarmUp()) {
+    scene.prepareOffThread();
+    scene.warmUp(app.sceneBuffer);
+  }
+}
+
+function drawScene(scene: { drawScene(pg: PGraphics): void }, pg: PGraphics): void {
+  pg.beginDraw();
+  pg.colorMode(RGB, 255);
+  pg.rectMode(CORNER);
+  pg.ellipseMode(CENTER);
+  pg.imageMode(CORNER);
+  pg.hint(ENABLE_DEPTH_TEST);
+  pg.textFont(app.monoFont);
+  pg.pushStyle();
+  pg.pushMatrix();
+  frameClock.beginSceneFrame(app.config.STATE);
+  scene.drawScene(pg);
+  pg.popMatrix();
+  pg.popStyle();
+  pg.endDraw();
+}
+
+function hearTestPulse(tickSeconds: number): void {
+  const block = new Float32Array(BLOCK_SAMPLES);
+  fillIdlePulse(block, SAMPLE_RATE, tickSeconds);
+  app.audio.hear([{ left: block, right: block }]);
+  app.audio.forward();
+  app.audio.detectBeat();
+  app.analyzer.update(app.audio);
+  app.spatial.update(app.audio);
+}
+
+async function runStill(seconds: number): Promise<void> {
+  const width = Math.max(1, Number(query.get('w') ?? 1280));
+  const height = Math.max(1, Number(query.get('h') ?? 720));
+  app.config.SONG_NAME = 'test pulse';
+  app.flashGuardOn = false;
+  app.showsHud = query.get('hud') === '1';
+  app.resize(width, height);
+  app.sceneBuffer = sceneBuffer(width, height);
+  // The desktop capture played its silent 3 s test file underneath the pulse;
+  // scenes only read its length and playhead for the progress line.
+  const songLength = 3000;
+  const quietPlayer = {
+    position: () => Math.min((frameClock.pretendDraws / frameClock.fixedFps) * 1000, songLength),
+    length: () => songLength,
+    isPlaying: () => false,
+    sampleRate: () => SAMPLE_RATE,
+    play() {},
+    pause() {},
+  };
+  app.audio = new Audio({ sampleRate: SAMPLE_RATE, blockSize: BLOCK_SAMPLES, live: false, player: quietPlayer });
+  three.setPixelRatio(1);
+  three.setSize(width, height, false);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  canvas.style.inset = 'auto';
+  canvas.style.left = '0';
+  canvas.style.top = '0';
+
+  frameClock.fixedFps = TUNED_AT_FPS;
+  frameClock.pretendDraws = 0;
+  frameClock.pretendTicksRun = 0;
+  frameClock.lastTickSeen = -1;
+  frameClock.sceneShown = -1;
+  frameClock.seedRandomness();
+  app.config.STATE = entry.id;
+  await loadScene(entry.id);
+  const scene = app.scenes[entry.id];
+  frameClock.seedRandomness();
+  scene.onEnter();
+
+  const frames = Math.max(1, Math.round(seconds * TUNED_AT_FPS));
+  for (let frame = 1; frame <= frames; frame++) {
+    frameClock.fixedModeMillisThisDraw();
+    app.config.logicalFrameCount = frame;
+    hearTestPulse(frameClock.pretendTickSeconds());
+    scene.onAudioTick();
+    drawScene(scene, app.sceneBuffer);
+  }
+  renderer.show(app.sceneBuffer);
+  scene.onExit();
+  document.body.classList.add('bare');
+  document.title = 'still ready';
+  document.documentElement.dataset.still = 'ready';
+}
+
+async function runLive(): Promise<void> {
+  const fit = () => {
+    const ratio = Math.min(window.devicePixelRatio || 1, SHARPEST_SCREEN_RATIO);
+    const width = Math.max(1, Math.round(window.innerWidth * ratio));
+    const height = Math.max(1, Math.round(window.innerHeight * ratio));
+    three.setPixelRatio(1);
+    three.setSize(width, height, false);
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    app.resize(width, height);
+    app.sceneBuffer = sceneBuffer(width, height);
+  };
+
+  app.resize(window.innerWidth, window.innerHeight);
+  frameClock.seedRandomness();
+  app.config.STATE = entry.id;
+  fit();
+  await loadScene(entry.id);
+  app.scenes[entry.id].onEnter();
+  window.addEventListener('resize', fit);
+
+  const show = () => {
+    const scene = app.scenes[app.config.STATE];
+    if (!scene) return;
+    drawScene(scene, app.sceneBuffer);
+    renderer.show(app.sceneBuffer);
+  };
+
+  let scene = app.scenes[app.config.STATE];
+  const switchTo = async (id: number) => {
+    if (id === app.config.STATE || id < 0) return;
+    scene.onExit();
+    app.config.STATE = id;
+    await loadScene(id);
+    scene = app.scenes[id];
+    app.config.STATE = id;
+    scene.onEnter();
+    frameClock.sceneShown = -1;
+  };
+  const stepScene = (direction: number) => {
+    const order = app.sceneSwitcher.activeOrder;
+    const at = order.indexOf(app.config.STATE);
+    const next = order[(at < 0 ? 0 : at + direction + order.length) % order.length];
+    void switchTo(next);
+  };
+  window.addEventListener('keydown', (event) => {
+    if (event.key === ']' || event.key === 'ArrowRight') stepScene(1);
+    else if (event.key === '[' || event.key === 'ArrowLeft') stepScene(-1);
+  });
+
+  show();
+  let last = performance.now();
+  const frame = (now: number) => {
+    requestAnimationFrame(frame);
+    const elapsed = frameClock.liveStepMillis(now - last);
+    last = now;
+    app.accumulator += elapsed;
+    let ticked = false;
+    while (app.accumulator >= LOGIC_TICK_MS) {
+      app.accumulator -= LOGIC_TICK_MS;
+      app.config.logicalFrameCount++;
+      hearTestPulse(app.config.logicalFrameCount / TUNED_AT_FPS);
+      scene.onAudioTick();
+      ticked = true;
+    }
+    if (ticked || scene.rendersEveryFrame()) show();
+  };
+  requestAnimationFrame(frame);
+}
+
+try {
+  if (query.has('still')) await runStill(Math.max(0, Number(query.get('still')) || 0));
+  else await runLive();
+} catch (error) {
+  const toast = document.getElementById('toast');
+  if (toast) {
+    toast.textContent = `The visualizer could not start: ${(error as Error).message}`;
+    toast.hidden = false;
+  }
+  console.error(error);
+  throw error;
+}
