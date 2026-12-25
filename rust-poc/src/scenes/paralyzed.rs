@@ -305,6 +305,10 @@ impl Scene for ParalyzedScene {
         "ParalyzedScene"
     }
 
+    fn knobs(&mut self) -> Vec<&mut Param> {
+        self.params().into_iter().collect()
+    }
+
     fn draw(&mut self, pg: &mut Painter, f: &Frame) {
         let c = f.clock;
         let a = f.audio;

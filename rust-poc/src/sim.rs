@@ -5,6 +5,7 @@
 
 use crate::analysis::Analysis;
 use crate::audio_io::{FilePlayer, LiveInput, OfflinePlayer, Source, song_title};
+use crate::autopilot::AutoPilot;
 use crate::clock::{FrameClock, LOGIC_TICK_MS};
 use crate::gfx::{Painter, Rgba};
 use crate::hud::code_overlay;
@@ -66,6 +67,7 @@ pub struct Sim {
     using_controller: bool,
     logical_frame_count: i32,
     rng: Rng,
+    autopilot: AutoPilot,
     opts_device: Option<String>,
     mode: Mode,
     kill_active: bool,
@@ -106,6 +108,10 @@ impl Sim {
         };
         let analysis = Analysis::new(source.sample_rate(), source.block_size(), source.is_live());
         let scenes = scenes::registry(&mut rng, width as f32, height as f32);
+        let mut autopilot = AutoPilot::new(&mut rng);
+        // Like Java's speed test mode: headless runs are measurements, so
+        // no knob drifts on its own.
+        autopilot.enabled = opts.mode == Mode::Window;
         let rotation: Vec<usize> = (0..scenes.len())
             .filter(|&i| scenes[i].in_rotation())
             .collect();
@@ -149,6 +155,7 @@ impl Sim {
             using_controller: false,
             logical_frame_count: 0,
             rng,
+            autopilot,
             opts_device: opts.device,
             mode: opts.mode,
             kill_active: false,
@@ -259,6 +266,8 @@ impl Sim {
 
     /// keyPressed(): app keys, then the scene, then the global shortcuts.
     pub fn key(&mut self, k: Key, width: f32) {
+        // Any keystroke means a person is at the desk.
+        self.autopilot.note_activity(self.logical_frame_count);
         match k {
             Key::Escape => {
                 self.kill_active = !self.kill_active;
@@ -283,6 +292,18 @@ impl Sim {
             Key::Char(c) => {
                 match c {
                     '`' => self.show_code = !self.show_code,
+                    ':' => {
+                        self.autopilot.toggle(self.logical_frame_count);
+                        println!(
+                            "PILOT: {}",
+                            if self.autopilot.enabled {
+                                "ON (drifts after 30s idle)"
+                            } else {
+                                "OFF"
+                            }
+                        );
+                        return;
+                    }
                     'q' | 'Q' => {
                         self.quit = true;
                         return;
@@ -323,6 +344,7 @@ impl Sim {
     /// mousePressed() passes a click on as Space; mouseClicked() toggles
     /// config.ANIMATED (only the Original scene reads it).
     pub fn click(&mut self, width: f32) {
+        self.autopilot.note_activity(self.logical_frame_count);
         let scene = &mut self.scenes[self.current];
         scene.handle_key(' ', width);
         scene.mouse_clicked();
@@ -401,6 +423,19 @@ impl Sim {
                     self.scenes[self.current].apply_controller(&pad, w, h);
                     self.global_controller(&pad);
                 }
+            }
+
+            if !self.analysis.live_quiet() {
+                let pad = self.controller.as_ref().map(|c| c.pad.clone());
+                let knobs = self.scenes[self.current].knobs();
+                self.autopilot.tick(
+                    pad.as_ref(),
+                    self.logical_frame_count,
+                    self.current,
+                    knobs,
+                    self.analysis.master,
+                    self.analysis.is_beat,
+                );
             }
 
             // A queued switch lands on the beat, or after a second without one.

@@ -6,6 +6,7 @@
 
 mod analysis;
 mod audio_io;
+mod autopilot;
 mod beat_clock;
 mod clock;
 mod config;

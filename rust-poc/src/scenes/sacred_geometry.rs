@@ -134,6 +134,15 @@ impl Scene for SacredGeometryScene {
         "SacredGeometryScene"
     }
 
+    fn knobs(&mut self) -> Vec<&mut Param> {
+        vec![
+            &mut self.spin,
+            &mut self.scale,
+            &mut self.hue,
+            &mut self.depth,
+        ]
+    }
+
     fn draw(&mut self, pg: &mut Painter, f: &Frame) {
         pg.background(Rgba::rgb(5.0, 5.0, 10.0));
         let e = f.clock.ease(0.1);

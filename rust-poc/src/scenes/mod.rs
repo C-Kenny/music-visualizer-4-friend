@@ -2,8 +2,10 @@
 //! order LB/RB, `<` `>` and the number keys step through.
 
 pub mod cosmic_lattice;
+pub mod fable_murmuration;
 pub mod fractal;
 pub mod gravity_strings;
+pub mod hyperspace_bloom;
 pub mod lissajous_knot;
 pub mod merkaba_star;
 pub mod neural_weave;
@@ -66,6 +68,10 @@ pub trait Scene {
     }
     fn mouse_clicked(&mut self) {}
     fn on_enter(&mut self) {}
+    /// getParams(): the knobs sticks, keys and the idle autopilot drive.
+    fn knobs(&mut self) -> Vec<&mut util::Param> {
+        Vec::new()
+    }
     fn on_exit(&mut self) {}
     fn in_rotation(&self) -> bool {
         true
@@ -146,6 +152,8 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(merkaba_star::MerkabaStarScene::new()),
         Box::new(strange_attractor::StrangeAttractorScene::new(rng)),
         Box::new(gravity_strings::GravityStringsScene::new(rng)),
+        Box::new(hyperspace_bloom::HyperspaceBloomScene::new(rng)),
+        Box::new(fable_murmuration::FableMurmurationScene::new(rng)),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(

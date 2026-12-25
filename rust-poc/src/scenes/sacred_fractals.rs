@@ -451,6 +451,10 @@ impl Scene for SacredFractalsScene {
         "SacredFractalsScene"
     }
 
+    fn knobs(&mut self) -> Vec<&mut Param> {
+        vec![&mut self.spin_rate]
+    }
+
     fn draw(&mut self, pg: &mut Painter, f: &Frame) {
         pg.background(Rgba::rgb(4.0, 3.0, 10.0));
         let c = f.clock;

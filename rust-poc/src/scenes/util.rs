@@ -42,6 +42,8 @@ pub struct Param {
     pub max: f32,
     pub value: f32,
     pub default: f32,
+    /// the idle autopilot may move it
+    pub drifts: bool,
 }
 
 impl Param {
@@ -52,6 +54,7 @@ impl Param {
             max,
             value: constrain(value, min, max),
             default: value,
+            drifts: true,
         }
     }
     pub fn set(&mut self, v: f32) {
