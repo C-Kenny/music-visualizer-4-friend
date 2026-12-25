@@ -9,7 +9,8 @@
 #   rust-poc/docker.sh smoke [SONG]   headless run on a song (default: the built-in
 #                                     test pulse), pictures in .docker-out/rust-poc/frames
 #   rust-poc/docker.sh check          test + clippy + smoke, the full headless check
-#   rust-poc/docker.sh shell          bash inside the toolchain, source at /src (read-only)
+#   rust-poc/docker.sh shell          bash inside the toolchain, the repo at /src (read-only;
+#                                     the shaders come from Music_Visualizer_CK/data)
 #
 # No window, no sound card: everything runs headless. The source is mounted
 # read-only; build output and the crate cache stay in .docker-out/rust-poc/
@@ -24,7 +25,7 @@ OUT_DIR="$REPO_ROOT/.docker-out/rust-poc"
 TIMEOUT_SECONDS=1800
 EXIT_USAGE=64
 
-usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 require_image() {
   if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
@@ -41,14 +42,14 @@ in_container() {
   [[ -t 0 && -t 1 ]] && tty=(-it)
   timeout "$TIMEOUT_SECONDS" docker run --rm "${tty[@]}" \
     -u "$(id -u):$(id -g)" \
-    -v "$POC_DIR:/src:ro" \
+    -v "$REPO_ROOT:/src:ro" \
     -v "$OUT_DIR:/out" \
     "${EXTRA_MOUNTS[@]}" \
     -e HOME=/out/home \
     -e CARGO_HOME=/out/cargo-home \
     -e CARGO_TARGET_DIR=/out/target \
     -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}" \
-    -w /src \
+    -w /src/rust-poc \
     "$IMAGE_NAME" bash -c "$1"
 }
 

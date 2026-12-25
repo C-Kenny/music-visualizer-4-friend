@@ -22,6 +22,7 @@ mod noise;
 mod present;
 mod rng;
 mod scenes;
+mod shader;
 mod sim;
 mod window;
 

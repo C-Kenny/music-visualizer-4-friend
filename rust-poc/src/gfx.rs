@@ -72,9 +72,14 @@ impl Rgba {
     }
 }
 
+#[path = "gfx_shader.rs"]
+mod shaders;
+pub use shaders::TexRef;
+
 /// A 4x4 transform (row-major, column vectors: p' = M p). The 2D calls
 /// (translate, rotate, scale) and Processing's P3D ones share it.
 #[derive(Clone, Copy, Debug, PartialEq)]
+
 pub struct M4(pub [f32; 16]);
 
 #[allow(dead_code)] // the full P3D matrix toolbox; scenes use parts of it
@@ -588,6 +593,8 @@ struct Batch {
     depth: DepthKind,
     start: u32,
     end: u32,
+    /// a sketch shader's draw (index into `custom_draws`)
+    custom: Option<u32>,
 }
 
 struct Pass {
@@ -691,6 +698,10 @@ pub struct Painter {
     style: Style,
     style_stack: Vec<Style>,
     layer_return: Option<LayerReturn>,
+    // the sketch's GLSL shaders (see gfx_shader.rs)
+    shaders: Vec<shaders::ShaderGpu>,
+    custom_draws: Vec<shaders::CustomDraw>,
+    custom_vs: Option<wgpu::ShaderModule>,
     // text
     font: Option<fontdue::Font>,
     glyphs: HashMap<(char, u32), Glyph>,
@@ -794,6 +805,9 @@ impl Painter {
             },
             style_stack: Vec::new(),
             layer_return: None,
+            shaders: Vec::new(),
+            custom_draws: Vec::new(),
+            custom_vs: None,
             font: load_font(),
             glyphs: HashMap::new(),
             atlas_cursor: (1, 1, 0),
@@ -1057,6 +1071,7 @@ impl Painter {
         self.lights = None;
         self.shape = None;
         self.depth_write = true;
+        self.custom_draws.clear();
         self.reset_2d();
     }
 
@@ -1235,16 +1250,29 @@ impl Painter {
             });
             if let Some(vb) = &vbuf {
                 rp.set_vertex_buffer(0, vb.slice(..));
-                let mut bound: Option<Blend> = None;
+                let mut bound: Option<(Blend, DepthKind)> = None;
                 for b in &pass.batches {
-                    if b.end > b.start {
-                        if bound != Some(b.blend) {
-                            rp.set_pipeline(&self.pipelines[&(b.blend, samples, kind_of(b.depth))]);
-                            bound = Some(b.blend);
-                        }
-                        rp.set_bind_group(0, &self.texes[b.tex.0].bind, &[]);
-                        rp.draw(b.start..b.end, 0..1);
+                    if b.end <= b.start {
+                        continue;
                     }
+                    let kind = kind_of(b.depth);
+                    if let Some(ci) = b.custom {
+                        let cd = &self.custom_draws[ci as usize];
+                        let sg = &self.shaders[cd.shader];
+                        if let Some(pipe) = sg.pipelines.get(&(b.blend, samples, kind)) {
+                            rp.set_pipeline(pipe);
+                            rp.set_bind_group(0, &cd.bind, &[]);
+                            rp.draw(b.start..b.end, 0..1);
+                        }
+                        bound = None;
+                        continue;
+                    }
+                    if bound != Some((b.blend, kind)) {
+                        rp.set_pipeline(&self.pipelines[&(b.blend, samples, kind)]);
+                        bound = Some((b.blend, kind));
+                    }
+                    rp.set_bind_group(0, &self.texes[b.tex.0].bind, &[]);
+                    rp.draw(b.start..b.end, 0..1);
                 }
             }
         }
@@ -1405,7 +1433,13 @@ impl Painter {
         };
         let pass = self.passes.last_mut().unwrap();
         match pass.batches.last_mut() {
-            Some(b) if b.tex == tex && b.blend == blend && b.depth == depth && b.end == start => {
+            Some(b)
+                if b.custom.is_none()
+                    && b.tex == tex
+                    && b.blend == blend
+                    && b.depth == depth
+                    && b.end == start =>
+            {
                 b.end = end
             }
             _ => pass.batches.push(Batch {
@@ -1414,6 +1448,7 @@ impl Painter {
                 depth,
                 start,
                 end,
+                custom: None,
             }),
         }
     }
