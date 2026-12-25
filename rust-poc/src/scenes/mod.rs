@@ -2,6 +2,7 @@
 //! order LB/RB, `<` `>` and the number keys step through.
 
 pub mod afterglow;
+pub mod astra;
 pub mod cosmic_lattice;
 pub mod fable_murmuration;
 pub mod fractal;
@@ -190,6 +191,7 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(seedlight::SeedlightScene::new()),
         Box::new(octave_earth::OctaveEarthScene::new()),
         Box::new(museum::MuseumScene::new()),
+        Box::new(astra::AstraScene::new()),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(
