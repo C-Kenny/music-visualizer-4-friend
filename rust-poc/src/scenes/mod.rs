@@ -3,12 +3,17 @@
 
 pub mod cosmic_lattice;
 pub mod fractal;
+pub mod gravity_strings;
+pub mod lissajous_knot;
+pub mod merkaba_star;
 pub mod neural_weave;
 pub mod original;
 pub mod paralyzed;
 pub mod rose_curve;
 pub mod sacred_fractals;
 pub mod sacred_geometry;
+pub mod skybox;
+pub mod strange_attractor;
 pub mod torus_knot;
 pub mod util;
 pub mod void_bloom;
@@ -137,6 +142,10 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(sacred_geometry::SacredGeometryScene::new()),
         Box::new(rose_curve::RoseCurveScene::new()),
         Box::new(torus_knot::TorusKnotScene::new()),
+        Box::new(lissajous_knot::LissajousKnotScene::new(rng)),
+        Box::new(merkaba_star::MerkabaStarScene::new()),
+        Box::new(strange_attractor::StrangeAttractorScene::new(rng)),
+        Box::new(gravity_strings::GravityStringsScene::new(rng)),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(

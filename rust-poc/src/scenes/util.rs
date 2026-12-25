@@ -147,3 +147,46 @@ impl Sign0 for f32 {
         }
     }
 }
+
+/// HSB with hue 0..360, saturation and brightness 0..100, alpha 0..255
+/// (colorMode(HSB, 360, 100, 100, 255)).
+pub fn hsba(h: f32, s: f32, b: f32, a: f32) -> crate::gfx::Rgba {
+    crate::gfx::Rgba::hsb(h, s * 2.55, b * 2.55, a)
+}
+
+/// The small B / M / H level bars many 3D scenes draw bottom left: a dark
+/// rounded slot, the level in colour, and a letter under each.
+#[allow(clippy::too_many_arguments)]
+pub fn audio_bars(
+    pg: &mut crate::gfx::Painter,
+    ts: f32,
+    (bx, by, bw, bh, gap): (f32, f32, f32, f32, f32),
+    levels: [f32; 3],
+    cols: [crate::gfx::Rgba; 3],
+    slot: crate::gfx::Rgba,
+    label_alpha: f32,
+) {
+    use crate::gfx::Rgba;
+    pg.push_style();
+    pg.no_stroke();
+    for i in 0..3 {
+        let x = bx + i as f32 * gap;
+        let fh = bh * levels[i].clamp(0.0, 1.0);
+        pg.fill(slot);
+        pg.round_rect(x, by, bw, bh, 2.0);
+        pg.fill(cols[i]);
+        if fh > 0.5 {
+            pg.round_rect(x, by + bh - fh, bw, fh, 2.0);
+        }
+        pg.text_v(
+            ["B", "M", "H"][i],
+            x + bw * 0.5,
+            by + bh + 2.0 * ts,
+            7.0 * ts,
+            1,
+            1,
+            Rgba::rgba(255.0, 255.0, 255.0, label_alpha),
+        );
+    }
+    pg.pop_style();
+}
