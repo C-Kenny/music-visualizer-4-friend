@@ -699,6 +699,10 @@ class CircuitMazeScene implements IScene {
     updateVisualState(dt);
     writeGateState();
 
+    // background() is what clears the depth buffer. Without it the swaying
+    // board is hidden behind its own depth from earlier frames, and more of
+    // it disappears every second.
+    pg.background(0);
     pg.pushStyle();
     pg.pushMatrix();
     try {
