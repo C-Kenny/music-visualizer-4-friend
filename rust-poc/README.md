@@ -16,10 +16,14 @@ starts on one):
 | Scene | Notes |
 |---|---|
 | Original | the Mandala, with tunnel, plasma and polar plasma backgrounds |
+| Neural Weave | the woven mesh, synapse bridges, lab overlay (LT / RT) |
 | Fractal | recursive branches with an endless zoom |
 | Worm | the worm colony |
 | Void Bloom | petals follow the spectrum, rings, particles, stars |
 | Sacred Geometry | Flower of Life, Metatron's Cube, Seed of Life, tube torus |
+| Rose Curve | spirograph layers with a rainbow along the path |
+| Cosmic Lattice | figures holding hands across the web, three figure styles |
+| Paralyzed | the cracking pane and the spark you fly |
 | Sacred Fractals | the ten-fractal gallery with the Flower of Life halo |
 
 The rest of the rotation (3D scenes, shader scenes, the newer scenes) and

@@ -1,8 +1,12 @@
 //! IScene.pde and SceneRegistry.pde: every scene behind one trait, and the
 //! order LB/RB, `<` `>` and the number keys step through.
 
+pub mod cosmic_lattice;
 pub mod fractal;
+pub mod neural_weave;
 pub mod original;
+pub mod paralyzed;
+pub mod rose_curve;
 pub mod sacred_fractals;
 pub mod sacred_geometry;
 pub mod util;
@@ -126,7 +130,13 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
             height,
         )),
         Box::new(fractal::FractalScene::new()),
+        Box::new(neural_weave::NeuralWeaveScene::new(Rng::new(
+            rng.next_u64(),
+        ))),
         Box::new(sacred_geometry::SacredGeometryScene::new()),
+        Box::new(rose_curve::RoseCurveScene::new()),
+        Box::new(cosmic_lattice::CosmicLatticeScene::new()),
+        Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(
             rng.next_u64(),
         ))),

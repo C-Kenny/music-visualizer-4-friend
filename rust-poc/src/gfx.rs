@@ -1218,6 +1218,13 @@ impl Painter {
         if pts.len() < 2 {
             return;
         }
+        if self.style.weight * self.t.scale_factor() * self.pixel_scale <= 2.0 {
+            let w = self.style.weight;
+            for p in pts.windows(2) {
+                self.quad_line(p[0].0, p[0].1, p[1].0, p[1].1, w, s);
+            }
+            return;
+        }
         let mut b = LPath::builder();
         b.begin(point(pts[0].0, pts[0].1));
         for p in &pts[1..] {
@@ -1225,6 +1232,16 @@ impl Painter {
         }
         b.end(false);
         self.stroke_path(&b.build(), s, LJoin::Round);
+    }
+
+    /// A line through `pts` with its own colour per segment (Processing
+    /// scenes do this with one line() call per segment), drawn as quads
+    /// that overlap at the joints, so thousands of segments stay cheap.
+    pub fn gradient_polyline(&mut self, pts: &[(f32, f32)], colors: &[Rgba], weight: f32) {
+        for (i, p) in pts.windows(2).enumerate() {
+            let c = colors.get(i).copied().unwrap_or(Rgba::gray(255.0));
+            self.quad_line(p[0].0, p[0].1, p[1].0, p[1].1, weight, c);
+        }
     }
 
     /// Rounded rectangle with the current fill and stroke.
@@ -1341,7 +1358,6 @@ impl Painter {
     /// beginShape() / vertex() / endShape(CLOSE or not): filled as a
     /// polygon (even-odd, like Processing's tessellator), stroked along
     /// the points.
-    #[allow(dead_code)] // for the scenes still to port
     pub fn shape(&mut self, pts: &[(f32, f32)], close: bool) {
         if pts.len() < 2 {
             return;
@@ -1379,7 +1395,6 @@ impl Painter {
 
     /// arc(x, y, w, h, start, stop): the fill is a pie slice, the stroke
     /// only the curve (Processing's default mode).
-    #[allow(dead_code)] // for the scenes still to port
     pub fn arc(&mut self, cx: f32, cy: f32, w: f32, h: f32, start: f32, stop: f32) {
         let (rx, ry) = (w * 0.5, h * 0.5);
         if stop <= start || rx <= 0.0 || ry <= 0.0 {
@@ -1585,7 +1600,6 @@ impl Painter {
 
     /// textAlign(h, TOP) etc.: text() with its top (`v` = 1), middle (2)
     /// or bottom (3) at y instead of the baseline (0).
-    #[allow(dead_code)] // for the scenes still to port
     pub fn text_v(&mut self, s: &str, x: f32, y: f32, size: f32, align: u8, v: u8, color: Rgba) {
         let (asc, desc) = match &self.font {
             Some(f) => match f.horizontal_line_metrics(size) {
