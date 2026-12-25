@@ -33,6 +33,7 @@ pub mod shader_scene;
 pub mod shader_tunnel;
 pub mod skybox;
 pub mod strange_attractor;
+pub mod they_dont_know;
 pub mod torus_knot;
 pub mod util;
 pub mod void_bloom;
@@ -196,6 +197,7 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(astra::AstraScene::new()),
         Box::new(meridian::MeridianScene::new()),
         Box::new(coast_globe::CoastGlobeScene::new()),
+        Box::new(they_dont_know::TheyDontKnowScene::new(rng)),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(
