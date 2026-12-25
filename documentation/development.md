@@ -16,8 +16,23 @@ usually work too.
 ```bash
 git clone https://github.com/C-Kenny/music-visualizer-4-friend.git
 cd music-visualizer-4-friend
-bash scripts/dev/install-processing.sh # once: the project's own Processing 4.5.2 (no system changes)
-./run.sh                                # random song from ~/Music (picker only if none)
+./setup.sh                               # once: checks the machine and installs what is missing (no sudo)
+./run.sh                                 # random song from ~/Music (picker only if none)
+```
+
+`./setup.sh` reports every requirement and can install the project-local parts
+in one go: the checkout's Python virtualenv (`.venv`), Processing 4.5.2 with
+its settings and the bundled libraries (`.tools/`), and optionally an app menu
+entry. It never installs system packages or changes settings; it prints the
+exact `sudo apt install ...` (or `dnf` / `pacman`) command for anything missing.
+Read-only check: `./setup.sh --check` (or `--json` for scripts). Details:
+[setup](setup.md).
+
+Manual equivalents (same result, step by step):
+
+```bash
+uv venv .venv                            # or: python3 -m venv .venv
+bash scripts/dev/install-processing.sh   # Processing 4.5.2 + bundled libs in .tools/
 ```
 
 `install-processing.sh` puts Processing 4.5.2 (the version CI uses), its

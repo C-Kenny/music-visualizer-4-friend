@@ -7,10 +7,12 @@ source: scripts/dev/processing.sh; scripts/dev/install-processing.sh; run.sh; sh
 
 > Diagrams not showing? Open the [pictures](images/index.html) instead.
 
-**In one line:** run `bash scripts/dev/install-processing.sh` once. After
-that `./run.sh`, `./show.sh` and the test scripts use the project's own
-Processing 4.5.2 in `.tools/`, the same build CI and Docker use, and nothing
-outside the project folder is touched. Delete `.tools/` to undo it.
+**In one line:** run `bash scripts/dev/install-processing.sh` once (or
+`./setup.sh`, which also creates the Python virtualenv and reports missing
+system packages). After that `./run.sh`, `./show.sh` and the test scripts use
+the project's own Processing 4.5.2 in `.tools/`, the same build CI and Docker
+use, and nothing outside the project folder is touched. Delete `.tools/` to
+undo it.
 
 ## Why (decision, 2026-12-20)
 
