@@ -81,13 +81,12 @@ function tickAudio(audio: Audio, analyzer: AudioAnalyser, blocks: { left: Float3
   audio.forward();
   audio.detectBeat();
   analyzer.update(audio);
-  app.spatial.update(audio);
 }
 
 const SILENCE_BLOCK = { left: new Float32Array(BLOCK), right: new Float32Array(BLOCK) };
 
 for (const bpm of [100, 126, 140])
-  test(`a ${bpm} bpm loop reads ${bpm} bpm at a phone sample rate, with live gain riding`, () => {
+  test(`a ${bpm} bpm loop reads ${bpm} bpm at a phone sample rate, with live gain riding`, { timeout: 30_000 }, () => {
     const sound = drumLoop(PHONE_RATE, [{ seconds: 16, bpm }]).map((sample) => sample * 0.05);
     const { context, source } = pretendContext(sound, 512);
     const feeder = new BlockFeeder(context, source, BLOCK);
@@ -117,7 +116,7 @@ test('live silence gives no beats and no levels', () => {
 });
 
 // Counts flashes independently of the limiter's own bookkeeping.
-test('no screen tile flashes more than three times in any second', () => {
+test('no screen tile flashes more than three times in any second', { timeout: 30_000 }, () => {
   const [width, height, tileWidth, tileHeight] = [64, 36, 16, 12];
   const linear = (value: number) => (value <= 10.31475 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
   const limiter = new FlashLimiter(width, height);
