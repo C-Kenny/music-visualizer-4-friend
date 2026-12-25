@@ -32,6 +32,10 @@ pub struct Analysis {
     pub is_beat: bool,
     pub bpm: f32,
     pub tempo_locked: bool,
+    /// 0..1, how well recent onsets fit the grid (analyzer.tempoConfidence)
+    pub tempo_confidence: f32,
+    /// +1 on every new tempo, e.g. a DJ transition (analyzer.tempoChanges)
+    pub tempo_changes: i32,
     pub has_tempo: bool,
     /// 0 on the beat, rising to 1 just before the next (0 without a tempo).
     pub beat_phase: f32,
@@ -68,6 +72,8 @@ impl Analysis {
             is_beat: false,
             bpm: 0.0,
             tempo_locked: false,
+            tempo_confidence: 0.0,
+            tempo_changes: 0,
             has_tempo: false,
             beat_phase: 0.0,
             rot_dir: 1.0,
@@ -140,6 +146,8 @@ impl Analysis {
         self.is_beat = self.beat_fired && !self.live_quiet();
         self.bpm = self.beat.beats_per_minute() as f32;
         self.tempo_locked = self.beat.is_locked();
+        self.tempo_confidence = self.beat.tempo_confidence() as f32;
+        self.tempo_changes = self.beat.tempo_changes();
         self.has_tempo = self.beat.has_tempo();
         self.beat_phase = if self.has_tempo {
             self.beat.beat_phase(now_seconds) as f32
