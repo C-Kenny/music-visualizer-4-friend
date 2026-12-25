@@ -227,7 +227,11 @@ mod tests {
         };
         let mut sim = Sim::new(opts, 320, 180).unwrap();
         let (mut pg, _) = super::painter(Some(crate::gfx::Quality::Low)).unwrap();
-        let count = crate::scenes::registry(&mut crate::rng::Rng::new(1), 320.0, 180.0).len();
+        // '>' steps through the rotation; Museum and the like stay out of it
+        let count = crate::scenes::registry(&mut crate::rng::Rng::new(1), 320.0, 180.0)
+            .iter()
+            .filter(|s| s.in_rotation())
+            .count();
         let mut seen = vec![sim.scene().name()];
         let mut frame = 0;
         for _ in 0..count {
