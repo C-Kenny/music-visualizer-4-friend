@@ -1,31 +1,22 @@
-"""Build the Circuit Maze board, parts, lamp and LED meshes.
+"""Build the Circuit Maze board, component library and lamp.
 
 Run from the project root with
 
   blender --background --factory-startup --python-exit-code 1 --python tools/circuit_maze_assets.py
 
-Blender 5.3.1. Rebuilds everything from nothing, so never hand-edit the outputs:
+Blender 5.3.1. Rebuilds everything from nothing, so never hand-edit the outputs
+in Music_Visualizer_CK/data/circuitmaze/:
 
-  Music_Visualizer_CK/data/circuitmaze/board.obj   PCB slab (rounded, bevelled)
-  Music_Visualizer_CK/data/circuitmaze/parts.obj   static chips, caps, LEDs, screws
-  Music_Visualizer_CK/data/circuitmaze/lamp.obj    goal lamp pedestal + bulb
-  Music_Visualizer_CK/data/circuitmaze/led.obj     LED dome template (1 unit = 1)
+  board.obj        bare board, X in [-1, 1], Y in [-0.65, 0.65], top at z = 0
+  components.obj   one object per kind of part, in routing cells
+  lamp.obj         goal lamp, radius 0.68, height 1.46
 
-Every file is Y-up triangles with no UVs, like the other tools/ assets, but
-with one extra per-vertex field so the scene's own loader (not Processing's
-loadShape, which drops colours) can shade part materials:
+Y-up triangles with no UVs, like the other tools/ assets, plus one extra
+field so the scene's own loader (Processing's loadShape drops colours) can
+shade part materials:
 
-  v x y z r g b m     m: 0 matte, 1 emissive, 2 metal
+  v x y z r g b m     m: 0 matte, 1 emissive, 2 metal, 3 switch knob
   f i j k             one-based triangle corners
-
-Coordinates in the files are Blender's board frame turned Y-up: the board
-lies in X/Y with X in [-1, 1], Y in [-0.65, 0.65]; +Z is out of the board
-(toward the viewer). The scene applies the inverse turn in its loader.
-
-Units: the board is 2 x 1.3 "board units"; the scene maps it to the maze grid
-(margin 0.9-... cells around the grid on every side). The LED template is
-normalised to radius 1 and height 1.28; the lamp to radius 0.66 and height
-1.48, base at z = 0.
 """
 import math
 from pathlib import Path
@@ -49,13 +40,7 @@ BLACK_PLASTIC = (0.055, 0.06, 0.075)
 DARK_METAL = (0.14, 0.15, 0.18)
 SILVER = (0.60, 0.64, 0.70)
 GOLD = (0.86, 0.62, 0.24)
-CAP_BLUE = (0.07, 0.14, 0.30)
-CAP_GOLD = (0.55, 0.40, 0.13)
-RES_BODY = (0.50, 0.38, 0.22)
-RES_BLUE = (0.16, 0.32, 0.58)
 CYAN_LED = (0.12, 0.85, 0.95)
-GOLD_LED = (1.00, 0.70, 0.28)
-RED_LED = (1.00, 0.26, 0.20)
 LAMP_BULB = (1.00, 0.72, 0.30)
 
 MATTE, EMISSIVE, METAL = 0, 1, 2
@@ -219,120 +204,210 @@ def build_board():
     return cleanup(verts, faces)
 
 
-# --- static decoration on the top and bottom border strips ------------------
+# --- component library ------------------------------------------------------
+# Each part is built once, around its own origin, in routing cells (1 unit =
+# the spacing of two neighbouring traces). The scene places as many copies as
+# the circuit needs, so part positions and wiring live in one place: the
+# scene. y points down the screen, z out of the board. Pin positions here
+# must match the pin offsets in CircuitBoard.pde.
 
-TOP_Y = 0.588
-BOTTOM_Y = -0.588
-PART_BASE_Z = 0.0
+SLIDER = 3   # material: matte, moved along x by the switch state
 
 
-def add_chip(sink, x, y, pins, body_len, body_w, body_col=BLACK_PLASTIC):
-    body_h = 0.026
-    sink.add(box((body_len, body_w, body_h), (x, y, PART_BASE_Z + body_h * 0.5 + 0.006)),
-             body_col, MATTE)
-    # Pin-1 dimple: a shallow disc on the top, slightly toward -x.
-    sink.add(cylinder(0.010, PART_BASE_Z + body_h + 0.005, PART_BASE_Z + body_h + 0.008, 8),
-             (0.02, 0.02, 0.025), MATTE,
-             Matrix.Translation((x - body_len * 0.30, y, 0.0)))
-    pin_len = 0.028
-    pin_w = 0.010
-    spacing = body_len * 0.84
-    for i in range(pins):
-        px = x - spacing * 0.5 + spacing * i / max(1, pins - 1)
+def add_leg(sink, x, y, inner, outer, along_x, width):
+    """Gull-wing pin: a shoulder at the body and a flat foot on the pad."""
+    middle = (inner + outer) * 0.5
+    sign = 1 if outer > inner else -1
+    shoulder = abs(middle - inner)
+    foot = abs(outer - middle) + 0.5
+    for centre, length, z in ((inner + sign * shoulder * 0.5, shoulder, 0.62),
+                              (middle + sign * foot * 0.5, foot, 0.13)):
+        size = (length, width, 0.16) if along_x else (width, length, 0.16)
+        at = (centre, y, z) if along_x else (x, centre, z)
+        sink.add(box(size, at), SILVER, METAL)
+    size = (0.16, width, 0.62) if along_x else (width, 0.16, 0.62)
+    at = (middle, y, 0.38) if along_x else (x, middle, 0.38)
+    sink.add(box(size, at), SILVER, METAL)
+
+
+def chip_body(sink, half_x, half_y, height, dimple=True):
+    b = 0.28
+    rings = [rounded_rect(half_x - b, half_y - b, 0.2, 0.25, 2),
+             rounded_rect(half_x, half_y, 0.3, 0.25 + height * 0.5, 2),
+             rounded_rect(half_x - b, half_y - b, 0.2, 0.25 + height, 2)]
+    count = len(rings[0])
+    verts = [q for r in rings for q in r]
+    faces = [tuple(reversed(range(count))), tuple(range(2 * count, 3 * count))]
+    for layer in range(2):
+        for i in range(count):
+            n = (i + 1) % count
+            faces.append((layer * count + i, layer * count + n,
+                          (layer + 1) * count + n, (layer + 1) * count + i))
+    sink.add(cleanup(verts, faces), BLACK_PLASTIC, MATTE)
+    if dimple:
+        sink.add(cylinder(0.42, 0.25 + height, 0.29 + height, 14), DARK_METAL, MATTE,
+                 Matrix.Translation((1.2 - half_x, half_y - 1.2, 0)))
+
+
+def part_mcu():
+    s = Sink()
+    chip_body(s, 7, 7, 1.5)
+    # Metal heat spreader so the brain of the board reads at a glance.
+    s.add(box((8.4, 8.4, 0.14), (0, 0, 1.80)), DARK_METAL, METAL)
+    s.add(box((6.6, 6.6, 0.10), (0, 0, 1.90)), (0.20, 0.22, 0.27), METAL)
+    for i in range(-5, 6):
         for side in (-1, 1):
-            py = y + side * (body_w * 0.5 + pin_len * 0.42)
-            sink.add(box((pin_w, pin_len, 0.010), (px, py, PART_BASE_Z + 0.005)), SILVER, METAL)
+            add_leg(s, i, 0, side * 6.9, side * 8.8, False, 0.42)
+            add_leg(s, 0, i, side * 6.9, side * 8.8, True, 0.42)
+    return s
 
 
-def add_capacitor(sink, x, y, radius, height, body_col):
-    sink.add(cylinder(radius, PART_BASE_Z, PART_BASE_Z + height, 16, 0.004), body_col, MATTE,
-             Matrix.Translation((x, y, 0.0)))
-    sink.add(cylinder(radius * 0.82, PART_BASE_Z + height, PART_BASE_Z + height + 0.005, 16),
-             SILVER, METAL, Matrix.Translation((x, y, 0.0)))
-    # Polarity band on the side, facing the board edge.
-    band_y = y + radius * 0.92
-    sink.add(box((radius * 1.1, 0.006, height * 0.55), (x, band_y, PART_BASE_Z + height * 0.48)),
-             SILVER, MATTE)
+def part_regulator():
+    s = Sink()
+    chip_body(s, 5, 3, 1.3)
+    for x in (-3, -1, 1, 3):
+        for side in (-1, 1):
+            add_leg(s, x, 0, side * 2.9, side * 4.8, False, 0.6)
+    return s
 
 
-def add_resistor(sink, x, y, size_x, col):
-    sink.add(box((size_x, 0.016, 0.010), (x, y, PART_BASE_Z + 0.008)), col, MATTE)
+def part_memory():
+    s = Sink()
+    chip_body(s, 3, 5.6, 1.2)
+    for y in (-4, -2, 0, 2, 4):
+        for side in (-1, 1):
+            add_leg(s, 0, y, side * 2.9, side * 4.8, True, 0.6)
+    return s
+
+
+def part_battery():
+    s = Sink()
+    s.add(cylinder(7.0, 0.1, 0.9, 40, 0.2), BLACK_PLASTIC, MATTE)
+    s.add(cylinder(6.3, 0.9, 2.3, 40, 0.25), SILVER, METAL)
+    s.add(cylinder(5.4, 2.3, 2.42, 40), (0.72, 0.75, 0.80), METAL)
+    # Plus sign, and the spring clip that carries current to the + pin.
+    s.add(box((2.6, 0.55, 0.10), (0, -0.4, 2.46)), DARK_METAL, MATTE)
+    s.add(box((0.55, 2.6, 0.12), (0, -0.4, 2.46)), DARK_METAL, MATTE)
+    s.add(box((1.8, 4.2, 0.22), (1, 5.4, 2.58)), GOLD, METAL)
+    s.add(box((1.8, 0.22, 2.6), (1, 7.5, 1.36)), GOLD, METAL)
+    s.add(box((1.2, 1.0, 0.2), (1, 8.0, 0.14)), GOLD, METAL)
+    s.add(box((1.2, 2.0, 0.2), (-3, 7.4, 0.14)), SILVER, METAL)
+    return s
+
+
+def part_capacitor():
+    s = Sink()
+    s.add(box((4.2, 4.2, 0.4), (0, 0, 0.25)), BLACK_PLASTIC, MATTE)
+    s.add(cylinder(1.9, 0.4, 3.4, 24, 0.18), (0.50, 0.54, 0.60), METAL)
+    s.add(cylinder(1.55, 3.4, 3.46, 24), (0.70, 0.73, 0.78), METAL)
+    s.add(box((0.8, 2.3, 0.05), (1.05, 0, 3.49)), (0.10, 0.16, 0.42), MATTE)
     for side in (-1, 1):
-        sink.add(box((size_x * 0.18, 0.020, 0.008),
-                     (x + side * size_x * 0.58, y, PART_BASE_Z + 0.006)), SILVER, METAL)
+        s.add(box((1.2, 0.8, 0.16), (side * 2.6, 0, 0.13)), SILVER, METAL)
+    return s
 
 
-def add_led(sink, x, y, colour, scale=0.016):
-    verts, tris = led_solid()
-    m = Matrix.Translation((x, y, PART_BASE_Z + 0.004)) @ Matrix.Scale(scale, 4)
-    sink.add((verts, tris), colour, EMISSIVE, m)
+def part_resistor():
+    s = Sink()
+    s.add(box((2.4, 1.5, 0.6), (0, 0, 0.40)), BLACK_PLASTIC, MATTE)
+    for side in (-1, 1):
+        s.add(box((0.8, 1.56, 0.66), (side * 1.55, 0, 0.40)), SILVER, METAL)
+    return s
 
 
-def add_crystal(sink, x, y):
-    sink.add(box((0.070, 0.044, 0.012), (x, y, PART_BASE_Z + 0.006)), SILVER, METAL)
-    sink.add(cylinder(0.024, PART_BASE_Z + 0.010, PART_BASE_Z + 0.040, 12, 0.004),
-             (0.72, 0.75, 0.80), METAL, Matrix.Translation((x, y, 0.0)))
-    sink.add(box((0.072, 0.046, 0.008), (x, y, PART_BASE_Z + 0.004)), DARK_METAL, MATTE)
+def part_led():
+    s = Sink()
+    s.add(box((2.0, 1.9, 0.6), (0, 0, 0.36)), (0.66, 0.68, 0.70), MATTE)
+    for side in (-1, 1):
+        s.add(box((0.5, 1.5, 0.5), (side * 1.2, 0, 0.30)), SILVER, METAL)
+    s.add(revolve([(0, 0.6), (0.78, 0.6), (0.72, 0.95), (0.45, 1.2), (0, 1.3)], 14),
+          CYAN_LED, EMISSIVE)
+    return s
 
 
-def add_header(sink, x, y, pins, spacing=0.016):
-    length = pins * spacing + 0.016
-    sink.add(box((length, 0.036, 0.018), (x, y, PART_BASE_Z + 0.011)), BLACK_PLASTIC, MATTE)
-    for i in range(pins):
-        px = x - (pins - 1) * spacing * 0.5 + i * spacing
-        sink.add(box((0.008, 0.008, 0.034), (px, y, PART_BASE_Z + 0.030)), GOLD, METAL)
+def part_transistor():
+    s = Sink()
+    chip_body(s, 1.3, 1.0, 0.8, False)
+    for side in (-1, 1):
+        s.add(box((0.9, 0.5, 0.16), (side * 1.6, 0, 0.13)), SILVER, METAL)
+    s.add(box((0.5, 0.8, 0.16), (0, 1.3, 0.13)), SILVER, METAL)
+    return s
 
 
-def add_screw(sink, x, y):
-    sink.add(cylinder(0.038, PART_BASE_Z, PART_BASE_Z + 0.012, 12), DARK_METAL, METAL,
-             Matrix.Translation((x, y, 0.0)))
-    sink.add(cylinder(0.030, PART_BASE_Z + 0.010, PART_BASE_Z + 0.022, 12, 0.003), GOLD, METAL,
-             Matrix.Translation((x, y, 0.0)))
-    sink.add(box((0.040, 0.008, 0.006), (x, y, PART_BASE_Z + 0.022)),
-             (0.05, 0.05, 0.06), MATTE)
+def part_switch():
+    s = Sink()
+    s.add(box((5.6, 2.3, 0.9), (0, 0, 0.50)), (0.62, 0.65, 0.70), METAL)
+    s.add(box((4.2, 1.1, 0.08), (0, 0, 0.98)), (0.02, 0.02, 0.03), MATTE)
+    # The knob is drawn at the middle; the shader slides it to one end.
+    s.add(box((1.5, 0.95, 1.0), (0, 0, 1.45)), (0.92, 0.93, 0.95), SLIDER)
+    for side in (-1, 1):
+        s.add(box((2.0, 0.6, 0.16), (side * 3.6, 0, 0.13)), SILVER, METAL)
+    s.add(cylinder(0.32, 0.9, 1.05, 10), CYAN_LED, EMISSIVE, Matrix.Translation((2.45, 0.75, 0)))
+    return s
 
 
-def build_parts():
-    sink = Sink()
-    for sx, sy in ((-0.89, 0.588), (0.89, 0.588), (-0.89, -0.588), (0.89, -0.588)):
-        add_screw(sink, sx, sy)
-
-    # Top border, left to right.
-    add_chip(sink, -0.68, TOP_Y, 7, 0.17, 0.064)
-    add_capacitor(sink, -0.48, TOP_Y, 0.028, 0.058, CAP_BLUE)
-    add_capacitor(sink, -0.39, TOP_Y, 0.024, 0.050, CAP_GOLD)
-    add_capacitor(sink, -0.30, TOP_Y, 0.028, 0.058, CAP_BLUE)
-    add_crystal(sink, -0.16, TOP_Y)
-    for i, col in enumerate((CYAN_LED, GOLD_LED, CYAN_LED, RED_LED, CYAN_LED)):
-        add_led(sink, -0.04 + i * 0.042, TOP_Y, col)
-    add_header(sink, 0.22, TOP_Y, 6)
-    add_chip(sink, 0.48, TOP_Y, 6, 0.14, 0.062)
-    add_resistor(sink, 0.68, TOP_Y, 0.040, RES_BODY)
-    add_resistor(sink, 0.74, TOP_Y, 0.040, RES_BLUE)
-    add_resistor(sink, 0.80, TOP_Y, 0.040, RES_BODY)
-
-    # Bottom border, left to right.
-    add_capacitor(sink, -0.72, BOTTOM_Y, 0.028, 0.058, CAP_GOLD)
-    add_capacitor(sink, -0.63, BOTTOM_Y, 0.028, 0.058, CAP_BLUE)
-    add_resistor(sink, -0.48, BOTTOM_Y, 0.042, RES_BLUE)
-    add_resistor(sink, -0.42, BOTTOM_Y, 0.042, RES_BODY)
-    add_resistor(sink, -0.36, BOTTOM_Y, 0.042, RES_BLUE)
-    add_resistor(sink, -0.30, BOTTOM_Y, 0.042, RES_BODY)
-    add_chip(sink, -0.08, BOTTOM_Y, 8, 0.19, 0.068)
-    add_header(sink, 0.19, BOTTOM_Y, 8)
-    for i, col in enumerate((GOLD_LED, CYAN_LED, GOLD_LED, CYAN_LED)):
-        add_led(sink, 0.38 + i * 0.044, BOTTOM_Y, col)
-    add_crystal(sink, 0.62, BOTTOM_Y)
-    add_chip(sink, 0.78, BOTTOM_Y, 5, 0.11, 0.060)
-    return sink
+def part_display():
+    s = Sink()
+    s.add(box((56, 22, 1.4), (0, 0, 0.80)), BLACK_PLASTIC, MATTE)
+    for y in (-10.6, 10.6):
+        s.add(box((56, 0.8, 0.5), (0, y, 1.70)), DARK_METAL, MATTE)
+    for x in (-27.6, 27.6):
+        s.add(box((0.8, 20.4, 0.5), (x, 0, 1.70)), DARK_METAL, MATTE)
+    for i in range(11):
+        s.add(box((0.5, 2.4, 0.18), (-22 + 2 * i, 12.0, 0.14)), GOLD, METAL)
+    return s
 
 
-def led_solid():
-    profile = [
-        (0, 0.0), (1.0, 0.0), (1.0, 0.20), (0.80, 0.34),
-        (0.78, 0.52), (0.66, 0.78), (0.42, 1.02), (0.20, 1.20), (0, 1.28),
-    ]
-    return revolve(profile, 8)
+def part_speaker():
+    s = Sink()
+    s.add(cylinder(7.0, 0.1, 1.2, 36, 0.2), DARK_METAL, METAL)
+    s.add(ring(5.9, 0.55, 0.35, 1.5, 36), (0.06, 0.06, 0.07), MATTE)
+    s.add(revolve([(0, 1.2), (5.2, 1.2), (5.2, 1.45), (1.9, 0.0 + 1.25), (0, 1.25)], 36),
+          (0.11, 0.12, 0.14), MATTE)
+    s.add(revolve([(0, 1.25), (1.9, 1.25), (1.6, 1.8), (0.9, 2.1), (0, 2.2)], 24), GOLD, METAL)
+    for x in (-1, 1):
+        s.add(box((0.7, 2.2, 0.2), (x, 7.8, 0.14)), SILVER, METAL)
+    return s
+
+
+def part_header():
+    s = Sink()
+    s.add(box((2.2, 12.4, 1.5), (0, 0, 0.85)), BLACK_PLASTIC, MATTE)
+    for y in (-5, -3, -1, 1, 3, 5):
+        s.add(box((0.55, 0.55, 3.4), (0, y, 2.0)), GOLD, METAL)
+        s.add(box((1.8, 0.5, 0.18), (1.6, y, 0.14)), SILVER, METAL)
+    return s
+
+
+def part_crystal():
+    s = Sink()
+    s.add(box((5.4, 2.6, 0.3), (0, 0, 0.2)), DARK_METAL, METAL)
+    ring_low = rounded_rect(2.6, 1.2, 1.1, 0.35, 5)
+    ring_high = rounded_rect(2.6, 1.2, 1.1, 1.8, 5)
+    count = len(ring_low)
+    faces = [tuple(reversed(range(count))), tuple(range(count, 2 * count))]
+    faces += [(i, (i + 1) % count, count + (i + 1) % count, count + i) for i in range(count)]
+    s.add(cleanup(ring_low + ring_high, faces), (0.70, 0.73, 0.78), METAL)
+    for side in (-1, 1):
+        s.add(box((0.6, 1.4, 0.16), (side * 2, -1.8, 0.13)), SILVER, METAL)
+    return s
+
+
+def part_screw():
+    s = Sink()
+    s.add(cylinder(2.0, 0.0, 0.14, 28), GOLD, METAL)
+    s.add(revolve([(0, 0.14), (1.45, 0.14), (1.4, 0.6), (0.9, 0.95), (0, 1.05)], 24), SILVER, METAL)
+    s.add(box((2.0, 0.34, 0.12), (0, 0, 1.04)), (0.05, 0.05, 0.06), MATTE)
+    s.add(box((0.34, 2.0, 0.13), (0, 0, 1.04)), (0.05, 0.05, 0.06), MATTE)
+    return s
+
+
+COMPONENTS = {
+    "mcu": part_mcu, "regulator": part_regulator, "memory": part_memory,
+    "battery": part_battery, "capacitor": part_capacitor, "resistor": part_resistor,
+    "led": part_led, "transistor": part_transistor, "switch": part_switch,
+    "display": part_display, "speaker": part_speaker, "header": part_header,
+    "crystal": part_crystal, "screw": part_screw,
+}
 
 
 def build_lamp():
@@ -356,33 +431,35 @@ def build_lamp():
     return sink
 
 
-def write_obj(sink, name):
+def write_obj(parts, name):
+    """parts: [(object name, Sink)]. Vertex numbers run through the file."""
     path = OUT_DIR / name
     path.parent.mkdir(parents=True, exist_ok=True)
+    base = 0
+    total = 0
     with path.open("w", encoding="ascii", newline="\n") as obj:
         obj.write("# Circuit Maze asset, built by tools/circuit_maze_assets.py (Blender 5.3.1)\n")
         obj.write("# Y-up triangles, no UVs. Vertex: v x y z r g b material\n")
-        for x, y, z, r, g, b, m in sink.vertices:
-            # Blender board frame (Z up) -> Y-up file: (x, z, -y).
-            obj.write("v %.5f %.5f %.5f %.4f %.4f %.4f %d\n" % (x, z, -y, r, g, b, int(m)))
-        # Sort triangles so a rebuild writes an identical file.
-        tris = sorted(sink.triangles)
-        for a, b, c in tris:
-            obj.write("f %d %d %d\n" % (a + 1, b + 1, c + 1))
-    print("%s: %d vertices, %d triangles" % (path, len(sink.vertices), sink.triangle_count()))
+        for part_name, sink in parts:
+            obj.write("o %s\n" % part_name)
+            for x, y, z, r, g, b, m in sink.vertices:
+                # Blender board frame (Z up) -> Y-up file: (x, z, -y).
+                obj.write("v %.4f %.4f %.4f %.3f %.3f %.3f %d\n" % (x, z, -y, r, g, b, int(m)))
+            # Sort triangles so a rebuild writes an identical file.
+            for a, b, c in sorted(sink.triangles):
+                obj.write("f %d %d %d\n" % (base + a + 1, base + b + 1, base + c + 1))
+            base += len(sink.vertices)
+            total += sink.triangle_count()
+            print("%s: %d triangles" % (part_name, sink.triangle_count()))
+    print("%s: %d vertices, %d triangles" % (path.name, base, total))
 
 
 def main():
     board = Sink()
     board.add(build_board(), BOARD_COL, MATTE)
-    write_obj(board, "board.obj")
-
-    write_obj(build_parts(), "parts.obj")
-    write_obj(build_lamp(), "lamp.obj")
-
-    led = Sink()
-    led.add(led_solid(), CYAN_LED, EMISSIVE)
-    write_obj(led, "led.obj")
+    write_obj([("board", board)], "board.obj")
+    write_obj([(n, make()) for n, make in COMPONENTS.items()], "components.obj")
+    write_obj([("lamp", build_lamp())], "lamp.obj")
 
 
 if __name__ == "__main__":

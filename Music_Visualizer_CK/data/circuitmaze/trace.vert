@@ -1,18 +1,18 @@
-// Circuit Maze traces: each gate is one flat glowing ribbon laid over the
-// board. The ribbon carries a phase that keeps flowing through adjacent
-// gates, so signal packets race right and down the maze in step with the
-// beat. Gate open/closed state and per-end power come from a small state
-// texture, so toggling gates never rebuilds geometry.
+// Circuit Maze copper: each quad is one straight trace, pad, via, silkscreen
+// stroke or part shadow. The fragment shader cuts the shape out of it.
 #define PROCESSING_LIGHT_SHADER
 uniform mat4 transformMatrix;
 attribute vec4 position;
-attribute vec4 a_uv;    // phase (cells), across (-1..1), seed, unused
-attribute vec4 a_gate;  // gate id, letter flag, along (0..1), unused
-varying vec4 vUv;
-varying vec4 vGate;
+attribute vec4 a_seg;    // across, along, length, half width (cells)
+attribute vec4 a_info;   // state id (-1 = dead copper), distance from the source, kind, unused
+attribute vec3 a_tint;
+varying vec4 vSeg;
+varying vec4 vInfo;
+varying vec3 vTint;
 
 void main() {
-  vUv = a_uv;
-  vGate = a_gate;
+  vSeg = a_seg;
+  vInfo = a_info;
+  vTint = a_tint;
   gl_Position = transformMatrix * vec4(position.xyz, 1.0);
 }
