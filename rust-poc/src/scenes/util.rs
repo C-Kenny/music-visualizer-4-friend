@@ -1,0 +1,149 @@
+//! Small pieces of the Java app that many scenes use: Processing's math
+//! helpers, SceneParam knobs and their keyboard / stick routing
+//! (SceneParam.pde, ParamRouter.pde).
+
+#![allow(dead_code)] // a toolbox: not every scene uses every piece
+
+pub use std::f32::consts::{PI, TAU as TWO_PI};
+
+pub const HALF_PI: f32 = PI / 2.0;
+
+pub fn map(v: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
+    c + (d - c) * ((v - a) / (b - a))
+}
+pub fn constrain(v: f32, lo: f32, hi: f32) -> f32 {
+    v.max(lo).min(hi)
+}
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+pub fn dist(x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    ((x2 - x1).powi(2) + (y2 - y1).powi(2)).sqrt()
+}
+/// Java's % on floats keeps the sign of the dividend.
+pub fn fmod(a: f32, b: f32) -> f32 {
+    a % b
+}
+/// nf(v, 1, d): fixed decimals.
+pub fn nf(v: f32, decimals: usize) -> String {
+    format!("{v:.decimals$}")
+}
+
+/// A stick axis as -1..1 from the 0..size mapping.
+pub fn stick(v: f32, size: f32) -> f32 {
+    (v - size * 0.5) / (size * 0.5)
+}
+
+/// SceneParam: a named knob with a range and a default.
+#[derive(Clone)]
+pub struct Param {
+    pub label: &'static str,
+    pub min: f32,
+    pub max: f32,
+    pub value: f32,
+    pub default: f32,
+}
+
+impl Param {
+    pub fn new(label: &'static str, min: f32, max: f32, value: f32) -> Self {
+        Param {
+            label,
+            min,
+            max,
+            value: constrain(value, min, max),
+            default: value,
+        }
+    }
+    pub fn set(&mut self, v: f32) {
+        self.value = constrain(v, self.min, self.max);
+    }
+    pub fn set_norm(&mut self, t: f32) {
+        self.value = lerp(self.min, self.max, constrain(t, 0.0, 1.0));
+    }
+    pub fn norm(&self) -> f32 {
+        if self.max == self.min {
+            0.0
+        } else {
+            (self.value - self.min) / (self.max - self.min)
+        }
+    }
+    pub fn nudge_norm(&mut self, dt: f32) {
+        self.set_norm(self.norm() + dt);
+    }
+    pub fn reset(&mut self) {
+        self.value = self.default;
+    }
+}
+
+/// handleParamKey(): < > (or , .) pick a knob, - + nudge it by 5%.
+/// Returns true when the key was used.
+pub fn param_key(params: &mut [&mut Param], selected: &mut usize, k: char) -> bool {
+    if params.is_empty() {
+        return false;
+    }
+    let n = params.len();
+    *selected = (*selected).min(n - 1);
+    match k {
+        '<' | ',' => *selected = (*selected + n - 1) % n,
+        '>' | '.' => *selected = (*selected + 1) % n,
+        '-' => params[*selected].nudge_norm(-0.05),
+        '+' => params[*selected].nudge_norm(0.05),
+        _ => return false,
+    }
+    true
+}
+
+/// routeParamsToSticks(): sticks drive the first four knobs, the triggers
+/// the fifth, A resets them all (when `reset_on_a`).
+pub fn route_sticks(
+    c: &crate::input::Pad,
+    w: f32,
+    h: f32,
+    params: &mut [&mut Param],
+    reset_on_a: bool,
+) {
+    let (lx, ly, rx, ry) = (
+        stick(c.lx, w),
+        stick(c.ly, h),
+        stick(c.rx, w),
+        stick(c.ry, h),
+    );
+    let dz = 0.12;
+    let axes = [lx, -ly, rx, -ry];
+    for (i, a) in axes.iter().enumerate() {
+        if let Some(p) = params.get_mut(i) {
+            if a.abs() > dz {
+                p.nudge_norm(a * 0.02);
+            }
+        }
+    }
+    if let Some(p) = params.get_mut(4) {
+        if c.lt > 0.15 {
+            p.nudge_norm(-0.02 * c.lt);
+        }
+        if c.rt > 0.15 {
+            p.nudge_norm(0.02 * c.rt);
+        }
+    }
+    if reset_on_a && c.a.pressed {
+        for p in params.iter_mut() {
+            p.reset();
+        }
+    }
+}
+
+/// Java's sign() helper in the scenes: -1, 0 or 1.
+pub trait Sign0 {
+    fn signum0(self) -> f32;
+}
+impl Sign0 for f32 {
+    fn signum0(self) -> f32 {
+        if self < 0.0 {
+            -1.0
+        } else if self > 0.0 {
+            1.0
+        } else {
+            0.0
+        }
+    }
+}

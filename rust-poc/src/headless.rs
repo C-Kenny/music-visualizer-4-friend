@@ -36,6 +36,7 @@ pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
     let started = Instant::now();
     let mut render_secs = 0.0f64;
     let mut worst = 0.0f64;
+    let mut cpu_secs = 0.0f64;
     let (mut bass, mut mid, mut high, mut level) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     for frame in 0..o.frames {
         for (_, k) in o.keys.iter().filter(|(f, _)| *f == frame) {
@@ -44,6 +45,7 @@ pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
         let t0 = Instant::now();
         pg.begin(o.size.0, o.size.1, scale);
         sim.frame(frame as f64 / o.fps as f64, &mut pg);
+        cpu_secs += t0.elapsed().as_secs_f64();
         let mut enc = pg.gpu.device.create_command_encoder(&Default::default());
         pg.finish(&mut enc);
         pg.gpu.queue.submit([enc.finish()]);
@@ -58,19 +60,19 @@ pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
         level += a.master as f64;
         if let Some(dir) = &o.out {
             if o.every > 0 && (frame + 1) % o.every == 0 {
-                let (w, h) = pg.scene_size();
+                let (w, h) = pg.output_size();
                 save_png(
                     &dir.join(format!("frame_{:05}.png", frame + 1)),
                     w,
                     h,
-                    &pg.read_scene(),
+                    &pg.read_output(),
                 )?;
             }
         }
     }
     let n = o.frames.max(1) as f64;
     let a = sim.analysis();
-    let (w, h) = pg.scene_size();
+    let (w, h) = pg.output_size();
     println!("frames        {}", o.frames);
     println!("logic ticks   {}", sim.ticks);
     println!("beats         {}", sim.beats);
@@ -86,12 +88,17 @@ pub fn run(mut sim: Sim, o: HeadlessOptions) -> anyhow::Result<()> {
         high / n,
         level / n
     );
-    println!("fins now      {:.2}", sim.scene.cfg.fins);
-    println!("tunnel zoom   {}", sim.scene.cfg.tunnel_zoom_increment);
+    for (k, v) in sim.scene().stats() {
+        println!("{k:<13} {v:.2}");
+    }
     println!(
         "render        {:.2} ms/frame average, {:.2} ms worst ({w}x{h}, CPU + GPU, waits for each frame)",
         render_secs / n * 1000.0,
         worst * 1000.0
+    );
+    println!(
+        "  of which     {:.2} ms/frame building the frame on the CPU",
+        cpu_secs / n * 1000.0
     );
     println!("wall time     {:.2} s", started.elapsed().as_secs_f64());
     Ok(())
@@ -148,11 +155,20 @@ mod tests {
             device: None,
             mode: Mode::Headless,
             seed: Some(5),
+            scene: None,
         };
         let mut sim = Sim::new(opts, 640, 360).unwrap();
         let (mut pg, _) = super::painter(Some(crate::gfx::Quality::Medium)).unwrap();
         let fps = 144.0;
-        let zoom_at_start = sim.scene.cfg.tunnel_zoom_increment;
+        let stat = |sim: &Sim, k: &str| {
+            sim.scene()
+                .stats()
+                .into_iter()
+                .find(|s| s.0 == k)
+                .unwrap()
+                .1
+        };
+        let zoom_at_start = stat(&sim, "tunnel zoom");
         for frame in 0..(12.0 * fps) as u32 {
             match frame {
                 300 => sim.key(Key::Char('t'), 640.0),
@@ -175,16 +191,73 @@ mod tests {
             sim.analysis().bpm
         );
         // Beats push the tunnel zoom forward.
-        assert_ne!(sim.scene.cfg.tunnel_zoom_increment, zoom_at_start);
+        assert_ne!(stat(&sim, "tunnel zoom"), zoom_at_start);
         // Fins grow by elapsed time (8 + 0.02 per 60 fps frame).
-        assert!(sim.scene.cfg.fins > 8.5, "fins {}", sim.scene.cfg.fins);
+        let fins = stat(&sim, "fins now");
+        assert!(fins > 8.5, "fins {fins}");
         // Something other than black and grey is on screen.
-        let picture = pg.read_scene();
+        let picture = pg.read_output();
         let colourful = picture
             .chunks_exact(4)
             .filter(|p| p[0] != p[1] || p[1] != p[2])
             .count();
         assert!(colourful > 1000, "colourful pixels {colourful}");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn render(sim: &mut Sim, pg: &mut crate::gfx::Painter, frame: u32, fps: f64) {
+        pg.begin(320, 180, 1.0);
+        sim.frame(frame as f64 / fps, pg);
+        let mut enc = pg.gpu.device.create_command_encoder(&Default::default());
+        pg.finish(&mut enc);
+        pg.gpu.queue.submit([enc.finish()]);
+    }
+
+    /// Every ported scene draws something, and the scene keys step through
+    /// them all: `>` waits for the beat (or a second), then crossfades.
+    #[test]
+    fn every_scene_draws_and_switches() {
+        let opts = Options {
+            songs: vec![std::path::PathBuf::from(crate::sim::TEST_SIGNAL)],
+            live: false,
+            device: None,
+            mode: Mode::Headless,
+            seed: Some(7),
+            scene: None,
+        };
+        let mut sim = Sim::new(opts, 320, 180).unwrap();
+        let (mut pg, _) = super::painter(Some(crate::gfx::Quality::Low)).unwrap();
+        let count = crate::scenes::registry(&mut crate::rng::Rng::new(1), 320.0, 180.0).len();
+        let mut seen = vec![sim.scene().name()];
+        let mut frame = 0;
+        for _ in 0..count {
+            // let the scene run for a moment, then check the picture
+            for _ in 0..40 {
+                render(&mut sim, &mut pg, frame, 60.0);
+                frame += 1;
+            }
+            let picture = pg.read_output();
+            let lit = picture
+                .chunks_exact(4)
+                .filter(|p| p[0] as u32 + p[1] as u32 + p[2] as u32 > 60)
+                .count();
+            assert!(
+                lit > 100,
+                "{} drew almost nothing ({lit} lit pixels)",
+                sim.scene().name()
+            );
+            sim.key(Key::Char('>'), 320.0);
+            for _ in 0..70 {
+                render(&mut sim, &mut pg, frame, 60.0);
+                frame += 1;
+            }
+            seen.push(sim.scene().name());
+        }
+        // back where it started, having visited every scene once
+        assert_eq!(seen.first(), seen.last());
+        let mut distinct = seen.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(distinct.len(), count, "visited {seen:?}");
     }
 }

@@ -51,4 +51,24 @@ impl FrameClock {
     pub fn new_tick(&self) -> bool {
         self.first_frame_of_tick
     }
+    /// lerp(x, target, ease(k)): the same share of the gap per second as
+    /// lerp(x, target, k) closed per 60 fps frame.
+    pub fn ease(&self, per_frame: f32) -> f32 {
+        1.0 - (1.0 - per_frame.clamp(0.0, 1.0)).powf(self.frames_at_60())
+    }
+    /// x *= decay(k): shrink as much per second as x *= k per 60 fps frame.
+    pub fn decay(&self, per_frame: f32) -> f32 {
+        per_frame.max(0.0).powf(self.frames_at_60())
+    }
+    /// A random shove that adds up like the 60 fps one (random walk).
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn jitter_at60(&self, per_frame: f32) -> f32 {
+        per_frame * self.frames_at_60().sqrt()
+    }
+    /// chance(p): as often per second as random(1) < p per 60 fps frame.
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn chance(&self, rng: &mut crate::rng::Rng, per_frame: f32) -> bool {
+        let p = 1.0 - (1.0 - per_frame.clamp(0.0, 1.0)).powf(self.frames_at_60());
+        rng.next_f32() < p
+    }
 }

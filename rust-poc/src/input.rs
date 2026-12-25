@@ -10,6 +10,9 @@ pub struct Btn {
     pub held: bool,
     pub pressed: bool,
     pub released: bool,
+    /// Another button went down while this one was held (lbWasChorded):
+    /// it was a modifier, so its release does nothing on its own.
+    pub chorded: bool,
 }
 
 impl Btn {
@@ -17,6 +20,9 @@ impl Btn {
         self.pressed = now && !self.held;
         self.released = !now && self.held;
         self.held = now;
+        if self.pressed {
+            self.chorded = false;
+        }
     }
 }
 
@@ -135,6 +141,13 @@ impl Controller {
         ];
         for (b, s) in pad_buttons(pad).into_iter().zip(states) {
             b.set(s);
+        }
+        let mut buttons = pad_buttons(pad);
+        let pressed: Vec<bool> = buttons.iter().map(|b| b.pressed).collect();
+        for (i, b) in buttons.iter_mut().enumerate() {
+            if b.held && pressed.iter().enumerate().any(|(j, p)| *p && j != i) {
+                b.chorded = true;
+            }
         }
     }
 }

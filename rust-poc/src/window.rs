@@ -170,9 +170,9 @@ impl App {
             _ => return,
         };
         let now = self.start.elapsed().as_secs_f64();
-        let before = g.painter.scene_size();
+        let before = g.painter.output_size();
         g.painter.begin(size.width, size.height, g.render_scale);
-        if g.painter.scene_size() != before {
+        if g.painter.output_size() != before {
             g.presenter.invalidate();
         }
         self.sim.frame(now, &mut g.painter);
@@ -184,7 +184,7 @@ impl App {
             ..Default::default()
         });
         g.presenter
-            .draw(&device, &mut encoder, g.painter.scene_texture(), &view);
+            .draw(&device, &mut encoder, g.painter.output_texture(), &view);
         g.painter.gpu.queue.submit([encoder.finish()]);
         g.painter.gpu.queue.present(frame);
 
@@ -247,7 +247,10 @@ impl ApplicationHandler for App {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
-            } => self.sim.click(),
+            } => {
+                let w = self.width();
+                self.sim.click(w)
+            }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 let w = self.width();
                 match &event.logical_key {

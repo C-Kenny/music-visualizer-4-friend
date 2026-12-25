@@ -2,26 +2,16 @@
 //! the tribute to the Halo 3 emblem. Ported line by line; comments note
 //! where the Rust differs and why.
 
+use super::{Frame, Scene};
 use crate::analysis::Analysis;
 use crate::clock::FrameClock;
-use crate::config::{BLEND_MODE_NAMES, Config};
+use crate::config::{BLEND_MODE_NAMES, Config, HANDY_RENDERERS_COUNT};
 use crate::gfx::{Image, Layer, Painter as Canvas, Rgba, put_argb};
+use crate::hud::{draw_song_name, scene_hud};
 use crate::input::Pad;
 use crate::noise::Noise;
 use crate::rng::Rng;
 use std::f32::consts::PI;
-
-/// Everything the scene reads from the frame loop.
-pub struct Frame<'a> {
-    pub audio: &'a Analysis,
-    pub clock: &'a FrameClock,
-    pub millis: u64,
-    /// uiScale(): max(1, min(width, height) / 1080)
-    pub ui_scale: f32,
-    /// (position, length) in ms when a song file plays.
-    pub position: Option<(f64, f64)>,
-    pub show_hud: bool,
-}
 
 // ── TriggerEngine.pde ──────────────────────────────────────────────────────
 pub struct TriggerEngine {
@@ -370,7 +360,7 @@ impl OriginalScene {
         }
     }
 
-    pub fn apply_controller(&mut self, c: &Pad, width: f32, height: f32) {
+    fn controller(&mut self, c: &Pad, width: f32, height: f32) {
         let map = |v: f32, a: f32, b: f32, c2: f32, d: f32| c2 + (d - c2) * ((v - a) / (b - a));
         let cfg = &mut self.cfg;
         cfg.bezier_y_offset = map(
@@ -418,7 +408,7 @@ impl OriginalScene {
         self.cfg.draw_polar_plasma = m == 4 || m == 5;
     }
 
-    pub fn handle_key(&mut self, k: char, width: f32) {
+    fn key(&mut self, k: char, width: f32) {
         let cfg = &mut self.cfg;
         match k {
             'd' => Self::modify_diamond_center(cfg, false, width),
@@ -450,7 +440,7 @@ impl OriginalScene {
         }
     }
 
-    pub fn code_lines(&self) -> Vec<String> {
+    fn lines(&self) -> Vec<String> {
         vec![
             "=== Original Scene (Mandala) ===".into(),
             "// Logic: logarithmic FFT bands -> diamond depth & fin rotation".into(),
@@ -647,7 +637,14 @@ impl OriginalScene {
         self.tunnel_twist = 0;
     }
 
-    pub fn draw(&mut self, pg: &mut Canvas, f: &Frame) {
+    fn render(&mut self, pg: &mut Canvas, f: &Frame) {
+        // Values Java keeps in the global config.
+        self.cfg.logical_frame_count = f.logical_frame_count;
+        self.cfg.using_controller = f.using_controller;
+        if self.cfg.song_name != f.song_name {
+            self.cfg.song_name = f.song_name.to_string();
+            self.cfg.song_path = f.song_path.to_string();
+        }
         let width = pg.width();
         let height = pg.height();
         let s = width.min(height);
@@ -886,133 +883,95 @@ impl OriginalScene {
     }
 }
 
-fn draw_song_name(pg: &mut Canvas, name: &str, sub: &str, x: f32, y: f32, ui: f32) {
-    let size = 24.0 * ui;
-    pg.text(name, x + 2.0, y + 2.0, size, 1, Rgba::gray(0.0));
-    pg.text(name, x, y, size, 1, Rgba::gray(255.0));
-    let small = 11.0 * ui;
-    pg.text(sub, x + 1.0, y + 18.0 * ui + 1.0, small, 1, Rgba::gray(0.0));
-    pg.text(
-        sub,
-        x,
-        y + 18.0 * ui,
-        small,
-        1,
-        Rgba::rgba(180.0, 180.0, 180.0, 180.0),
-    );
-}
-
-const HUD_TEXT_W: f32 = 460.0;
-const HUD_TEXT_SIZE: f32 = 15.0;
-const HUD_SCENE_MIN_ROWS: usize = 6;
-
-pub fn wrap_lines(pg: &mut Canvas, lines: &[String], max_w: f32, size: f32) -> Vec<String> {
-    let mut out = Vec::new();
-    for raw in lines {
-        if pg.text_width(raw, size) <= max_w {
-            out.push(raw.clone());
-            continue;
+/// The global shortcuts only this scene reads (Java keeps them global; the
+/// tunnel, plasma and hand-drawn flags change nothing in other scenes).
+fn global_keys(cfg: &mut Config, c: char) {
+    match c {
+        'h' => {
+            cfg.handy_renderer_position = (cfg.handy_renderer_position + 1) % HANDY_RENDERERS_COUNT
         }
-        let mut cur = String::new();
-        for w in raw.split(' ') {
-            let candidate = if cur.is_empty() {
-                w.to_string()
-            } else {
-                format!("{cur} {w}")
-            };
-            if pg.text_width(&candidate, size) <= max_w {
-                cur = candidate;
-            } else if cur.is_empty() {
-                out.push(w.to_string());
-            } else {
-                out.push(cur);
-                cur = w.to_string();
+        'H' => cfg.appear_hand_drawn = !cfg.appear_hand_drawn,
+        't' | 'T' => {
+            cfg.draw_tunnel = !cfg.draw_tunnel;
+            if cfg.draw_tunnel {
+                cfg.only_background("tunnel");
             }
         }
-        if !cur.is_empty() {
-            out.push(cur);
+        'p' => {
+            cfg.draw_plasma = !cfg.draw_plasma;
+            if cfg.draw_plasma {
+                cfg.only_background("plasma");
+            }
+        }
+        'P' => {
+            cfg.draw_polar_plasma = !cfg.draw_polar_plasma;
+            if cfg.draw_polar_plasma {
+                cfg.only_background("polar_plasma");
+            }
+        }
+        _ => {}
+    }
+}
+
+/// getUserInput()'s D-pad backgrounds, fired on release. The scene also
+/// cycles its own background mode on press, as in Java: both happen.
+fn global_dpad(cfg: &mut Config, pad: &Pad) {
+    if pad.dpad_up.released {
+        cfg.draw_tunnel = !cfg.draw_tunnel;
+        if cfg.draw_tunnel {
+            cfg.only_background("tunnel");
         }
     }
-    out
-}
-
-/// Draws a rounded panel: fill + 2 px stroke.
-pub fn panel(
-    pg: &mut Canvas,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    r: f32,
-    fill: Rgba,
-    stroke: Option<Rgba>,
-) {
-    pg.push_style();
-    pg.fill(fill);
-    match stroke {
-        Some(s) => {
-            pg.stroke(s);
-            pg.stroke_weight(2.0);
+    if pad.dpad_left.released {
+        cfg.draw_plasma = !cfg.draw_plasma;
+        if cfg.draw_plasma {
+            cfg.only_background("plasma");
         }
-        None => pg.no_stroke(),
     }
-    pg.round_rect(x, y, w, h, r);
-    pg.pop_style();
-}
-
-/// sceneHUD(): the top-left matrix-green panel every scene shows.
-pub fn scene_hud(pg: &mut Canvas, title: &str, lines: &[String], ui: f32) {
-    let mut composed = vec![format!("=== {} ===", title.to_uppercase())];
-    composed.extend(lines.iter().cloned());
-    let size = HUD_TEXT_SIZE * ui;
-    let line_h = 18.0 * ui;
-    let pad = 14.0 * ui;
-    let text_w = HUD_TEXT_W * ui;
-    let wrapped = wrap_lines(pg, &composed, text_w, size);
-    let box_w = text_w + pad * 2.0;
-    let box_h = pad * 2.0 + wrapped.len().max(HUD_SCENE_MIN_ROWS) as f32 * line_h;
-    let (bx, by) = (12.0 * ui, 12.0 * ui);
-    panel(
-        pg,
-        bx,
-        by,
-        box_w,
-        box_h,
-        8.0,
-        Rgba::rgba(0.0, 0.0, 0.0, 200.0),
-        Some(Rgba::rgb(0.0, 255.0, 0.0)),
-    );
-    let mut ty = by + pad + line_h * 0.8;
-    for l in &wrapped {
-        pg.text(l, bx + pad, ty, size, 0, Rgba::rgb(0.0, 255.0, 0.0));
-        ty += line_h;
+    if pad.dpad_right.released {
+        cfg.draw_polar_plasma = !cfg.draw_polar_plasma;
+        if cfg.draw_polar_plasma {
+            cfg.only_background("polar_plasma");
+        }
+    }
+    if pad.dpad_down.released {
+        cfg.draw_tunnel = false;
+        cfg.draw_plasma = false;
+        cfg.draw_polar_plasma = false;
     }
 }
 
-/// drawCodeOverlay(): left panel, vertically centred, toggled with `.
-pub fn code_overlay(pg: &mut Canvas, lines: &[String], ui: f32) {
-    let size = HUD_TEXT_SIZE * ui;
-    let line_h = 18.0 * ui;
-    let pad = 14.0 * ui;
-    let text_w = HUD_TEXT_W * ui;
-    let wrapped = wrap_lines(pg, lines, text_w, size);
-    let box_w = text_w + pad * 2.0;
-    let box_h = pad * 2.0 + wrapped.len() as f32 * line_h;
-    let bx = 12.0 * ui;
-    let by = (pg.height() - box_h) / 2.0;
-    panel(
-        pg,
-        bx,
-        by,
-        box_w,
-        box_h,
-        8.0,
-        Rgba::rgba(0.0, 0.0, 0.0, 200.0),
-        Some(Rgba::rgb(0.0, 255.0, 0.0)),
-    );
-    let mut ty = by + pad + line_h * 0.8;
-    for l in &wrapped {
-        pg.text(l, bx + pad, ty, size, 0, Rgba::rgb(0.0, 255.0, 0.0));
-        ty += line_h;
+impl Scene for OriginalScene {
+    fn name(&self) -> &'static str {
+        "OriginalScene"
+    }
+    fn draw(&mut self, pg: &mut Canvas, f: &Frame) {
+        self.render(pg, f);
+    }
+    fn apply_controller(&mut self, c: &Pad, width: f32, height: f32) {
+        self.controller(c, width, height);
+        global_dpad(&mut self.cfg, c);
+    }
+    fn handle_key(&mut self, k: char, width: f32) {
+        self.key(k, width);
+        global_keys(&mut self.cfg, k);
+    }
+    fn code_lines(&self) -> Vec<String> {
+        self.lines()
+    }
+    fn mouse_clicked(&mut self) {
+        self.cfg.animated = !self.cfg.animated;
+    }
+    /// applySceneChange(): a switch turns the background back on and the
+    /// blend mode back to BLEND.
+    fn on_enter(&mut self) {
+        self.cfg.background_enabled = true;
+        self.cfg.current_blend_mode_index = 0;
+    }
+    fn stats(&self) -> Vec<(&'static str, f64)> {
+        vec![
+            ("fins now", self.cfg.fins as f64),
+            ("tunnel zoom", self.cfg.tunnel_zoom_increment as f64),
+        ]
     }
 }

@@ -32,6 +32,12 @@ pub struct Analysis {
     pub is_beat: bool,
     pub bpm: f32,
     pub tempo_locked: bool,
+    pub has_tempo: bool,
+    /// 0 on the beat, rising to 1 just before the next (0 without a tempo).
+    pub beat_phase: f32,
+    /// analyzer.rotDir: +1 clockwise. Java flips it on predicted drops
+    /// (DropPredictor, not ported yet), so here it stays +1.
+    pub rot_dir: f32,
     pub spectrum: Vec<f32>,
     pub block: Block,
     beat_fired: bool,
@@ -60,6 +66,9 @@ impl Analysis {
             is_beat: false,
             bpm: 0.0,
             tempo_locked: false,
+            has_tempo: false,
+            beat_phase: 0.0,
+            rot_dir: 1.0,
             spectrum: vec![0.0; 48],
             block: Block {
                 left: vec![0.0; block_size],
@@ -123,6 +132,12 @@ impl Analysis {
         self.is_beat = self.beat_fired && !self.live_quiet();
         self.bpm = self.beat.beats_per_minute() as f32;
         self.tempo_locked = self.beat.is_locked();
+        self.has_tempo = self.beat.has_tempo();
+        self.beat_phase = if self.has_tempo {
+            self.beat.beat_phase(now_seconds) as f32
+        } else {
+            0.0
+        };
 
         // Bands 0-5 bass, 6-15 mid, 16-41 high (AudioAnalyser).
         let (mut b, mut m, mut h) = (0.0, 0.0, 0.0);
@@ -210,6 +225,34 @@ impl Analysis {
     pub fn right_sample(&self, i: usize) -> f32 {
         let v = self.block.right.get(i).copied().unwrap_or(0.0);
         if self.live { v * self.device_gain } else { v }
+    }
+
+    /// audio.leftSample(i)
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn left_sample(&self, i: usize) -> f32 {
+        let v = self.block.left.get(i).copied().unwrap_or(0.0);
+        if self.live { v * self.device_gain } else { v }
+    }
+
+    /// audio.fft.getAvg(i) / avgSize(): raw log-averaged FFT bands.
+    pub fn fft_avg(&self, i: usize) -> f32 {
+        if i < self.fft.avg_size() {
+            self.fft.get_avg(i)
+        } else {
+            0.0
+        }
+    }
+    pub fn fft_avg_size(&self) -> usize {
+        self.fft.avg_size()
+    }
+    /// audio.normalisedAvg(i): band i against its recent peak, 0..1.
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn norm_avg(&self, i: usize) -> f32 {
+        if i < self.fft.avg_size() {
+            self.normalised_avg(i)
+        } else {
+            0.0
+        }
     }
 
     pub fn buffer_size(&self) -> usize {

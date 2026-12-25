@@ -13,12 +13,13 @@ mod decode;
 mod fft;
 mod gfx;
 mod headless;
+mod hud;
 mod input;
 mod library;
 mod noise;
 mod present;
 mod rng;
-mod scene;
+mod scenes;
 mod sim;
 mod window;
 
@@ -26,7 +27,7 @@ use sim::{Key, Mode, Options, Sim};
 use std::path::PathBuf;
 
 const USAGE: &str = "\
-music-visualizer-rs: the Original scene of Music Visualizer for a Friend, in Rust
+music-visualizer-rs: Music Visualizer for a Friend, in Rust
 
 USAGE
   music-visualizer-rs [OPTIONS] [SONG_OR_FOLDER ...]
@@ -43,6 +44,7 @@ OPTIONS
   --fps N              frame rate cap (default 60)
   --show-fps           print frame rate and audio levels every 2 s
   --seed N             fixed random seed
+  --scene NAME         start on this scene (e.g. Fractal); --list-scenes lists them
   --quality Q          low | medium | high (default: high on a graphics card,
                        medium on integrated graphics, low on a software GPU)
   --render-scale S     draw at S x the window size (0.25 to 1), then scale up
@@ -76,6 +78,7 @@ fn real_main() -> anyhow::Result<()> {
     let mut fps = 60.0f32;
     let mut show_fps = false;
     let mut seed = None;
+    let mut scene = None;
     let mut quality = None;
     let mut render_scale = None;
     let mut vsync = true;
@@ -106,6 +109,14 @@ fn real_main() -> anyhow::Result<()> {
             "--fps" => fps = value(&mut args, "--fps")?.parse()?,
             "--show-fps" => show_fps = true,
             "--seed" => seed = Some(value(&mut args, "--seed")?.parse()?),
+            "--scene" => scene = Some(value(&mut args, "--scene")?),
+            "--list-scenes" => {
+                let mut rng = rng::Rng::new(1);
+                for (i, s) in scenes::registry(&mut rng, 1280.0, 720.0).iter().enumerate() {
+                    println!("{:>2}  {}", i + 1, s.name());
+                }
+                return Ok(());
+            }
             "--quality" => {
                 let v = value(&mut args, "--quality")?;
                 quality = Some(
@@ -176,6 +187,7 @@ fn real_main() -> anyhow::Result<()> {
         device,
         mode,
         seed,
+        scene,
     };
     if headless {
         let sim = Sim::new(opts, size.0, size.1)?;

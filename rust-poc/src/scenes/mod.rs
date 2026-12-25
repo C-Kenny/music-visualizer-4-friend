@@ -1,0 +1,129 @@
+//! IScene.pde and SceneRegistry.pde: every scene behind one trait, and the
+//! order LB/RB, `<` `>` and the number keys step through.
+
+pub mod original;
+pub mod util;
+
+use crate::analysis::Analysis;
+use crate::clock::FrameClock;
+use crate::gfx::Painter;
+use crate::input::Pad;
+use crate::rng::Rng;
+
+/// Everything a scene reads from the frame loop.
+pub struct Frame<'a> {
+    pub audio: &'a Analysis,
+    pub clock: &'a FrameClock,
+    pub millis: u64,
+    /// uiScale(): max(1, min(width, height) / 1080)
+    pub ui_scale: f32,
+    /// (position, length) in ms when a song file plays.
+    pub position: Option<(f64, f64)>,
+    pub show_hud: bool,
+    pub song_name: &'a str,
+    pub song_path: &'a str,
+    pub logical_frame_count: i32,
+    pub using_controller: bool,
+}
+
+impl Frame<'_> {
+    /// beatOnce(): true on the first drawn frame of a beat's tick.
+    pub fn beat_once(&self) -> bool {
+        self.audio.is_beat && self.clock.new_tick()
+    }
+}
+
+/// IScene. Only `draw` is required; the rest default to "not used".
+pub trait Scene {
+    /// The Java class name: what `--scene` and the registry go by.
+    fn name(&self) -> &'static str;
+    fn draw(&mut self, pg: &mut Painter, f: &Frame);
+    /// Once per 60 Hz tick while a controller is connected. Sticks are
+    /// mapped to 0..width / 0..height, as in Controller.pde.
+    fn apply_controller(&mut self, _c: &Pad, _width: f32, _height: f32) {}
+    fn handle_key(&mut self, _k: char, _width: f32) {}
+    /// True keeps the key from the global shortcuts.
+    fn claims_key(&self, _k: char) -> bool {
+        false
+    }
+    fn code_lines(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn mouse_clicked(&mut self) {}
+    fn on_enter(&mut self) {}
+    fn on_exit(&mut self) {}
+    fn in_rotation(&self) -> bool {
+        true
+    }
+    /// Numbers the headless run prints and tests check.
+    fn stats(&self) -> Vec<(&'static str, f64)> {
+        Vec::new()
+    }
+}
+
+/// The rotation of the Java app: CURATED_SCENE_ORDER, then the newer
+/// scenes in registry order. Scenes not ported yet are skipped, so the
+/// number keys pick the n-th ported scene.
+pub const ROTATION: &[&str] = &[
+    "OriginalScene",
+    "MazePuzzleScene",
+    "LissajousKnotScene",
+    "TableTennis3DScene",
+    "SimCubeScene",
+    "PrismCodexScene",
+    "GravityStringsScene",
+    "NeuralWeaveScene",
+    "FractalScene",
+    "ShaderScene",
+    "WormScene",
+    "RecursiveMandalaScene",
+    "VoidBloomScene",
+    "SacredGeometryScene",
+    "TorusKnotScene",
+    "RoseCurveScene",
+    "PsychedelicEyeScene",
+    "CosmicLatticeScene",
+    "MerkabaStarScene",
+    "PentagonalVortexScene",
+    "StrangeAttractorScene",
+    "HyperspaceBloomScene",
+    "FableMurmurationScene",
+    "ParalyzedScene",
+    "SacredFractalsScene",
+    "KartRaceScene",
+    "ShaderTunnelScene",
+    "CoastGlobeScene",
+    "NZReefScene",
+    "CanadaReefScene",
+    "TheyDontKnowScene",
+    // registerNewScenes()
+    "AfterglowScene",
+    "AstraScene",
+    "ClaudeLoomScene",
+    "GhostBandScene",
+    "GlassChoirScene",
+    "HaloEmblemScene",
+    "MeridianScene",
+    "MilkDropScene",
+    "MirrorTideScene",
+    "MuseumScene",
+    "OctaveEarthScene",
+    "PresetLabScene",
+    "SeedlightScene",
+];
+
+/// All ported scenes: the rotation first, in order, then the rest.
+pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
+    let mut all: Vec<Box<dyn Scene>> = vec![Box::new(original::OriginalScene::new(
+        Rng::new(rng.next_u64()),
+        width,
+        height,
+    ))];
+    all.sort_by_key(|s| {
+        ROTATION
+            .iter()
+            .position(|n| *n == s.name())
+            .unwrap_or(usize::MAX)
+    });
+    all
+}

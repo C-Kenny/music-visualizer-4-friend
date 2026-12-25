@@ -50,6 +50,15 @@ impl Rgba {
         };
         Rgba(r * 255.0, g * 255.0, bl * 255.0, a)
     }
+    /// colorMode(HSB, 360, 100, 100, 100)
+    pub fn hsb100(h: f32, s: f32, b: f32, a: f32) -> Self {
+        Rgba::hsb(h, s * 2.55, b * 2.55, a * 2.55)
+    }
+    /// The same colour with another alpha (0..255).
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn with_alpha(self, a: f32) -> Self {
+        Rgba(self.0, self.1, self.2, a)
+    }
     /// Premultiplied 0..1, as the shaders blend.
     fn premul(self) -> [f32; 4] {
         let c = |v: f32| v.clamp(0.0, 255.0) / 255.0;
@@ -285,6 +294,47 @@ struct Vertex {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TexId(usize);
 
+/// Processing's blendMode() for the modes its OpenGL renderer supports.
+/// Colours are premultiplied, so each mode is one fixed-function blend.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[allow(dead_code)] // for the scenes still to port
+pub enum Blend {
+    #[default]
+    Blend,
+    Add,
+    Subtract,
+    Lightest,
+    Darkest,
+    Exclusion,
+    Multiply,
+    Screen,
+    Replace,
+}
+
+impl Blend {
+    fn state(self) -> wgpu::BlendState {
+        use wgpu::{BlendComponent as C, BlendFactor as F, BlendOperation as O};
+        let c = |src, dst, operation| C {
+            src_factor: src,
+            dst_factor: dst,
+            operation,
+        };
+        let over = c(F::One, F::OneMinusSrcAlpha, O::Add);
+        let (color, alpha) = match self {
+            Blend::Blend => (over, over),
+            Blend::Add => (c(F::One, F::One, O::Add), over),
+            Blend::Subtract => (c(F::One, F::One, O::ReverseSubtract), over),
+            Blend::Lightest => (c(F::One, F::One, O::Max), c(F::One, F::One, O::Max)),
+            Blend::Darkest => (c(F::One, F::One, O::Min), c(F::One, F::One, O::Max)),
+            Blend::Exclusion => (c(F::OneMinusDst, F::OneMinusSrc, O::Add), over),
+            Blend::Multiply => (c(F::Dst, F::OneMinusSrcAlpha, O::Add), over),
+            Blend::Screen => (c(F::OneMinusDst, F::One, O::Add), over),
+            Blend::Replace => (c(F::One, F::Zero, O::Add), c(F::One, F::Zero, O::Add)),
+        };
+        wgpu::BlendState { color, alpha }
+    }
+}
+
 const WHITE: TexId = TexId(0);
 const ATLAS: TexId = TexId(1);
 
@@ -299,10 +349,12 @@ struct Tex {
 enum Target {
     Scene,
     Layer(TexId),
+    Output(TexId),
 }
 
 struct Batch {
     tex: TexId,
+    blend: Blend,
     start: u32,
     end: u32,
 }
@@ -319,6 +371,7 @@ struct Style {
     stroke: Option<Rgba>,
     weight: f32,
     cap: LCap,
+    blend: Blend,
 }
 
 struct Glyph {
@@ -338,16 +391,24 @@ pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub struct Painter {
     pub gpu: Gpu,
-    pipeline_ms: wgpu::RenderPipeline,
-    pipeline_1x: wgpu::RenderPipeline,
+    shader: wgpu::ShaderModule,
+    pipeline_layout: wgpu::PipelineLayout,
+    pipelines: HashMap<(Blend, u32), wgpu::RenderPipeline>,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     texes: Vec<Tex>,
     msaa: u32,
-    // the scene picture (persistent: "stacking" draws over the last frame)
-    scene: Option<(wgpu::Texture, Option<wgpu::Texture>)>,
+    // the scene picture (persistent: "stacking" draws over the last frame):
+    // the resolved texture (also in `texes`, to draw it) and the MSAA one
+    scene: Option<(TexId, Option<wgpu::Texture>)>,
     width: u32,
     height: u32,
+    // what goes on screen: the scene scaled to the window, then overlays
+    output: Option<TexId>,
+    logical: (u32, u32),
+    // the outgoing scene during a crossfade, copied on the GPU
+    snapshot: Option<TexId>,
+    snapshot_pending: bool,
     // recording
     verts: Vec<Vertex>,
     passes: Vec<Pass>,
@@ -413,39 +474,6 @@ impl Painter {
             immediate_size: 0,
         });
         let msaa = Self::supported_msaa(&gpu, quality.msaa());
-        let make = |samples: u32| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("painter"),
-                layout: Some(&pl),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<Vertex>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4],
-                    })],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: SCENE_FORMAT,
-                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let pipeline_ms = make(msaa);
-        let pipeline_1x = make(1);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("linear"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -456,8 +484,9 @@ impl Painter {
         });
         let mut p = Painter {
             gpu,
-            pipeline_ms,
-            pipeline_1x,
+            shader,
+            pipeline_layout: pl,
+            pipelines: HashMap::new(),
             layout,
             sampler,
             texes: Vec::new(),
@@ -465,6 +494,10 @@ impl Painter {
             scene: None,
             width: 1,
             height: 1,
+            output: None,
+            logical: (1, 1),
+            snapshot: None,
+            snapshot_pending: false,
             verts: Vec::new(),
             passes: Vec::new(),
             target_size: (1.0, 1.0),
@@ -476,6 +509,7 @@ impl Painter {
                 stroke: Some(Rgba::gray(0.0)),
                 weight: 1.0,
                 cap: LCap::Round,
+                blend: Blend::Blend,
             },
             style_stack: Vec::new(),
             layer_return: None,
@@ -498,7 +532,53 @@ impl Painter {
             vec![0; (ATLAS_SIZE * ATLAS_SIZE * 4) as usize],
         );
         debug_assert_eq!((white, atlas), (WHITE, ATLAS));
+        p.ensure_pipeline(Blend::Blend);
+        p.ensure_pipeline(Blend::Replace);
         p
+    }
+
+    /// Pipelines are made on first use of a blend mode, for 1x targets
+    /// (layers, the output) and the scene's sample count.
+    fn ensure_pipeline(&mut self, blend: Blend) {
+        for samples in [1, self.msaa] {
+            if self.pipelines.contains_key(&(blend, samples)) {
+                continue;
+            }
+            let device = &self.gpu.device;
+            let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("painter"),
+                layout: Some(&self.pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &self.shader,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4],
+                    })],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState {
+                    count: samples,
+                    ..Default::default()
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &self.shader,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: SCENE_FORMAT,
+                        blend: Some(blend.state()),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+            self.pipelines.insert((blend, samples), pipe);
+        }
     }
 
     fn supported_msaa(gpu: &Gpu, want: u32) -> u32 {
@@ -518,12 +598,20 @@ impl Painter {
     }
 
     fn create_tex(&mut self, w: u32, h: u32, render_target: bool) -> TexId {
+        self.make_tex(None, w, h, render_target)
+    }
+
+    /// A new texture, or (with `reuse`) a new one in an old slot.
+    fn make_tex(&mut self, reuse: Option<TexId>, w: u32, h: u32, render_target: bool) -> TexId {
         let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
         if render_target {
             usage |= wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
         }
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
+            label: Some(&format!(
+                "tex{}",
+                reuse.map(|r| r.0).unwrap_or(self.texes.len())
+            )),
             size: wgpu::Extent3d {
                 width: w,
                 height: h,
@@ -538,13 +626,22 @@ impl Painter {
             texture_binding_view_dimension: None,
         });
         let bind = self.bind_for(&texture);
-        self.texes.push(Tex {
+        let tex = Tex {
             texture,
             bind,
             width: w,
             height: h,
-        });
-        TexId(self.texes.len() - 1)
+        };
+        match reuse {
+            Some(id) => {
+                self.texes[id.0] = tex;
+                id
+            }
+            None => {
+                self.texes.push(tex);
+                TexId(self.texes.len() - 1)
+            }
+        }
     }
 
     fn bind_for(&self, texture: &wgpu::Texture) -> wgpu::BindGroup {
@@ -575,8 +672,9 @@ impl Painter {
     pub fn height(&self) -> f32 {
         self.target_size.1
     }
-    pub fn scene_size(&self) -> (u32, u32) {
-        (self.width, self.height)
+    /// Size of the picture that goes on screen (the window size).
+    pub fn output_size(&self) -> (u32, u32) {
+        self.logical
     }
 
     /// Start a frame. The scene draws in logical pixels (`logical_w` x
@@ -584,39 +682,37 @@ impl Painter {
     /// (the render scale), which is kept between frames.
     pub fn begin(&mut self, logical_w: u32, logical_h: u32, scale: f32) {
         let scale = scale.clamp(0.25, 1.0);
+        let (logical_w, logical_h) = (logical_w.max(1), logical_h.max(1));
         let width = ((logical_w as f32 * scale).round() as u32).max(1);
         let height = ((logical_h as f32 * scale).round() as u32).max(1);
+        self.passes.clear();
+        self.verts.clear();
         if self.scene.is_none() || self.width != width || self.height != height {
-            let make = |samples: u32, usage: wgpu::TextureUsages| {
+            let old = self.scene.as_ref().map(|s| s.0);
+            let resolved = self.make_tex(old, width, height, true);
+            let ms = (self.msaa > 1).then(|| {
                 self.gpu.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("scene"),
+                    label: Some("scene msaa"),
                     size: wgpu::Extent3d {
                         width,
                         height,
                         depth_or_array_layers: 1,
                     },
                     mip_level_count: 1,
-                    sample_count: samples,
+                    sample_count: self.msaa,
                     dimension: wgpu::TextureDimension::D2,
                     format: SCENE_FORMAT,
-                    usage,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                     view_formats: &[],
                     texture_binding_view_dimension: None,
                 })
-            };
-            let resolved = make(
-                1,
-                wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC,
-            );
-            let ms =
-                (self.msaa > 1).then(|| make(self.msaa, wgpu::TextureUsages::RENDER_ATTACHMENT));
+            });
             self.scene = Some((resolved, ms));
+            let old_snap = self.snapshot;
+            self.snapshot = Some(self.make_tex(old_snap, width, height, false));
+            self.snapshot_pending = false;
             self.width = width;
             self.height = height;
-            self.verts.clear();
-            self.passes.clear();
             // a fresh picture starts black
             self.passes.push(Pass {
                 target: Target::Scene,
@@ -624,29 +720,86 @@ impl Painter {
                 batches: Vec::new(),
             });
         } else {
-            self.passes.clear();
             self.passes.push(Pass {
                 target: Target::Scene,
                 clear: None,
                 batches: Vec::new(),
             });
         }
-        self.verts.clear();
-        self.target_size = (logical_w.max(1) as f32, logical_h.max(1) as f32);
-        self.pixel_scale = width as f32 / logical_w.max(1) as f32;
+        if self.output.is_none() || self.logical != (logical_w, logical_h) {
+            let old = self.output;
+            self.output = Some(self.make_tex(old, logical_w, logical_h, true));
+            self.logical = (logical_w, logical_h);
+        }
+        self.target_size = (logical_w as f32, logical_h as f32);
+        self.pixel_scale = width as f32 / logical_w as f32;
         self.t = Xf::IDENTITY;
         self.matrix_stack.clear();
         self.style_stack.clear();
+        self.style.blend = Blend::Blend;
     }
 
-    /// The finished scene picture (resolved), for presenting or reading back.
-    pub fn scene_texture(&self) -> &wgpu::Texture {
-        &self.scene.as_ref().expect("begin() first").0
+    /// Keep the scene picture as it was at the end of the last frame, for a
+    /// crossfade (a GPU copy, done before this frame draws).
+    pub fn capture_snapshot(&mut self) {
+        self.snapshot_pending = true;
+    }
+
+    /// Done drawing the scene: from here on, drawing goes to the picture on
+    /// screen (the scene scaled to the window, then HUDs and fades on top),
+    /// so overlays never pile up in a scene that draws over its last frame.
+    pub fn begin_output(&mut self) {
+        let Some(out) = self.output else { return };
+        self.passes.push(Pass {
+            target: Target::Output(out),
+            clear: Some([0.0, 0.0, 0.0, 1.0]),
+            batches: Vec::new(),
+        });
+        self.target_size = (self.logical.0 as f32, self.logical.1 as f32);
+        self.pixel_scale = 1.0;
+        self.t = Xf::IDENTITY;
+        self.matrix_stack.clear();
+        self.style.blend = Blend::Replace;
+        let scene = self.scene.as_ref().unwrap().0;
+        let (w, h) = self.target_size;
+        self.textured_quad(
+            scene,
+            0.0,
+            0.0,
+            w,
+            h,
+            [0.0, 0.0, 1.0, 1.0],
+            Rgba::gray(255.0),
+        );
+        self.style.blend = Blend::Blend;
+    }
+
+    /// Draw the outgoing scene (see capture_snapshot) over the output.
+    pub fn draw_snapshot(&mut self, alpha: f32) {
+        let Some(snap) = self.snapshot else { return };
+        let (w, h) = self.target_size;
+        self.textured_quad(
+            snap,
+            0.0,
+            0.0,
+            w,
+            h,
+            [0.0, 0.0, 1.0, 1.0],
+            Rgba::rgba(255.0, 255.0, 255.0, alpha.clamp(0.0, 1.0) * 255.0),
+        );
+    }
+
+    /// The finished picture for the screen, for presenting or reading back.
+    pub fn output_texture(&self) -> &wgpu::Texture {
+        &self.texes[self.output.expect("begin() first").0].texture
     }
 
     /// Upload pictures and draw everything recorded this frame.
     pub fn finish(&mut self, encoder: &mut wgpu::CommandEncoder) {
-        if self.verts.is_empty() && self.passes.iter().all(|p| p.clear.is_none()) {
+        if self.verts.is_empty()
+            && self.passes.iter().all(|p| p.clear.is_none())
+            && !self.snapshot_pending
+        {
             return;
         }
         let vbuf = if self.verts.is_empty() {
@@ -663,7 +816,22 @@ impl Painter {
                     }),
             )
         };
-        let (scene, scene_ms) = self.scene.as_ref().unwrap();
+        let (scene_id, scene_ms) = self.scene.as_ref().unwrap();
+        let scene = &self.texes[scene_id.0].texture;
+        if self.snapshot_pending {
+            self.snapshot_pending = false;
+            if let Some(snap) = self.snapshot {
+                encoder.copy_texture_to_texture(
+                    scene.as_image_copy(),
+                    self.texes[snap.0].texture.as_image_copy(),
+                    wgpu::Extent3d {
+                        width: self.width,
+                        height: self.height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
         let scene_view = scene.create_view(&Default::default());
         let ms_view = scene_ms
             .as_ref()
@@ -682,14 +850,14 @@ impl Painter {
                 None => wgpu::LoadOp::Load,
             };
             let layer_view;
-            let (view, resolve, pipeline) = match pass.target {
+            let (view, resolve, samples) = match pass.target {
                 Target::Scene => match &ms_view {
-                    Some(ms) => (ms, Some(&scene_view), &self.pipeline_ms),
-                    None => (&scene_view, None, &self.pipeline_1x),
+                    Some(ms) => (ms, Some(&scene_view), self.msaa),
+                    None => (&scene_view, None, 1),
                 },
-                Target::Layer(id) => {
+                Target::Layer(id) | Target::Output(id) => {
                     layer_view = self.texes[id.0].texture.create_view(&Default::default());
-                    (&layer_view, None, &self.pipeline_1x)
+                    (&layer_view, None, 1)
                 }
             };
             let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -709,10 +877,14 @@ impl Painter {
                 multiview_mask: None,
             });
             if let Some(vb) = &vbuf {
-                rp.set_pipeline(pipeline);
                 rp.set_vertex_buffer(0, vb.slice(..));
+                let mut bound: Option<Blend> = None;
                 for b in &pass.batches {
                     if b.end > b.start {
+                        if bound != Some(b.blend) {
+                            rp.set_pipeline(&self.pipelines[&(b.blend, samples)]);
+                            bound = Some(b.blend);
+                        }
                         rp.set_bind_group(0, &self.texes[b.tex.0].bind, &[]);
                         rp.draw(b.start..b.end, 0..1);
                     }
@@ -735,21 +907,30 @@ impl Painter {
             _ => {
                 let id = self.create_tex(layer.width, layer.height, true);
                 layer.tex = Some(id);
+                self.layer_return = Some((
+                    self.passes.last().unwrap().target,
+                    self.target_size,
+                    self.t,
+                    self.pixel_scale,
+                ));
                 // new layers start transparent
                 self.passes.push(Pass {
                     target: Target::Layer(id),
                     clear: Some([0.0; 4]),
                     batches: Vec::new(),
                 });
-                self.layer_return =
-                    Some((Target::Scene, self.target_size, self.t, self.pixel_scale));
                 self.target_size = (layer.width as f32, layer.height as f32);
                 self.pixel_scale = 1.0;
                 self.t = Xf::IDENTITY;
                 return;
             }
         };
-        self.layer_return = Some((Target::Scene, self.target_size, self.t, self.pixel_scale));
+        self.layer_return = Some((
+            self.passes.last().unwrap().target,
+            self.target_size,
+            self.t,
+            self.pixel_scale,
+        ));
         self.passes.push(Pass {
             target: Target::Layer(id),
             clear: None,
@@ -800,6 +981,11 @@ impl Painter {
     }
     pub fn stroke_cap_round(&mut self) {
         self.style.cap = LCap::Round;
+    }
+    /// blendMode(): how what is drawn next mixes with what is there.
+    pub fn blend_mode(&mut self, b: Blend) {
+        self.ensure_pipeline(b);
+        self.style.blend = b;
     }
     pub fn push_style(&mut self) {
         self.style_stack.push(self.style.clone());
@@ -865,10 +1051,16 @@ impl Painter {
         let start = self.verts.len() as u32;
         self.verts.extend(verts);
         let end = self.verts.len() as u32;
+        let blend = self.style.blend;
         let pass = self.passes.last_mut().unwrap();
         match pass.batches.last_mut() {
-            Some(b) if b.tex == tex && b.end == start => b.end = end,
-            _ => pass.batches.push(Batch { tex, start, end }),
+            Some(b) if b.tex == tex && b.blend == blend && b.end == start => b.end = end,
+            _ => pass.batches.push(Batch {
+                tex,
+                blend,
+                start,
+                end,
+            }),
         }
     }
 
@@ -893,10 +1085,13 @@ impl Painter {
     }
 
     fn fill_path(&mut self, path: &LPath, color: Rgba) {
+        self.fill_path_rule(path, color, lyon::tessellation::FillRule::NonZero);
+    }
+
+    fn fill_path_rule(&mut self, path: &LPath, color: Rgba, rule: lyon::tessellation::FillRule) {
         self.geom.vertices.clear();
         self.geom.indices.clear();
-        let opts = FillOptions::tolerance(self.tolerance())
-            .with_fill_rule(lyon::tessellation::FillRule::NonZero);
+        let opts = FillOptions::tolerance(self.tolerance()).with_fill_rule(rule);
         let _ = self.fill_tess.tessellate_path(
             path,
             &opts,
@@ -933,6 +1128,26 @@ impl Painter {
 
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32) {
         if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        if self.style.weight * self.t.scale_factor() * self.pixel_scale <= 3.0
+            || self.style.stroke.is_none()
+        {
+            if let Some(f) = self.style.fill {
+                let c = f.premul();
+                let t = self.t;
+                let p =
+                    [(x, y), (x + w, y), (x + w, y + h), (x, y + h)].map(|(a, b)| t.apply(a, b));
+                let v = p.map(|(a, b)| self.vert(a, b, c));
+                self.push_tri_verts(WHITE, [v[0], v[1], v[2], v[0], v[2], v[3]].into_iter());
+            }
+            if let Some(st) = self.style.stroke {
+                let wt = self.style.weight;
+                self.quad_line(x, y, x + w, y, wt, st);
+                self.quad_line(x + w, y, x + w, y + h, wt, st);
+                self.quad_line(x + w, y + h, x, y + h, wt, st);
+                self.quad_line(x, y + h, x, y, wt, st);
+            }
             return;
         }
         let mut b = LPath::builder();
@@ -984,6 +1199,12 @@ impl Painter {
 
     pub fn line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32) {
         let Some(s) = self.style.stroke else { return };
+        // Thin lines (most of them) skip the tessellator: one quad, which
+        // also keeps scenes that draw thousands of lines a frame fast.
+        if self.style.weight * self.t.scale_factor() * self.pixel_scale <= 3.0 {
+            self.quad_line(x1, y1, x2, y2, self.style.weight, s);
+            return;
+        }
         let mut b = LPath::builder();
         b.begin(point(x1, y1));
         b.line_to(point(x2, y2));
@@ -1017,17 +1238,195 @@ impl Painter {
         self.draw_shape(b.build(), true, LJoin::Round);
     }
 
-    /// Ellipse by centre and radii (ellipseMode(RADIUS)).
-    #[allow(dead_code)] // for scenes ported next
-    pub fn ellipse(&mut self, cx: f32, cy: f32, rx: f32, ry: f32) {
+    /// ellipse(x, y, w, h) in Processing's default CENTER mode: centre and
+    /// width / height (diameters). Built by hand (a fan and a ring) rather
+    /// than tessellated: scenes draw thousands of dots a frame.
+    pub fn ellipse(&mut self, cx: f32, cy: f32, w: f32, h: f32) {
+        let (rx, ry) = (w.abs() * 0.5, h.abs() * 0.5);
+        if rx <= 0.0 || ry <= 0.0 {
+            return;
+        }
+        let px = rx.max(ry) * self.t.scale_factor() * self.pixel_scale;
+        let n = (px * 0.9).clamp(6.0, 160.0) as usize;
+        let t = self.t;
+        let ring = |r_add: f32| -> Vec<[f32; 2]> {
+            (0..n)
+                .map(|i| {
+                    let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                    let (x, y) = t.apply(cx + a.cos() * (rx + r_add), cy + a.sin() * (ry + r_add));
+                    [x, y]
+                })
+                .collect()
+        };
+        if let Some(f) = self.style.fill {
+            let c = f.premul();
+            let (ccx, ccy) = t.apply(cx, cy);
+            let centre = self.vert(ccx, ccy, c);
+            let pts = ring(0.0);
+            let mut out = Vec::with_capacity(n * 3);
+            for i in 0..n {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                out.extend_from_slice(&[
+                    centre,
+                    self.vert(a[0], a[1], c),
+                    self.vert(b[0], b[1], c),
+                ]);
+            }
+            self.push_tri_verts(WHITE, out.into_iter());
+        }
+        if let Some(st) = self.style.stroke {
+            let half = self.style.weight * 0.5;
+            let c = st.premul();
+            let (outer, inner) = (ring(half), ring(-half.min(rx.min(ry))));
+            let mut out = Vec::with_capacity(n * 6);
+            for i in 0..n {
+                let j = (i + 1) % n;
+                let (o0, o1, i0, i1) = (outer[i], outer[j], inner[i], inner[j]);
+                let v = [
+                    self.vert(o0[0], o0[1], c),
+                    self.vert(o1[0], o1[1], c),
+                    self.vert(i1[0], i1[1], c),
+                    self.vert(i0[0], i0[1], c),
+                ];
+                out.extend_from_slice(&[v[0], v[1], v[2], v[0], v[2], v[3]]);
+            }
+            self.push_tri_verts(WHITE, out.into_iter());
+        }
+    }
+
+    /// A vertex from already-transformed coordinates.
+    fn vert(&self, x: f32, y: f32, color: [f32; 4]) -> Vertex {
+        Vertex {
+            pos: self.ndc(x, y),
+            uv: [0.5, 0.5],
+            color,
+        }
+    }
+
+    /// A line as one quad, extended by half the weight at both ends (like a
+    /// square cap), so lines that meet leave no gap.
+    fn quad_line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, weight: f32, color: Rgba) {
+        let (dx, dy) = (x2 - x1, y2 - y1);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-6 {
+            return;
+        }
+        let half = weight * 0.5;
+        let (ux, uy) = (dx / len * half, dy / len * half);
+        let (nx, ny) = (-uy, ux);
+        let c = color.premul();
+        let t = self.t;
+        let corner = |x: f32, y: f32| t.apply(x, y);
+        let p = [
+            corner(x1 - ux + nx, y1 - uy + ny),
+            corner(x2 + ux + nx, y2 + uy + ny),
+            corner(x2 + ux - nx, y2 + uy - ny),
+            corner(x1 - ux - nx, y1 - uy - ny),
+        ];
+        let v = p.map(|(x, y)| self.vert(x, y, c));
+        self.push_tri_verts(WHITE, [v[0], v[1], v[2], v[0], v[2], v[3]].into_iter());
+    }
+
+    /// circle(x, y, d)
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn circle(&mut self, cx: f32, cy: f32, d: f32) {
+        self.ellipse(cx, cy, d, d);
+    }
+
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn triangle(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x3: f32, y3: f32) {
+        self.shape(&[(x1, y1), (x2, y2), (x3, y3)], true);
+    }
+
+    /// beginShape() / vertex() / endShape(CLOSE or not): filled as a
+    /// polygon (even-odd, like Processing's tessellator), stroked along
+    /// the points.
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn shape(&mut self, pts: &[(f32, f32)], close: bool) {
+        if pts.len() < 2 {
+            return;
+        }
+        let build = |closed: bool| {
+            let mut b = LPath::builder();
+            b.begin(point(pts[0].0, pts[0].1));
+            for p in &pts[1..] {
+                b.line_to(point(p.0, p.1));
+            }
+            b.end(closed);
+            b.build()
+        };
+        if let Some(f) = self.style.fill {
+            if pts.len() >= 3 {
+                self.fill_path_rule(&build(true), f, lyon::tessellation::FillRule::EvenOdd);
+            }
+        }
+        if let Some(st) = self.style.stroke {
+            self.stroke_path(&build(close), st, LJoin::Miter);
+        }
+    }
+
+    /// A closed shape of cubic béziers (beginShape + bezierVertex), filled
+    /// and stroked with the current style. `segs`: [c1x, c1y, c2x, c2y, x, y].
+    pub fn bezier_shape(&mut self, start: (f32, f32), segs: &[[f32; 6]]) {
         let mut b = LPath::builder();
-        b.add_ellipse(
-            point(cx, cy),
-            lyon::math::vector(rx, ry),
-            lyon::math::Angle::radians(0.0),
-            lyon::path::Winding::Positive,
-        );
+        b.begin(point(start.0, start.1));
+        for s in segs {
+            b.cubic_bezier_to(point(s[0], s[1]), point(s[2], s[3]), point(s[4], s[5]));
+        }
+        b.close();
         self.draw_shape(b.build(), true, LJoin::Miter);
+    }
+
+    /// arc(x, y, w, h, start, stop): the fill is a pie slice, the stroke
+    /// only the curve (Processing's default mode).
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn arc(&mut self, cx: f32, cy: f32, w: f32, h: f32, start: f32, stop: f32) {
+        let (rx, ry) = (w * 0.5, h * 0.5);
+        if stop <= start || rx <= 0.0 || ry <= 0.0 {
+            return;
+        }
+        let steps = ((stop - start) / (2.0 * std::f32::consts::PI) * 96.0)
+            .ceil()
+            .clamp(2.0, 192.0) as usize;
+        let curve: Vec<(f32, f32)> = (0..=steps)
+            .map(|i| {
+                let a = start + (stop - start) * i as f32 / steps as f32;
+                (cx + a.cos() * rx, cy + a.sin() * ry)
+            })
+            .collect();
+        if let Some(f) = self.style.fill {
+            let mut b = LPath::builder();
+            b.begin(point(cx, cy));
+            for p in &curve {
+                b.line_to(point(p.0, p.1));
+            }
+            b.close();
+            self.fill_path(&b.build(), f);
+        }
+        if let Some(st) = self.style.stroke {
+            let mut b = LPath::builder();
+            b.begin(point(curve[0].0, curve[0].1));
+            for p in &curve[1..] {
+                b.line_to(point(p.0, p.1));
+            }
+            b.end(false);
+            self.stroke_path(&b.build(), st, LJoin::Round);
+        }
+    }
+
+    /// point(x, y): a dot the size of the stroke weight.
+    pub fn point(&mut self, x: f32, y: f32) {
+        let Some(st) = self.style.stroke else { return };
+        let d = self.style.weight.max(1.0);
+        let saved = self.style.clone();
+        self.style.fill = Some(st);
+        self.style.stroke = None;
+        if d <= 2.0 {
+            self.rect(x - d * 0.5, y - d * 0.5, d, d);
+        } else {
+            self.ellipse(x, y, d, d);
+        }
+        self.style = saved;
     }
 
     fn textured_quad(
@@ -1184,20 +1583,40 @@ impl Painter {
             / ps
     }
 
-    /// Text with its baseline at y. `align`: 0 left, 1 centre. Follows the
-    /// current translation only (Processing scales text too; no scene here
-    /// draws scaled text).
+    /// textAlign(h, TOP) etc.: text() with its top (`v` = 1), middle (2)
+    /// or bottom (3) at y instead of the baseline (0).
+    #[allow(dead_code)] // for the scenes still to port
+    pub fn text_v(&mut self, s: &str, x: f32, y: f32, size: f32, align: u8, v: u8, color: Rgba) {
+        let (asc, desc) = match &self.font {
+            Some(f) => match f.horizontal_line_metrics(size) {
+                Some(m) => (m.ascent, m.descent),
+                None => (size * 0.8, -size * 0.2),
+            },
+            None => return,
+        };
+        let base = match v {
+            1 => y + asc,
+            2 => y + (asc + desc) * 0.5,
+            3 => y + desc,
+            _ => y,
+        };
+        self.text(s, x, base, size, align, color);
+    }
+
+    /// Text with its baseline at y. `align`: 0 left, 1 centre, 2 right.
+    /// Follows the current translation only (Processing scales text too;
+    /// the scenes ported so far don't draw scaled text).
     pub fn text(&mut self, s: &str, x: f32, y: f32, size: f32, align: u8, color: Rgba) {
         if self.font.is_none() {
             return;
         }
-        let width = if align == 1 {
+        let width = if align >= 1 {
             self.text_width(s, size)
         } else {
             0.0
         };
         let (ox, oy) = (self.t.e, self.t.f);
-        let mut pen = x + ox - width / 2.0;
+        let mut pen = x + ox - if align == 2 { width } else { width / 2.0 };
         let base = y + oy;
         let saved = self.t;
         self.t = Xf::IDENTITY;
@@ -1226,10 +1645,10 @@ impl Painter {
 
     // ── read back (headless) ───────────────────────────────────────────────
 
-    /// The scene picture as straight RGBA8 rows (for PNGs and tests).
-    pub fn read_scene(&self) -> Vec<u8> {
-        let tex = self.scene_texture();
-        let (w, h) = (self.width, self.height);
+    /// The picture on screen as straight RGBA8 rows (for PNGs and tests).
+    pub fn read_output(&self) -> Vec<u8> {
+        let tex = self.output_texture();
+        let (w, h) = self.logical;
         let row = (w * 4).div_ceil(256) * 256;
         let buf = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("readback"),
