@@ -9,6 +9,7 @@ pub mod fable_murmuration;
 pub mod fractal;
 pub mod glass_choir;
 pub mod gravity_strings;
+pub mod halo_emblem;
 pub mod hyperspace_bloom;
 pub mod lissajous_knot;
 pub mod meridian;
@@ -198,6 +199,7 @@ pub fn registry(rng: &mut Rng, width: f32, height: f32) -> Vec<Box<dyn Scene>> {
         Box::new(meridian::MeridianScene::new()),
         Box::new(coast_globe::CoastGlobeScene::new()),
         Box::new(they_dont_know::TheyDontKnowScene::new(rng)),
+        Box::new(halo_emblem::HaloEmblemScene::new(Rng::new(rng.next_u64()))),
         Box::new(cosmic_lattice::CosmicLatticeScene::new()),
         Box::new(paralyzed::ParalyzedScene::new(Rng::new(rng.next_u64()))),
         Box::new(sacred_fractals::SacredFractalsScene::new(Rng::new(

@@ -45,7 +45,7 @@ impl TriggerEngine {
 }
 
 // ── Tunnel.pde ─────────────────────────────────────────────────────────────
-struct Tunnel {
+pub(super) struct Tunnel {
     texture: Vec<u32>,
     lookup: Vec<u32>,
     buffer: Option<Image>,
@@ -54,7 +54,7 @@ struct Tunnel {
 const TUNNEL_RENDER_SCALE: u32 = 3;
 
 impl Tunnel {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let size = 128;
         let mut texture = vec![0u32; size * size];
         for y in 0..size {
@@ -100,7 +100,7 @@ impl Tunnel {
 
     /// Draws into `target` (a square layer) without clearing it, as Java
     /// does: each frame lands over the last one, alpha blended.
-    fn draw(
+    pub(super) fn draw(
         &mut self,
         pg: &mut Canvas,
         target: &mut Layer,
@@ -148,7 +148,7 @@ fn capped_size(w: f32, h: f32) -> (u32, u32) {
 }
 
 // ── Plasma.pde ─────────────────────────────────────────────────────────────
-struct Plasma {
+pub(super) struct Plasma {
     pal: Vec<u32>,
     bubble: f32,
     t: f32,
@@ -156,7 +156,7 @@ struct Plasma {
 }
 
 impl Plasma {
-    fn new(plasma_size: i32, rng: &mut Rng) -> Self {
+    pub(super) fn new(plasma_size: i32, rng: &mut Rng) -> Self {
         let pal = (0..plasma_size)
             .map(|i| {
                 let s1 = (i as f32 * PI / 25.0).sin();
@@ -174,7 +174,13 @@ impl Plasma {
         }
     }
 
-    fn draw(&mut self, pg: &mut Canvas, seed: i32, plasma_size: i32, clock: &FrameClock) {
+    pub(super) fn draw(
+        &mut self,
+        pg: &mut Canvas,
+        seed: i32,
+        plasma_size: i32,
+        clock: &FrameClock,
+    ) {
         let (bw, bh) = capped_size(pg.width(), pg.height());
         if self
             .buffer
@@ -231,7 +237,7 @@ impl Plasma {
 }
 
 // ── PolarPlasma.pde ────────────────────────────────────────────────────────
-struct PolarPlasma {
+pub(super) struct PolarPlasma {
     radius: Vec<i32>,
     angle: Vec<i32>,
     palette: Vec<u32>,
@@ -242,7 +248,7 @@ struct PolarPlasma {
 }
 
 impl PolarPlasma {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let rang = 512.0;
         let d2r = 180.0 / PI;
         let d2b = (rang * d2r) / 360.0;
@@ -289,7 +295,7 @@ impl PolarPlasma {
         self.buffer = Some(Image::new(w, h));
     }
 
-    fn draw(&mut self, pg: &mut Canvas, logical_frame_count: i32) {
+    pub(super) fn draw(&mut self, pg: &mut Canvas, logical_frame_count: i32) {
         let (bw, bh) = capped_size(pg.width(), pg.height());
         if self
             .buffer
@@ -885,7 +891,7 @@ impl OriginalScene {
 
 /// The global shortcuts only this scene reads (Java keeps them global; the
 /// tunnel, plasma and hand-drawn flags change nothing in other scenes).
-fn global_keys(cfg: &mut Config, c: char) {
+pub(super) fn global_keys(cfg: &mut Config, c: char) {
     match c {
         'h' => {
             cfg.handy_renderer_position = (cfg.handy_renderer_position + 1) % HANDY_RENDERERS_COUNT
@@ -915,7 +921,7 @@ fn global_keys(cfg: &mut Config, c: char) {
 
 /// getUserInput()'s D-pad backgrounds, fired on release. The scene also
 /// cycles its own background mode on press, as in Java: both happen.
-fn global_dpad(cfg: &mut Config, pad: &Pad) {
+pub(super) fn global_dpad(cfg: &mut Config, pad: &Pad) {
     if pad.dpad_up.released {
         cfg.draw_tunnel = !cfg.draw_tunnel;
         if cfg.draw_tunnel {
