@@ -50,6 +50,9 @@ class LabTest {
   class Lane { boolean hit; }
   class TestPulse { float accentPulse; Lane kick=new Lane(); boolean isBeat, hasTempo; float bpm; }
   boolean beatOnce(){return analyzer.isBeat;}
+  // The real sketch defines this in SpeedTestMode.pde; the harness has no
+  // capture, so scene readouts are always allowed here (see hudAllowed()).
+  boolean hudAllowed(){return true;}
   TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;

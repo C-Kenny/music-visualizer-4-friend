@@ -22,6 +22,7 @@ scripts/docker.sh soak                       # long run through every scene (30 
 scripts/docker.sh soak --minutes 5 --scenes worm,54 --dwell 4   # short soak on a few scenes
 scripts/docker.sh lint [--warn] [files]      # frame-lint of scenes that draw every frame (host Python, no Docker)
 scripts/docker.sh export         # Linux release build from HEAD: tar.gz + .deb, like the Release Build
+scripts/docker.sh screenshot Original3DScene,HeartGridScene --at 4.25,8 --sheet   # pictures safe to share; see "Screenshots"
 scripts/docker.sh shell          # bash in the toolchain, repo at /src (read-only)
 scripts/docker.sh run            # the visualizer on THIS screen, with sound, GPU, controller, media keys
 scripts/docker.sh run --music ~/Songs live   # extra music folder; anything else goes to run.sh
@@ -145,6 +146,60 @@ one-off step such as a cache filled late does not count) is over a limit (heap 5
 objects; change with `SOAK_REPORT_ARGS="--heap-mb-per-cycle 8"`), a scene was
 blacklisted, or the log has an `OutOfMemoryError`. The report can be re-run on
 an old CSV: `python3 scripts/test/soak-report.py .docker-out/soak/soak.csv --log .docker-out/soak/soak.log`.
+
+## Screenshots
+
+For any picture that leaves this machine (docs, issues, PRs, the board), use:
+
+```bash
+scripts/docker.sh screenshot <SceneClass>[,<SceneClass>...] [--at S[,S]] [--size WxH] [--sheet] [--out DIR]
+scripts/docker.sh screenshot --request shots.txt [--size WxH] [--sheet] [--out DIR]
+```
+
+- `--at`: pretend seconds into the scene (default `4.25`: warm-up done, midway between beats).
+- `--size`: render size (default `1280x720`).
+- `--sheet`: also `<SceneClass>-sheet.png`, all times of a scene in one labelled grid.
+- `--out DIR`: also copy the pictures there. They always land in `.docker-out/screenshots/` first.
+- `--request FILE`: one scene per line, optionally with its own seconds (`HeartGridScene 2.25,6`);
+  `#` starts a comment. Scenes sharing a time list run in one container. Made for tools that
+  run it for someone else (the agent-hub supervisor for Codex workers).
+
+It never opens a window and prints the paths of the pictures. Exit status: `0` every picture is
+clean, `2` a run did not finish, `3` a picture failed the privacy check or the guard could not
+run (no unchecked picture is kept), `64` usage.
+
+**What it guarantees** (by construction, then checked):
+
+- **No real audio.** Every shot hears the synthetic test pulse. `--song` is refused, no music
+  folder is mounted (only the repo, read-only, and `.docker-out/`), and the container's copy of
+  the sketch leaves out the song lists, setlist, text overlay, scores and dev overrides
+  (`music_library.txt`, `music_folder.txt`, `song_browser_folder.txt`, `setlist.txt`,
+  `text_overlay.txt`, `.devsong`, ...). Of `media/` it sees only the skyboxes and the emblem
+  picture; user-owned folders (the MilkDrop preset triage, woven pictures, live-code editors)
+  are dropped too. A run whose log shows a song loaded is failed.
+- **No text overlays.** The picture is the scene buffer alone, so window overlays (FPS and F8
+  HUD, toasts, controller guide, code and controls panels, notifications) are never in it. Inside
+  the scene buffer, `sceneHUD()`, the song name and every scene readout that checks `hudAllowed()`
+  are hidden.
+- **No metadata.** Only the picture chunks are kept (IHDR, PLTE, tRNS, IDAT, IEND): no text,
+  time or Exif chunk. File names are `<SceneClass>-<seconds>s.png` or `<SceneClass>-sheet.png`,
+  never a user, host, path or date.
+- **Automated guard** (`scripts/test/screenshot-guard.py`) fails a picture that has a bad name, any
+  extra chunk, or in which OCR (tesseract, in the image) reads an absolute path, an audio file
+  name, the bundled silent song's name (a sign a song name display got through) or the user's
+  login, real name or host name (passed in by `scripts/docker.sh`, never printed). Reports name
+  the rule that fired, never the matched text. If OCR is missing or tesseract fails, the run
+  stops with no pictures (`screenshot.sh` sets `SCREENSHOT_REQUIRE_OCR=1`); a rebuilt image
+  installs it. `screenshot-guard.py selftest` plants each kind of leak and checks it is caught.
+
+**Limits.** OCR is a safety net, not proof: it can miss small, rotated or low-contrast text.
+Scenes whose text is the content itself still draw it, and the guard marks their pictures
+"scene text: yes": `BeatDebugScene`, `StartupScene`, `VisualizerExplainerScene`,
+`InstrumentLabScene`, `MathWaveScene`, the games (`TableTennisScene`, `TableTennisSimScene`,
+`SimCubeScene`, `KartRaceScene`, `MazePuzzleScene`), `TheyDontKnowScene`, `CircuitMazeScene`
+and `ClaudeLoomScene` (woven words). That text is fixed strings and numbers from the code. A
+new scene that draws a readout must skip it when `hudAllowed()` is false. Always look at a
+picture before committing it.
 
 ## Release export and the pre-push hook
 

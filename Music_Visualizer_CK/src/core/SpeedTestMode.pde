@@ -25,8 +25,9 @@
  *   MV_SPEED_CAPTURE_SECONDS  pretend seconds to capture at, e.g. "2.25,4.25"
  *   MV_FORCE_EVERY_FRAME=1    draw the scene on every frame even if it has not
  *                             opted in (shows what an unconverted scene would do)
- *   MV_CAPTURE_HIDE_HUD=1     no scene HUD panel or song name in the picture
- *                             (set by capture-scene.sh; see CaptureSong.pde)
+ *   MV_CAPTURE_HIDE_HUD=1     no scene HUD panel, scene readouts (hudAllowed())
+ *                             or song name in the picture (set by capture-scene.sh
+ *                             and screenshot.sh; see CaptureSong.pde)
  * After the last capture the sketch quits.
  */
 
@@ -113,6 +114,14 @@ class SpeedTestMode {
 }
 
 SpeedTestMode speedTest = new SpeedTestMode();
+
+// False while a capture wants the scene picture only (capture-scene.sh,
+// scripts/docker.sh screenshot). Scenes that draw their own readout (title,
+// key help, values) skip it when this is false, like sceneHUD() does, so a
+// shared screenshot shows no text. Always true in normal runs and shows.
+boolean hudAllowed() {
+  return !speedTest.hidesHud();
+}
 
 // A plain sample buffer the analysis reads like a live input.
 class PretendTimeAudioBuffer implements AudioBuffer {

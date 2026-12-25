@@ -80,6 +80,7 @@ class LiveCodeScene implements IScene {
   }
 
   void drawErrorBanner(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float scale = uiScale();
     long since = millis() - console.lastReloadMs;
     boolean justReloaded = console.reloadCount > 0 && since < 1500 && !console.hasError();
@@ -160,6 +161,7 @@ class LiveCodeScene implements IScene {
   }
 
   void drawHud(PGraphics pg, float low, float mid, float high) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.pushStyle();
     float ts = 11 * uiScale();
     float lh = ts * 1.3;

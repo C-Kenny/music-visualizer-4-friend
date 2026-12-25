@@ -18,6 +18,7 @@
 #   alloc    Xvfb + dummy audio sink, scripts/test/alloc-profile.sh <scenes>|all; exit 0 = all measured
 #   soak     Xvfb + dummy audio sink, scripts/test/soak.sh (long run, leak check); exit 0 = PASS
 #   capture  Xvfb + dummy audio sink, scripts/test/capture-scene.sh <scenes>; pictures into /out/capture
+#   screenshot  like capture, test pulse only, no text, checked: scripts/test/screenshot.sh; /out/screenshots
 #   vnc      Xvfb + x11vnc on :5900, runs the visualizer for viewing over VNC
 #   host     uses the host X server ($DISPLAY + mounted socket), no Xvfb
 #   desktop  scripts/docker.sh run: the host's screen, sound, GPU, controller,
@@ -70,6 +71,9 @@ stage_work_tree() {
     --exclude='featureflags.json' --exclude='bans.json' --exclude='pins.json' \
     --exclude='session_state.txt*' --exclude='metrics/' --exclude='skyboxes/' \
     --exclude='*.log' --exclude='crash_log.txt' \
+    --exclude='/music_library.txt' --exclude='/music_folder.txt' --exclude='/song_browser_folder.txt' \
+    --exclude='/setlist.txt' --exclude='/startup_first_scene.txt' --exclude='/scores.txt' \
+    --exclude='/text_overlay.txt' \
     "$SOURCE_DIR/$SKETCH_NAME/" "$WORK_DIR/$SKETCH_NAME/"
   cp "$SOURCE_DIR/run.sh" "$WORK_DIR/run.sh"
   rsync -a --delete "$SOURCE_DIR/scripts/" "$WORK_DIR/scripts/"
@@ -331,6 +335,36 @@ run_capture() {
   return "$capture_status"
 }
 
+# ── screenshot: shareable pictures, private by construction ─────────────────
+# Same as capture, but nothing personal can reach the sketch: no song (the
+# synthetic test pulse only), and of media/ only the skyboxes and the emblem
+# picture, not the whole folder. scripts/test/screenshot.sh then checks and
+# cleans every picture (see there).
+run_screenshot() {
+  stage_work_tree
+  rm -f "$WORK_DIR/media"
+  mkdir -p "$WORK_DIR/media"
+  [[ -d "$SOURCE_DIR/media/skyboxes" ]] && ln -s "$SOURCE_DIR/media/skyboxes" "$WORK_DIR/media/skyboxes"
+  [[ -f "$SOURCE_DIR/media/h3_emblem.jpg" ]] && ln -s "$SOURCE_DIR/media/h3_emblem.jpg" "$WORK_DIR/media/h3_emblem.jpg"
+  # The shared staging keeps some per-developer state for other modes (handy
+  # when debugging locally). A screenshot needs none of it: the live-code
+  # editors, the tuner's genome, the pinned audio app, build leftovers and
+  # the whole MilkDrop preset triage folder are user files, not assets.
+  local sketch_dir="$WORK_DIR/$SKETCH_NAME"
+  rm -f "$sketch_dir/.audio_app" "$sketch_dir/.strobe" "$sketch_dir/live_code.java" \
+        "$sketch_dir/live_shader.glsl" "$sketch_dir/live_shader.glsl.bak" \
+        "$sketch_dir/tt_genome.cfg"
+  rm -rf "$sketch_dir/milkdrop" "$sketch_dir/loom" "$sketch_dir/preset-lab" "$sketch_dir/.build"
+  unset MV_CAPTURE_SONG MV_CAPTURE_SONG_START
+  start_dummy_audio
+  start_virtual_screen
+  cd "$WORK_DIR"
+  local screenshot_status=0
+  SCREENSHOT_OUT="$OUT_DIR/screenshots" bash scripts/test/screenshot.sh "$@" || screenshot_status=$?
+  hand_output_to_host_user
+  return "$screenshot_status"
+}
+
 # ── interactive runs (vnc / host) ────────────────────────────────────────────
 run_visualizer() {
   stage_work_tree
@@ -384,8 +418,9 @@ case "$MODE" in
   alloc)   run_alloc "$@" ;;
   soak)    run_soak ;;
   capture) run_capture "$@" ;;
+  screenshot) run_screenshot "$@" ;;
   vnc|host) run_visualizer "$@" ;;
   desktop) run_desktop "$@" ;;
   shell)   exec bash "$@" ;;
-  *) echo "usage: mv-entrypoint compile|export|smoke|speed|alloc|soak|capture|vnc|host|desktop|shell" >&2; exit "$EXIT_USAGE" ;;
+  *) echo "usage: mv-entrypoint compile|export|smoke|speed|alloc|soak|capture|screenshot|vnc|host|desktop|shell" >&2; exit "$EXIT_USAGE" ;;
 esac

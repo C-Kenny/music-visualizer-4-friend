@@ -137,23 +137,25 @@ class RoseCurveScene implements IScene, IForeground {
     pg.colorMode(RGB, 255);
 
     // ── HUD ────────────────────────────────────────────────────────────────
-    pg.textFont(monoFont);
-    pg.fill(255, 255, 255, 170 + (int)(sBeat * 85));
-    pg.textSize(18 * ts);
-    pg.textAlign(LEFT, TOP);
-    pg.text("R=" + nf(spiroR,1,0) + "  r=" + nf(spiror,1,1) + "  d=" + nf(spirod,1,1),
-            -pg.width/2 + 18*ts, -pg.height/2 + 14*ts);
+    if (hudAllowed()) {   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
+      pg.textFont(monoFont);
+      pg.fill(255, 255, 255, 170 + (int)(sBeat * 85));
+      pg.textSize(18 * ts);
+      pg.textAlign(LEFT, TOP);
+      pg.text("R=" + nf(spiroR,1,0) + "  r=" + nf(spiror,1,1) + "  d=" + nf(spirod,1,1),
+              -pg.width/2 + 18*ts, -pg.height/2 + 14*ts);
 
-    pg.fill(255, 255, 255, 80);
-    pg.textSize(11 * ts);
-    pg.text("preset " + (presetIdx + 1) + "/" + presets.length,
-            -pg.width/2 + 18*ts, -pg.height/2 + 38*ts);
+      pg.fill(255, 255, 255, 80);
+      pg.textSize(11 * ts);
+      pg.text("preset " + (presetIdx + 1) + "/" + presets.length,
+              -pg.width/2 + 18*ts, -pg.height/2 + 38*ts);
 
-    pg.fill(255, 255, 255, 60);
-    pg.textSize(10 * ts);
-    pg.textAlign(RIGHT, TOP);
-    pg.text("[ ] preset   -/= pen dist", pg.width/2 - 14*ts, -pg.height/2 + 14*ts);
-    pg.text("spd \u00d7" + nf(speedMult, 1, 1), pg.width/2 - 14*ts, -pg.height/2 + 28*ts);
+      pg.fill(255, 255, 255, 60);
+      pg.textSize(10 * ts);
+      pg.textAlign(RIGHT, TOP);
+      pg.text("[ ] preset   -/= pen dist", pg.width/2 - 14*ts, -pg.height/2 + 14*ts);
+      pg.text("spd \u00d7" + nf(speedMult, 1, 1), pg.width/2 - 14*ts, -pg.height/2 + 28*ts);
+    }
 
     pg.endDraw();
   }

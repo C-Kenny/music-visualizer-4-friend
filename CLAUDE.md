@@ -39,9 +39,13 @@ scripts/docker.sh build     # once, or when Processing, libs or docker/Dockerfil
 scripts/docker.sh compile   # compile check, exit 0 = OK
 scripts/docker.sh smoke     # CI-style smoke test (--full for the whole matrix), exit 0 = PASS
 scripts/docker.sh export    # CI's Linux release build (tar.gz + .deb) from HEAD into .docker-out/
+scripts/docker.sh screenshot Original3DScene,HeartGridScene [--at 4.25,8] [--size 1280x720] [--sheet] [--out DIR]
+                            # pictures safe to share (test pulse, no text, no metadata, OCR-checked), exit 0 = clean
 scripts/docker.sh run       # NOT headless: the visualizer on the real screen (sound, GPU, pad, media keys, ~/Music); ask the user first
 bash scripts/install-git-hooks.sh   # once per clone: pre-push runs the above headless (export on tag pushes)
 ```
+
+**Screenshots:** always `scripts/docker.sh screenshot`, never `./run.sh` or a screen grab. It never hears a real song, hides every HUD and scene readout, strips PNG metadata and fails a picture whose OCR shows a path, an audio file name or your user/host name (details: `documentation/docker.md`, "Screenshots"). A scene that draws its own readout must skip it when `hudAllowed()` is false. Look at the picture before committing it.
 
 Docker runs mount the repo read-only and write only `.docker-out/`; code edits need no rebuild. Safe to run while the user is on the main monitor. See `documentation/docker.md`.
 

@@ -225,6 +225,7 @@ class OscilloscopeScene implements IScene {
   }
 
   void drawHUD(PGraphics pg, int elapsedMs, float vigR) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float cx = pg.width / 2.0, cy = pg.height / 2.0;
 
     // Cycle progress arc drawn just outside the viewport ring

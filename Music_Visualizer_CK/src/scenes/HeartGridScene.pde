@@ -110,6 +110,7 @@ class HeartGridScene implements IScene {
       drawHeartFocus(pg, focusX, focusY);
     }
 
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     // ── top-left HUD ──────────────────────────────────────────────────────
     pg.pushStyle();
       float ts = 11 * uiScale(), lh = ts * 1.3, mg = 6 * uiScale();

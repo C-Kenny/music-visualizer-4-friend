@@ -1321,6 +1321,7 @@ class UnderwaterReefScene implements IScene {
 
   // One name per kind of creature, hung above the first fish of each group.
   void drawNames(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.pushStyle();
     pg.textAlign(CENTER, BOTTOM);
     pg.textSize(NAME_TEXT_SIZE);

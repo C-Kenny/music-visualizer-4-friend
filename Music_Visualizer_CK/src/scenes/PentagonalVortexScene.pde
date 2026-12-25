@@ -272,6 +272,7 @@ class PentagonalVortexScene implements IScene {
     pg.textSize(9 * hts);
     pg.textAlign(RIGHT, BOTTOM);
     pg.fill(255, 255, 255, 70);
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.text("Vortex Tunnel 3D  " + symmetry + "-fold  " + colorNames()[colorMode],
             pg.width - 12 * hts, pg.height - 10 * hts);
     pg.textAlign(LEFT, BOTTOM);
@@ -343,6 +344,7 @@ class PentagonalVortexScene implements IScene {
     pg.textSize(9 * hts);
     pg.textAlign(RIGHT, BOTTOM);
     pg.fill(255, 255, 255, 70);
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.text("Vortex 2D  " + symmetry + "-fold  \u03c6^(-i*" + nf(phiExp, 1, 2) + ")  " + colorNames()[colorMode],
             pg.width - 12 * hts, pg.height - 10 * hts);
     pg.textAlign(LEFT, BOTTOM);

@@ -251,6 +251,7 @@ class MerkabaStarScene implements IScene {
     pg.blendMode(BLEND);
     pg.image(buf, 0, 0);
 
+    if (!hudAllowed()) { pg.endDraw(); return; }   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     String[] modeNames = {"Blue/Cyan", "Rainbow", "Gold"};
     String[] geoNames  = {"Merkaba", "+Octahedron", "+Circles"};
     pg.textFont(monoFont);
@@ -415,6 +416,7 @@ class MerkabaStarScene implements IScene {
 
   // ── Audio bar (bottom-left) ────────────────────────────────────────────────
   void drawAudioBar(PGraphics pg, float ts) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float bx=16*ts, by=pg.height-30*ts, bw=7*ts, bh=22*ts, gap=11*ts;
     String[] lbl = {"B","M","H"};
     float[]  lvl = {sBass, sMid, sHigh};
