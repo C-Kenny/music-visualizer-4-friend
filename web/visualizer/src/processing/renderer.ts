@@ -22,6 +22,7 @@ import {
   Mesh as ThreeMesh,
   MinEquation,
   NearestFilter,
+  NoBlending,
   NoColorSpace,
   OneFactor,
   OneMinusDstColorFactor,
@@ -45,6 +46,7 @@ import {
 } from 'three';
 import { alphaOf, blueOf, greenOf, redOf, toBytes } from './color';
 import { ADD, BLEND, DARKEST, EXCLUSION, LIGHTEST, MULTIPLY, REPLACE, RGB, SCREEN, SUBTRACT } from './constants';
+import { FlashLimiter, HOLD_LEVELS } from '../core/flash-limiter';
 import type { PFont } from './font';
 import type { Dots, Fills, Lines } from './geometry';
 import * as glsl from './glsl';
@@ -59,6 +61,27 @@ const BYTE = 255;
 const COLOR_PARTS = 4;
 // Lines are drawn this much nearer to the viewer than the surfaces they outline.
 const LINE_PULL = 0.99;
+const PROBE_WIDTH = 64;
+const PROBE_HEIGHT = 36;
+const PROBE_FRAGMENT = `
+uniform sampler2D picture;
+varying vec2 place;
+void main() {
+  vec3 sum = vec3(0.0);
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+    vec2 spot = (vec2(float(x), float(y)) - 1.5) / 4.0 / vec2(${PROBE_WIDTH}.0, ${PROBE_HEIGHT}.0);
+    sum += texture2D(picture, place + spot).rgb;
+  }
+  gl_FragColor = vec4(sum / 16.0, 1.0);
+}`;
+const HOLD_FRAGMENT = `
+uniform sampler2D picture;
+uniform sampler2D shown;
+uniform float hold;
+varying vec2 place;
+void main() {
+  gl_FragColor = vec4(mix(texture2D(picture, place).rgb, texture2D(shown, place).rgb, hold), 1.0);
+}`;
 
 type Blend = [BlendingEquation, BlendingSrcFactor, BlendingDstFactor, BlendingSrcFactor, BlendingDstFactor];
 const USUAL_BLEND: Blend = [AddEquation, SrcAlphaFactor, OneMinusSrcAlphaFactor, OneFactor, OneFactor];
@@ -216,18 +239,42 @@ export class ThreeRenderer implements Renderer {
   private readonly wholeCanvas = wholeCanvasGeometry();
   private readonly copier: ThreeMesh<BufferGeometry, RawShaderMaterial>;
   private readonly copyScene = new Scene();
+  private readonly passScene = new Scene();
+  private readonly passMesh: ThreeMesh<BufferGeometry, RawShaderMaterial>;
+  private readonly probeMaterial: RawShaderMaterial;
+  private readonly holdMaterial: RawShaderMaterial;
+  private readonly probePixels = new Uint8Array(PROBE_WIDTH * PROBE_HEIGHT * 4);
+  private guardEnabled: boolean | null = null;
+  private guardWidth = 0;
+  private guardHeight = 0;
+  private limiter: FlashLimiter | null = null;
+  private probeTarget: WebGLRenderTarget | null = null;
+  private shownTarget: WebGLRenderTarget | null = null;
+  private nextShownTarget: WebGLRenderTarget | null = null;
+  private hold = 0;
   private readonly transform = new Float32Array(16);
   private readonly normalPart = new Float32Array(9);
 
   constructor(readonly three: WebGLRenderer) {
     three.autoClear = false;
     three.sortObjects = false;
-    for (const scene of [this.scene, this.copyScene]) scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
+    for (const scene of [this.scene, this.copyScene, this.passScene]) scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
     this.eye.matrixAutoUpdate = this.eye.matrixWorldAutoUpdate = false;
     this.copier = new ThreeMesh(this.wholeCanvas, newMaterial(glsl.COPY_VERTEX, glsl.COPY_FRAGMENT, { picture: { value: null } }));
     this.copier.frustumCulled = false;
     Object.assign(this.copier.material, { depthTest: false, depthWrite: false });
     this.copyScene.add(this.copier);
+    this.probeMaterial = passMaterial(glsl.COPY_VERTEX, PROBE_FRAGMENT, { picture: { value: null } });
+    this.holdMaterial = passMaterial(glsl.COPY_VERTEX, HOLD_FRAGMENT, { picture: { value: null }, shown: { value: null }, hold: { value: 0 } });
+    this.passMesh = new ThreeMesh(this.wholeCanvas, this.probeMaterial);
+    this.passMesh.frustumCulled = false;
+    this.passMesh.matrixAutoUpdate = this.passMesh.matrixWorldAutoUpdate = false;
+    this.passScene.add(this.passMesh);
+  }
+
+  /** How much of the previous frame the guard held back on the last show(). */
+  get lastHold(): number {
+    return this.hold;
   }
 
   letter(font: PFont, letter: string, pixels: number): Letter {
@@ -519,9 +566,58 @@ export class ThreeRenderer implements Renderer {
     this.three.render(this.copyScene, this.eye);
     material.uniforms.picture.value = null;
   }
-  /** Puts a finished canvas on the page. */
-  show(canvas: PGraphics): void {
-    this.copy(this.surfaceOf(canvas).target.texture, null);
+  private renderPass(material: RawShaderMaterial, target: WebGLRenderTarget, values: Record<string, Texture | number>): void {
+    for (const [name, value] of Object.entries(values)) material.uniforms[name].value = value;
+    material.uniformsNeedUpdate = true;
+    this.passMesh.material = material;
+    this.three.setRenderTarget(target);
+    this.three.render(this.passScene, this.eye);
+  }
+
+  private resetGuard(): void {
+    this.shownTarget?.dispose();
+    this.nextShownTarget?.dispose();
+    this.probeTarget?.dispose();
+    this.shownTarget = this.nextShownTarget = this.probeTarget = null;
+    this.limiter = null;
+    this.hold = 0;
+    this.guardWidth = this.guardHeight = 0;
+  }
+
+  /**
+   * Puts a finished canvas on the page. With the guard on, a small probe is
+   * read back, FlashLimiter decides how much of the previous picture to keep,
+   * and the result is mixed before it reaches the screen (StrobeSafety.pde).
+   */
+  show(canvas: PGraphics, guard?: { enabled: boolean; seconds: number }): void {
+    let texture = this.surfaceOf(canvas).target.texture;
+    if (guard?.enabled) {
+      if (this.guardEnabled !== true || this.guardWidth !== canvas.width || this.guardHeight !== canvas.height) {
+        this.resetGuard();
+        this.guardEnabled = true;
+        this.guardWidth = canvas.width;
+        this.guardHeight = canvas.height;
+        this.shownTarget = newTarget(canvas.width, canvas.height, 0, false);
+        this.nextShownTarget = newTarget(canvas.width, canvas.height, 0, false);
+        this.limiter = new FlashLimiter(PROBE_WIDTH, PROBE_HEIGHT);
+      }
+      this.probeTarget ??= newTarget(PROBE_WIDTH, PROBE_HEIGHT, 0, false);
+      this.renderPass(this.probeMaterial, this.probeTarget, { picture: texture });
+      // Waits for the GPU on purpose: the decision has to come before showing.
+      this.three.readRenderTargetPixels(this.probeTarget, 0, 0, PROBE_WIDTH, PROBE_HEIGHT, this.probePixels);
+      this.hold = this.limiter!.decide(this.probePixels, guard!.seconds) / HOLD_LEVELS;
+      this.renderPass(this.holdMaterial, this.nextShownTarget!, {
+        picture: texture,
+        shown: this.shownTarget!.texture,
+        hold: this.hold,
+      });
+      [this.shownTarget, this.nextShownTarget] = [this.nextShownTarget, this.shownTarget];
+      texture = this.shownTarget!.texture;
+    } else if (this.guardEnabled !== false) {
+      this.resetGuard();
+      this.guardEnabled = false;
+    }
+    this.copy(texture, null);
   }
 }
 
@@ -571,6 +667,13 @@ function newMaterial(vertex: string, fragment: string, uniforms: Record<string, 
     forceSinglePass: true,
     blending: CustomBlending,
   });
+}
+
+// Full-canvas passes that overwrite, so they need no blending or depth.
+function passMaterial(vertex: string, fragment: string, uniforms: Record<string, { value: unknown }>): RawShaderMaterial {
+  const material = newMaterial(vertex, fragment, uniforms);
+  Object.assign(material, { depthTest: false, depthWrite: false, transparent: false, blending: NoBlending });
+  return material;
 }
 
 // A uniform nobody set is zero in Processing, so each needs a zero of its own kind.
