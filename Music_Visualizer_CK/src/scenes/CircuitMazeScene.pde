@@ -1,780 +1,349 @@
-// Circuit Maze (#84 remake): a glowing PCB where live traces, Blender-made
-// components and a goal lamp react to the music.
+// Circuit Maze: switches open and close to spell the circuit text.
 //
-// Kept from the original scene: the maze grid traced from CIRCUIT_TEXT, gates
-// that open and close, a flood fill that decides which traces are powered,
-// the beat toggling random gates and the lamp at the goal node lighting when
-// a path reaches it.
+// Every link of the lattice is a knife switch. On a run of beats the scene
+// goes round: a random maze route from battery to lamp, each letter alone,
+// then the whole text. Only switches move; the light follows because current
+// can only pass closed ones. SwitchLattice.pde holds that logic.
 //
-// New look: the board is drawn in 3D from Blender meshes
-// (data/circuitmaze/*.obj, built by tools/circuit_maze_assets.py) with
-// custom shaders: an emerald solder-mask board with gold trim and grid
-// guides, static chips/capacitors/LEDs on the border, small LED domes on
-// every cell of the circuit text, a pedestal lamp at the goal node and
-// glowing traces with signal packets racing along powered copper. A full
-// screen backdrop shader paints the dark bench behind the board.
-//
-// Frame-rate independence: every animation is driven by frameClock.frameSeconds
-// (ease/decay/Every/beatOnce), and the scene draws on every refresh.
-class CircuitGate {
-  int x1, y1, x2, y2;
-  int id;             // index in the gate state texture
-  boolean exists;
-  boolean isOpen;
-  float openVis;      // 0 closed .. 1 open, eased for the shader
-  float e1, e2;       // eased power at each endpoint (0 or 1)
-
-  CircuitGate(int x1, int y1, int x2, int y2, boolean exists, boolean isOpen) {
-    this.x1 = x1;
-    this.y1 = y1;
-    this.x2 = x2;
-    this.y2 = y2;
-    this.exists = exists;
-    this.isOpen = isOpen;
-  }
-}
-
-// One Blender OBJ: positions and per-vertex colour/material in the board
-// frame (X right, Y down the screen, Z out of the board), plus triangles.
-class CircuitMesh {
-  float[] pos;   // x, y, z per vertex
-  float[] look;  // r, g, b, material per vertex (variation done by the loaders)
-  int[] tris;    // triangle vertex indices
-}
-
+// Meshes come from tools/circuit_assets.py. Two shapes are built once per
+// text; small textures carry each link's state, so nothing is rebuilt while
+// playing. Every animation moves by elapsed time.
 class CircuitMazeScene implements IScene {
-  int cols = 24;
-  int rows = 14;
+  static final int STATE_SIDE = 64;                // room for 4096 links
+  static final int BEATS_MAZE = 6, BEATS_LETTER = 4, BEATS_TEXT = 8;
+  static final int MAX_SOLO_LETTERS = 6;           // longer texts skip the solos
+  static final float SILENT_BEAT_SECONDS = 0.6f;   // keeps the show going without beats
+  static final float SILENCE_AFTER_SECONDS = 1.8f;
+  static final float HINGE_AT = 0.26f, CONTACT_AT = 0.74f;   // along a link; also in the shaders
+  static final float GLOW_REACH = 0.62f;           // cells of light around a wire
+  static final float LIGHT_Z = 0.19f;              // just above the switch knobs
+  static final float PULSE_CELLS_PER_SECOND = 38f;
+  static final float BATTERY_SCALE = 0.13f, LAMP_SCALE = 0.85f;
 
-  CircuitGate[][] rightGates;
-  CircuitGate[][] downGates;
-  CircuitGate[] gatesList;
-  boolean[][] reachable;
-  boolean[][] letterMask;
-  // The text the mask was traced from: the mask is only redrawn when it
-  // changes, not on every visit or regenerate (each trace made a buffer + font).
-  String letterMaskText = null;
-  PFont letterFont;
+  Every silentBeat = new Every(SILENT_BEAT_SECONDS);
+  SwitchLattice lattice;
+  int step = 0, beatsLeft = BEATS_TEXT;
+  boolean holdText = false;
 
-  boolean hasCompletePath = false;
-  float lampGlow = 0f;
-  float beatFlash = 0f;
-  boolean debugOverrideOpen = false;
+  SceneParam pFlow  = new SceneParam("speed", "Signal Speed", 0.3, 3.0, 1);
+  SceneParam pChaos = new SceneParam("chaos", "Idle switches flicking", 0, 3.0, 1);
+  SceneParam pPace  = new SceneParam("pace", "Beats per picture", 0.5, 3.0, 1);
+  SceneParam[] params = { pFlow, pChaos, pPace };
 
-  float openBias = 0.72f;
-  Every oneSecond = new Every(1.0f);   // a random gate may flip once a second
-
-  // A/X/Y already have jobs (regen/pulse/debug), so sticks map by hand in
-  // applyController rather than via routeParamsToSticks' default A-reset.
-  SceneParam pPulseSpeed = new SceneParam("speed", "Pulse Speed", 0.3, 3.0, 1);
-  SceneParam pChaos      = new SceneParam("chaos", "Beat Chaos",  0.3, 3.0, 1);
-  SceneParam pOpenBias   = new SceneParam("open",  "Open Bias (next regen)", 0.3, 0.95, 0.72);
-  SceneParam[] params = { pPulseSpeed, pChaos, pOpenBias };
-
-  // ── Board layout (cell units: one grid step) ────────────────────────────
-  float halfW = 12.8f, halfH = 8.32f;   // board half extents in cells
-  float marginX = 1.3f, marginY = 1.82f;
-  float goalX = 11.5f, goalY = 6.5f;
-
-  // ── Rendering state ─────────────────────────────────────────────────────
-  CircuitMesh boardMesh, partsMesh, lampMesh, ledMesh;
-  PShape boardShape, partsShape, lampShape, ledShape, traceShape;
+  CircuitMeshes meshes = new CircuitMeshes();
+  PShape metalShape, lightShape, batteryShape, lampShape;
   PGraphics shapeOwner;
-  PImage gateState;
-  int stateSide = 32;
-  boolean circuitDirty = true;
+  boolean shapesDirty = true;
+  PShader backShader, metalShader, lightShader, partsShader, lampShader;
+  PImage stateImage, runImage, tintImage;
 
-  PShader backdropShader, boardShader, partsShader, traceShader, ledShader, lampShader;
+  float sceneTime = 0f, flowCells = 0f, pulseCells = 1000f;
+  float bass = 0f, mid = 0f, high = 0f, beatFlash = 0f;
+  float sinceBeat = 0f;
 
-  // ── Animation state (all advanced by elapsed time) ──────────────────────
-  float sceneTime = 0f;   // seconds since the scene started (shader time)
-  float flowClock = 0f;   // cycles of signal-flow travel along the traces
-  float bass = 0f, mid = 0f, high = 0f;
-
-  final float LAMP_SCALE = 0.72f;
-  final float LED_SCALE = 0.155f;
-  final float TRACE_Z = 0.035f;
-  final float TRACE_HALF_WIDTH = 0.33f;
-  final float MIN_MARGIN_X = 0.9f;
-  final float MIN_MARGIN_Y = 1.0f;
-  final float BOARD_ASPECT_Y = 0.65f;
+  final int RAIL_TINT = color(255, 160, 60);
+  final int MAZE_TINT = color(170, 90, 255);
+  final int[] LETTER_TINTS = { color(40, 225, 255), color(255, 70, 150), color(120, 255, 110), color(255, 215, 70) };
 
   CircuitMazeScene() {}
 
-  // ── Maze logic (kept from the original scene) ───────────────────────────
+  // ── The show ────────────────────────────────────────────────────────────
 
-  void updateLetterGrid(String text) {
-    if (letterMask != null && text.equals(letterMaskText)) return;
-    letterMaskText = text;
-    cols = max(20, text.length() * 12);
-    rows = 14;
-    letterMask = new boolean[cols][rows];
-
-    int scale = 10;
-    PGraphics pg = createGraphics(cols * scale, rows * scale);
-    pg.beginDraw();
-    pg.noSmooth();
-    pg.background(0);
-    pg.fill(255);
-    pg.stroke(255);
-    pg.strokeWeight(scale * 0.4);
-    pg.textAlign(CENTER, CENTER);
-    if (letterFont == null) letterFont = createFont("Arial Bold", 10);
-    pg.textFont(letterFont);
-    pg.textSize(rows * scale * 0.9);
-    pg.text(text, pg.width * 0.5, pg.height * 0.5);
-    pg.loadPixels();
-    for (int x = 0; x < cols; x++) {
-      for (int y = 0; y < rows; y++) {
-        int sampleX = x * scale + scale / 2;
-        int sampleY = y * scale + scale / 2;
-        int count = 0;
-        int checks = 0;
-        for (int sx = max(0, sampleX - 2); sx < min(pg.width, sampleX + 3); sx++) {
-          for (int sy = max(0, sampleY - 2); sy < min(pg.height, sampleY + 3); sy++) {
-            checks++;
-            if (brightness(pg.pixels[sy * pg.width + sx]) > 100) count++;
-          }
-        }
-        letterMask[x][y] = (count >= checks * 0.45);
-      }
-    }
-    pg.endDraw();
-    pg.dispose();
+  int soloCount() {
+    int letters = lattice.strokes.size();
+    return letters > 1 && letters <= MAX_SOLO_LETTERS ? letters : 0;
   }
 
-  boolean isLetterNode(int x, int y) {
-    if (x < 0 || x >= cols || y < 0 || y >= rows) return false;
-    return letterMask[x][y];
-  }
-
-  boolean isLetterGate(CircuitGate g) {
-    return isLetterNode(g.x1, g.y1) && isLetterNode(g.x2, g.y2);
-  }
-
-  // Fit the board to the grid. The board mesh keeps its fixed 2 : 1.3 shape;
-  // the margins absorb the difference so the border strips with the static
-  // parts always stay outside the grid.
-  void layOutBoard() {
-    float gridW = cols - 1;
-    float gridH = rows - 1;
-    float aspect = 1f / BOARD_ASPECT_Y;
-    float byWidth = gridW * 0.5f + MIN_MARGIN_X;
-    float byHeight = aspect * (gridH * 0.5f + MIN_MARGIN_Y);
-    float byBorder = (gridH * 0.5f + 0.15f) / 0.52f;   // border parts start at |y| = 0.55
-    halfW = max(byWidth, max(byHeight, byBorder));
-    halfH = halfW * BOARD_ASPECT_Y;
-    marginX = halfW - gridW * 0.5f;
-    marginY = halfH - gridH * 0.5f;
-    goalX = gridW * 0.5f;
-    goalY = gridH * 0.5f;
-  }
-
-  void buildCircuit() {
-    openBias = pOpenBias.value;
-    updateLetterGrid(config.CIRCUIT_TEXT);
-    layOutBoard();
-
-    rightGates = new CircuitGate[cols - 1][rows];
-    downGates = new CircuitGate[cols][rows - 1];
-    reachable = new boolean[cols][rows];
-    int total = (cols - 1) * rows + cols * (rows - 1);
-    gatesList = new CircuitGate[total];
-    int nextId = 0;
-
-    for (int x = 0; x < cols - 1; x++) {
-      for (int y = 0; y < rows; y++) {
-        boolean letter = isLetterNode(x, y) && isLetterNode(x + 1, y);
-        boolean exists = letter || (random(1) < 0.18f);
-        boolean gateOpen = letter ? true : random(1) < openBias;
-        CircuitGate g = new CircuitGate(x, y, x + 1, y, exists, gateOpen);
-        g.id = nextId;
-        gatesList[nextId++] = g;
-        rightGates[x][y] = g;
-      }
-    }
-    for (int x = 0; x < cols; x++) {
-      for (int y = 0; y < rows - 1; y++) {
-        boolean letter = isLetterNode(x, y) && isLetterNode(x, y + 1);
-        boolean exists = letter || (random(1) < 0.12f);
-        boolean gateOpen = letter ? true : random(1) < openBias;
-        CircuitGate g = new CircuitGate(x, y, x, y + 1, exists, gateOpen);
-        g.id = nextId;
-        gatesList[nextId++] = g;
-        downGates[x][y] = g;
-      }
-    }
-
-    forceBackbonePath();
-    createStateTexture(total);
-    lampGlow = 0f;
-    beatFlash = 0f;
-    refreshFlowState();
-    for (int i = 0; i < gatesList.length; i++) {
-      CircuitGate g = gatesList[i];
-      g.openVis = g.isOpen ? 1f : 0f;
-      g.e1 = (g.exists && reachable[g.x1][g.y1]) ? 1f : 0f;
-      g.e2 = (g.exists && reachable[g.x2][g.y2]) ? 1f : 0f;
-    }
-    circuitDirty = true;
-  }
-
-  void forceBackbonePath() {
-    int x = 0;
-    int y = 0;
-    while (x < cols - 1 || y < rows - 1) {
-      if (x < cols - 1 && y < rows - 1) {
-        if (random(1) < 0.5f) {
-          CircuitGate g = rightGates[x][y];
-          g.exists = true;
-          g.isOpen = true;
-          x++;
-        } else {
-          CircuitGate g = downGates[x][y];
-          g.exists = true;
-          g.isOpen = true;
-          y++;
-        }
-      } else if (x < cols - 1) {
-        CircuitGate g = rightGates[x][y];
-        g.exists = true;
-        g.isOpen = true;
-        x++;
-      } else {
-        CircuitGate g = downGates[x][y];
-        g.exists = true;
-        g.isOpen = true;
-        y++;
-      }
-    }
-  }
-
-  void triggerBeatPulse(float bassLevel, float highLevel) {
-    beatFlash = 1f;
-    float bassNorm = constrain(bassLevel, 0f, 1f);
-    int toggles = round((3f + 7f * bassNorm) * pChaos.value);
-    for (int i = 0; i < toggles; i++) toggleRandomGate();
-    if (highLevel > 0.55f) {
-      toggleRandomGate();
-      toggleRandomGate();
-    }
-  }
-
-  void toggleRandomGate() {
-    if (random(1) < 0.5f) {
-      int x = (int) random(cols - 1);
-      int y = (int) random(rows);
-      CircuitGate g = rightGates[x][y];
-      if (g.exists && !isLetterGate(g)) g.isOpen = !g.isOpen;
+  // Order: whole text, maze, letter by letter, and round again.
+  void showStep(int newStep) {
+    step = newStep % (2 + soloCount());
+    int beats;
+    if (step == 0) {
+      lattice.planLetters(-1);
+      beats = BEATS_TEXT;
+    } else if (step == 1) {
+      lattice.planMaze();
+      beats = BEATS_MAZE;
     } else {
-      int x = (int) random(cols);
-      int y = (int) random(rows - 1);
-      CircuitGate g = downGates[x][y];
-      if (g.exists && !isLetterGate(g)) g.isOpen = !g.isOpen;
+      lattice.planLetters(step - 2);
+      beats = BEATS_LETTER;
     }
+    beatsLeft = max(1, round(beats * pPace.value));
   }
 
-  // Flood-fill queue kept between calls (it runs every frame); each cell is
-  // queued at most once, so cols * rows always fits.
-  int[] reachQueueX = new int[0], reachQueueY = new int[0];
-
-  void markReachable() {
-    for (int x = 0; x < cols; x++) {
-      for (int y = 0; y < rows; y++) reachable[x][y] = false;
-    }
-    int capacity = cols * rows;
-    if (reachQueueX.length < capacity) {
-      reachQueueX = new int[capacity];
-      reachQueueY = new int[capacity];
-    }
-    int[] qx = reachQueueX;
-    int[] qy = reachQueueY;
-    int head = 0;
-    int tail = 0;
-
-    // Batteries: every 8 columns, all rows act as power source.
-    for (int x = 0; x < cols; x += 8) {
-      for (int y = 0; y < rows; y++) {
-        reachable[x][y] = true;
-        qx[tail] = x;
-        qy[tail] = y;
-        tail++;
-      }
-    }
-    // Letters always lit: seed every letter node as source.
-    for (int x = 0; x < cols; x++) {
-      for (int y = 0; y < rows; y++) {
-        if (isLetterNode(x, y) && !reachable[x][y]) {
-          reachable[x][y] = true;
-          qx[tail] = x;
-          qy[tail] = y;
-          tail++;
-        }
-      }
-    }
-
-    while (head < tail) {
-      int cx = qx[head];
-      int cy = qy[head];
-      head++;
-      if (cx > 0) {
-        CircuitGate g = rightGates[cx - 1][cy];
-        if (g.exists && (g.isOpen || debugOverrideOpen) && !reachable[cx - 1][cy]) {
-          reachable[cx - 1][cy] = true;
-          qx[tail] = cx - 1;
-          qy[tail] = cy;
-          tail++;
-        }
-      }
-      if (cx < cols - 1) {
-        CircuitGate g = rightGates[cx][cy];
-        if (g.exists && (g.isOpen || debugOverrideOpen) && !reachable[cx + 1][cy]) {
-          reachable[cx + 1][cy] = true;
-          qx[tail] = cx + 1;
-          qy[tail] = cy;
-          tail++;
-        }
-      }
-      if (cy > 0) {
-        CircuitGate g = downGates[cx][cy - 1];
-        if (g.exists && (g.isOpen || debugOverrideOpen) && !reachable[cx][cy - 1]) {
-          reachable[cx][cy - 1] = true;
-          qx[tail] = cx;
-          qy[tail] = cy - 1;
-          tail++;
-        }
-      }
-      if (cy < rows - 1) {
-        CircuitGate g = downGates[cx][cy];
-        if (g.exists && (g.isOpen || debugOverrideOpen) && !reachable[cx][cy + 1]) {
-          reachable[cx][cy + 1] = true;
-          qx[tail] = cx;
-          qy[tail] = cy + 1;
-          tail++;
-        }
-      }
-    }
+  void countBeat() {
+    beatFlash = 1f;
+    pulseCells = 0f;
+    if (holdText) return;
+    beatsLeft--;
+    if (beatsLeft <= 0) showStep(step + 1);
   }
 
-  void refreshFlowState() {
-    markReachable();
-    hasCompletePath = reachable[cols - 1][rows - 1];
-  }
-
-  // ── Animation (elapsed-time driven) ─────────────────────────────────────
-
-  void updateVisualState(float dt) {
-    float openRate = ease(0.20f);
-    float powerRate = ease(0.18f);
-    for (int i = 0; i < gatesList.length; i++) {
-      CircuitGate g = gatesList[i];
-      g.openVis = lerp(g.openVis, g.isOpen ? 1f : 0f, openRate);
-      float t1 = (g.exists && reachable[g.x1][g.y1]) ? 1f : 0f;
-      float t2 = (g.exists && reachable[g.x2][g.y2]) ? 1f : 0f;
-      g.e1 = lerp(g.e1, t1, powerRate);
-      g.e2 = lerp(g.e2, t2, powerRate);
-    }
-    hasCompletePath = reachable[cols - 1][rows - 1];
-    lampGlow = lerp(lampGlow, hasCompletePath ? 1f : 0f, ease(0.07f));
-    beatFlash *= decay(0.86f);
+  void updateMusic(float dt) {
     bass = lerp(bass, constrain(analyzer.bass, 0f, 1f), ease(0.30f));
     mid = lerp(mid, constrain(analyzer.mid, 0f, 1f), ease(0.30f));
     high = lerp(high, constrain(analyzer.high, 0f, 1f), ease(0.30f));
+    beatFlash *= decay(0.88f);
     sceneTime += dt;
-    flowClock += dt * (0.24f + 0.38f * bass + 0.85f * beatFlash) * pPulseSpeed.value;
+    flowCells += dt * (4f + 7f * bass) * pFlow.value;
+    pulseCells = min(1000f, pulseCells + dt * PULSE_CELLS_PER_SECOND * pFlow.value);
+    sinceBeat += dt;
+    if (beatOnce()) {
+      sinceBeat = 0f;
+      countBeat();
+      lattice.flickIdle(round(10 * pChaos.value));
+    } else if (sinceBeat > SILENCE_AFTER_SECONDS) {
+      if (silentBeat.ready()) countBeat();
+    }
+    if (analyzer.snare.hit && newTick()) lattice.flickIdle(round(16 * pChaos.value));
   }
 
-  // ── Mesh and shader loading ─────────────────────────────────────────────
+  // ── Building ────────────────────────────────────────────────────────────
 
-  // Parse a circuitmaze OBJ: `v x y z r g b m` and `f a b c`. The file is
-  // Y-up; the inverse turn puts it back in the board frame the meshes were
-  // authored in (X right, Y down, Z out of the board).
-  CircuitMesh loadMesh(String name) {
-    String[] rows = loadStrings("circuitmaze/" + name);
-    FloatList pos = new FloatList();
-    FloatList look = new FloatList();
-    IntList tris = new IntList();
-    int[] indexMap = new int[rows.length + 1];
-    int count = 0;
-    for (int i = 0; i < rows.length; i++) {
-      String row = rows[i];
-      if (row.startsWith("v ")) {
-        String[] f = splitTokens(row);
-        float ox = float(f[1]), oy = float(f[2]), oz = float(f[3]);
-        pos.append(ox);
-        pos.append(-oz);
-        pos.append(oy);
-        look.append(float(f[4]));
-        look.append(float(f[5]));
-        look.append(float(f[6]));
-        look.append(float(f[7]));
-        count++;
-        indexMap[count] = count - 1;
-      } else if (row.startsWith("f ")) {
-        String[] f = splitTokens(row);
-        tris.append(indexMap[int(f[1])]);
-        tris.append(indexMap[int(f[2])]);
-        tris.append(indexMap[int(f[3])]);
-      }
-    }
-    CircuitMesh mesh = new CircuitMesh();
-    mesh.pos = pos.array();
-    mesh.look = look.array();
-    mesh.tris = tris.array();
-    return mesh;
+  void buildLattice() {
+    lattice = new SwitchLattice(config.CIRCUIT_TEXT);
+    shapesDirty = true;
+    showStep(0);
   }
 
-  void loadAssets() {
-    if (boardMesh == null) {
-      boardMesh = loadMesh("board.obj");
-      partsMesh = loadMesh("parts.obj");
-      lampMesh = loadMesh("lamp.obj");
-      ledMesh = loadMesh("led.obj");
+  void ensureShapes(PGraphics pg) {
+    if (meshes.isEmpty()) {
+      meshes.load("circuitmaze/lattice.obj");
+      meshes.load("circuitboard/components.obj");
+      meshes.load("circuitboard/lamp.obj");
+      backShader = loadShader("circuitmaze/panel.glsl");
+      metalShader = loadShader("circuitmaze/metal.frag", "circuitmaze/metal.vert");
+      lightShader = loadShader("circuitmaze/light.frag", "circuitmaze/light.vert");
+      partsShader = loadShader("circuitboard/parts.frag", "circuitboard/parts.vert");
+      lampShader = loadShader("circuitboard/lamp.frag", "circuitboard/mesh.vert");
+      stateImage = createImage(STATE_SIDE, STATE_SIDE, ARGB);
+      runImage = createImage(STATE_SIDE, STATE_SIDE, ARGB);
+      tintImage = createImage(STATE_SIDE, STATE_SIDE, ARGB);
     }
-    if (backdropShader == null) {
-      backdropShader = loadShader("circuitmaze/backdrop.glsl");
-      boardShader = loadShader("circuitmaze/board.frag", "circuitmaze/mesh.vert");
-      partsShader = loadShader("circuitmaze/parts.frag", "circuitmaze/mesh.vert");
-      traceShader = loadShader("circuitmaze/trace.frag", "circuitmaze/trace.vert");
-      ledShader = loadShader("circuitmaze/led.frag", "circuitmaze/led.vert");
-      lampShader = loadShader("circuitmaze/lamp.frag", "circuitmaze/mesh.vert");
+    if (lattice == null) buildLattice();
+    if (shapeOwner != pg) {
+      shapeOwner = pg;
+      batteryShape = pg.createShape();
+      meshes.beginTriangles(batteryShape);
+      meshes.add(batteryShape, meshes.get("battery"), 0, 0, -1, 0, true);
+      batteryShape.endShape();
+      lampShape = pg.createShape();
+      meshes.beginTriangles(lampShape);
+      meshes.add(lampShape, meshes.get("lamp"), 0, 0, 0, 0, false);
+      lampShape.endShape();
+      shapesDirty = true;
     }
+    if (!shapesDirty) return;
+    shapesDirty = false;
+    metalShape = buildMetalShape(pg);
+    lightShape = buildLightShape(pg);
   }
 
-  PShape buildMeshShape(PGraphics pg, CircuitMesh m) {
+  PShape buildMetalShape(PGraphics pg) {
     PShape shape = pg.createShape();
-    shape.beginShape(TRIANGLES);
-    shape.noStroke();
-    float[] p = m.pos;
-    float[] l = m.look;
-    int[] t = m.tris;
-    for (int i = 0; i + 2 < t.length; i += 3) {
-      int ia = t[i], ib = t[i + 1], ic = t[i + 2];
-      int pa = ia * 3, pb = ib * 3, pc = ic * 3;
-      float ux = p[pb] - p[pa], uy = p[pb + 1] - p[pa + 1], uz = p[pb + 2] - p[pa + 2];
-      float vx = p[pc] - p[pa], vy = p[pc + 1] - p[pa + 1], vz = p[pc + 2] - p[pa + 2];
-      float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      float len = sqrt(nx * nx + ny * ny + nz * nz);
-      if (len < 1e-9f) continue;
-      nx /= len;
-      ny /= len;
-      nz /= len;
-      for (int k = 0; k < 3; k++) {
-        int v = t[i + k];
-        shape.attrib("a_look", l[v * 4], l[v * 4 + 1], l[v * 4 + 2], l[v * 4 + 3]);
-        shape.normal(nx, ny, nz);
-        shape.vertex(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
+    meshes.beginTriangles(shape);
+    for (LatticeLink link : lattice.links) {
+      if (link.fixedWire) {
+        addPiece(shape, "wire", link, 0f, 1f, false);
+        continue;
+      }
+      addPiece(shape, "wire", link, 0f, HINGE_AT, false);
+      addPiece(shape, "blade", link, HINGE_AT, CONTACT_AT, true);
+      addPiece(shape, "clip", link, CONTACT_AT, CONTACT_AT, false);
+      addPiece(shape, "wire", link, CONTACT_AT, 1f, false);
+    }
+    CircuitMesh post = meshes.get("post");
+    float[] normal = new float[3];
+    for (int n = 0; n < lattice.nodeX.size(); n++) {
+      for (int i = 0; i + 2 < post.tris.length; i += 3) {
+        if (!meshes.faceNormal(post, i, normal)) continue;
+        for (int k = 0; k < 3; k++) {
+          int v = post.tris[i + k];
+          shape.attrib("a_look", post.look[v * 4], post.look[v * 4 + 1], post.look[v * 4 + 2], post.look[v * 4 + 3]);
+          shape.attrib("a_link", -1f, 0f, 0f, 0f);
+          shape.attrib("a_hinge", 0f, 0f, 0f, 0f);
+          shape.normal(normal[0], normal[1], normal[2]);
+          shape.vertex(lattice.nodeX.get(n) + post.pos[v * 3], lattice.nodeY.get(n) + post.pos[v * 3 + 1], post.pos[v * 3 + 2]);
+        }
       }
     }
     shape.endShape();
     return shape;
   }
 
-  void createStateTexture(int totalGates) {
-    int side = 8;
-    while (side * side < totalGates) side *= 2;
-    stateSide = side;
-    gateState = createImage(stateSide, stateSide, RGB);
-    gateState.loadPixels();
-    for (int i = 0; i < gateState.pixels.length; i++) gateState.pixels[i] = 0xFF000000;
-    gateState.updatePixels();
-    // The trace shader samples each gate at the exact centre of its texel,
-    // so default linear texture filtering never mixes two gate states.
-  }
-
-  // Write the eased gate state (open amount, power at both ends) to the
-  // texture the trace shader samples. 1 pixel per gate, so toggling gates
-  // never rebuilds any geometry.
-  void writeGateState() {
-    if (gateState == null) return;
-    gateState.loadPixels();
-    int[] px = gateState.pixels;
-    for (int i = 0; i < gatesList.length; i++) {
-      CircuitGate g = gatesList[i];
-      int r = (int) (constrain(g.openVis, 0f, 1f) * 255f + 0.5f);
-      int gg = (int) (constrain(g.e1, 0f, 1f) * 255f + 0.5f);
-      int b = (int) (constrain(g.e2, 0f, 1f) * 255f + 0.5f);
-      px[g.id] = 0xFF000000 | (r << 16) | (gg << 8) | b;
+  // Lays one mesh along a link between two fractions of its length. a_link:
+  // link id, fraction along. a_hinge: hinge point, and which way the blade
+  // swings (0 = does not move).
+  void addPiece(PShape shape, String meshName, LatticeLink link, float start, float end, boolean swings) {
+    CircuitMesh m = meshes.get(meshName);
+    float ax = lattice.nodeX.get(link.nodeA), ay = lattice.nodeY.get(link.nodeA);
+    float dirX = (lattice.nodeX.get(link.nodeB) - ax) / link.cells;
+    float dirY = (lattice.nodeY.get(link.nodeB) - ay) / link.cells;
+    float stretch = end > start ? (end - start) * link.cells : 1f;
+    float hingeX = ax + dirX * HINGE_AT * link.cells, hingeY = ay + dirY * HINGE_AT * link.cells;
+    float swing = swings ? (link.id % 2 == 0 ? 1f : -1f) : 0f;
+    float[] normal = new float[3];
+    for (int i = 0; i + 2 < m.tris.length; i += 3) {
+      if (!meshes.faceNormal(m, i, normal)) continue;
+      for (int k = 0; k < 3; k++) {
+        int v = m.tris[i + k];
+        float along = start * link.cells + m.pos[v * 3] * stretch, across = m.pos[v * 3 + 1];
+        shape.attrib("a_look", m.look[v * 4], m.look[v * 4 + 1], m.look[v * 4 + 2], m.look[v * 4 + 3]);
+        shape.attrib("a_link", link.id, along / link.cells, 0f, 0f);
+        shape.attrib("a_hinge", hingeX, hingeY, swing, 0f);
+        shape.normal(dirX * normal[0] - dirY * normal[1], dirY * normal[0] + dirX * normal[1], normal[2]);
+        shape.vertex(ax + dirX * along - dirY * across, ay + dirY * along + dirX * across, m.pos[v * 3 + 2]);
+      }
     }
-    gateState.updatePixels();
   }
 
-  // Trace ribbons: one quad per existing gate, centred on the edge between
-  // its two nodes, floating just above the board. Attributes carry a phase
-  // that flows through adjacent gates (x + y + along) plus the gate id.
-  void buildTraceShape(PGraphics pg) {
+  // Light around each link, in three quads so the middle one swings with the
+  // blade.
+  PShape buildLightShape(PGraphics pg) {
     PShape shape = pg.createShape();
-    shape.beginShape(TRIANGLES);
-    shape.noStroke();
-
-    float hw = TRACE_HALF_WIDTH;
-    float z = TRACE_Z;
-    float gridOffX = (cols - 1) * 0.5f;
-    float gridOffY = (rows - 1) * 0.5f;
-
-    for (int x = 0; x < cols - 1; x++) {
-      for (int y = 0; y < rows; y++) {
-        CircuitGate g = rightGates[x][y];
-        if (!g.exists) continue;
-        float ax = x - gridOffX, ay = y - gridOffY;
-        emitTraceQuad(shape, g, ax, ay, ax + 1f, ay, hw, z, x + y, x + y + 1);
+    meshes.beginTriangles(shape);
+    for (LatticeLink link : lattice.links) {
+      float reach = GLOW_REACH / link.cells;
+      if (link.fixedWire) {
+        addLightQuad(shape, link, -reach, 1f + reach, 0f);
+        continue;
       }
-    }
-    for (int x = 0; x < cols; x++) {
-      for (int y = 0; y < rows - 1; y++) {
-        CircuitGate g = downGates[x][y];
-        if (!g.exists) continue;
-        float ax = x - gridOffX, ay = y - gridOffY;
-        emitTraceQuad(shape, g, ax, ay, ax, ay + 1f, hw, z, x + y, x + y + 1);
-      }
+      addLightQuad(shape, link, -reach, HINGE_AT, 0f);
+      addLightQuad(shape, link, HINGE_AT, CONTACT_AT, link.id % 2 == 0 ? 1f : -1f);
+      addLightQuad(shape, link, CONTACT_AT, 1f + reach, 0f);
     }
     shape.endShape();
-    traceShape = shape;
+    return shape;
   }
 
-  void emitTraceQuad(PShape shape, CircuitGate g, float ax, float ay, float bx, float by,
-                     float hw, float z, float phase0, float phase1) {
-    float dx = bx - ax, dy = by - ay;
-    float perpX = -dy, perpY = dx;    // unit length: gates are one cell long
-    float letter = isLetterGate(g) ? 1f : 0f;
-    float seed = gateSeed(g);
-    // Corner order: A-, B-, B+, A- (tri 1), A-, B+, A+ (tri 2).
-    float[] px = { ax - perpX * hw, bx - perpX * hw, bx + perpX * hw,
-                   ax - perpX * hw, bx + perpX * hw, ax + perpX * hw };
-    float[] py = { ay - perpY * hw, by - perpY * hw, by + perpY * hw,
-                   ay - perpY * hw, by + perpY * hw, ay + perpY * hw };
-    float[] across = { -1f, -1f, 1f, -1f, 1f, 1f };
-    float[] along = { 0f, 1f, 1f, 0f, 1f, 0f };
-    float[] phase = { phase0, phase1, phase1, phase0, phase1, phase0 };
+  void addLightQuad(PShape shape, LatticeLink link, float start, float end, float swing) {
+    float ax = lattice.nodeX.get(link.nodeA), ay = lattice.nodeY.get(link.nodeA);
+    float dirX = (lattice.nodeX.get(link.nodeB) - ax) / link.cells;
+    float dirY = (lattice.nodeY.get(link.nodeB) - ay) / link.cells;
+    float hingeX = ax + dirX * HINGE_AT * link.cells, hingeY = ay + dirY * HINGE_AT * link.cells;
+    float[] along = { start, end, end, start, end, start };
+    float[] across = { -1, -1, 1, -1, 1, 1 };
     for (int i = 0; i < 6; i++) {
-      shape.attrib("a_uv", phase[i], across[i], seed, 0f);
-      shape.attrib("a_gate", g.id, letter, along[i], 0f);
-      shape.vertex(px[i], py[i], z);
+      float u = along[i] * link.cells, v = across[i] * GLOW_REACH;
+      shape.attrib("a_link", link.id, along[i], v, link.cells);
+      shape.attrib("a_hinge", hingeX, hingeY, swing, link.fixedWire ? 1f : 0f);
+      shape.vertex(ax + dirX * u - dirY * v, ay + dirY * u + dirX * v, LIGHT_Z);
     }
   }
 
-  float gateSeed(CircuitGate g) {
-    return hash2(g.x1, g.y1, g.x2, g.y2);
+  // ── Per-link textures ───────────────────────────────────────────────────
+
+  int tintOf(LatticeLink link) {
+    if (link.role == ROLE_LETTER) return LETTER_TINTS[link.letter % LETTER_TINTS.length];
+    return link.role == ROLE_MAZE ? MAZE_TINT : RAIL_TINT;
   }
 
-  float nodeSeed(float a, float b, float c, float d) {
-    return hash2(a, b, c, d);
-  }
-
-  float hash2(float a, float b, float c, float d) {
-    float h = sin(a * 12.9898f + b * 78.233f + c * 37.719f + d * 4.1414f) * 43758.5453f;
-    return h - floor(h);
-  }
-
-  // LED domes on every cell of the circuit text, merged into one mesh.
-  // Rebuilt only when the maze layout changes (text width or rebuild).
-  void buildLedShape(PGraphics pg) {
-    PShape shape = pg.createShape();
-    shape.beginShape(TRIANGLES);
-    shape.noStroke();
-    CircuitMesh t = ledMesh;
-    float scale = LED_SCALE;
-    float gridOffX = (cols - 1) * 0.5f;
-    float gridOffY = (rows - 1) * 0.5f;
-    for (int x = 0; x < cols; x++) {
-      for (int y = 0; y < rows; y++) {
-        if (!isLetterNode(x, y)) continue;
-        float ox = x - gridOffX;
-        float oy = y - gridOffY;
-        float phase = x * 0.37f + y * 0.23f;
-        float seed = nodeSeed(x, y, 0f, 0f);
-        for (int i = 0; i + 2 < t.tris.length; i += 3) {
-          int ia = t.tris[i], ib = t.tris[i + 1], ic = t.tris[i + 2];
-          int pa = ia * 3, pb = ib * 3, pc = ic * 3;
-          float ux = t.pos[pb] - t.pos[pa], uy = t.pos[pb + 1] - t.pos[pa + 1], uz = t.pos[pb + 2] - t.pos[pa + 2];
-          float vx = t.pos[pc] - t.pos[pa], vy = t.pos[pc + 1] - t.pos[pa + 1], vz = t.pos[pc + 2] - t.pos[pa + 2];
-          float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-          float len = sqrt(nx * nx + ny * ny + nz * nz);
-          if (len < 1e-9f) continue;
-          nx /= len;
-          ny /= len;
-          nz /= len;
-          for (int k = 0; k < 3; k++) {
-            int v = t.tris[i + k] * 3;
-            shape.attrib("a_led", phase, seed, 0f, 0f);
-            shape.normal(nx, ny, nz);
-            shape.vertex(ox + t.pos[v] * scale, oy + t.pos[v + 1] * scale, TRACE_Z + t.pos[v + 2] * scale);
-          }
-        }
-      }
+  void writeTextures() {
+    stateImage.loadPixels();
+    runImage.loadPixels();
+    tintImage.loadPixels();
+    for (int i = 0; i < min(lattice.links.size(), STATE_SIDE * STATE_SIDE); i++) {
+      LatticeLink link = lattice.links.get(i);
+      float a = lattice.glow[link.nodeA], b = lattice.glow[link.nodeB];
+      stateImage.pixels[i] = 0xFF000000 | (round(link.closed * 255f) << 16) | (round(a * 255f) << 8) | round(b * 255f);
+      runImage.pixels[i] = 0xFF000000 | (min(255, round(lattice.run[link.nodeA])) << 16)
+        | (min(255, round(lattice.run[link.nodeB])) << 8) | (link.role == ROLE_LETTER ? 255 : 0);
+      // Idle links keep their last colour while their light fades out.
+      if (link.role != ROLE_IDLE) tintImage.pixels[i] = tintOf(link);
     }
-    shape.endShape();
-    ledShape = shape;
+    stateImage.updatePixels();
+    runImage.updatePixels();
+    tintImage.updatePixels();
   }
 
-  void buildCircuitShapes(PGraphics pg) {
-    buildLedShape(pg);
-    buildTraceShape(pg);
-    circuitDirty = false;
-  }
-
-  void ensureAssets(PGraphics pg) {
-    loadAssets();
-    if (shapeOwner != pg) {
-      shapeOwner = pg;
-      boardShape = buildMeshShape(pg, boardMesh);
-      partsShape = buildMeshShape(pg, partsMesh);
-      lampShape = buildMeshShape(pg, lampMesh);
-      circuitDirty = true;
-    }
+  void setTextures(PShader shader) {
+    shader.set("u_state", stateImage);
+    shader.set("u_run", runImage);
+    shader.set("u_tint", tintImage);
+    shader.set("u_side", (float) STATE_SIDE);
   }
 
   // ── Drawing ─────────────────────────────────────────────────────────────
 
-  float fitScale(PGraphics pg, float tiltX) {
-    float projectedHalfH = halfH * cos(tiltX);
-    float byWidth = pg.width * 0.86f / (2f * halfW);
-    float byHeight = pg.height * 0.80f / (2f * max(0.1f, projectedHalfH));
-    return min(byWidth, byHeight);
-  }
-
-  // Set exactly the uniforms each shader declares, so no missing-uniform
-  // warnings reach the console.
-  void setBackdropUniforms() {
-    backdropShader.set("u_time", sceneTime);
-    backdropShader.set("u_bass", bass);
-    backdropShader.set("u_mid", mid);
-    backdropShader.set("u_high", high);
-    backdropShader.set("u_beat", beatFlash);
-    backdropShader.set("u_lamp", lampGlow);
-  }
-
-  void setBoardUniforms() {
-    boardShader.set("u_time", sceneTime);
-    boardShader.set("u_flow", flowClock);
-    boardShader.set("u_bass", bass);
-    boardShader.set("u_beat", beatFlash);
-    boardShader.set("u_lamp", lampGlow);
-    boardShader.set("u_grid", cols - 1, rows - 1, marginX, marginY);
-    boardShader.set("u_goal", goalX, goalY);
-  }
-
-  void setPartsUniforms() {
-    partsShader.set("u_time", sceneTime);
-    partsShader.set("u_flow", flowClock);
-    partsShader.set("u_bass", bass);
-    partsShader.set("u_beat", beatFlash);
-  }
-
-  void setTraceUniforms() {
-    traceShader.set("u_flow", flowClock);
-    traceShader.set("u_bass", bass);
-    traceShader.set("u_mid", mid);
-    traceShader.set("u_beat", beatFlash);
-    traceShader.set("u_state", gateState);
-    traceShader.set("u_stateSide", (float) stateSide);
-  }
-
-  void setLedUniforms() {
-    ledShader.set("u_time", sceneTime);
-    ledShader.set("u_flow", flowClock);
-    ledShader.set("u_bass", bass);
-    ledShader.set("u_high", high);
-    ledShader.set("u_beat", beatFlash);
-  }
-
-  void setLampUniforms() {
-    lampShader.set("u_time", sceneTime);
-    lampShader.set("u_flow", flowClock);
-    lampShader.set("u_bass", bass);
-    lampShader.set("u_beat", beatFlash);
-    lampShader.set("u_lamp", lampGlow);
-  }
-
   void drawScene(PGraphics pg) {
-    ensureAssets(pg);
-    if (rightGates == null) onEnter();
-    if (circuitDirty || traceShape == null || ledShape == null) buildCircuitShapes(pg);
+    ensureShapes(pg);
+    updateMusic(frameClock.frameSeconds);
+    lattice.update(frameClock.frameSeconds);
+    writeTextures();
+    float lampPower = lattice.lampGlow();
 
-    float dt = frameClock.frameSeconds;
-    if (beatOnce()) triggerBeatPulse(analyzer.bass, analyzer.high);
-    // One-off choice on the once-a-second timer, not a per-frame probability.
-    if (oneSecond.ready() && random(1) < 0.8f) toggleRandomGate(); // fps-ok: one choice per second
-    refreshFlowState();
-    updateVisualState(dt);
-    writeGateState();
-
-    // background() is what clears the depth buffer. Without it the swaying
-    // board is hidden behind its own depth from earlier frames, and more of
-    // it disappears every second.
+    // background() is also what clears the depth buffer.
     pg.background(0);
     pg.pushStyle();
     pg.pushMatrix();
     try {
-      // Backdrop behind the board. With the depth test off the rect would
-      // still write to the depth buffer, clipping the tilted board behind
-      // its plane; keep depth writes off for this pass too.
-      pg.hint(DISABLE_DEPTH_TEST);
-      pg.hint(DISABLE_DEPTH_MASK);
       pg.noStroke();
       pg.fill(255);
       pg.rectMode(CORNER);
-      pg.imageMode(CORNER);
       pg.shapeMode(CORNER);
-      backdropShader.set("u_res", (float) pg.width, (float) pg.height);
-      setBackdropUniforms();
-      pg.shader(backdropShader);
+      pg.hint(DISABLE_DEPTH_TEST);
+      pg.hint(DISABLE_DEPTH_MASK);
+      backShader.set("u_res", (float) pg.width, (float) pg.height);
+      backShader.set("u_time", sceneTime);
+      backShader.set("u_bass", bass);
+      backShader.set("u_beat", beatFlash);
+      pg.shader(backShader);
       pg.rect(0, 0, pg.width, pg.height);
       pg.resetShader();
       pg.hint(ENABLE_DEPTH_MASK);
       pg.hint(ENABLE_DEPTH_TEST);
 
-      // Board frame: X right, Y down, Z out of the board toward the viewer.
-      float tiltX = 0.20f + 0.018f * sin(sceneTime * 0.33f);
-      float swayY = 0.05f * sin(sceneTime * 0.24f);
-      float unit = fitScale(pg, tiltX);
-      pg.pushMatrix();
-      pg.translate(pg.width * 0.5f, pg.height * 0.53f, 0f);
-      pg.rotateX(tiltX);
-      pg.rotateY(swayY);
-      pg.scale(unit);
-      // Our shaders declare PROCESSING_LIGHT_SHADER, so Processing only
-      // chooses them for the meshes while lights are on. noLights() makes it
-      // fall back to the white default shader for every shape.
+      // The picture includes the battery on the left and the return wire below.
+      float left = -2.3f, right = lattice.columns + 0.4f, top = -1.0f, bottom = lattice.rows + 0.4f;
+      float across = (right - left) * 1.12f, down = (bottom - top) * 1.14f;
+      float cell = min(pg.width / across, pg.height / down);
+      pg.translate(pg.width * 0.5f, pg.height * 0.5f, 0f);
+      pg.rotateX(0.13f + 0.04f * sin(sceneTime * 0.31f));
+      pg.rotateY(0.10f * sin(sceneTime * 0.23f));
+      pg.scale(cell);
+      pg.translate(-(left + right) * 0.5f, -(top + bottom) * 0.5f, 0f);
+      // The mesh shaders declare PROCESSING_LIGHT_SHADER, so Processing only
+      // uses them while lights are on.
       pg.lights();
 
-      // Board and static parts are authored in the normalised mesh frame
-      // (X -1..1, Y -0.65..0.65, Z out); one uniform scale maps them to cells.
-      pg.pushMatrix();
-      pg.scale(halfW);
-      pg.shader(boardShader);
-      setBoardUniforms();
-      pg.shape(boardShape);
+      setTextures(metalShader);
+      pg.shader(metalShader);
+      pg.shape(metalShape);
+
+      partsShader.set("u_state", stateImage);
+      partsShader.set("u_stateSide", (float) STATE_SIDE);
+      partsShader.set("u_speaker", -9f);
+      partsShader.set("u_beat", beatFlash);
       pg.shader(partsShader);
-      setPartsUniforms();
-      pg.shape(partsShape);
+      pg.pushMatrix();
+      // Turned a quarter so its + pin meets the first post.
+      pg.translate(-9f * BATTERY_SCALE, SwitchLattice.BOTTOM_ROW + BATTERY_SCALE, 0f);
+      pg.rotate(-HALF_PI);
+      pg.scale(BATTERY_SCALE);
+      pg.shape(batteryShape);
       pg.popMatrix();
 
-      // Live traces on top of the board, additive so powered copper glows.
-      pg.blendMode(ADD);
-      pg.hint(DISABLE_DEPTH_MASK);
-      pg.shader(traceShader);
-      setTraceUniforms();
-      pg.shape(traceShape);
-      pg.hint(ENABLE_DEPTH_MASK);
-      pg.blendMode(BLEND);
-
-      // LED domes on the circuit text.
-      pg.shader(ledShader);
-      setLedUniforms();
-      pg.shape(ledShape);
-
-      // Goal lamp, standing on the goal node.
-      pg.pushMatrix();
-      pg.translate(goalX, goalY, 0.03f);
-      pg.scale(LAMP_SCALE);
+      lampShader.set("u_time", sceneTime);
+      lampShader.set("u_flow", flowCells * 0.08f);
+      lampShader.set("u_bass", bass);
+      lampShader.set("u_beat", beatFlash);
+      lampShader.set("u_lamp", lampPower);
       pg.shader(lampShader);
-      setLampUniforms();
+      pg.pushMatrix();
+      pg.translate(lattice.nodeX.get(lattice.lampNode), lattice.nodeY.get(lattice.lampNode), 0f);
+      pg.scale(LAMP_SCALE);
       pg.shape(lampShape);
       pg.popMatrix();
 
-      pg.resetShader();
-      pg.popMatrix();
+      pg.blendMode(ADD);
+      pg.hint(DISABLE_DEPTH_MASK);
+      setTextures(lightShader);
+      lightShader.set("u_flow", flowCells);
+      lightShader.set("u_pulse", pulseCells);
+      lightShader.set("u_beat", beatFlash);
+      lightShader.set("u_bass", bass);
+      pg.shader(lightShader);
+      pg.shape(lightShape);
     } finally {
       pg.resetShader();
       pg.noLights();
@@ -786,62 +355,59 @@ class CircuitMazeScene implements IScene {
     }
 
     sceneHUD(pg, "Circuit Maze: \"" + config.CIRCUIT_TEXT + "\"", new String[]{
-      "Beat toggles random gates   Grid: " + cols + "x" + rows,
-      "Complete path: " + (hasCompletePath ? "YES - lamp lit" : "NO"),
-      debugOverrideOpen ? "[FORCE ON OVERRIDE ACTIVE]" : "A rebuild  X pulse  Y force-open toggle",
-      "speed " + nf(pPulseSpeed.value, 1, 2) + "  chaos " + nf(pChaos.value, 1, 2)
-        + "  open-bias " + nf(pOpenBias.value, 1, 2)
+      "Current only passes closed switches",
+      "Now: " + (step == 0 ? "whole text" : step == 1 ? "maze route" : "letter " + (step - 1)),
+      "Lamp: " + (lampPower > 0.5f ? "LIT - circuit complete" : "off"),
+      holdText ? "[TEXT HELD]" : beatsLeft + " beats to the next picture",
+      "A next   X pulse   Y hold the text"
     });
   }
 
   // ── Lifecycle and input ─────────────────────────────────────────────────
 
   boolean needsWarmUp() { return true; }
-
-  void warmUp(PGraphics pg) {
-    ensureAssets(pg);
-    onEnter();
-    buildCircuitShapes(pg);
-  }
+  void warmUp(PGraphics pg) { ensureShapes(pg); }
 
   void onEnter() {
-    if (boardMesh == null) loadAssets();
-    buildCircuit();
+    if (lattice == null || !lattice.text.equals(config.CIRCUIT_TEXT.toUpperCase())) buildLattice();
   }
 
   void onExit() {}
 
   boolean rendersEveryFrame() { return true; }
 
+  void nextPicture() {
+    holdText = false;
+    showStep(step + 1);
+  }
+
+  void toggleHold() {
+    holdText = !holdText;
+    if (holdText) showStep(0);
+  }
+
   void applyController(Controller c) {
-    if (c.aJustPressed) buildCircuit();
-    if (c.xJustPressed) triggerBeatPulse(analyzer.bass, analyzer.high);
-    if (c.yJustPressed) debugOverrideOpen = !debugOverrideOpen;
+    if (lattice == null) return;
+    if (c.aJustPressed) nextPicture();
+    if (c.xJustPressed) pulseCells = 0f;
+    if (c.yJustPressed) toggleHold();
     // A/X/Y are taken, so sticks are mapped by hand rather than via
     // routeParamsToSticks (which would bind A to a knob reset).
-    float dz = 0.12f;
+    float deadZone = 0.12f;
     float lx = (c.lx - width * 0.5f) / (width * 0.5f);
     float ly = (c.ly - height * 0.5f) / (height * 0.5f);
     float rx = (c.rx - width * 0.5f) / (width * 0.5f);
-    if (abs(lx) > dz) pPulseSpeed.nudgeNorm(lx * 0.02f);
-    if (abs(ly) > dz) pChaos.nudgeNorm(-ly * 0.02f);
-    if (abs(rx) > dz) pOpenBias.nudgeNorm(rx * 0.02f);
+    if (abs(lx) > deadZone) pFlow.nudgeNorm(lx * 0.02f);
+    if (abs(ly) > deadZone) pChaos.nudgeNorm(-ly * 0.02f);
+    if (abs(rx) > deadZone) pPace.nudgeNorm(rx * 0.02f);
   }
 
   void handleKey(char k) {
-    if (k == 'r' || k == 'R') {
-      buildCircuit();
-      return;
-    }
-    if (k == 'f' || k == 'F') {
-      debugOverrideOpen = !debugOverrideOpen;
-      return;
-    }
-    if (k == ' ') {
-      triggerBeatPulse(analyzer.bass, analyzer.high);
-      return;
-    }
-    handleParamKey(k);
+    if (lattice == null) return;
+    if (k == 'r' || k == 'R') nextPicture();
+    else if (k == 'f' || k == 'F') toggleHold();
+    else if (k == ' ') pulseCells = 0f;
+    else handleParamKey(k);
   }
 
   SceneParam[] getParams() { return params; }
@@ -850,22 +416,21 @@ class CircuitMazeScene implements IScene {
     return new String[] {
       "=== Circuit Maze ===",
       "Text: " + config.CIRCUIT_TEXT,
-      "R: Regenerate Maze",
-      "F: Force ON (Debug)",
-      "SPACE: Force Pulse",
-      "LStick: pulse speed / beat chaos   RStick: open-bias (next regen)",
-      "Powered traces carry signal pulses; the goal lamp burns when the path completes."
+      "Every link is a switch. Current leaves the battery",
+      "and only passes closed ones, so moving switches",
+      "is what draws the letters.",
+      "R: next picture   F: hold the text   SPACE: pulse"
     };
   }
 
   ControllerLayout[] getControllerLayout() {
     return new ControllerLayout[] {
-      new ControllerLayout("A", "Regenerate circuit"),
+      new ControllerLayout("A", "Next picture"),
       new ControllerLayout("X", "Manual pulse"),
-      new ControllerLayout("Y", "Toggle Force ON"),
-      new ControllerLayout("LStick \u2194", "Pulse animation speed"),
-      new ControllerLayout("LStick \u2195", "Beat chaos (gates toggled per beat)"),
-      new ControllerLayout("RStick \u2194", "Open bias for the next regenerate (A)"),
+      new ControllerLayout("Y", "Hold the whole text"),
+      new ControllerLayout("LStick \u2194", "Signal speed"),
+      new ControllerLayout("LStick \u2195", "Idle switches flicking"),
+      new ControllerLayout("RStick \u2194", "Beats per picture"),
     };
   }
 }

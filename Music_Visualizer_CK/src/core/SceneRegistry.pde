@@ -127,6 +127,7 @@ void registerFixedIdScenes(SceneRegistry r) {
 void registerNewScenes(SceneRegistry r) {
   r.add(new AfterglowScene());
   r.add(new AstraScene());
+  r.add(new CircuitBoardScene());
   r.add(new ClaudeLoomScene());
   r.add(new GhostBandScene());
   r.add(new GlassChoirScene());

@@ -1633,7 +1633,7 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_RECURSIVE_MANDALA,
   // SCENE_KALEIDOSCOPE,       // hidden 2026-12-19: needs fixing, see KaleidoscopeScene.pde
   SCENE_VOID_BLOOM,
-  // SCENE_CIRCUIT_MAZE,        // disabled - dynamic circuit maze, revisit later
+  SCENE_CIRCUIT_MAZE,
   SCENE_SACRED_GEOMETRY,
   // SCENE_MATH_WAVE - hotkey-only ('w'), excluded from rotation
   SCENE_TORUS_KNOT,

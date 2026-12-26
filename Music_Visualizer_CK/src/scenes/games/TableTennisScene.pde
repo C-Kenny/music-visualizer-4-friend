@@ -220,7 +220,7 @@ abstract class TableTennisScene implements IScene {
     // spectrum, is identical at 60 and 144 Hz (the spectrum's peak tracker
     // updates per frame, so with the spin kick on the bounce the rallies
     // split apart between frame rates).
-    spin += BEAT_SPIN_NUDGE;
+    spin += BEAT_SPIN_NUDGE;  // fps-ok: once per beat
     spin  = constrain(spin, -0.25, 0.25);
     beatGlow = 1.0;
   }
@@ -310,11 +310,11 @@ abstract class TableTennisScene implements IScene {
     for (int step = 0; step < steps; step++) {
       vy += gravity;
       py += vy;
-      predictedSpin *= SPIN_FLIGHT_DECAY;
+      predictedSpin *= SPIN_FLIGHT_DECAY;  // fps-ok: runs on the 60 Hz game tick
       if (py + BALL_RADIUS > tableY && vy > 0) {
         py = tableY - BALL_RADIUS;
         vy *= -0.65 * ballSpin.bounceHeightFactor(predictedSpin);
-        predictedSpin *= 0.76;
+        predictedSpin *= 0.76;  // fps-ok: runs on the 60 Hz game tick
       }
       if (py - BALL_RADIUS < 0 && vy < 0) {
         py = BALL_RADIUS;
@@ -332,12 +332,12 @@ abstract class TableTennisScene implements IScene {
     float pLY = leftPaddleY, pRY = rightPaddleY;
     leftPaddleY  += (leftTargetY  - leftPaddleY)  * paddleSpeedL;
     rightPaddleY += (rightTargetY - rightPaddleY) * paddleSpeedR;
-    leftPaddleX  += (leftTargetX  - leftPaddleX)  * PADDLE_X_SPEED;
-    rightPaddleX += (rightTargetX - rightPaddleX) * PADDLE_X_SPEED;
+    leftPaddleX  += (leftTargetX  - leftPaddleX)  * PADDLE_X_SPEED;  // fps-ok: runs on the 60 Hz game tick
+    rightPaddleX += (rightTargetX - rightPaddleX) * PADDLE_X_SPEED;  // fps-ok: runs on the 60 Hz game tick
     leftPaddleVY  = leftPaddleY  - pLY;
     rightPaddleVY = rightPaddleY - pRY;
-    leftLungeX  *= 0.80;
-    rightLungeX *= 0.80;
+    leftLungeX  *= 0.80;  // fps-ok: runs on the 60 Hz game tick
+    rightLungeX *= 0.80;  // fps-ok: runs on the 60 Hz game tick
   }
 
   // ── physics ───────────────────────────────────────────────────────────────
@@ -350,7 +350,7 @@ abstract class TableTennisScene implements IScene {
     if (pointPauseFrames > 0) {
       pointPauseFrames--;
       ballVY += gravity;
-      ballVX *= DRAG;
+      ballVX *= DRAG;  // fps-ok: runs on the 60 Hz game tick
       ballX  += ballVX;
       ballY  += ballVY;
       trail.add(new PVector(ballX, ballY));
@@ -378,9 +378,9 @@ abstract class TableTennisScene implements IScene {
 
     // ── Normal physics ────────────────────────────────────────────────────────
     ballVY += constrain(spin * abs(ballVX) * magnusStrength, -MAGNUS_TERM_MAX, MAGNUS_TERM_MAX);
-    spin   *= SPIN_FLIGHT_DECAY;   // bleed spin mid-flight - prevents Magnus runaway
+    spin   *= SPIN_FLIGHT_DECAY;  // fps-ok: runs on the 60 Hz game tick; bleed spin mid-flight - prevents Magnus runaway
     ballVY += gravity;
-    ballVX *= DRAG;
+    ballVX *= DRAG;  // fps-ok: runs on the 60 Hz game tick
     float prevBallX = ballX;
     ballX  += ballVX;
     ballY  += ballVY;
@@ -398,7 +398,7 @@ abstract class TableTennisScene implements IScene {
         if (crossedNet) {
           ballX  = prevBallX < netX ? netX - BALL_RADIUS - 1 : netX + BALL_RADIUS + 1;
           ballVX *= -0.4;
-          ballVY *= 0.3;
+          ballVY *= 0.3;  // fps-ok: runs on the 60 Hz game tick
         }
       }
     }
@@ -407,9 +407,9 @@ abstract class TableTennisScene implements IScene {
     if (ballY + BALL_RADIUS > tableY && ballVY > 0) {
       ballY   = tableY - BALL_RADIUS;
       ballVY *= -0.65;
-      ballVX *= 0.96;
+      ballVX *= 0.96;  // fps-ok: runs on the 60 Hz game tick
       applySpinKick();   // before onTableBounce, so a serve's fixed bounce still wins
-      spin   *= 0.76;
+      spin   *= 0.76;  // fps-ok: runs on the 60 Hz game tick
       onTableBounce();
       // onTableBounce may have awarded a point - bail out so the escape/paddle
       // checks don't run on a ball whose rally just ended (prevents double-score).
