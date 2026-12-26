@@ -416,7 +416,7 @@ void main() {
             float f = float(i);
             // Start just outside the current view, even on an ultrawide.
             float span = .5*u_resolution.x/(u_resolution.y*zoom)+.12;
-            vec2 moon = p-vec2((sky.z-8.)*span*.125-.23*f,.57+.055*sin(sky.z*.55)-f*.086);
+            vec2 moon = p-vec2((sky.z-8.)*span*.125-.23*f,.57-f*.086);
             float mr = .064-.038*f;
             float md = length(moon)-mr;
             float sunward = max(0.,dot(-moon,q/max(r,.001))/mr);

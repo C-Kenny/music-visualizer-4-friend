@@ -675,7 +675,11 @@ class MilkDropScene extends PresetLabScene {
     finishScan();
     landPendingStep();
     autoAdvanceStep();
-    super.drawScene(pg);
+    // Keep the Lab shader for unavailable renderers, never for startup.
+    if (!drawMilk(pg)) {
+      if (scan != null || pipe != null) pg.background(0);
+      else drawPreset(pg);
+    }
     fx.apply(pg);
     // The preset name lives in the bottom-right HUD badge, like the song
     // (hudBadgeLines). The footer only shows a scan or a problem; the full
@@ -689,6 +693,7 @@ class MilkDropScene extends PresetLabScene {
   // Top centre, small and steady while a filter hides presets, so playing
   // only a few favourites is never a mystery. Nothing with all presets.
   void drawFilterTag(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     if (voteFilter == VOTES_ALL || everyPreset.isEmpty()) return;
     String tag = VOTE_FILTER_LABELS[voteFilter] + " only  \u00b7  " + library.size() + " of " + everyPreset.size()
       + " presets  \u00b7  U: next filter";
@@ -712,6 +717,7 @@ class MilkDropScene extends PresetLabScene {
   // Bottom centre, small and brief: confirms a vote was saved without
   // covering the picture. Green for up, amber for down (or not saved).
   void drawVoteNote(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     if (voteNote == null) return;
     float fade = constrain((VOTE_NOTE_HOLD_SECONDS + VOTE_NOTE_FADE_SECONDS - secondsSinceVote) / VOTE_NOTE_FADE_SECONDS, 0, 1);
     if (fade <= 0) return;
@@ -819,6 +825,7 @@ class MilkDropScene extends PresetLabScene {
   }
 
   void drawFooter(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float size = Math.max(12f, pg.height / 60f);
     float pad = size * 0.8f;
     float w = Math.min(pg.width - 4*pad, size * 56);

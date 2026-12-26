@@ -50,6 +50,9 @@ class LabTest {
   class Lane { boolean hit; }
   class TestPulse { float accentPulse; Lane kick=new Lane(); boolean isBeat, hasTempo; float bpm; }
   boolean beatOnce(){return analyzer.isBeat;}
+  // The real sketch defines this in SpeedTestMode.pde; the harness has no
+  // capture, so scene readouts are always allowed here (see hudAllowed()).
+  boolean hudAllowed(){return true;}
   TestPulse analyzer=new TestPulse();
   class ShaderCanvas {
     float smoothBass,smoothMid,smoothHigh;
@@ -147,6 +150,10 @@ cat <<'JAVA'
     SMOKE_TEST_MODE=true;
     Files.createDirectories(Path.of("milkdrop"));
     Files.writeString(Path.of("milkdrop/shuffle.txt"), "off");
+    MilkDropScene loading = new MilkDropScene();
+    loading.scan = new java.util.concurrent.FutureTask<ArrayList<File>>(() -> new ArrayList<File>());
+    loading.drawScene(new PGraphics());
+    assert loading.effect == null : "Library scan flashed the Lab shader";
     MilkDropScene scene = scannedScene();
     assert !scene.needsWarmUp() && scene.inRotation() : "MilkDrop must be reachable with LB/RB";
     // 10 bundled + 2 bundled scene ports (data/milkdrop/Our scenes) + the
@@ -418,7 +425,9 @@ cat <<'JAVA'
     scene.onEnter();
     LabTest source=new LabTest();
     PresetLabScene flow=source.new PresetLabScene();
+    flow.pipe = source.new MilkFramePipe("", Path.of("."));
     flow.onEnter();
+    assert flow.pipe == null : "Lab re-entry retained MilkDrop playback";
     PGraphics canvas=source.new PGraphics();
     for(int fps:new int[]{30,60,144}) {
       source.frameSeconds=1f/fps;

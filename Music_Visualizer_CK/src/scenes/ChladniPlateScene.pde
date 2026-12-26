@@ -346,7 +346,9 @@ class ChladniPlateScene implements IScene {
     float[] Y = FACE_Y[f];
     float cu = (u - 0.5) * PLATE_SIZE;
     float cv = (v - 0.5) * PLATE_SIZE;
-    float cn = HALF + height;            // centre of face is at N * HALF, bulge outward
+    // Pin all four edges so independently vibrating walls meet at the seams.
+    float edge = min(min(u, 1-u), min(v, 1-v));
+    float cn = HALF + height * constrain(edge * 12, 0, 1);
     out[0] = N[0] * cn + X[0] * cu + Y[0] * cv;
     out[1] = N[1] * cn + X[1] * cu + Y[1] * cv;
     out[2] = N[2] * cn + X[2] * cu + Y[2] * cv;
@@ -502,6 +504,7 @@ class ChladniPlateScene implements IScene {
   // ── HUD ───────────────────────────────────────────────────────────────────
 
   void drawHUD(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float ts = uiScale();
     pg.textFont(monoFont);
     pg.textAlign(LEFT, TOP);

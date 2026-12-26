@@ -136,24 +136,14 @@ class SriYantraScene implements IScene, IForeground {
     pg.background(4, 3, 10);
     pg.blendMode(ADD);
     drawForeground(pg);
-    pg.blendMode(BLEND);
-
-    // ── Labels ─────────────────────────────────────────────────────────────
-    float ts = uiScale();
-    pg.textFont(monoFont);
-    pg.fill(255, 215, 80, 140);
-    pg.textSize(10 * ts);
-    pg.textAlign(RIGHT, BOTTOM);
-    pg.text("Sri Yantra", pg.width / 2 - 12 * ts, pg.height / 2 - 12 * ts);
-    pg.fill(255, 255, 255, 60);
-    pg.text("A rotate  B colour", pg.width / 2 - 12 * ts, pg.height / 2 - 1 * ts);
-
     pg.endDraw();
   }
 
-  // Draw only the yantra geometry - no background, no blend mode changes.
+  // Draw only the yantra geometry using the caller's blend mode.
   // Used by combo scenes that supply their own background layer.
   void drawForeground(PGraphics pg) {
+    pg.pushStyle();
+    pg.colorMode(RGB, 255);
     sBass = lerp(sBass, analyzer.bass, ease(0.06));
     sMid  = lerp(sMid,  analyzer.mid,  ease(0.06));
     sHigh = lerp(sHigh, analyzer.high, ease(0.06));
@@ -200,6 +190,8 @@ class SriYantraScene implements IScene, IForeground {
     pg.ellipse(0, 0, bindR * 2, bindR * 2);
 
     pg.popMatrix();
+    pg.popStyle();
+    pg.blendMode(BLEND);
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────

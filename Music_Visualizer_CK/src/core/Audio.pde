@@ -355,9 +355,10 @@ class Audio {
     if (player == null) return true;            // closed/torn-down counts as done
     int len = player.length();
     int pos = player.position();
-    if (len <= 0) return false;                 // unknown length - can't tell
+    // Unknown duration disables only the position check. A stopped decoder
+    // still signals EOF when the caller expects playback.
     // 250ms tolerance for Minim's per-buffer position jitter at EOF.
-    if (pos >= len - 250) return true;
+    if (len > 0 && pos >= len - 250) return true;
     return !player.isPlaying();
   }
 

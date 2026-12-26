@@ -204,6 +204,7 @@ class SpirographScene implements IScene {
 
     pg.colorMode(RGB, 255);
 
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     // ── HUD ────────────────────────────────────────────────────────────────
     String[] palNames = {"Cycle", "Warm", "Cool", "Mono"};
     pg.pushStyle();

@@ -194,6 +194,10 @@ class StartupScene implements IScene {
   }
 
   String musicLabel() {
+    // A shareable screenshot must never show a song name, even the bundled
+    // silent song's: the startup menu is the one place drawSongNameOnScreen()
+    // cannot cover (hudAllowed, SpeedTestMode.pde).
+    if (!hudAllowed()) return "Hidden for screenshots";
     if (audio != null && audio.isDeviceInput()) return "Live: what this computer plays";
     String name = config.SONG_NAME;
     return name == null || name.isEmpty() ? "None yet: press Enter to choose" : name;

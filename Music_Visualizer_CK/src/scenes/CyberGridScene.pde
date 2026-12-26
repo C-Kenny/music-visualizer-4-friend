@@ -53,7 +53,10 @@ class CyberGridScene implements IScene {
       // Color based on row position (gradient pink→cyan) - set once per row,
       // not per vertex, to avoid GPU state flush on every vertex.
       float t = (float)y / (rows - 1);
-      pg.stroke(255 * t, 255 * (1 - t), 255, 200);
+      // A scan line moves with the noise field (0.15 noise units per row).
+      float scan = pow(max(0, cos((flying + y * 0.15) * TWO_PI / 3)), 12);
+      pg.stroke(lerp(255 * t, 255, scan), lerp(255 * (1 - t), 255, scan),
+                255, 95 + 105 * t + 55 * scan);
       pg.beginShape(TRIANGLE_STRIP);
       for (int x = 0; x < cols; x++) {
         pg.vertex(x * scale, y * scale, terrain[x][y]);
@@ -63,6 +66,7 @@ class CyberGridScene implements IScene {
     }
     pg.popMatrix();
 
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     // ── top-left HUD ──────────────────────────────────────────────────────
     pg.pushStyle();
       float ts = 11 * uiScale(), lh = ts * 1.3, mg = 6 * uiScale();

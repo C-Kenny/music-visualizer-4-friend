@@ -23,8 +23,6 @@ mat2 rot(float a) {
     return mat2(c, -s, s, c);
 }
 
-// Global variable to capture glow accumulation
-float glow = 0.0;
 
 // Fold space kaleidoscopically
 vec2 fold(vec2 p, float n) {
@@ -82,10 +80,6 @@ float map(vec3 p) {
     // CRITICAL FIX: Carve out the center tunnel so the camera never intersects solid geometry!
     d = max(d, -tunnel);
     
-    // Accumulate glow based on proximity to the fractal
-    // Drastically reduced accumulation to prevent blowing out to white
-    glow += 0.002 / (0.002 + d * d);
-    
     return d;
 }
 
@@ -106,12 +100,15 @@ void main() {
     vec3 ro = vec3(0.0, 0.0, -2.0);
     vec3 rd = normalize(vec3(uv * (1.0 / zoom), 1.0));
     
+    float glow = 0.0;
     float t = 0.0;
     float d = 0.0;
     
     for (int i = 0; i < MAX_STEPS; i++) {
         vec3 p = ro + rd * t;
         d = map(p);
+        // Only ray samples contribute light. Normal probes washed out edges.
+        glow += 0.002 / (0.002 + d * d);
         if (d < SURF_DIST || t > MAX_DIST) break;
         t += d;
     }

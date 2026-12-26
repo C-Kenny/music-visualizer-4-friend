@@ -4,12 +4,12 @@
  * An organic simulation of two substances (A and B) reacting and diffusing.
  * Based on the Gray-Scott model.
  * 
- * Performance is kept high by simulating at a lower resolution (160x90)
+ * Performance is kept high by simulating at a lower resolution (320x180)
  * and upscaling to the main buffer.
  */
 class FluidSimScene implements IScene {
-  int w = 160;
-  int h = 90;
+  int w = 320;
+  int h = 180;
   
   float[][] gridA;
   float[][] gridB;

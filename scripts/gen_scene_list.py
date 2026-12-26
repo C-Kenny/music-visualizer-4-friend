@@ -29,7 +29,8 @@ def parse_class_map(ids):
     text = (SKETCH / "src/core/SceneRegistry.pde").read_text()
     fixed = re.findall(r"^\s*r\.fixed\((SCENE_\w+),\s*new (\w+)\(", text, re.M)
     classes = {ids[key]: name for key, name in fixed}
-    if set(classes) != set(ids.values()):
+    retired = {ids[key] for key in re.findall(r"^\s*r\.retire\((SCENE_\w+)\);", text, re.M)}
+    if set(classes) != set(ids.values()) - retired:
         raise SystemExit("Fixed registry and SceneIds disagree")
     return classes
 
@@ -117,6 +118,8 @@ def build_doc():
         source = find_scene_file(name).read_text()
         if not re.search(r"boolean\s+inRotation\(\)\s*\{\s*return false;", source):
             active.append(key)
+    # Allocate new IDs above all fixed slots before omitting retired rows.
+    ids = {key: state for key, state in ids.items() if state in classes}
     active_set = set(active)
 
     hotkey_only = {}  # const -> key
@@ -232,7 +235,7 @@ def build_doc():
     lines.append("## Scene count")
     lines.append("")
     lines.append(
-        f"{len(ids)} total (`SCENE_COUNT` in `SceneRegistry.pde`), "
+        f"{len(ids)} registered scenes (excluding retired slots), "
         f"{len(active)} in the active rotation, {len(hotkey_only)} hotkey-only, "
         f"{len(excluded)} not currently wired in. Regenerate this file "
         "(`scripts/gen_scene_list.py`) rather than editing these numbers by hand."

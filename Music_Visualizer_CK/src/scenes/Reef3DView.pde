@@ -1148,6 +1148,7 @@ class Reef3DView {
   }
 
   void drawNames(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     if (nameScreenX == null) return;
     pg.pushStyle();
     pg.textAlign(CENTER, BOTTOM);

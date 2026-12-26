@@ -405,7 +405,8 @@ void setSongToVisualize() {
   }
 
   // Dev / smoke-test shortcuts - skip the dialog
-  if (isDevMode() || SMOKE_TEST_MODE) {
+  devPlaybackDiagnostics = isDevMode() && !SMOKE_TEST_MODE;
+  if (devPlaybackDiagnostics || SMOKE_TEST_MODE) {
     try {
       java.io.File devSongFile = new java.io.File(sketchPath(".devsong"));
       if (devSongFile.exists()) {
@@ -455,6 +456,7 @@ void setSongToVisualize() {
   if (startupScreenPlanned && pickRandomStartupSong()) return;
 
   // Show a startup dialog: Random Song vs Browse vs Live Audio
+  signalLaunchReady("startup dialog");   // LaunchSignal.pde: show.sh closes its window
   int choice = javax.swing.JOptionPane.showOptionDialog(
     null,
     "How would you like to source audio?",
@@ -491,6 +493,7 @@ void setSongToVisualize() {
   }
 
   // Browse (choice == 1, or random had no songs)
+  signalLaunchReady("file picker");
   selectInput("Select song to visualize", "fileSelected");
   while (config.SONG_TO_VISUALIZE == "") {
     delay(1);
@@ -1539,7 +1542,7 @@ public void getUserInput() {
   // 2. Global Controller Shortcuts
   // D-Pad Toggles (Backgrounds): Fired on Release to allow D-pad chords if needed.
   // A scene that uses the D-pad itself says so (IScene.claimsDpad()).
-  if (config.STATE != SCENE_TUNNEL_YANTRA && !scenes[config.STATE].claimsDpad()) {
+  if (!scenes[config.STATE].claimsDpad()) {
     if (controller.dpadUpJustReleased && !controller.dUpWasChorded) {
       config.DRAW_TUNNEL = !config.DRAW_TUNNEL;
       if (config.DRAW_TUNNEL) enableOneBackgroundAndDisableOthers("tunnel");
@@ -1618,7 +1621,6 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_ORIGINAL,
   SCENE_MAZE_PUZZLE,
   SCENE_LISSAJOUS_KNOT,
-  // SCENE_TABLE_TENNIS,
   SCENE_TABLE_TENNIS_3D,
   // SCENE_TT_SIM_LAB,         // hidden from cycling: a tuning tool, not a show scene; reach it via the web picker or .devscene
   SCENE_SIM_CUBE,
@@ -1631,8 +1633,7 @@ final int[] CURATED_SCENE_ORDER = {
   SCENE_RECURSIVE_MANDALA,
   // SCENE_KALEIDOSCOPE,       // hidden 2026-12-19: needs fixing, see KaleidoscopeScene.pde
   SCENE_VOID_BLOOM,
-  // SCENE_CIRCUIT_MAZE,        // disabled - dynamic circuit maze, revisit later
-  // SCENE_HOURGLASS,          // hidden 2026-12-19 at the user's request, code kept
+  SCENE_CIRCUIT_MAZE,
   SCENE_SACRED_GEOMETRY,
   // SCENE_MATH_WAVE - hotkey-only ('w'), excluded from rotation
   SCENE_TORUS_KNOT,
@@ -1644,24 +1645,21 @@ final int[] CURATED_SCENE_ORDER = {
   // SCENE_DOT_MANDALA,         // disabled, revisit later
   SCENE_MERKABA_STAR,
   SCENE_PENTAGONAL_VORTEX,
-  // SCENE_TUNNEL_YANTRA,       // disabled - combo layer scene, revisit later
   // SCENE_CHLADNI_PLATE,       // disabled - chladni skybox, revisit later
   SCENE_STRANGE_ATTRACTOR,
   SCENE_HYPERSPACE_BLOOM,
   SCENE_FABLE_MURMURATION,
-  // SCENE_SPATIAL_ORBIT,      // hidden 2026-12-19 at the user's request, code kept
   SCENE_PARALYZED,
   SCENE_SACRED_FRACTALS,
   SCENE_KART_RACE,
   SCENE_SHADER_TUNNEL,
   SCENE_COAST_GLOBE,
-  // SCENE_SPRITE_LAB stays available via .devscene for sprite debugging.
   SCENE_NZ_REEF,
   SCENE_CANADA_REEF,
   // SCENE_EXPLAINER - hotkey-only ('v'), excluded from rotation
   // SCENE_BEAT_DEBUG - hotkey-only ('/'), excluded from rotation
   // SCENE_INSTRUMENT_LAB - hotkey-only ('~'), excluded from rotation
-  // SCENE_THEY_DONT_KNOW,      // disabled, revisit later
+  SCENE_THEY_DONT_KNOW,
   // SCENE_LIVE_CODE,           // disabled - live code console, revisit later
   // SCENE_SILHOUETTE_PAINTING  // disabled, revisit later
 };
@@ -1760,7 +1758,7 @@ void switchScene(int newState) {
   // Allow any scene in the switcher's active order (or direct calls from switcher itself)
   if (!sceneSwitcher.isInRotation(newState) && newState != config.STATE) {
     // Also allow direct jumps - just let it through if it's a valid scene index
-    if (newState < 0 || newState >= SCENE_COUNT) return;
+    if (newState < 0 || newState >= SCENE_COUNT || scenes[newState] == null) return;
   }
   if (config.STATE == newState) return;
   // Queue for beat-timed execution
@@ -1795,7 +1793,7 @@ int nextNonBlacklistedScene(int from) {
 // Direct switch called from SceneSwitcher - bypasses rotation guard
 void switchSceneDirect(int newState) {
   if (SMOKE_TEST_MODE) return;
-  if (newState < 0 || newState >= SCENE_COUNT) return;
+  if (newState < 0 || newState >= SCENE_COUNT || scenes[newState] == null) return;
   if (config.STATE == newState) return;
   beginCrossfade();
   config.STATE = newState;
@@ -1853,6 +1851,7 @@ int lastVerboseLogMs = 0;
 // can skip a multiple between ticks at 144 fps, or repeat it when one draw
 // runs several ticks.
 final int STATE_LOG_EVERY_TICKS = 480;     // 8 s
+boolean devPlaybackDiagnostics;
 final int AUTO_ADVANCE_LOG_EVERY_TICKS = 240;  // 4 s
 float accumulator = 0;
 
@@ -1869,6 +1868,7 @@ void draw() {
     renderGuard.frameFailed(t);
   } finally {
     if (frameBudget != null) frameBudget.drawReturnedNs = System.nanoTime();
+    signalLaunchReady("first frame");   // once; free on every later frame
   }
 }
 
@@ -2001,13 +2001,18 @@ void drawFrame() {
     if (!audio.isDeviceInput() && config.songList.size() > 0) {
       // Periodic diagnostic (~every 4s at 60fps logical) so we can see why
       // auto-advance might not fire.
-      if (config.logicalFrameCount % AUTO_ADVANCE_LOG_EVERY_TICKS == 0) {
+      if ((devPlaybackDiagnostics || config.LOGGING_ENABLED)
+          && config.logicalFrameCount % AUTO_ADVANCE_LOG_EVERY_TICKS == 0) {
         int pos = (audio.player != null) ? audio.player.position() : -1;
         int len = (audio.player != null) ? audio.player.length()   : -1;
         boolean playing = (audio.player != null) && audio.player.isPlaying();
-        logToStdout("[AutoAdvance] pos=" + pos + "/" + len + " playing=" + playing
+        println("[AutoAdvance] pos=" + pos + "/" + len + " playing=" + playing
                   + " songPlaying=" + config.SONG_PLAYING
-                  + " complete=" + audio.isPlaybackComplete());
+                  + " complete=" + audio.isPlaybackComplete()
+                  + " queued=" + (requestedSong.get() != null)
+                  + " preparing=" + (preparingSong != null)
+                  + " override=" + (audio.analysisOverride != null)
+                  + " scene=" + currentSceneDisplayName());
       }
       // Only while the song is meant to play: a paused player also reads as
       // "complete" (not playing), and pausing used to jump to a random song.

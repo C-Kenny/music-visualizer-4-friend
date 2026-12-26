@@ -122,12 +122,9 @@ class RecursiveMandalaScene implements IScene {
     if (petalShape == null) buildPetalShape();
   }
 
-  // The glow is drawn at a fraction of the scene size (cheaper; it is blurred anyway).
-  final int GLOW_BUFFER_SHRINK = 2;
-
+  // The shader also uses this texture for the sharp centre sample.
   // Frees a buffer of the wrong size instead of leaving it behind.
-  void ensureGlowBuffer(int sceneWidth, int sceneHeight) {
-    int glowWidth = sceneWidth / GLOW_BUFFER_SHRINK, glowHeight = sceneHeight / GLOW_BUFFER_SHRINK;
+  void ensureGlowBuffer(int glowWidth, int glowHeight) {
     if (glowBuf != null && glowBuf.width == glowWidth && glowBuf.height == glowHeight) return;
     if (glowBuf != null) glowBuf.dispose();
     glowBuf = createGraphics(glowWidth, glowHeight, P3D);

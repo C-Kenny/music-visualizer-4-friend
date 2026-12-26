@@ -84,6 +84,7 @@ class FishGroup {
 class ReefFish {
   FishGroup group;
   float x, y, z, vx, vy, vz, phase, pitch, seed, alarm;
+  float pace, wanderRate;  // individual cruise multiplier and steering rhythm (radians/sec)
   float roll, burst;   // dance moves: sideways roll (radians) and extra speed allowed (0..1), both fading
   float depth;    // z as a share of the world's depth: 0 = far back, 1 = front (for the side view)
 }
@@ -549,6 +550,9 @@ class UnderwaterReefScene implements IScene {
         f.vz = sin(heading * 1.7) * g.cruiseSpeed * 0.5;
         f.phase = random(TWO_PI);
         f.seed = random(TWO_PI);
+        // Use the existing seed so the rest of the reef spawns as before.
+        f.pace = 1.0 + 0.16 * sin(f.seed);
+        f.wanderRate = WANDER_TURN_RATE * (1.0 + 0.4 * cos(f.seed * 3));
         f.depth = f.z / WORLD_DEPTH;
         fish.add(f);
       }
@@ -1074,10 +1078,21 @@ class UnderwaterReefScene implements IScene {
       }
 
       // Wander: a slowly turning nudge so nothing swims in a dead straight line.
-      float wander = f.seed + time * WANDER_TURN_RATE;
+      float wander = f.seed + time * f.wanderRate;
       ax += cos(wander) * WANDER_SIDEWAYS_STRENGTH;
       ay += sin(wander * WANDER_VERTICAL_SLOWDOWN) * WANDER_VERTICAL_STRENGTH;
       az += sin(wander + f.seed) * WANDER_DEPTH_STRENGTH;
+
+      // Weave across the school heading without pushing the whole school
+      // forward. Darters turn quickly, bobbers make longer climbs and dives.
+      if (mates > 0) {
+        float weave = f.seed + time * f.wanderRate * (g.dance == DANCE_DART ? 6 : 3);
+        float turn = sin(weave) * 0.85;
+        ax -= meanVz * turn;
+        az += meanVx * turn;
+        float lift = g.dance == DANCE_BOB ? 0.55 : 0.32;
+        ay += cos(weave + f.seed) * g.cruiseSpeed * lift;
+      }
 
       // Stay inside the preferred depth band and the edges of the world.
       if (f.y < g.yLow)  ay += (g.yLow - f.y) * DEPTH_BAND_SPRING;
@@ -1094,12 +1109,13 @@ class UnderwaterReefScene implements IScene {
       f.vz += az * dt;
       float speed = sqrt(f.vx * f.vx + f.vy * f.vy + f.vz * f.vz) + 0.001;
       float bandLevel = bandLevelFor(g);
-      float fastest = g.cruiseSpeed * speedScale * (1.0 + ALARM_SPEED_BOOST * f.alarm + STARTLE_SPEED_BOOST * startle + BAND_SPEED_BOOST * bandLevel
+      float cruise = g.cruiseSpeed * f.pace;
+      float fastest = cruise * speedScale * (1.0 + ALARM_SPEED_BOOST * f.alarm + STARTLE_SPEED_BOOST * startle + BAND_SPEED_BOOST * bandLevel
                                                     + DANCE_SPEED_ROOM * f.burst);
       float danceFade = exp(-dt * DANCE_FADE_PER_SECOND);
       f.burst *= danceFade;
       f.roll *= danceFade;
-      float slowest = g.cruiseSpeed * SLOWEST_SPEED_FRACTION;
+      float slowest = min(fastest, cruise * SLOWEST_SPEED_FRACTION);
       float limited = constrain(speed, slowest, fastest);
       f.vx *= limited / speed;
       f.vy *= limited / speed;
@@ -1112,7 +1128,7 @@ class UnderwaterReefScene implements IScene {
       float level = sqrt(f.vx * f.vx + f.vz * f.vz);   // speed along the level, so turning toward the viewer does not tip the fish
       float wantedPitch = constrain(atan2(f.vy, level + 0.01), -MAX_PITCH_RADIANS, MAX_PITCH_RADIANS);
       f.pitch = lerp(f.pitch, wantedPitch, ease(PITCH_EASE));
-      f.phase += dt * (TAIL_BEATS_BASE + limited * TAIL_BEATS_PER_SPEED);
+      f.phase += dt * (TAIL_BEATS_BASE * f.pace + limited * TAIL_BEATS_PER_SPEED);
     }
   }
 
@@ -1305,6 +1321,7 @@ class UnderwaterReefScene implements IScene {
 
   // One name per kind of creature, hung above the first fish of each group.
   void drawNames(PGraphics pg) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.pushStyle();
     pg.textAlign(CENTER, BOTTOM);
     pg.textSize(NAME_TEXT_SIZE);

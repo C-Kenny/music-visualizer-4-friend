@@ -229,6 +229,9 @@ class PrismCodexScene implements IScene {
 
   // The playing song's title, A-Z and single spaces only, or "" if none.
   String songWord() {
+    // Spelled-out letters are drawn into the picture: skip them when a
+    // screenshot wants no text (hudAllowed, SpeedTestMode.pde).
+    if (!hudAllowed()) return "";
     String name = nowPlaying == null ? null : nowPlaying.shownTitle();
     if (name == null || name.trim().isEmpty()) name = config.SONG_NAME;
     if (name == null || name.startsWith("Live Audio") || name.startsWith("No audio")) return "";

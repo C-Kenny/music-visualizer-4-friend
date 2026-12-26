@@ -345,7 +345,12 @@ class GhostPerformer {
     if (newTick()) tick(now, hits, laneStrength, kickHit);
 
     // Scheduled strokes follow the grid as it drifts (tiny moves, smooth).
-    for (GhostHand hand : hands) if (hand.mode == GHOST_HAND_WINDING && hand.followsGrid && grid.valid) hand.contactAt = grid.timeOfSlot(hand.slot);
+    for (GhostHand hand : hands) {
+      if (!hand.busy() || !hand.followsGrid || !grid.valid) continue;
+      hand.contactAt = grid.timeOfSlot(hand.slot);
+      // Keep the final descent and the kick on the same corrected clock.
+      if (hand.mode == GHOST_HAND_DOWN) hand.downSeconds = max(1e-3, hand.contactAt - hand.downStart);
+    }
     if (kickSlot != GHOST_NO_SLOT && grid.valid) {
       kickAt = grid.timeOfSlot(kickSlot);
       if (now + dt * .5 >= kickAt) {

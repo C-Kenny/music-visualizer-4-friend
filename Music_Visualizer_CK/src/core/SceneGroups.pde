@@ -27,9 +27,14 @@ ArrayList<SceneGroup> buildSceneGroups() {
   SceneGroup demos = new SceneGroup("Demos (client-facing)");
   demos.add(SCENE_EXPLAINER, "Visualizer Explainer");
   demos.add(SCENE_MATH_WAVE, "Math Wave");
-  demos.add(SCENE_BEAT_DEBUG, "Beat Debug");
-  demos.add(SCENE_INSTRUMENT_LAB, "Instrument Lab");
   g.add(demos);
+
+  if (isDevMode()) {
+    SceneGroup debug = new SceneGroup("Debug");
+    debug.add(SCENE_BEAT_DEBUG, "Beat Debug");
+    debug.add(SCENE_INSTRUMENT_LAB, "Instrument Lab");
+    g.add(debug);
+  }
 
   SceneGroup production = new SceneGroup("Production (concert)");
   production.add(SCENE_ORIGINAL,          "Original");
@@ -37,21 +42,15 @@ ArrayList<SceneGroup> buildSceneGroups() {
   production.add(SCENE_SHAPES_3D,         "Shapes 3D");
   production.add(SCENE_CATS_CRADLE,       "Cat's Cradle");
   production.add(SCENE_OSCILLOSCOPE,      "Oscilloscope");
-  production.add(SCENE_TABLE_TENNIS,      "Table Tennis");
   production.add(SCENE_PRISM_CODEX,       "Prism Codex");
-  production.add(SCENE_PARTICLE_FOUNTAIN, "Particle Fountain");
-  production.add(SCENE_HALO2_LOGO,        "Halo 2 Logo");
   production.add(SCENE_AURORA_RIBBONS,    "Aurora Ribbons");
-  production.add(SCENE_RADIAL_FFT,        "Radial FFT");
   production.add(SCENE_SPIROGRAPH,        "Spirograph");
   production.add(SCENE_GRAVITY_STRINGS,   "Gravity Strings");
   production.add(SCENE_NEURAL_WEAVE,      "Neural Weave");
   production.add(SCENE_SHOAL_LUMINA,      "Shoal Lumina");
-  production.add(SCENE_ANTIGRAVITY,       "Antigravity");
   production.add(SCENE_FRACTAL,           "Fractal");
   production.add(SCENE_SHADER,            "Shader");
   production.add(SCENE_WORM,              "Worm");
-  production.add(SCENE_FFT_WORM,          "FFT Worm");
   production.add(SCENE_DEEP_SPACE,        "Deep Space");
   production.add(SCENE_CYBER_GRID,        "Cyber Grid");
   production.add(SCENE_RECURSIVE_MANDALA, "Recursive Mandala");
@@ -62,7 +61,6 @@ ArrayList<SceneGroup> buildSceneGroups() {
   production.add(SCENE_MAZE_PUZZLE,       "Maze Puzzle");
   production.add(SCENE_LISSAJOUS_KNOT,    "Lissajous Knot");
   production.add(SCENE_FLUID_SIM,         "Fluid Sim");
-  production.add(SCENE_HOURGLASS,         "Hourglass");
   production.add(SCENE_SACRED_GEOMETRY,   "Sacred Geometry");
   production.add(SCENE_TORUS_KNOT,        "Torus Knot");
   production.add(SCENE_ROSE_CURVE,        "Rose Curve");
@@ -74,10 +72,8 @@ ArrayList<SceneGroup> buildSceneGroups() {
   production.add(SCENE_DOT_MANDALA,       "Dot Mandala");
   production.add(SCENE_MERKABA_STAR,      "Merkaba Star");
   production.add(SCENE_PENTAGONAL_VORTEX, "Pentagonal Vortex");
-  production.add(SCENE_TUNNEL_YANTRA,     "Tunnel Yantra");
   production.add(SCENE_CHLADNI_PLATE,     "Chladni Plate");
   production.add(SCENE_STRANGE_ATTRACTOR, "Strange Attractor");
-  production.add(SCENE_RIP,               "RIP");
   g.add(production);
 
   // New scenes, each in the folder it asks for (an existing group's name, or

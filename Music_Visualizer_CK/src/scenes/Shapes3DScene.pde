@@ -172,6 +172,7 @@ class Shapes3DScene implements IScene {
       // (relative debug overlay removed; using absolute overlay below)
       
       
+      if (hudAllowed()) {   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
       // Absolute-position debug overlay (reset matrix to draw in screen coords)
       pg.pushMatrix();
         pg.resetMatrix();
@@ -193,7 +194,7 @@ class Shapes3DScene implements IScene {
           pg.text("pulseSens: " + nf(pulseSensitivity, 1, 2), 12, 8 + margin + lh*4);
         pg.popStyle();
       pg.popMatrix();
-      
+      }
     pg.rectMode(CORNER); // restore after CENTER/CORNERS usage above
   }
 

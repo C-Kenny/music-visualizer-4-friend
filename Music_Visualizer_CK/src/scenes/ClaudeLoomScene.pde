@@ -502,6 +502,10 @@ class ClaudeLoomScene implements IScene {
   // ── Woven title ───────────────────────────────────────────────────────────
 
   String songName() {
+    // Woven words are part of the picture, so a screenshot cannot hide them
+    // with a HUD flag alone (hudAllowed, SpeedTestMode.pde). titleWords()
+    // falls back to its fixed word when there is no song name.
+    if (!hudAllowed()) return "";
     String name = nowPlaying == null ? null : nowPlaying.shownTitle();
     if (name == null || name.trim().isEmpty()) name = config.SONG_NAME;
     if (name == null) return "";

@@ -98,12 +98,13 @@ class AuroraRibbonsScene implements IScene {
     float pBri = paletteBriMult[paletteIndex];
     float pHue = paletteHueShift[paletteIndex];
 
-    // dark sky gradient-ish wash
+    pg.rectMode(CORNER);
+    // Dark sky behind the curtains
     for (int i = 0; i < 7; i++) {
-      float yy = map(i, 0, 6, 0, pg.height);
-      float bgHue = (hueOffset + pHue + 220 + i * 2) % 360;
+      float yy = i * pg.height / 7.0;
+      float bgHue = (hueOffset + pHue + 36 + i * 2) % 360;
       float bgSat = constrain((170 - i * 18) * pSat * 0.8, 0, 255);
-      float bgBri = constrain((20 + i * 8) * pBri, 0, 255);
+      float bgBri = constrain((9 + i * 3) * pBri, 0, 255);
       pg.fill(bgHue, bgSat, bgBri, 255);
       pg.rect(0, yy, pg.width, pg.height / 7.0 + 1);
     }
@@ -127,13 +128,13 @@ class AuroraRibbonsScene implements IScene {
         float sway = (n1 - 0.5) * swayAmp;
         float centerSide = (x < pg.width * 0.5) ? -1.0 : 1.0;
 
-        float topY = map(n2, 0, 1, -20, 45 + layer * 14);
+        float topY = pg.height * (layerMix * 0.52 + (n2 - 0.4) * 0.34);
         float bottomY = topY + len + (n1 - 0.5) * (65 + low * 35.0);
 
         float hue = (hueOffset + pHue + layer * 17 + sin(animationFrames() * 0.01 + x * 0.015) * 16 + mid * 26) % 360;
         float sat = constrain((170 + 65 * (1.0 - layerMix)) * pSat, 0, 255);
         float bri = constrain((145 + layer * 14 + high * 90) * pBri, 0, 255);
-        float aTop = 42 + layer * 10 + beatFlash * 65;
+        float aTop = 110 + layer * 10 + beatFlash * 40;
         float aBot = 8 + layer * 3 + beatFlash * 20;
 
         float split = centerSide * splitStrength;
@@ -150,8 +151,9 @@ class AuroraRibbonsScene implements IScene {
 
     // beat veil
     if (beatFlash > 0.01) {
-      pg.blendMode(SCREEN);
-      pg.fill((hueOffset + pHue + 120) % 360, 40, 255, 80 * beatFlash);
+      // SCREEN can apply the full source colour even as alpha decays.
+      pg.blendMode(BLEND);
+      pg.fill((hueOffset + pHue + 120) % 360, 40, 255, 36 * beatFlash);
       pg.rect(0, 0, pg.width, pg.height);
     }
 
@@ -179,6 +181,7 @@ class AuroraRibbonsScene implements IScene {
   }
 
   void drawHud(PGraphics pg, float low, float mid, float high) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     pg.pushStyle();
       float ts = 11 * uiScale();
       float lh = ts * 1.3;

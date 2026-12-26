@@ -201,7 +201,7 @@ Typical patterns, with a scene that does each:
 
 ```mermaid
 flowchart LR
-  BASS["analyzer.bass"] -->|"lerp toward it, ease 0.1<br/>HourglassScene, DotMandalaScene"| SIZE["size / zoom / height"]
+  BASS["analyzer.bass"] -->|"lerp toward it, ease 0.1<br/>DotMandalaScene"| SIZE["size / zoom / height"]
   KH["kick.hit / isBeat"] -->|"one tick<br/>MeridianScene"| BURST["spawn burst, flash, drop"]
   PITCH["pitch.midiNote"] -->|"ScaleDemo"| NOTE["shape per note of the scale"]
   PH["beatPhase"] -.->|"only BeatDebugScene so far"| PULSE["breathing pulse in time"]

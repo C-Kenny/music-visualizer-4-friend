@@ -13,6 +13,10 @@
 #                                        long run through every scene: memory / thread / file leaks
 #   scripts/docker.sh capture <scene>[,<scene>...] [--song FILE] [--start S]
 #                                        pictures + contact sheet of a scene reacting to a song
+#   scripts/docker.sh screenshot <scene>[,<scene>...] [--at S[,S]] [--size WxH] [--sheet] [--out DIR]
+#   scripts/docker.sh screenshot --request FILE [--size WxH] [--sheet] [--out DIR]
+#                                        pictures safe to share: test pulse only, no text,
+#                                        no metadata, OCR-checked (FILE: "Scene [S,S]" per line)
 #   scripts/docker.sh lint [--warn] [files]            frame-lint: frame-tied code in opted-in scenes (no Docker)
 #   scripts/docker.sh shell              bash inside the toolchain, tree at /src (read-only)
 #   scripts/docker.sh run [--music DIR]... [run.sh args]
@@ -41,6 +45,7 @@ SMOKE_INNER_TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-900}"
 SMOKE_OUTER_MARGIN_SECONDS=120
 SPEED_TIMEOUT_SECONDS_PER_SCENE=1200   # two runs of up to 600 s each, see speed-test.sh
 CAPTURE_TIMEOUT_SECONDS_PER_SCENE=1000 # one run of up to 900 s, see capture-scene.sh
+EXIT_SCREENSHOT_UNSAFE=3               # a picture failed the privacy guard (screenshot.sh)
 ALLOC_TIMEOUT_SECONDS_PER_SCENE=600    # one run, see alloc-profile.sh
 ALLOC_SETUP_TIMEOUT_SECONDS=300        # the one plain build for line numbers
 SHELL_TIMEOUT_SECONDS=14400
@@ -52,7 +57,7 @@ EXIT_USAGE=64
 export MSYS_NO_PATHCONV=1
 
 usage() {
-  sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 require_image() {
@@ -66,6 +71,8 @@ require_image() {
 source "$REPO_ROOT/scripts/lib/progress.sh"
 # shellcheck source=lib/check-stamps.sh
 source "$REPO_ROOT/scripts/lib/check-stamps.sh"
+# shellcheck source=lib/docker-slots.sh
+source "$REPO_ROOT/scripts/lib/docker-slots.sh"
 
 # The mounted folder is stampable when it equals HEAD before AND after the
 # run (an edit made mid-run must not earn a pass). Call with "before" first.
@@ -118,7 +125,8 @@ run_in_container() {
   local terminal_flags=()
   [[ -t 0 && -t 1 ]] && terminal_flags=(-it)
   mkdir -p "$OUT_DIR"
-  CONTAINER_NAME="mv-toolchain-$$"
+  CONTAINER_NAME="$(docker_container_name)"
+  take_docker_slot
   timeout "$time_limit" docker run --rm --init --name "$CONTAINER_NAME" "${OWNER_LABELS[@]}" \
     --platform "$PLATFORM" \
     "${terminal_flags[@]}" \
@@ -205,6 +213,15 @@ build_desktop_args() {
   DESKTOP_ARGS+=(-e MV_EXTRA_GROUPS="${DESKTOP_GROUPS[*]}")
 }
 
+# Timing checks run alone; interactive and real-screen runs take no slot.
+take_docker_slot() {
+  case "$command_name" in
+    shell|run) ;;
+    speed|alloc|soak) acquire_docker_slot "$command_name" 1 ;;
+    *) acquire_docker_slot "$command_name" 0 ;;
+  esac
+}
+
 case "$command_name" in
   build)
     run_with_progress build timeout "$BUILD_TIMEOUT_SECONDS" docker build --platform "$PLATFORM" -t "$IMAGE_NAME" -f "$REPO_ROOT/docker/Dockerfile" "$@" "$REPO_ROOT"
@@ -232,7 +249,8 @@ case "$command_name" in
     release_version="$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null | sed 's/^v//' || true)"
     [[ -n "$release_version" ]] || release_version="0.0.0-$(date +%Y%m%d)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
     mkdir -p "$OUT_DIR"
-    CONTAINER_NAME="mv-toolchain-$$"
+    CONTAINER_NAME="$(docker_container_name)"
+    take_docker_slot
     run_with_progress export timeout "$EXPORT_TIMEOUT_SECONDS" docker run --rm --init --name "$CONTAINER_NAME" "${OWNER_LABELS[@]}" \
       --platform "$PLATFORM" \
       -v "$CLEAN_TREE:/src:ro" \
@@ -340,6 +358,83 @@ case "$command_name" in
       ${song_flags[@]+"${song_flags[@]}"} -e MV_CAPTURE_SONG_START="$song_start" \
       -e CAPTURE_SECONDS="${CAPTURE_SECONDS:-}" -e CAPTURE_RESOLUTION="${CAPTURE_RESOLUTION:-}" \
       --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" capture "$capture_scenes"
+    ;;
+  screenshot)
+    require_image
+    # One container run per distinct list of seconds; scenes sharing a list
+    # run together. Order of first mention is kept.
+    shot_default_seconds="" shot_size="" shot_sheet=0 shot_out="" shot_request=""
+    shot_cli_scenes=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --at)      shot_default_seconds="${2:?--at needs seconds, e.g. --at 4.25,8}"; shift 2 ;;
+        --size)    shot_size="${2:?--size needs WxH}"; shift 2 ;;
+        --sheet)   shot_sheet=1; shift ;;
+        --out)     shot_out="${2:?--out needs a folder}"; shift 2 ;;
+        --request) shot_request="${2:?--request needs a file}"; shift 2 ;;
+        --song|--music|--start)
+          echo "[docker.sh] screenshot never uses a song: it always runs on the synthetic test pulse, so nothing personal can appear" >&2
+          exit "$EXIT_USAGE" ;;
+        -*)        echo "[docker.sh] unknown screenshot option: $1" >&2; exit "$EXIT_USAGE" ;;
+        *)         shot_cli_scenes="${shot_cli_scenes:+$shot_cli_scenes,}$1"; shift ;;
+      esac
+    done
+    declare -A scenes_by_seconds=()
+    seconds_order=()
+    add_shot() {   # add_shot <scene> <seconds list or "">
+      local key="${2:-default}"
+      [[ -n "${scenes_by_seconds[$key]+set}" ]] || seconds_order+=("$key")
+      scenes_by_seconds[$key]="${scenes_by_seconds[$key]:+${scenes_by_seconds[$key]},}$1"
+    }
+    if [[ -n "$shot_cli_scenes" ]]; then
+      IFS=',' read -r -a cli_scene_list <<< "$shot_cli_scenes"
+      for scene in "${cli_scene_list[@]}"; do [[ -n "$scene" ]] && add_shot "$scene" ""; done
+    fi
+    if [[ -n "$shot_request" ]]; then
+      [[ -r "$shot_request" ]] || { echo "[docker.sh] request file not readable: $shot_request" >&2; exit "$EXIT_USAGE"; }
+      while read -r request_scene request_seconds _; do
+        [[ -z "$request_scene" || "$request_scene" == \#* ]] && continue
+        add_shot "$request_scene" "$request_seconds"
+      done < "$shot_request"
+    fi
+    (( ${#seconds_order[@]} > 0 )) || { usage >&2; exit "$EXIT_USAGE"; }
+    # Words OCR must never read in a picture: who and where this runs. They
+    # stay in this container's environment and are never printed.
+    forbidden_words="$(id -un 2>/dev/null || true),$(hostname 2>/dev/null || true)"
+    real_name="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f5 | cut -d, -f1 || true)"
+    [[ -n "$real_name" ]] && forbidden_words="$forbidden_words,${real_name// /,}"
+    shot_status=0
+    for seconds_key in "${seconds_order[@]}"; do
+      group_scenes="${scenes_by_seconds[$seconds_key]}"
+      group_seconds="$shot_default_seconds"
+      [[ "$seconds_key" != default ]] && group_seconds="$seconds_key"
+      group_count=$(echo "$group_scenes" | tr ',' '\n' | grep -c .)
+      group_status=0
+      run_with_progress screenshot run_in_container "$((group_count * CAPTURE_TIMEOUT_SECONDS_PER_SCENE))" \
+        -e SCREENSHOT_SECONDS="$group_seconds" -e SCREENSHOT_RESOLUTION="$shot_size" \
+        -e SCREENSHOT_SHEET="$shot_sheet" -e SCREENSHOT_FORBIDDEN="$forbidden_words" \
+        --entrypoint /src/docker/docker-entrypoint.sh "$IMAGE_NAME" screenshot "$group_scenes" || group_status=$?
+      (( group_status == 0 )) || { (( shot_status == EXIT_SCREENSHOT_UNSAFE )) || shot_status=$group_status; }
+    done
+    shot_dir="$OUT_DIR/screenshots"
+    if [[ -n "$shot_out" ]]; then
+      mkdir -p "$shot_out"
+      for scene_list_key in "${seconds_order[@]}"; do
+        IFS=',' read -r -a group_list <<< "${scenes_by_seconds[$scene_list_key]}"
+        for scene in "${group_list[@]}"; do
+          cp "$shot_dir/$scene"-*.png "$shot_out/" 2>/dev/null || true
+        done
+      done
+      shot_dir="$(cd "$shot_out" && pwd)"
+    fi
+    echo "[docker.sh] screenshots (exit $shot_status):"
+    for scene_list_key in "${seconds_order[@]}"; do
+      IFS=',' read -r -a group_list <<< "${scenes_by_seconds[$scene_list_key]}"
+      for scene in "${group_list[@]}"; do
+        for picture in "$shot_dir/$scene"-*.png; do [[ -f "$picture" ]] && echo "  $picture"; done
+      done
+    done
+    exit "$shot_status"
     ;;
   lint)
     # Plain Python on the host: no image needed.

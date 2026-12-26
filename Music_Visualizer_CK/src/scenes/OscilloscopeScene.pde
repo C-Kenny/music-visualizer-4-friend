@@ -158,12 +158,12 @@ class OscilloscopeScene implements IScene {
     float yRange = (pg.height / 2.0) * gainY * (1.0 + bassAmp * 0.4);
 
     // --- draw Lissajous figure -------------------------------------
-    float strokeB    = constrain(brightness * 220 + pulse * 35, 80, 255);
+    float strokeB    = constrain(brightness * 165 + pulse * 20, 65, 185);
     float weight     = constrain(1.0 + amplitude * 3.5, 0.8, 5.0);
     float dynamicHue = (hue + bassAmp * 30 - highAmp * 30 + 360) % 360;
 
     pg.colorMode(HSB, 360, 255, 255, 255);
-    pg.stroke(dynamicHue, 200, (int)strokeB, 210);
+    pg.stroke(dynamicHue, 155, (int)strokeB, 125);
     pg.strokeWeight(weight);
     pg.noFill();
 
@@ -179,8 +179,8 @@ class OscilloscopeScene implements IScene {
 
     // --- beat pulse dot --------------------------------------------
     pg.noStroke();
-    pg.fill(255, 220, 80, (int)(pulse * 200));
-    float dotSize = 4 + pulse * 28;
+    pg.fill(255, 220, 80, (int)(pulse * 115));
+    float dotSize = 4 + pulse * 18;
     pg.ellipse(cx, cy, dotSize, dotSize);
 
     // --- vignette: dark ring outside viewport ----------------------
@@ -225,6 +225,7 @@ class OscilloscopeScene implements IScene {
   }
 
   void drawHUD(PGraphics pg, int elapsedMs, float vigR) {
+    if (!hudAllowed()) return;   // screenshots: scene picture only (hudAllowed, SpeedTestMode.pde)
     float cx = pg.width / 2.0, cy = pg.height / 2.0;
 
     // Cycle progress arc drawn just outside the viewport ring
