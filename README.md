@@ -86,6 +86,19 @@ progress window (kdialog, zenity or a notification, whichever your desktop
 has) that closes once the visualizer is on screen. If the build fails, it says
 so in a window and names the log file. `MV_PROGRESS=off ./show.sh` hides it.
 
+### Browser version (early)
+
+Most scenes also run in a web browser, drawn with three.js. It needs
+[Node.js](https://nodejs.org) 20.19 or newer:
+
+```bash
+cd web/visualizer
+npm ci
+npx vite --port 5190   # then open http://127.0.0.1:5190
+```
+
+More, including how to open it on a phone: [documentation/web_visualizer.md](documentation/web_visualizer.md).
+
 ## Controls
 
 ![Controller basics](media/readme/controller-basics.svg)
