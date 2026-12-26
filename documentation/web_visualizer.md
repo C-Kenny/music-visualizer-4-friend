@@ -29,22 +29,25 @@ scene starts so scenes can keep reading files synchronously.
   `&w=1280&h=720` for the picture size, and `&hud=1` to show the shared HUD and
   song name (hidden by default, like `scripts/docker.sh screenshot`).
 - `?scene=Astra` (or the class name ending in `Scene`) chooses any scene.
-- Without `?still`, the page runs the silent test pulse continuously; `[` and
-  `]` (or Left/Right arrows) switch scenes in the show order.
+- Without `?still`, the page runs the live app: the start dialog offers songs,
+  microphone, shared tab or silent demo; `?demo` starts the silent demo at once
+  without a click. `[` and `]` (or Left/Right arrows) switch scenes in the
+  show order. `S` pauses/plays, `N` is next, `M` toggles the readout, `Esc`
+  toggles the blackout fade, `F11` is full screen.
 
 ## Java library to browser
 
 | Desktop | Browser | Notes |
 |---|---|---|
 | Processing P3D | three.js 0.188 | `src/processing/renderer.ts`. All strokes are drawn above all fills, as P3D does |
-| Minim, playback | `<audio>` + Web Audio | Pending in `main.ts`; `BlockFeeder` and `Audio` are ported |
-| Minim, line in | `getUserMedia`, `getDisplayMedia` | Pending in `main.ts` |
+| Minim, playback | `<audio>` + Web Audio | `src/browser/audio-input.ts`: songs, with a `BlockFeeder` and `Audio` player |
+| Minim, line in | `getUserMedia`, `getDisplayMedia` | `src/browser/audio-input.ts`: microphone and shared tab |
 | Minim, FFT | `src/audio/fft.ts` | Not `AnalyserNode`'s own FFT: other window, decibels, smoothing |
 | BeatClock.pde | `src/core/beat-clock.ts` | Line-for-line port, checked against Java |
-| StrobeSafety.pde | `src/core/flash-limiter.ts` | Line-for-line port, checked against Java; not wired into the frame loop yet |
+| StrobeSafety.pde | `src/core/flash-limiter.ts` | Line-for-line port, checked against Java; `ThreeRenderer.show()` reads a 64x36 probe back from the GPU and mixes the previous frame when needed (slow because of the readback) |
 | Game Control Plus | Gamepad API, touch | Pending |
 | Handy | none | Desktop scenes now draw with PGraphics only |
-| dbus-java (media keys) | Media Session API | Pending |
+| dbus-java (media keys) | Media Session API | Wired in `AudioInput` for play, pause, next, previous and seek |
 | DashedLines | none | The desktop scene moves a dash offset but never draws a dashed line |
 | PeasyCam | none yet | Three.js controls pending |
 
@@ -70,12 +73,13 @@ instead of guessing.
 
 ## Not there yet
 
-- Live audio input (`AudioInput`: songs, microphone, shared tab, demo) and the
-  start screen / player UI in `ui.ts`.
-- Shared HUD/readout overlays, post effects, transition engine, gamepad/touch
-  input and flash guard in the frame loop.
+- Shared HUD panels, post effects, transition engine, gamepad and touch input.
+  The HTML readout and basic start dialog, player and safety controls work.
 - Per-instrument lanes and pitch tracking are ported and checked in
   `AudioAnalyser`, but not wired into the lighter still/live loop yet.
-- A dedicated development server for live TS without Vite, and a Tauri shell.
-- The phone path (`scripts/dev/serve-web.py --phone`) serves the Vite build and
-  has not been tried on a real phone yet.
+- MilkDrop, Preset Lab and StartupScene are only draft ports outside the tree.
+- A dedicated development server for live TS without Vite, CI, and a Tauri shell.
+- Real GPU and phone behavior, and WebGL context loss, are untested; checks ran
+  in headless Chrome with SwiftShader. The phone path
+  (`scripts/dev/serve-web.py --phone`) serves the Vite build and has not been
+  tried on a real phone yet.

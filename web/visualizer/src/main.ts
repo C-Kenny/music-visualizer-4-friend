@@ -6,8 +6,8 @@
 //   ?still=4.25          draw that moment of the synthetic test pulse and stop
 //                        (also ?w=1280&h=720 and ?hud=1 to show the readout)
 //
-// Without ?still the page runs the silent test pulse continuously, waiting for
-// the sound and interface modules to be ported.
+// Without ?still the page runs the live app: silent demo, songs, microphone
+// or shared tab, with the start dialog and player controls.
 import * as THREE from 'three';
 import { app } from './core/app';
 import { Audio } from './core/audio';
@@ -22,6 +22,9 @@ import { SpatialAudio } from './core/spatial-audio';
 import { TempoLock } from './core/tempo-lock';
 import { fillIdlePulse } from './audio/idle-pulse';
 import { loadBrowserAssets } from './browser/data-files';
+import { AudioInput } from './browser/audio-input';
+import { Interface } from './browser/interface';
+import { loadSettings } from './browser/settings';
 import { PGraphics, P3D, ENABLE_DEPTH_TEST, CENTER, CORNER, RGB } from './processing/index';
 import { ThreeRenderer } from './processing/renderer';
 
@@ -41,7 +44,6 @@ const renderer = new ThreeRenderer(three);
 PGraphics.renderer = renderer;
 
 app.config = new Config();
-app.audio = new Audio({ sampleRate: SAMPLE_RATE, blockSize: BLOCK_SAMPLES, live: false });
 app.analyzer = new AudioAnalyser();
 app.spatial = new SpatialAudio();
 app.controller = new Controller();
@@ -154,7 +156,7 @@ async function runStill(seconds: number): Promise<void> {
     scene.onAudioTick();
     drawScene(scene, app.sceneBuffer);
   }
-  renderer.show(app.sceneBuffer);
+  renderer.show(app.sceneBuffer, { enabled: false, seconds: frames / TUNED_AT_FPS });
   scene.onExit();
   document.body.classList.add('bare');
   document.title = 'still ready';
@@ -162,6 +164,24 @@ async function runStill(seconds: number): Promise<void> {
 }
 
 async function runLive(): Promise<void> {
+  const settings = loadSettings();
+  app.flashGuardOn = settings.flashGuard;
+  // The HTML readout replaces the in-picture desktop HUD on the web page.
+  app.showsHud = false;
+  const audioInput = new AudioInput();
+  audioInput.setVolume(settings.volume);
+  let blackout = false;
+  const ui = new Interface({
+    audio: audioInput,
+    settings,
+    stop: () => {
+      blackout = !blackout;
+    },
+    onFlashGuard: (on) => {
+      app.flashGuardOn = on;
+    },
+  });
+
   const fit = () => {
     const ratio = Math.min(window.devicePixelRatio || 1, SHARPEST_SCREEN_RATIO);
     const width = Math.max(1, Math.round(window.innerWidth * ratio));
@@ -181,11 +201,11 @@ async function runLive(): Promise<void> {
   app.scenes[entry.id].onEnter();
   window.addEventListener('resize', fit);
 
-  const show = () => {
+  const show = (nowSeconds: number) => {
     const scene = app.scenes[app.config.STATE];
     if (!scene) return;
     drawScene(scene, app.sceneBuffer);
-    renderer.show(app.sceneBuffer);
+    renderer.show(app.sceneBuffer, { enabled: app.flashGuardOn, seconds: nowSeconds });
   };
 
   let scene = app.scenes[app.config.STATE];
@@ -206,12 +226,25 @@ async function runLive(): Promise<void> {
     void switchTo(next);
   };
   window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
+    if ((event.target as Element | null)?.closest?.('input, button, textarea, select')) return;
     if (event.key === ']' || event.key === 'ArrowRight') stepScene(1);
     else if (event.key === '[' || event.key === 'ArrowLeft') stepScene(-1);
   });
 
-  show();
+  const startDemo = query.has('demo') || query.get('audio') === 'demo' || query.get('autostart') === 'demo';
+  if (startDemo) {
+    audioInput.useDemo('demo');
+    ui.refresh();
+  } else {
+    ui.openStart();
+  }
+
+  show(performance.now() / 1000);
   let last = performance.now();
+  let brightness = 1;
+  let framesSinceReadout = 0;
+  let readoutAt = last;
   const frame = (now: number) => {
     requestAnimationFrame(frame);
     const elapsed = frameClock.liveStepMillis(now - last);
@@ -221,13 +254,41 @@ async function runLive(): Promise<void> {
     while (app.accumulator >= LOGIC_TICK_MS) {
       app.accumulator -= LOGIC_TICK_MS;
       app.config.logicalFrameCount++;
-      hearTestPulse(app.config.logicalFrameCount / TUNED_AT_FPS);
+      audioInput.tick(now / 1000);
+      app.audio.forward();
+      app.audio.detectBeat();
+      app.analyzer.update(app.audio);
+      app.spatial.update(app.audio);
       scene.onAudioTick();
+      brightness += ((blackout ? 0 : 1) - brightness) * 0.08;
       ticked = true;
     }
-    if (ticked || scene.rendersEveryFrame()) show();
+    if (ticked || scene.rendersEveryFrame()) show(now / 1000);
+    canvas.style.opacity = brightness > 0.995 ? '' : String(brightness);
+    framesSinceReadout++;
+    if (now - readoutAt < 250) return;
+    const fps = (framesSinceReadout * 1000) / (now - readoutAt);
+    framesSinceReadout = 0;
+    readoutAt = now;
+    ui.showPosition();
+    ui.showReadout(readoutLines(audioInput, fps, blackout));
   };
   requestAnimationFrame(frame);
+}
+
+function readoutLines(audioInput: AudioInput, fps: number, blackout: boolean): string[] {
+  const { analyzer, audio } = app;
+  const current = SCENES.find((each) => each.id === app.config.STATE);
+  const tempo = analyzer.bpm > 0 ? `${analyzer.bpm.toFixed(0)} bpm${analyzer.tempoLocked ? '' : '?'}` : 'no beat yet';
+  const guard = renderer.lastHold > 0.02 ? `softening ${renderer.lastHold.toFixed(2)}` : 'ok';
+  const source = audioInput.mode === 'songs' ? `song ${audioInput.position.toFixed(1)}s` : audioInput.mode;
+  return [
+    `=== ${(current?.title ?? 'SCENE').toUpperCase()} ===`,
+    `bass ${analyzer.bass.toFixed(2)}  mid ${analyzer.mid.toFixed(2)}  high ${analyzer.high.toFixed(2)}  master ${analyzer.master.toFixed(2)}`,
+    `${tempo}  ${fps.toFixed(0)} fps  ${source}`,
+    `flash guard ${app.flashGuardOn ? guard : 'OFF'}${audio != null && audio.isDeviceInput() ? `  gain x${audio.deviceInputGain.toFixed(1)}` : ''}`,
+    ...(blackout ? ['BLACKOUT - Esc to return'] : []),
+  ];
 }
 
 try {

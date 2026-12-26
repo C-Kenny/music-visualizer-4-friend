@@ -98,10 +98,6 @@ export class Interface {
     useTab.addEventListener('click', () => void attempt(() => this.audio.useTab()));
     element('use-demo').addEventListener('click', () => void attempt(() => this.audio.useDemo('demo')));
     element('open-source').addEventListener('click', () => this.openStart());
-    // Avoid importing AudioInput as a value into the interface just for two flags.
-    start.addEventListener('cancel', (event) => {
-      if (this.audio.mode === 'none') event.preventDefault();
-    });
   }
 
   // ── Player ────────────────────────────────────────────────────────────────
@@ -189,6 +185,16 @@ export class Interface {
     volume.value = String(settings.volume);
     volume.addEventListener('input', () => this.setVolume(Number(volume.value)));
     this.refreshVolume();
+
+    // The shared scene-option controls of the old proof of concept have no
+    // counterpart in the ported scenes yet; hide their empty headings.
+    for (const id of ['backgrounds', 'picture-toggles']) {
+      const box = element(id);
+      if (box.children.length > 0) continue;
+      box.hidden = true;
+      const heading = box.previousElementSibling;
+      if (heading instanceof HTMLElement) heading.hidden = true;
+    }
   }
 
   // isOn null = a plain button without an on/off state.
