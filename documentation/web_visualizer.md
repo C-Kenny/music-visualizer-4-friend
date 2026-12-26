@@ -62,6 +62,19 @@ shared frame clock stays 64-bit in TypeScript while the desktop's is Java
 the result matches the Java trace `OriginalScene-256.png` to 93.7% identical
 pixels; remaining differences are browser text antialiasing and line edges.
 
+Headless Chrome 159 with SwiftShader also checked the live path: the start
+dialog opens, clicking Silent demo closes it and fills the readout with bands
+and `demo`, and a generated 4.5 s tone WAV fed through the hidden file input
+shows as a song, advances its seek bar, and reports about 121 bpm with
+`flash guard ok`. The tests feed the same kind of generated tone through a
+fake Web Audio graph at 48 kHz in `tests/audio-input.test.ts`.
+
+The guard was tested on an alternating black/white full-frame WebGL canvas:
+with it on, 99 of 120 frames were held (maximum hold 0.75 of the previous
+picture) and the shown brightness never flipped fully; with it off all 119
+frame transitions flipped between black and white. The frame readback costs
+speed, so a real GPU is untested.
+
 ## Known desktop bug found earlier
 
 `BeatClock.addBlock()` guesses lost blocks from the time gap: `round(gap / blockSeconds) - 1`.
@@ -73,10 +86,13 @@ instead of guessing.
 
 ## Not there yet
 
-- Shared HUD panels, post effects, transition engine, gamepad and touch input.
-  The HTML readout and basic start dialog, player and safety controls work.
-- Per-instrument lanes and pitch tracking are ported and checked in
-  `AudioAnalyser`, but not wired into the lighter still/live loop yet.
+- Shared scene-option HUD panels, post effects, transition engine, gamepad and
+  touch input. The HTML readout and basic start dialog, player and safety
+  controls work; the scene HUD stays hidden on the web page in live mode.
+- Per-instrument lanes and pitch tracking are updated every live logic tick
+  through `AudioAnalyser`, but only scenes that read them see the values.
+- Microphone and shared-tab permissions, real song playback on a phone, and
+  Media Session media keys were not tested with real hardware.
 - MilkDrop, Preset Lab and StartupScene are only draft ports outside the tree.
 - A dedicated development server for live TS without Vite, CI, and a Tauri shell.
 - Real GPU and phone behavior, and WebGL context loss, are untested; checks ran
