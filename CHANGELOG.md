@@ -3,6 +3,24 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.16.0 - 2026-12-26
+
+A first browser version, for people running from source. The desktop app
+itself is the same as 3.15.0.
+
+**New**
+- Most of the scenes now also run in a web browser. Play your own songs,
+  listen with the microphone, share another tab's sound, or watch a silent
+  demo. Songs and microphone sound stay on your device.
+- Works with touch: buttons on screen change the scene, song and volume.
+- The flash guard is on from the start here too.
+- To try it, see the browser version guide in the documentation folder. It is
+  not in the downloads yet.
+
+**Good to know**
+- This is an early version. MilkDrop, controllers and scene transitions are
+  missing, and it has not been tried on a real phone yet.
+
 ## 3.15.0 - 2026-12-26
 
 Two rebuilt scenes, one new one, and a long list of scene fixes.

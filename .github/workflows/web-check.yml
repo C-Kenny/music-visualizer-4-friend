@@ -1,0 +1,35 @@
+name: Web Check
+
+# The browser version (web/visualizer): types, quick tests and a build. The
+# full scene comparison takes ~10 minutes and runs by hand before a release:
+# documentation/web_visualizer.md.
+on:
+  push:
+    branches: [develop, master]
+    paths: ['web/visualizer/**', '.github/workflows/web-check.yml']
+  pull_request:
+    branches: [develop, master]
+    paths: ['web/visualizer/**', '.github/workflows/web-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web/visualizer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/visualizer/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      # Not parity.test.ts: it needs the desktop's Java libraries.
+      - run: npx vitest run audio-input browser-parts random scene-changer
+      - run: npx vite build

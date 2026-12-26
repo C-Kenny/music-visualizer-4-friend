@@ -139,3 +139,10 @@ Music_Visualizer_CK/milkdrop/
 
 # MilkDrop triage output: thumbnails of third-party presets, never commit
 .milk-triage/
+
+# Self-made https certificate of scripts/dev/serve-web.py --phone
+.web-cert/
+/.port/
+
+# Browser version build output
+web/visualizer/dist/
