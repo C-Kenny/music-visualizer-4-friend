@@ -3,6 +3,48 @@
 What changed in each version, newest first, in plain words. The full
 technical history is in git (`git log`).
 
+## 3.15.0 - 2026-12-26
+
+Two rebuilt scenes, one new one, and a long list of scene fixes.
+
+**New**
+- Circuit Board: a real-looking circuit board where power flows from the
+  battery through the chips to the lights, in time with the music.
+- Tilt and turn controls on the phone controller page. Phones only allow
+  these on a secure (https) address, so they do not work over a plain
+  home network address yet.
+- Running from source is now one command: `./setup.sh` checks what your
+  computer needs and sets it up inside the project folder.
+- Starting from the app menu when running from source shows a small
+  progress window, so you can see that it is working.
+
+**Improved**
+- Circuit Maze is rebuilt: switches open and close, and the current that
+  gets through spells out the words.
+- They Don't Know is back, rebuilt as a 3D party with new quotes.
+- Psychedelic Eye is redrawn, and Net Of Being has a warmer, happier look.
+- Kart Race: drivers grab gold sound bars that turn into a boost on the
+  next beat, and the track is more colourful.
+- Fish in both reef scenes no longer all swim the same way.
+- Sharper picture in Recursive Mandala, Silhouette Painting, Fluid Sim,
+  Coast Globe and Kaleidoscope.
+- Small touch-ups to many favourites, including Void Bloom, Shader Tunnel,
+  Heart Grid, Cyber Grid and Cats Cradle.
+
+**Fixed**
+- Music could stop at the end of a song while the picture kept running.
+- Aurora Ribbons showed only pink light, Shoal Lumina did not draw
+  properly, and Ghost Band played out of time.
+- Strange Attractor drifted off screen, and Chladni Plate's boxes were
+  out of line.
+
+**Removed**
+- Eleven old scenes: RIP, Table Tennis 2D, Particle Fountain, Halo 2 Logo,
+  Radial FFT, Antigravity, FFT Worm, Hourglass, Tunnel Yantra, Sprite Lab
+  and Spatial Orbit. The 3D table tennis scene stays.
+- Beat Debug and Instrument Lab, two test scenes, no longer show in the
+  web page's scene list.
+
 ## 3.14.0 - 2026-12-22
 
 Start the visualizer from your app menu or desktop, no terminal needed.
