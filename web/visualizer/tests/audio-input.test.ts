@@ -61,6 +61,9 @@ class FakeContext {
   createMediaElementSource(): MediaElementAudioSourceNode {
     return new FakeNode() as unknown as MediaElementAudioSourceNode;
   }
+  createMediaStreamSource(): MediaStreamAudioSourceNode {
+    return new FakeNode() as unknown as MediaStreamAudioSourceNode;
+  }
   resume(): Promise<void> {
     return Promise.resolve();
   }
@@ -96,26 +99,62 @@ class FakeAudioElement {
   }
 }
 
+class FakeTrack {
+  private readonly listeners = new Map<string, (() => void)[]>();
+  stopped = false;
+  addEventListener(type: string, handler: () => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), handler]);
+  }
+  emit(type: string): void {
+    for (const handler of this.listeners.get(type) ?? []) handler();
+  }
+  stop(): void {
+    this.stopped = true;
+  }
+}
+
+class FakeMediaStream {
+  constructor(private readonly tracks: FakeTrack[] = [new FakeTrack()]) {}
+  getTracks(): FakeTrack[] {
+    return this.tracks;
+  }
+  getAudioTracks(): FakeTrack[] {
+    return this.tracks;
+  }
+}
+
 const globals = globalThis as any;
 const saved = {
   AudioContext: globals.AudioContext,
   Audio: globals.Audio,
+  MediaStream: globals.MediaStream,
   navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
   createObjectURL: URL.createObjectURL,
   revokeObjectURL: URL.revokeObjectURL,
 };
 globals.AudioContext = FakeContext;
 globals.Audio = FakeAudioElement;
-Object.defineProperty(globalThis, 'navigator', {
-  configurable: true,
-  value: { userAgent: 'test-browser', mediaDevices: undefined, mediaSession: undefined },
-});
+globals.MediaStream = FakeMediaStream;
+const testNavigator: {
+  userAgent: string;
+  mediaSession?: unknown;
+  mediaDevices: { getUserMedia: () => Promise<FakeMediaStream>; getDisplayMedia: () => Promise<FakeMediaStream> };
+} = {
+  userAgent: 'test-browser',
+  mediaSession: undefined,
+  mediaDevices: {
+    getUserMedia: async () => new FakeMediaStream(),
+    getDisplayMedia: async () => new FakeMediaStream(),
+  },
+};
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: testNavigator });
 URL.createObjectURL = () => 'blob:generated-tone';
 URL.revokeObjectURL = () => {};
 
 afterAll(() => {
   globals.AudioContext = saved.AudioContext;
   globals.Audio = saved.Audio;
+  globals.MediaStream = saved.MediaStream;
   if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator);
   URL.createObjectURL = saved.createObjectURL;
   URL.revokeObjectURL = saved.revokeObjectURL;
@@ -192,4 +231,48 @@ test('songs cut phone-rate blocks and lock tempo from a generated tone', { timeo
   assert.equal(FakeAudioElement.last!.paused, true);
   input.togglePlaying();
   assert.equal(FakeAudioElement.last!.paused, false);
+});
+
+test('microphone and shared tab streams drive live analysis and end cleanly', { timeout: 60_000 }, async () => {
+  sound = drumLoop(PHONE_RATE, [{ seconds: 10, bpm: 120 }]);
+  const input = setUp();
+  const liveStreams: FakeMediaStream[] = [];
+  testNavigator.mediaDevices.getUserMedia = async () => {
+    const stream = new FakeMediaStream();
+    liveStreams.push(stream);
+    return stream;
+  };
+  testNavigator.mediaDevices.getDisplayMedia = async () => {
+    const stream = new FakeMediaStream();
+    liveStreams.push(stream);
+    return stream;
+  };
+  await input.useMicrophone();
+  assert.equal(input.mode, 'microphone');
+  assert.equal(input.live, true);
+  assert.equal(app.audio.isDeviceInput(), true);
+  const context = FakeContext.current;
+  for (let tickNumber = 1; tickNumber <= 60 * 3; tickNumber++) {
+    context.currentTime = tickNumber / 60;
+    tick(input, tickNumber);
+  }
+  assert.ok(app.analyzer.master > 0, 'microphone stream has level');
+  assert.ok(app.audio.deviceInputGain > 1, 'live input gain adjusts');
+  liveStreams[0].getAudioTracks()[0].emit('ended');
+  assert.equal(input.mode, 'none');
+  assert.equal(liveStreams[0].getTracks()[0].stopped, true);
+
+  await input.useTab();
+  assert.equal(input.mode, 'tab');
+  assert.equal(input.live, true);
+  const tabContext = FakeContext.current;
+  for (let tickNumber = 1; tickNumber <= 60 * 2; tickNumber++) {
+    tabContext.currentTime = tickNumber / 60;
+    tick(input, tickNumber);
+  }
+  assert.ok(app.analyzer.master > 0, 'shared tab stream has level');
+  assert.ok(input.playing);
+  liveStreams[1].getAudioTracks()[0].emit('ended');
+  assert.equal(input.mode, 'none');
+  assert.equal(liveStreams[1].getTracks()[0].stopped, true);
 });
