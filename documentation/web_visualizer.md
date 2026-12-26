@@ -67,7 +67,9 @@ dialog opens, clicking Silent demo closes it and fills the readout with bands
 and `demo`, and a generated 4.5 s tone WAV fed through the hidden file input
 shows as a song, advances its seek bar, and reports about 121 bpm with
 `flash guard ok`. The tests feed the same kind of generated tone through a
-fake Web Audio graph at 48 kHz in `tests/audio-input.test.ts`.
+fake Web Audio graph at 48 kHz in `tests/audio-input.test.ts`, including fake
+microphone and shared-tab streams and their ended fallback to no source. The
+scene drawing-call suite (132 checks) also passes.
 
 The guard was tested on an alternating black/white full-frame WebGL canvas:
 with it on, 99 of 120 frames were held (maximum hold 0.75 of the previous
