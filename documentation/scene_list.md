@@ -1,6 +1,6 @@
 # Scene List
 
-The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 42 of the 69 total scenes as "the rotation."
+The original 66 scene numbers are fixed. New numbers can change. Use class names for saved cues. The rotation in `SceneRegistry.pde` picks 44 of the 70 total scenes as "the rotation."
 
 - **LB / RB** (controller) and **`<` / `>`** (keyboard) step through `SCENE_ORDER` - previous/next in that list, not by state number.
 - **Number keys `1`-`9`, `0`** jump straight to `SCENE_ORDER[0..9]` - i.e. only the *first 10 entries* of the rotation get a direct number-key slot. The remaining rotation scenes (and anything outside the rotation entirely) are reached via **`Tab`** (visual scene picker), LB/RB cycling, or `.devscene` (accepts a state number or a scene class name - see the [development guide](development.md#dev-overrides)).
@@ -26,35 +26,37 @@ The original 66 scene numbers are fixed. New numbers can change. Use class names
 | - | 10 | 19 | Worm | `WormScene.pde` |
 | - | 11 | 23 | Recursive Mandala | `RecursiveMandalaScene.pde` |
 | - | 12 | 26 | Void Bloom | `VoidBloomScene.pde` |
-| - | 13 | 32 | Sacred Geometry | `SacredGeometryScene.pde` |
-| - | 14 | 34 | Torus Knot | `TorusKnotScene.pde` |
-| - | 15 | 35 | Rose Curve | `RoseCurveScene.pde` |
-| - | 16 | 38 | Psychedelic Eye | `PsychedelicEyeScene.pde` |
-| - | 17 | 39 | Cosmic Lattice | `CosmicLatticeScene.pde` |
-| - | 18 | 42 | Merkaba Star | `MerkabaStarScene.pde` |
-| - | 19 | 43 | Pentagonal Vortex | `PentagonalVortexScene.pde` |
-| - | 20 | 47 | Strange Attractor | `StrangeAttractorScene.pde` |
-| - | 21 | 52 | Hyperspace Bloom | `HyperspaceBloomScene.pde` |
-| - | 22 | 55 | Fable Murmuration | `FableMurmurationScene.pde` |
-| - | 23 | 57 | Paralyzed | `ParalyzedScene.pde` |
-| - | 24 | 48 | Sacred Fractals | `SacredFractalsScene.pde` |
-| - | 25 | 58 | Kart Race | `src/scenes/games/KartRaceScene.pde` |
-| - | 26 | 59 | Shader Tunnel | `ShaderTunnelScene.pde` |
-| - | 27 | 60 | Coast Globe | `CoastGlobeScene.pde` |
-| - | 28 | 62 | Nz Reef | `NZReefScene.pde` (not found) |
-| - | 29 | 63 | Canada Reef | `CanadaReefScene.pde` (not found) |
-| - | 30 | 49 | They Dont Know - see [blender_pipeline.md](blender_pipeline.md) | `TheyDontKnowScene.pde` |
-| - | 31 | 66 | Afterglow | `AfterglowScene.pde` |
-| - | 32 | 67 | Astra | `AstraScene.pde` |
-| - | 33 | 68 | Claude Loom - see [claude_loom.md](claude_loom.md) | `ClaudeLoomScene.pde` |
-| - | 34 | 69 | Ghost Band | `GhostBandScene.pde` |
-| - | 35 | 70 | Glass Choir | `GlassChoirScene.pde` |
-| - | 36 | 71 | Halo Emblem | `HaloEmblemScene.pde` |
-| - | 37 | 72 | Meridian | `MeridianScene.pde` |
-| - | 38 | 73 | Milk Drop - see [milkdrop_approved_presets.md](milkdrop_approved_presets.md) | `MilkDropScene.pde` |
-| - | 39 | 74 | Mirror Tide | `MirrorTideScene.pde` |
-| - | 40 | 76 | Octave Earth | `OctaveEarthScene.pde` |
-| - | 41 | 78 | Seedlight | `SeedlightScene.pde` |
+| - | 13 | 27 | Circuit Maze | `CircuitMazeScene.pde` |
+| - | 14 | 32 | Sacred Geometry | `SacredGeometryScene.pde` |
+| - | 15 | 34 | Torus Knot | `TorusKnotScene.pde` |
+| - | 16 | 35 | Rose Curve | `RoseCurveScene.pde` |
+| - | 17 | 38 | Psychedelic Eye | `PsychedelicEyeScene.pde` |
+| - | 18 | 39 | Cosmic Lattice | `CosmicLatticeScene.pde` |
+| - | 19 | 42 | Merkaba Star | `MerkabaStarScene.pde` |
+| - | 20 | 43 | Pentagonal Vortex | `PentagonalVortexScene.pde` |
+| - | 21 | 47 | Strange Attractor | `StrangeAttractorScene.pde` |
+| - | 22 | 52 | Hyperspace Bloom | `HyperspaceBloomScene.pde` |
+| - | 23 | 55 | Fable Murmuration | `FableMurmurationScene.pde` |
+| - | 24 | 57 | Paralyzed | `ParalyzedScene.pde` |
+| - | 25 | 48 | Sacred Fractals | `SacredFractalsScene.pde` |
+| - | 26 | 58 | Kart Race | `src/scenes/games/KartRaceScene.pde` |
+| - | 27 | 59 | Shader Tunnel | `ShaderTunnelScene.pde` |
+| - | 28 | 60 | Coast Globe | `CoastGlobeScene.pde` |
+| - | 29 | 62 | Nz Reef | `NZReefScene.pde` (not found) |
+| - | 30 | 63 | Canada Reef | `CanadaReefScene.pde` (not found) |
+| - | 31 | 49 | They Dont Know - see [blender_pipeline.md](blender_pipeline.md) | `TheyDontKnowScene.pde` |
+| - | 32 | 66 | Afterglow | `AfterglowScene.pde` |
+| - | 33 | 67 | Astra | `AstraScene.pde` |
+| - | 34 | 68 | Circuit Board | `CircuitBoardScene.pde` |
+| - | 35 | 69 | Claude Loom - see [claude_loom.md](claude_loom.md) | `ClaudeLoomScene.pde` |
+| - | 36 | 70 | Ghost Band | `GhostBandScene.pde` |
+| - | 37 | 71 | Glass Choir | `GlassChoirScene.pde` |
+| - | 38 | 72 | Halo Emblem | `HaloEmblemScene.pde` |
+| - | 39 | 73 | Meridian | `MeridianScene.pde` |
+| - | 40 | 74 | Milk Drop - see [milkdrop_approved_presets.md](milkdrop_approved_presets.md) | `MilkDropScene.pde` |
+| - | 41 | 75 | Mirror Tide | `MirrorTideScene.pde` |
+| - | 42 | 77 | Octave Earth | `OctaveEarthScene.pde` |
+| - | 43 | 79 | Seedlight | `SeedlightScene.pde` |
 
 (Position 9 in the table above is where the row for keyboard `0` sits - `SCENE_ORDER[9]`, not `SCENE_ORDER[0]`. Keys `1`-`9` map to positions `0`-`8`, and `0` maps to position `9`.)
 
@@ -81,7 +83,6 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 | 21 | Deep Space | `DeepSpaceScene.pde` |  |
 | 22 | Cyber Grid | `CyberGridScene.pde` |  |
 | 24 | Kaleidoscope | `KaleidoscopeScene.pde` | hidden 2026-12-19: needs fixing, see KaleidoscopeScene.pde |
-| 27 | Circuit Maze | `CircuitMazeScene.pde` | disabled - dynamic circuit maze, revisit later |
 | 30 | Fluid Sim | `FluidSimScene.pde` |  |
 | 36 | Sri Yantra | `SriYantraScene.pde` | disabled, revisit later |
 | 37 | Net Of Being | `NetOfBeingScene.pde` | disabled, revisit later |
@@ -93,10 +94,10 @@ Exists in code, has a state number, loads fine - just not wired into `SCENE_ORDE
 | 53 | TT Sim Lab | `src/scenes/games/TableTennisSimScene.pde` | hidden from cycling: a tuning tool, not a show scene; reach it via the web picker or .devscene |
 | 64 | Beat Debug | `BeatDebugScene.pde` | hotkey-only ('/'), excluded from rotation |
 | 65 | Instrument Lab | `InstrumentLabScene.pde` | hotkey-only ('~'), excluded from rotation |
-| 75 | Museum | `MuseumScene.pde` |  |
-| 77 | Preset Lab | `PresetLabScene.pde` |  |
-| 79 | Startup | `StartupScene.pde` |  |
+| 76 | Museum | `MuseumScene.pde` |  |
+| 78 | Preset Lab | `PresetLabScene.pde` |  |
+| 80 | Startup | `StartupScene.pde` |  |
 
 ## Scene count
 
-69 registered scenes (excluding retired slots), 42 in the active rotation, 2 hotkey-only, 25 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.
+70 registered scenes (excluding retired slots), 44 in the active rotation, 2 hotkey-only, 24 not currently wired in. Regenerate this file (`scripts/gen_scene_list.py`) rather than editing these numbers by hand.

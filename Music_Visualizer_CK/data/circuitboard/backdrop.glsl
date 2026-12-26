@@ -1,4 +1,4 @@
-// Circuit Maze backdrop: deep soldering-bench dusk behind the board.
+// Circuit Board backdrop: deep soldering-bench dusk behind the board.
 // Full-screen fragment shader; kept cheap for laptop graphics.
 #ifdef GL_ES
 precision highp float;

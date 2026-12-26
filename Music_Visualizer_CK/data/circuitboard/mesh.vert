@@ -1,4 +1,4 @@
-// Circuit Maze shared vertex shader for meshes loaded from Blender OBJ files.
+// Circuit Board shared vertex shader for meshes loaded from Blender OBJ files.
 // Coordinates are the board frame: X right, Y down the screen, Z out of the
 // board toward the viewer. Normals are flat per triangle, computed in Java.
 #define PROCESSING_LIGHT_SHADER
