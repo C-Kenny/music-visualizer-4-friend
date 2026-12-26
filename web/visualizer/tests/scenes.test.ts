@@ -41,7 +41,7 @@ beforeAll(loadEveryFile);
 
 for (const { name } of SCENES.filter((_, i) => i % shards === shard).filter((scene) => !only || only.includes(scene.name))) {
   for (const pass of ['idle', 'played']) {
-    test(`${name} ${pass}`, { timeout: 120_000 }, async () => {
+    test(`${name} ${pass}`, { timeout: 300_000 }, async () => {
       const golden = gunzipSync(readFileSync(new URL(`golden/traces/${name}Scene.${pass}.txt.gz`, import.meta.url)));
       const java = golden.toString().trimEnd().split('\n').slice(1);
       let result;

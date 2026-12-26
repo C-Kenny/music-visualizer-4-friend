@@ -16,6 +16,7 @@ import { Config } from './core/config';
 import { Controller } from './core/controller';
 import { DropPredictor } from './core/drop-predictor';
 import { frameClock, LOGIC_TICK_MS, TUNED_AT_FPS } from './core/frame-clock';
+import type { IScene } from './core/i-scene';
 import { ParamAutoPilot } from './core/param-auto-pilot';
 import { SCENES, SHOW_ORDER, sceneIdFromKey, sceneNamed, sceneWithId } from './scenes/index';
 import { SpatialAudio } from './core/spatial-audio';
@@ -24,6 +25,7 @@ import { fillIdlePulse } from './audio/idle-pulse';
 import { loadBrowserAssets } from './browser/data-files';
 import { AudioInput } from './browser/audio-input';
 import { Interface } from './browser/interface';
+import { SceneChanger } from './browser/scene-changer';
 import { loadSettings } from './browser/settings';
 import { PGraphics, P3D, ENABLE_DEPTH_TEST, CENTER, CORNER, RGB } from './processing/index';
 import { ThreeRenderer } from './processing/renderer';
@@ -66,11 +68,12 @@ function sceneBuffer(width: number, height: number): PGraphics {
   return buffer;
 }
 
-async function loadScene(id: number): Promise<void> {
+// Not put in app.scenes here: Table Tennis may be drawing the scene that has
+// this number inside itself, and must not be handed one that never started.
+async function loadScene(id: number): Promise<IScene> {
   const wanted = sceneWithId(id);
   const Scene = await wanted.load();
   const scene = new Scene();
-  app.scenes[id] = scene;
   for (const embedded of scene.embeddedScenes()) {
     const other = SCENES.find((each) => each.id === embedded);
     if (other && app.scenes[embedded] == null) app.scenes[embedded] = new (await other.load())();
@@ -79,6 +82,7 @@ async function loadScene(id: number): Promise<void> {
     scene.prepareOffThread();
     scene.warmUp(app.sceneBuffer);
   }
+  return scene;
 }
 
 function drawScene(scene: { drawScene(pg: PGraphics): void }, pg: PGraphics): void {
@@ -143,8 +147,8 @@ async function runStill(seconds: number): Promise<void> {
   frameClock.sceneShown = -1;
   frameClock.seedRandomness();
   app.config.STATE = entry.id;
-  await loadScene(entry.id);
-  const scene = app.scenes[entry.id];
+  const scene = await loadScene(entry.id);
+  app.scenes[entry.id] = scene;
   frameClock.seedRandomness();
   scene.onEnter();
 
@@ -180,6 +184,7 @@ async function runLive(): Promise<void> {
     onFlashGuard: (on) => {
       app.flashGuardOn = on;
     },
+    stepScene: (direction) => stepScene(direction),
   });
 
   const fit = () => {
@@ -197,34 +202,32 @@ async function runLive(): Promise<void> {
   frameClock.seedRandomness();
   app.config.STATE = entry.id;
   fit();
-  await loadScene(entry.id);
-  app.scenes[entry.id].onEnter();
+  const first = await loadScene(entry.id);
+  app.scenes[entry.id] = first;
+  first.onEnter();
+  ui.showSceneName(entry.title);
   window.addEventListener('resize', fit);
 
   const show = (nowSeconds: number) => {
-    const scene = app.scenes[app.config.STATE];
-    if (!scene) return;
-    drawScene(scene, app.sceneBuffer);
+    drawScene(changer.scene, app.sceneBuffer);
     renderer.show(app.sceneBuffer, { enabled: app.flashGuardOn, seconds: nowSeconds });
   };
 
-  let scene = app.scenes[app.config.STATE];
-  const switchTo = async (id: number) => {
-    if (id === app.config.STATE || id < 0) return;
-    scene.onExit();
-    app.config.STATE = id;
-    await loadScene(id);
-    scene = app.scenes[id];
-    app.config.STATE = id;
-    scene.onEnter();
-    frameClock.sceneShown = -1;
-  };
-  const stepScene = (direction: number) => {
-    const order = app.sceneSwitcher.activeOrder;
-    const at = order.indexOf(app.config.STATE);
-    const next = order[(at < 0 ? 0 : at + direction + order.length) % order.length];
-    void switchTo(next);
-  };
+  const changer = new SceneChanger<IScene>({
+    first: { id: entry.id, scene: first },
+    load: loadScene,
+    changed: (id, scene) => {
+      app.scenes[id] = scene;
+      app.config.STATE = id;
+      frameClock.sceneShown = -1;
+      ui.showSceneName(sceneWithId(id).title);
+    },
+    failed: (id, error) => {
+      console.error(error);
+      ui.toast(`${sceneWithId(id).title} could not be loaded. Check the connection and try again.`);
+    },
+  });
+  const stepScene = (direction: number): void => void changer.step(app.sceneSwitcher.activeOrder, direction);
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
     if ((event.target as Element | null)?.closest?.('input, button, textarea, select')) return;
@@ -259,11 +262,11 @@ async function runLive(): Promise<void> {
       app.audio.detectBeat();
       app.analyzer.update(app.audio);
       app.spatial.update(app.audio);
-      scene.onAudioTick();
+      changer.scene.onAudioTick();
       brightness += ((blackout ? 0 : 1) - brightness) * 0.08;
       ticked = true;
     }
-    if (ticked || scene.rendersEveryFrame()) show(now / 1000);
+    if (ticked || changer.scene.rendersEveryFrame()) show(now / 1000);
     canvas.style.opacity = brightness > 0.995 ? '' : String(brightness);
     framesSinceReadout++;
     if (now - readoutAt < 250) return;

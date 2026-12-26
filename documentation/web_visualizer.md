@@ -14,7 +14,8 @@ npx vite --port 5190          # development, http://127.0.0.1:5190
 npx vite build                # dist/, with Music_Visualizer_CK/data copied as data/
 npx tsc --noEmit
 npx vitest run                # all tests (parity tests need a JDK and unzip)
-npx vitest run scenes         # scene drawing-call checks, 132 checks
+npx vitest run scenes         # scene drawing-call checks, 132 checks, ~10 min
+SHARD=0/6 npx vitest run tests/scenes.test.ts   # one sixth of them; run 0..5 side by side
 scripts/dev/serve-web.py --phone   # serves dist/ over https for a phone
 ```
 
@@ -32,7 +33,8 @@ scene starts so scenes can keep reading files synchronously.
 - Without `?still`, the page runs the live app: the start dialog offers songs,
   microphone, shared tab or silent demo; `?demo` starts the silent demo at once
   without a click. `[` and `]` (or Left/Right arrows) switch scenes in the
-  show order. `S` pauses/plays, `N` is next, `M` toggles the readout, `Esc`
+  show order, and so do the arrow buttons beside the scene's name. The old
+  scene keeps playing until the new one has loaded. `S` pauses/plays, `N` is next, `M` toggles the readout, `Esc`
   toggles the blackout fade, `F11` is full screen.
 
 ## Java library to browser
@@ -75,7 +77,9 @@ The guard was tested on an alternating black/white full-frame WebGL canvas:
 with it on, 99 of 120 frames were held (maximum hold 0.75 of the previous
 picture) and the shown brightness never flipped fully; with it off all 119
 frame transitions flipped between black and white. The frame readback costs
-speed, so a real GPU is untested.
+speed; on a desktop Radeon RX 6750 XT every scene still reaches 60 fps at
+1920x1080 once it has loaded (the first second of Maze Puzzle, Kart Race and
+Canada Reef is slower).
 
 ## Known desktop bug found earlier
 
@@ -97,7 +101,7 @@ instead of guessing.
   Media Session media keys were not tested with real hardware.
 - MilkDrop, Preset Lab and StartupScene are only draft ports outside the tree.
 - A dedicated development server for live TS without Vite, CI, and a Tauri shell.
-- Real GPU and phone behavior, and WebGL context loss, are untested; checks ran
-  in headless Chrome with SwiftShader. The phone path
+- A real phone, integrated graphics and WebGL context loss are untested. Checks
+  ran in headless Chrome, including a phone-sized touch screen. The phone path
   (`scripts/dev/serve-web.py --phone`) serves the Vite build and has not been
   tried on a real phone yet.

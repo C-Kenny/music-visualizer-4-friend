@@ -22,6 +22,7 @@ export interface InterfaceOptions {
   settings: Settings;
   stop?: () => void;
   onFlashGuard?: (on: boolean) => void;
+  stepScene?: (direction: number) => void;
 }
 
 export class Interface {
@@ -33,7 +34,7 @@ export class Interface {
   private seeking = false;
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor({ audio, settings, stop, onFlashGuard }: InterfaceOptions) {
+  constructor({ audio, settings, stop, onFlashGuard, stepScene }: InterfaceOptions) {
     this.audio = audio;
     this.settings = settings;
     this.stop = stop;
@@ -41,6 +42,9 @@ export class Interface {
     this.buildControls();
     this.connectStart();
     this.connectPlayer();
+    // Phones have no [ and ] keys.
+    element('scene-previous').addEventListener('click', () => stepScene?.(-1));
+    element('scene-next').addEventListener('click', () => stepScene?.(1));
     document.addEventListener('keydown', (event) => this.key(event));
     audio.addEventListener('change', () => this.refresh());
     audio.addEventListener('problem', (event) => this.toast((event as CustomEvent<string>).detail));
@@ -86,12 +90,14 @@ export class Interface {
       songs.value = ''; // so the same songs can be picked again
       if (files.length > 0) void attempt(() => this.audio.useSongs(files));
     });
-    element('use-microphone').addEventListener('click', () =>
-      void attempt(() => {
-        // Browsers hide the microphone completely on plain http pages.
-        if (!AudioInput.canListen) throw new Error('The microphone only works when this page is opened over https.');
-        return this.audio.useMicrophone();
-      }),
+    element('use-microphone').addEventListener(
+      'click',
+      () =>
+        void attempt(() => {
+          // Browsers hide the microphone completely on plain http pages.
+          if (!AudioInput.canListen) throw new Error('The microphone only works when this page is opened over https.');
+          return this.audio.useMicrophone();
+        }),
     );
     const useTab = element('use-tab');
     useTab.hidden = !AudioInput.canShareTab;
@@ -125,6 +131,10 @@ export class Interface {
     element('time-total').textContent = asTime(audio.length);
   }
 
+  showSceneName(title: string): void {
+    element('scene-name').textContent = title;
+  }
+
   showReadout(lines: string[]): void {
     element('readout-text').textContent = this.settings.readout ? lines.join('\n') : '';
   }
@@ -142,7 +152,7 @@ export class Interface {
 
   private buildControls(): void {
     const { settings } = this;
-    element('open-controls').addEventListener('click', () => this.showControls(element('controls').hidden === false));
+    element('open-controls').addEventListener('click', () => this.showControls(Boolean(element('controls').hidden)));
     element('close-controls').addEventListener('click', () => this.showControls(false));
 
     this.addToggle(
